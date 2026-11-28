@@ -7982,7 +7982,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-04xa';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-04xb';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -8787,6 +8787,11 @@ const DB={
     if(this.mode==='api'){try{await fetch(SUPABASE_URL+'/rest/v1/rpc/dp_mark_group_read',{method:'POST',headers:{'Content-Type':'application/json','apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+SUPABASE_ANON_KEY},body:JSON.stringify({p_group:groupId,p_side:side})});}catch(e){}return;}
     if(this.mode==='cloud'){try{if(side==='admin')await this.sb.from('dp_messages').update({read_by_admin:true}).eq('group_id',groupId).eq('sender','client');else await this.sb.from('dp_messages').update({read_by_client:true}).eq('group_id',groupId).eq('sender','admin');}catch(e){}return;}
     const arr=this._get('messages');arr.forEach(m=>{if(m.group_id===groupId){if(side==='admin'&&m.sender==='client')m.read_by_admin=true;if(side==='client'&&m.sender==='admin')m.read_by_client=true;}});this._set('messages',arr);},
+  async deleteMessage(id){   // ADMIN ONLY: delete a chat message for EVERYONE (super-api has no delete action → dedicated s2s-chat-del edge fn, admin-token auth)
+    if(!id)return;
+    if(this.mode==='api'){const r=await fetch(API_URL.replace(/\/[^\/]+$/,'/s2s-chat-del'),{method:'POST',headers:{'Content-Type':'application/json','apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+SUPABASE_ANON_KEY},body:JSON.stringify({token:this.token,id:id})});let j={};try{j=await r.json();}catch(e){}if(!r.ok||j.error)throw new Error(j.error||('delete failed ('+r.status+')'));return true;}
+    if(this.mode==='cloud'){const{error}=await this.sb.from('dp_messages').delete().eq('id',id);if(error)throw error;return true;}
+    this._set('messages',this._get('messages').filter(m=>m.id!==id));return true;},
   async chatUnread(){
     if(this.mode==='api')return this._api('chatUnread');
     const admin=(typeof ADMIN_OK!=='undefined'&&ADMIN_OK===true);const arr=this._get('messages');
@@ -9801,7 +9806,7 @@ function gmBindScroll(){if(_gmScrollBound)return;_gmScrollBound=true;Object.keys
     lastY=y<0?0:y;}ticking=false;}
   window.addEventListener('scroll',function(){if(!ticking){ticking=true;requestAnimationFrame(upd);}clearTimeout(navT);navT=setTimeout(navStateSave,400);},{passive:true});
 })();
-function firstLiveSection(){const order=['nutrition','training','time','availability','goals','checkins','habits','mytasks','reports','rewards','chat'];return order.find(s=>sectionLive(s))||'nutrition';}
+function firstLiveSection(){const order=['nutrition','training','availability','goals','checkins','habits','mytasks','reports','rewards','chat'];return order.find(s=>sectionLive(s))||'nutrition';}   // 'time' (Priority Planner) removed — never land a client on it
 /* ═══════════ CLIENT DASHBOARD / HOME ═══════════ */
 /* premium, cohesive jewel-tone palette — [main, soft tint, deep shade for the chip gradient] */
 const DASH_ACC={
@@ -18051,7 +18056,6 @@ const FEATURES=[
   {key:'buddy',label:'Gym Buddy',emoji:'🤝',grp:'Client engagement',fn:'openBuddyAdmin'},
   {key:'tasks',label:'Task allocation',emoji:'🧩',grp:'Coaching',fn:'openTaskAlloc',infer:async()=>{try{const l=await DB.listTasks();return featMax((l||[]).map(x=>x.created_at));}catch(e){return null;}}},
   {key:'notes',label:'Notes & scripts',emoji:'📝',grp:'Setup',fn:'openNotes'},
-  {key:'planner',label:'Planner admin',emoji:'🗓',grp:'Setup',fn:'openPlannerAdmin'},
   {key:'exlib',label:'Exercise library',emoji:'🏋',grp:'Setup',fn:'openExLib'},
   {key:'wko-cols',label:'Workout log columns',emoji:'📋',grp:'Setup',fn:'openWkoCols'},
   {key:'templates',label:'Program templates',emoji:'🗂',grp:'Setup',fn:'openTemplates'},
@@ -21195,9 +21199,6 @@ const TOURS={
  availability:[
   {sel:'#avail-client',title:'Your availability',text:'Set your weekly free time and any one-off changes so your coach can plan around you.'}
  ],
- time:[
-  {sel:'#planner-frame',title:'Time Management',text:'Plan your week and priorities in the planner — it syncs with your coach.'}
- ],
  goals:[
   {sel:'#milestones-host',title:'Your goals',text:'Track each goal and log measurements against it here.'}
  ],
@@ -23911,7 +23912,9 @@ async function renderChatThread(){const body=$('chat-body');if(!body||!SESSION)r
   /* the direct channel is now the all-coaches "Your Coaching Team" — keep that title; each coach's name still shows per-message */
   try{await chatLoadMeta(msgs,chatCtx(),body);}catch(e){}
   chatRenderSmart('chat-body',msgs,grp,mineFn);chatBindScroll();chatBindMenu('chat-body');chatRenderReplyBar(chatCtx());chatStartLive();}
-async function chatSend(){const inp=$('chat-text');const t=(inp.value||'').trim();let media=PEND.client||null;if(!t&&!media)return;if(media&&media.uploading){toast('File still uploading — one sec…',true);return;}inp.value='';chatGrow(inp);const ep=$('chat-emoji-pop');if(ep)ep.classList.add('hidden');PEND.client=null;renderPendPreview('client');
+async function chatSend(){const inp=$('chat-text');const t=(inp.value||'').trim();let media=PEND.client||null;if(!t&&!media)return;
+  if(CHAT_CLIENT_GROUP===ALL_GROUP_ID&&!(typeof ADMIN_OK!=='undefined'&&ADMIN_OK)&&t&&chatBlockedWord(t)){chatAllMembersBlockPop();return;}   // block personal/membership matters in the community group (input kept so they can move it to their coach chat)
+  if(media&&media.uploading){toast('File still uploading — one sec…',true);return;}inp.value='';chatGrow(inp);const ep=$('chat-emoji-pop');if(ep)ep.classList.add('hidden');PEND.client=null;renderPendPreview('client');
   if(CHAT_REPLY){media=Object.assign({},media||{},{reply:CHAT_REPLY});CHAT_REPLY=null;chatRenderReplyBar(chatCtx());}
   try{if(CHAT_CLIENT_GROUP)await DB.sendGroupMessage(CHAT_CLIENT_GROUP,t,media);else await DB.sendMessage(SESSION.id,t,media);await renderChatThread();}catch(e){toast('Could not send',true);}}
 async function chatClientBadge(){try{const u=await DB.chatUnread();const n=(u&&u.total)||0;const b=$('chat-nav-badge');if(b){if(n>0&&!(CHAT_OPEN&&CHAT_THREAD_OPEN&&!CHAT_CLIENT_GROUP)){b.textContent=n;b.classList.remove('hidden');}else b.classList.add('hidden');}
@@ -24085,10 +24088,21 @@ function chatMsgMenu(mid){const m=CHAT_MSGS[mid];if(!m)return;const ctx=chatCtx(
   items+='<button class="cm-i" onclick="chatMenuClose();chatCopyMsg(\''+mid+'\')">'+svgIcon('clip')+' Copy text</button>';
   if(ctx.admin&&!ctx.grp){items+='<button class="cm-i adm" onclick="chatMenuClose();chatMsgToTask(\''+mid+'\')">'+svgIcon('mytasks')+' Create task</button>';
     items+='<button class="cm-i adm" onclick="chatMenuClose();chatPinMsg(\''+mid+'\')">'+svgIcon('flag')+' Pin message</button>';}
+  if(ctx.admin){items+='<button class="cm-i adm" style="color:var(--red)" onclick="chatMenuClose();chatDeleteMsg(\''+mid+'\')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m2 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M10 11v6M14 11v6"/></svg> Delete for everyone</button>';}
   back.innerHTML='<div class="chat-menu" onclick="event.stopPropagation()">'+rx+items+'</div>';
   back.addEventListener('click',chatMenuClose);document.body.appendChild(back);
 }
 function chatMenuClose(){const ov=document.getElementById('chat-menu-back');if(ov)ov.remove();}
+async function chatDeleteMsg(mid){   // ADMIN: delete a message for everyone (any thread — direct or group, incl. All Members)
+  if(!(typeof ADMIN_OK!=='undefined'&&ADMIN_OK))return;
+  const m=(typeof CHAT_MSGS!=='undefined')&&CHAT_MSGS[mid];
+  const who=m?chatSenderName(m):'';const prev=m?String(m.text||chatMediaLabel(m.media)||'this message').slice(0,90):'this message';
+  if(!confirm('Delete for everyone?\n\n'+(who?who+': ':'')+prev+'\n\nThis removes it for every member and cannot be undone.'))return;
+  try{await DB.deleteMessage(mid);toast('Message deleted');
+    try{if(CHAT_ADM_CLIENT||CHAT_ADM_GROUP)await renderChatAdmBody();}catch(e){}
+    try{if(CHAT_THREAD_OPEN)await renderChatThread();}catch(e){}
+  }catch(e){toast((e&&e.message)||'Could not delete',true);}
+}
 function chatReplyTo(mid){const m=CHAT_MSGS[mid];if(!m)return;const ctx=chatCtx();CHAT_REPLY={id:mid,text:String(m.text||chatMediaLabel(m.media)||'Attachment').slice(0,160),sender:chatSenderName(m)};chatRenderReplyBar(ctx);const te=$(ctx.textEl);if(te)te.focus();}
 function chatCancelReply(){CHAT_REPLY=null;chatRenderReplyBar(chatCtx());}
 function chatRenderReplyBar(ctx){const bar=$(ctx.replyBar);if(!bar)return;if(!CHAT_REPLY){bar.classList.add('hidden');bar.innerHTML='';return;}bar.classList.remove('hidden');bar.innerHTML='<div class="crb-q"><b>Replying to '+esc(CHAT_REPLY.sender)+'</b><span>'+esc(CHAT_REPLY.text)+'</span></div><button class="icon-x" onclick="chatCancelReply()" aria-label="Cancel">×</button>';}
@@ -24154,6 +24168,23 @@ const ALL_GROUP_ID='grp-all-members';
 const ALL_GROUP_NAME='S2S Fit — All Members';
 let ALLGRP_SYNCING=false;
 function isAllMembersGroup(g){return !!(g&&g.id===ALL_GROUP_ID);}
+/* ---- All-Members group word filter: keep personal / membership / billing matters out of the shared community group and route them to the client's private coach chat ---- */
+const ALLMEM_BLOCK_WORDS=['cancel','refund','unsubscribe','terminate','quit','on hold','hold my','put on hold','freeze my','pause my membership','pause my account','stop my membership','end my membership','leave the program','leave the gym','complaint','complain','billing','overcharged','charged me','money back','struggling','private matter','personal matter'];
+function chatBlockedWord(t){const s=String(t||'').toLowerCase().replace(/[^a-z0-9\s]/g,' ').replace(/\s+/g,' ').trim();return ALLMEM_BLOCK_WORDS.find(w=>s.indexOf(w)>=0)||'';}
+function chatAllMembersBlockPop(){
+  let ov=document.getElementById('amblk-ov');if(ov)ov.remove();
+  ov=document.createElement('div');ov.id='amblk-ov';
+  ov.style.cssText='position:fixed;inset:0;z-index:5000;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:20px';
+  ov.innerHTML='<div style="background:var(--card);border:1px solid var(--border);border-radius:16px;max-width:360px;width:calc(100% - 40px);padding:22px;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.5)">'+
+    '<div style="margin-bottom:6px;display:flex;justify-content:center">'+svgIcon('lock')+'</div>'+
+    '<div style="font-family:var(--disp);font-weight:800;font-size:19px;margin:4px 0 8px">Let’s keep this private</div>'+
+    '<div style="font-size:13.5px;color:var(--muted);line-height:1.55;margin-bottom:16px">This looks like a personal matter (membership, billing or something you’re working through). The <b>All Members</b> group is a shared community space — please message your coach directly and they’ll help you personally.</div>'+
+    '<div style="display:flex;gap:8px"><button class="btn solid" style="flex:1" onclick="chatBlockGoCoach()">Message my coach</button><button class="btn" style="flex:1" onclick="chatBlockClose()">Back</button></div></div>';
+  ov.addEventListener('click',function(e){if(e.target===ov)chatBlockClose();});
+  document.body.appendChild(ov);
+}
+function chatBlockClose(){const ov=document.getElementById('amblk-ov');if(ov)ov.remove();}
+function chatBlockGoCoach(){chatBlockClose();try{clientOpenThread(null);}catch(e){}}   // null gid = the client's own private coach thread
 /* Reconciles the all-members group's member list to = every non-archived client. Admin-only (only an admin token may saveGroup).
    Writes ONLY when something changed, so it's cheap to call on load. Keeps a coach-renamed title + original created_at. */
 async function ensureAllMembersGroup(force){
