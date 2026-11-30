@@ -7982,7 +7982,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-04xg';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-04xh';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -9236,7 +9236,7 @@ async function doLogin(){
   if(!email||!pass){err.textContent='Enter your email and password.';return;}
   try{const r=await DB.login(email,pass);
     if(r.error){err.textContent=r.error;return;}
-    SESSION={id:r.client.id,email:r.client.email,name:r.client.name};await enterPortal();saveSession();
+    SESSION={id:r.client.id,email:r.client.email,name:r.client.name};await enterPortal();saveSession();touchSession();
   }catch(e){err.textContent=(e&&e.message)||'Sign-in failed.';}
 }
 function showAuthScreen(id){['login','register','admin-login','paused-screen'].forEach(s=>{const e=$(s);if(e)e.classList.toggle('hidden',s!==id);});$('portal').classList.add('hidden');$('admin').classList.remove('open');$('admin-gate').classList.remove('open');}
@@ -9434,14 +9434,50 @@ function routeHash(){
 }
 window.addEventListener('hashchange',routeHash);
 function logout(){showLogin();}
-/* keep clients signed in for 15 days (sliding window) */
-function saveSession(){try{localStorage.setItem('s2s_session',JSON.stringify({token:DB.token||null,client:SESSION,mode:DB.mode,exp:Date.now()+15*86400000}));}catch(e){}}
+/* keep clients signed in for 90 days (sliding window) — dp_touch_session slides the matching SERVER token out to 90 days too */
+function saveSession(){try{localStorage.setItem('s2s_session',JSON.stringify({token:DB.token||null,client:SESSION,mode:DB.mode,exp:Date.now()+90*86400000}));}catch(e){}}
+/* Slide the server session token out to 90 days (fire-and-forget) so the 30-day TTL never logs an active client out. */
+function touchSession(){try{if(DB.mode!=='api'||!DB.token||typeof SUPABASE_URL==='undefined'||!SUPABASE_URL)return;
+  fetch(SUPABASE_URL+'/rest/v1/rpc/dp_touch_session',{method:'POST',headers:{'Content-Type':'application/json','apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+SUPABASE_ANON_KEY},body:JSON.stringify({p_token:DB.token})}).catch(function(){});
+}catch(e){}}
+/* Only a genuine auth rejection should force a re-login. Offline / 5xx / a hiccup during an update reload are transient → keep the client signed in and retry. Default: NOT auth (fail safe toward staying logged in). */
+function isSessionAuthError(e){var m=((e&&e.message)||'').toLowerCase();return /\(401\)|\(403\)|unauthor|forbidden|invalid token|token (is )?(invalid|expired|missing)|session (is )?(expired|invalid|not found|missing)|no session|not (signed|logged) ?in/.test(m);}
 async function tryRestore(){
   let s;try{s=JSON.parse(localStorage.getItem('s2s_session'));}catch(e){return false;}
   if(!s||!s.client||!s.exp||s.exp<Date.now()||s.mode!==DB.mode){try{localStorage.removeItem('s2s_session');}catch(e){}return false;}
   DB.token=s.token||null;SESSION=s.client;
-  try{await enterPortal(true);saveSession();return true;}   // true = restore the last section/scroll (page refresh)
-  catch(e){DB.token=null;SESSION=null;try{localStorage.removeItem('s2s_session');}catch(e){}return false;}
+  var delays=[0,700,1600,3000];var lastErr=null;   // retry across a transient hiccup (e.g. the reload right after an update) instead of logging out
+  for(var i=0;i<delays.length;i++){
+    if(delays[i]){await new Promise(function(r){setTimeout(r,delays[i]);});}
+    try{await enterPortal(true);saveSession();touchSession();return true;}   // true = restore the last section/scroll (page refresh)
+    catch(e){lastErr=e;if(isSessionAuthError(e))break;}
+  }
+  if(isSessionAuthError(lastErr)){DB.token=null;SESSION=null;try{localStorage.removeItem('s2s_session');}catch(e){}return false;}   // real auth failure → sign in again
+  restoreSoftFail();return true;   // transient/offline: keep the saved session, show a self-retrying "Reconnecting" screen — never wipe or force re-login
+}
+/* Transient restore failure: the client IS still signed in; wait for a connection and retry, rather than dumping them at the login screen. */
+function restoreSoftFail(){
+  try{$('portal').classList.add('hidden');}catch(e){}
+  var sc=document.getElementById('reconnect-screen');
+  if(!sc){sc=document.createElement('div');sc.id='reconnect-screen';
+    sc.style.cssText='position:fixed;inset:0;z-index:4000;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:var(--bg,#F4F6F9);color:var(--text,#161A1E);text-align:center;padding:24px';
+    sc.innerHTML='<div style="font-size:16px;font-weight:700;font-family:var(--disp,inherit)">Reconnecting…</div><div style="font-size:13px;color:var(--muted,#697079);max-width:280px;line-height:1.5">You’re still signed in — we’re just waiting for a connection. This retries on its own.</div><button id="reconnect-btn" style="margin-top:4px;padding:10px 18px;border-radius:12px;border:1px solid var(--border,#E2E6EB);background:var(--card,#fff);color:inherit;font:inherit;font-weight:600;cursor:pointer">Retry now</button>';
+    document.body.appendChild(sc);try{document.getElementById('reconnect-btn').onclick=reconnectNow;}catch(e){}
+  }
+  sc.style.display='flex';
+  try{if(window.__reconnectT)clearTimeout(window.__reconnectT);}catch(e){}
+  window.__reconnectT=setTimeout(reconnectNow,8000);
+}
+function reconnectNow(){
+  try{if(window.__reconnectT){clearTimeout(window.__reconnectT);window.__reconnectT=null;}}catch(e){}
+  var s;try{s=JSON.parse(localStorage.getItem('s2s_session'));}catch(e){}
+  if(!s||!s.client){var sc0=document.getElementById('reconnect-screen');if(sc0)sc0.style.display='none';showLogin();return;}
+  DB.token=s.token||null;SESSION=s.client;
+  enterPortal(true).then(function(){var sc=document.getElementById('reconnect-screen');if(sc)sc.style.display='none';saveSession();touchSession();})
+    .catch(function(e){
+      if(isSessionAuthError(e)){try{localStorage.removeItem('s2s_session');}catch(_){}DB.token=null;SESSION=null;var sc=document.getElementById('reconnect-screen');if(sc)sc.style.display='none';showLogin();return;}
+      window.__reconnectT=setTimeout(reconnectNow,8000);
+    });
 }
 
 async function enterPortal(restore){
@@ -32870,7 +32906,7 @@ try{applyTheme(getThemePref());}catch(e){}
   // a device where the coach installed/used the coach app opens straight to coach sign-in once the session lapses
   let coachDev=false;try{coachDev=localStorage.getItem('s2s_is_coach_device')==='1';}catch(e){}
   if(!CLIENT_ONLY&&coachDev){showAdminLogin();return;}
-  if(await tryRestore())return;   // resume a saved client session (30 days) without re-login
+  if(await tryRestore())return;   // resume a saved client session (90 days, sliding) without re-login — retries transient failures instead of logging out
   showLogin();
 })().finally(()=>{try{bootSplashHide();}catch(_){}});
 function bootSplashHide(){const s=document.getElementById('boot-splash');if(!s||s.classList.contains('hide'))return;s.classList.add('hide');setTimeout(()=>{if(s)s.style.display='none';},450);}
