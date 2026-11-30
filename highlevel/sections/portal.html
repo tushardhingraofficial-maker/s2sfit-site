@@ -7982,7 +7982,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-04xe';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-04xg';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -8789,7 +8789,7 @@ const DB={
     const arr=this._get('messages');arr.forEach(m=>{if(m.group_id===groupId){if(side==='admin'&&m.sender==='client')m.read_by_admin=true;if(side==='client'&&m.sender==='admin')m.read_by_client=true;}});this._set('messages',arr);},
   async deleteMessage(id){   // ADMIN ONLY: delete a chat message for EVERYONE (super-api has no delete action → dedicated s2s-chat-del edge fn, admin-token auth)
     if(!id)return;
-    if(this.mode==='api'){const r=await fetch(API_URL.replace(/\/[^\/]+$/,'/s2s-chat-del'),{method:'POST',headers:{'Content-Type':'application/json','apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+SUPABASE_ANON_KEY},body:JSON.stringify({token:this.token,id:id})});let j={};try{j=await r.json();}catch(e){}if(!r.ok||j.error)throw new Error(j.error||('delete failed ('+r.status+')'));return true;}
+    if(this.mode==='api'){const r=await fetch(API_URL.replace(/\/[^\/]+$/,'/s2s-chat-del'),{method:'POST',headers:{'Content-Type':'application/json','apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+SUPABASE_ANON_KEY},body:JSON.stringify({token:this.token,id:id})});if(r.status===404)throw new Error('Delete service not deployed yet');let j={};try{j=await r.json();}catch(e){}if(!r.ok||j.error)throw new Error(j.error||('delete failed ('+r.status+')'));return true;}
     if(this.mode==='cloud'){const{error}=await this.sb.from('dp_messages').delete().eq('id',id);if(error)throw error;return true;}
     this._set('messages',this._get('messages').filter(m=>m.id!==id));return true;},
   async chatUnread(){
@@ -9609,9 +9609,10 @@ let CLIENT_SECTIONS=null;   // per-client effective visibility (global default +
 const SECTION_TITLES={nutrition:'Nutrition',training:'Training',cardio:'Cardio',time:'Time Management',availability:'Availability',goals:'Progress Tracking',checkins:'Weekly Check-ins',habits:'Habits & Challenges',mytasks:'Tasks',reports:'Reports & Documents',rewards:'Rewards & S2S Points',chat:'Chat',livechal:'Live Challenge',buddy:'S2S Fit Gym Buddy',knowledge:'Knowledge',suspension:'Membership Suspension',formcheck:'Form Check',pt:'Personal Training'};
 SECTION_TITLES.habits='Habit Lab';
 /* the single list of toggleable sections — used by BOTH the dashboard (global) and the client profile (per-client) so they always match */
-const SECTIONS_TOGGLE=[['nutrition','Nutrition'],['training','Training'],['formcheck','Form Check '+eicon('camera')+''],['cardio','Cardio '+eicon('run')+''],['time','Time Management'],['availability','Availability'],['goals','Progress Tracking '+eicon('trend')+''],['checkins','Weekly Check-ins'],['habits','Habits & Challenges'],['mytasks','Tasks'],['reports','Reports & Documents'],['rewards','Rewards & S2S Points'],['livechal','Live Challenge '+eicon('fire')+''],['buddy','Gym Buddy '+eicon('wave')+''],['knowledge','Knowledge '+eicon('bulb')+''],['chat','Inbox / Chat'],['suspension','Membership Suspension '+eicon('pause')+''],['sleep','Sleep '+eicon('sleepz')+'']];
+const SECTIONS_TOGGLE=[['nutrition','Nutrition'],['training','Training'],['formcheck','Form Check '+eicon('camera')+''],['cardio','Cardio '+eicon('run')+''],['availability','Availability'],['goals','Progress Tracking '+eicon('trend')+''],['checkins','Weekly Check-ins'],['habits','Habits & Challenges'],['mytasks','Tasks'],['reports','Reports & Documents'],['rewards','Rewards & S2S Points'],['livechal','Live Challenge '+eicon('fire')+''],['buddy','Gym Buddy '+eicon('wave')+''],['knowledge','Knowledge '+eicon('bulb')+''],['chat','Inbox / Chat'],['suspension','Membership Suspension '+eicon('pause')+''],['sleep','Sleep '+eicon('sleepz')+'']];
 (function(){try{const r=SECTIONS_TOGGLE.find(x=>x[0]==='habits');if(r)r[1]='Habit Lab '+eicon('flask')+'';}catch(e){}})();
-function sectionLive(sec){if(TOUR_FORCE_LIVE)return true;if(ADMIN_OK&&!PREVIEW)return true;const s=CLIENT_SECTIONS||SECTION_LIVE;
+function sectionLive(sec){if(sec==='time')return false;   // Time Management / Priority Planner retired — never live, even for a client with a stale time:true plan flag
+  if(TOUR_FORCE_LIVE)return true;if(ADMIN_OK&&!PREVIEW)return true;const s=CLIENT_SECTIONS||SECTION_LIVE;
   if(sec==='availability')return (s.availability!==false)||(s.time!==false);   // Availability is part of the Schedule panel — show it whenever the Planner is live
   if(sec==='pt')return PT_HAS_SESSIONS===true;   // PT Sessions appears only for clients who actually have sessions
   return s[sec]!==false;}
@@ -9620,7 +9621,7 @@ function showViewOnly(v){['dashboard','plan','swap','prep','log','journal','food
 function mountFoodTools(where){const ft=$('food-tools');if(!ft)return;const slot=$('food-tools-slot'),modal=$('ing-modal-body');
   const target=(where==='view')?slot:modal;if(target&&ft.parentNode!==target)target.appendChild(ft);}
 /* Priority order for the bottom task bar. First 4 live sections show as icons; the rest fall into "More". */
-const NAV_ORDER=['home','nutrition','training','formcheck','cardio','chat','rewards','checkins','goals','habits','mytasks','time','availability','reports','livechal','buddy','knowledge','sleep','suspension'];
+const NAV_ORDER=['home','nutrition','training','formcheck','cardio','chat','rewards','checkins','goals','habits','mytasks','availability','reports','livechal','buddy','knowledge','sleep','suspension'];
 const NAV_MAIN_MAX=4;
 const NAV_PINNED=['home','nutrition','training','chat'];   // task-bar order: Home · Nutrition · Training · Inbox (then More)
 /* ───── Grouped navigation (fewer top-level panels; related sections become sub-tabs) ─────
@@ -10283,14 +10284,14 @@ async function ingAiRerank(){const hook=swapWebhookGet();if(!hook||!IA_CUR||!(IA
   if(btn){btn.disabled=false;btn.textContent='Smart picks';}toast('Smart picks unavailable right now',true);
 }
 async function ingActionFlag(){if(!IA_CUR||!SESSION)return;const t=IA_CUR;const c=(($('ia-comment')||{}).value||'').trim();
-  const msg=''+eicon('repeat')+' Swap request: '+t.name+(t.meal?(' (in '+t.meal+')'):'')+(c?(' — '+c):'');
+  const msg='🔁 Swap request: '+t.name+(t.meal?(' (in '+t.meal+')'):'')+(c?(' — '+c):'');   // stored issue message shown via esc() — emoji glyph, not eicon()'s <svg>
   try{await DB.addIssue({client_id:SESSION.id,client_name:SESSION.name||'',client_email:SESSION.email,message:msg,kind:'swap'});}catch(e){}
   try{await DB.addAudit({client_id:SESSION.id,actor:SESSION.email,action:'Requested ingredient swap',detail:t.name});}catch(e){}
   toast('Sent to your coach — they’ll sort a swap');closeIngAction();try{refreshIssueBadges();}catch(e){}
 }
 async function ingActionComment(){if(!IA_CUR||!SESSION)return;const t=IA_CUR;const c=(($('ia-comment')||{}).value||'').trim();if(!c){toast('Write a comment first',true);return;}
   try{await DB.addComment({post_type:'meal',post_key:(t.meal||t.name),text:'['+t.name+'] '+c});}catch(e){}
-  try{await DB.addIssue({client_id:SESSION.id,client_name:SESSION.name||'',client_email:SESSION.email,message:''+eicon('chat')+' Diet comment — '+t.name+(t.meal?(' ('+t.meal+')'):'')+': '+c,kind:'comment'});}catch(e){}
+  try{await DB.addIssue({client_id:SESSION.id,client_name:SESSION.name||'',client_email:SESSION.email,message:'💬 Diet comment — '+t.name+(t.meal?(' ('+t.meal+')'):'')+': '+c,kind:'comment'});}catch(e){}
   toast('Sent to your coach');closeIngAction();try{refreshIssueBadges();}catch(e){}
 }
 function adminDiet(){const el=$('pf-diet');return el?el.value:'';}
@@ -12583,7 +12584,7 @@ async function savePgWeek(cid,silent){
   const entry=Object.assign({},existing||{},{client_id:cid,week,kind:'progress',title,note:update,data,published});
   try{await DB.saveProgress(entry);if(!silent)toast(published?'✓ Saved & pushed to client':'✓ Saved (not shown to client yet)');await loadProgressAll();
     const nowE=PG_ALL.find(p=>p.client_id===cid&&p.week===week);const foot=$('pg-row-'+cid)&&$('pg-row-'+cid).querySelector('.pgc-saved');
-    if(nowE){const sv='pgc-saved';const txt=(nowE.id?(pgIsPublished(nowE)?''+eicon('eye')+' visible · ':''+eicon('lock')+' hidden · '):'')+'saved '+fmtDT(nowE.updated_at||new Date().toISOString());
+    if(nowE){const sv='pgc-saved';const txt=(nowE.id?(pgIsPublished(nowE)?'👁 visible · ':'🔒 hidden · '):'')+'saved '+fmtDT(nowE.updated_at||new Date().toISOString());   // set via textContent below — emoji, not eicon()'s <svg>
       const row=$('pg-row-'+cid);if(row){let el=row.querySelector('.'+sv);if(!el){el=document.createElement('span');el.className=sv;const sp=row.querySelector('.pgc-foot-sp');if(sp&&sp.parentNode)sp.parentNode.insertBefore(el,sp.nextSibling);}el.textContent=txt;}}
     try{if(typeof renderOverview==='function')renderOverview();}catch(e){}}
   catch(e){toast('Could not save — '+((e&&e.message)||'error'),true);}
@@ -21129,7 +21130,6 @@ const GUIDES=[
  {key:'training',icon:'🏋️',title:'Training',what:'Your programme — split, phases, and each day’s exercises.',how:['Open a training day to see its exercises.','Tap '+eicon('play')+' on an exercise for a video tutorial and coaching cues.','Tap “▶ Start / log” to record your session as you train.'],tip:'The “Your performance” card tracks your best lifts over time.'},
  {key:'workout',icon:'⏱️',title:'Logging a workout',what:'Record your actual sets, reps and weight during your session.',how:['Type the reps and weight for each set; tap ○ to mark it done.','Add or remove sets, or ⇄ replace an exercise with another.','Slide the completion bar at the end and tap Finish to save.'],tip:'Your estimated 1-rep max updates automatically as you log.'},
  {key:'availability',icon:'🗓️',title:'Availability &amp; PT sessions',what:'Tell your coach when you’re free — and book next week’s PT sessions.',how:['<b>PT sessions — next week:</b> tick the locations you can get to, add the time windows you could make each day, then send them to your coach.','Once your coach builds the week, your sessions appear at the top of that card with the day, time and place.','Below that, set your usual weekly free time and any one-off changes, then Save.'],tip:'Give wider windows than you need — the more you offer, the more likely you get the session times you want.'},
- {key:'time',icon:'🕘',title:'Time Management',what:'Plan your week and priorities in the planner.',how:['Open the planner to lay out your week.','Use the full-screen view for easier scheduling.'],tip:'It syncs with your coach.'},
  {key:'goals',icon:'🎯',title:'Goals & Milestones',what:'The targets you’re working toward, set with your coach.',how:['See each goal, its target and deadline.','Log measurements against a goal to watch your progress.'],tip:'Small milestones keep the big goal feeling reachable.'},
  {key:'checkins',icon:'📝',title:'Weekly Check-ins',what:'Your weekly report to your coach, plus optional call booking.',how:['Fill in weight, energy, compliance and how the week went.','Attach progress photos if you like.','Book a call when you need one.'],tip:'Submit every week — it’s how your plan gets fine-tuned.'},
  {key:'habits',icon:'🧭',title:'Habits & Challenges',what:'Daily habits and challenges that build consistency.',how:['Tick habits off as you complete them each day.','Follow the challenge steps your coach sets.'],tip:'Habits are the foundation — nail these first.'},
@@ -23409,7 +23409,7 @@ async function bdRenderMsgs(){
   host.innerHTML=inbox.map(t=>'<button class="bd-inbox-item'+(t.unread?' unread':'')+'" onclick="bdMessage(\''+t.other+'\',\''+esc(t.name).replace(/'/g,"\\'")+'\')">'+
     '<span class="chat-list-avatar">'+esc(bdEmojiAvatar(t.name))+'</span>'+
     '<span class="chat-list-main"><span class="chat-list-top"><span class="chat-list-name">'+esc(t.name)+'</span><span class="chat-list-when">'+esc(fmtDT(t.last_at))+'</span></span>'+
-    '<span class="chat-list-prev">'+((t.last_from===(SESSION&&SESSION.id))?'You: ':'')+esc((t.last_text||''+eicon('clip')+' attachment').slice(0,60))+'</span></span>'+
+    '<span class="chat-list-prev">'+((t.last_from===(SESSION&&SESSION.id))?'You: ':'')+esc((t.last_text||'📎 attachment').slice(0,60))+'</span></span>'+
     (t.unread?'<span class="chat-list-unread">'+t.unread+'</span>':'<span class="chat-list-chev">›</span>')+'</button>').join('');
 }
 function bdRenderThread(){
@@ -23482,7 +23482,7 @@ async function bdaRenderThreads(){const list=$('bda-thread-list'),open=$('bda-th
   threads.sort((a,b)=>(b.last_at||'').localeCompare(a.last_at||''));
   if(list)list.innerHTML=threads.map(t=>'<div class="bd-adm-thread" onclick="bdaOpenThread(\''+t.thread_id+'\',\''+esc((t.a_name||'')+' ⇄ '+(t.b_name||'')).replace(/'/g,"\\'")+'\')">'+
     '<div class="bd-adm-names">'+esc(t.a_name||'?')+' <span style="color:var(--muted)">⇄</span> '+esc(t.b_name||'?')+' <span class="bd-pill" style="margin-left:auto">'+t.count+' msg</span></div>'+
-    '<div class="bd-adm-last">'+esc(fmtDT(t.last_at))+' — '+esc((t.last_text||''+eicon('clip')+' attachment').slice(0,80))+'</div></div>').join('');
+    '<div class="bd-adm-last">'+esc(fmtDT(t.last_at))+' — '+esc((t.last_text||'📎 attachment').slice(0,80))+'</div></div>').join('');
 }
 async function bdaOpenThread(tid,title){const list=$('bda-thread-list'),open=$('bda-thread-open'),body=$('bda-thread-body'),ttl=$('bda-thread-title');
   if(list)list.classList.add('hidden');if(open)open.classList.remove('hidden');if(ttl)ttl.textContent=title;
@@ -23913,7 +23913,8 @@ async function renderChatThread(){const body=$('chat-body');if(!body||!SESSION)r
   try{await chatLoadMeta(msgs,chatCtx(),body);}catch(e){}
   chatRenderSmart('chat-body',msgs,grp,mineFn);chatBindScroll();chatBindMenu('chat-body');chatRenderReplyBar(chatCtx());chatStartLive();}
 async function chatSend(){const inp=$('chat-text');const t=(inp.value||'').trim();let media=PEND.client||null;if(!t&&!media)return;
-  if(CHAT_CLIENT_GROUP===ALL_GROUP_ID&&!(typeof ADMIN_OK!=='undefined'&&ADMIN_OK)&&t&&chatBlockedWord(t)){chatAllMembersBlockPop();return;}   // block personal/membership matters in the community group (input kept so they can move it to their coach chat)
+  if(!CHAT_BLOCK_OVERRIDE&&CHAT_CLIENT_GROUP===ALL_GROUP_ID&&!(typeof ADMIN_OK!=='undefined'&&ADMIN_OK)&&t&&chatBlockedWord(t)){chatAllMembersBlockPop();return;}   // block personal/membership matters in the community group (input kept so they can move it to their coach chat); 'Send anyway' sets the one-shot override
+  CHAT_BLOCK_OVERRIDE=false;   // consume the one-shot bypass
   if(media&&media.uploading){toast('File still uploading — one sec…',true);return;}inp.value='';chatGrow(inp);const ep=$('chat-emoji-pop');if(ep)ep.classList.add('hidden');PEND.client=null;renderPendPreview('client');
   if(CHAT_REPLY){media=Object.assign({},media||{},{reply:CHAT_REPLY});CHAT_REPLY=null;chatRenderReplyBar(chatCtx());}
   try{if(CHAT_CLIENT_GROUP)await DB.sendGroupMessage(CHAT_CLIENT_GROUP,t,media);else await DB.sendMessage(SESSION.id,t,media);await renderChatThread();}catch(e){toast('Could not send',true);}}
@@ -24169,8 +24170,10 @@ const ALL_GROUP_NAME='S2S Fit — All Members';
 let ALLGRP_SYNCING=false;
 function isAllMembersGroup(g){return !!(g&&g.id===ALL_GROUP_ID);}
 /* ---- All-Members group word filter: keep personal / membership / billing matters out of the shared community group and route them to the client's private coach chat ---- */
-const ALLMEM_BLOCK_WORDS=['cancel','refund','unsubscribe','terminate','quit','on hold','hold my','put on hold','freeze my','pause my membership','pause my account','stop my membership','end my membership','leave the program','leave the gym','complaint','complain','billing','overcharged','charged me','money back','struggling','private matter','personal matter','buddy request','gym buddy request','find a buddy','need a buddy','want a buddy','looking for a buddy','buddy match','join the challenge','enter the challenge','sign up for the challenge','challenge problem','challenge issue'];
-function chatBlockedWord(t){const s=String(t||'').toLowerCase().replace(/[^a-z0-9\s]/g,' ').replace(/\s+/g,' ').trim();return ALLMEM_BLOCK_WORDS.find(w=>s.indexOf(w)>=0)||'';}
+const ALLMEM_BLOCK_WORDS=['cancel my','cancel membership','cancellation','refund','unsubscribe','i quit','want to quit','going to quit','quit the program','quit my membership','terminate my','on hold','put on hold','hold my membership','hold my account','freeze my','pause my membership','pause my account','stop my membership','end my membership','leave the program','leave the gym','complaint','billing','overcharged','charged me','money back','private matter','personal matter'];
+let CHAT_BLOCK_OVERRIDE=false;   // one-shot: 'Send anyway' bypasses the All-Members word filter for the next send only
+// Whole-word / whole-phrase match (pad with spaces so 'quit' never fires inside 'quite', 'cancel my' never inside 'cancelled my flight', etc.)
+function chatBlockedWord(t){const s=' '+String(t||'').toLowerCase().replace(/[^a-z0-9\s]/g,' ').replace(/\s+/g,' ').trim()+' ';return ALLMEM_BLOCK_WORDS.find(w=>s.indexOf(' '+w+' ')>=0)||'';}
 function chatAllMembersBlockPop(){
   let ov=document.getElementById('amblk-ov');if(ov)ov.remove();
   ov=document.createElement('div');ov.id='amblk-ov';
@@ -24179,12 +24182,13 @@ function chatAllMembersBlockPop(){
     '<div style="margin-bottom:6px;display:flex;justify-content:center">'+svgIcon('lock')+'</div>'+
     '<div style="font-family:var(--disp);font-weight:800;font-size:19px;margin:4px 0 8px">Let’s keep this private</div>'+
     '<div style="font-size:13.5px;color:var(--muted);line-height:1.55;margin-bottom:16px">This looks like a personal matter (membership, billing or something you’re working through). The <b>All Members</b> group is a shared community space — please message your coach directly and they’ll help you personally.</div>'+
-    '<div style="display:flex;gap:8px"><button class="btn solid" style="flex:1" onclick="chatBlockGoCoach()">Message my coach</button><button class="btn" style="flex:1" onclick="chatBlockClose()">Back</button></div></div>';
+    '<div style="display:flex;flex-direction:column;gap:8px"><button class="btn solid" onclick="chatBlockGoCoach()">Message my coach</button><button class="btn" onclick="chatBlockSendAnyway()">Send anyway</button><button class="btn" style="background:transparent;border:0;color:var(--muted)" onclick="chatBlockClose()">Back</button></div></div>';
   ov.addEventListener('click',function(e){if(e.target===ov)chatBlockClose();});
   document.body.appendChild(ov);
 }
 function chatBlockClose(){const ov=document.getElementById('amblk-ov');if(ov)ov.remove();}
 function chatBlockGoCoach(){chatBlockClose();try{clientOpenThread(null);}catch(e){}}   // null gid = the client's own private coach thread
+function chatBlockSendAnyway(){chatBlockClose();CHAT_BLOCK_OVERRIDE=true;try{chatSend();}catch(e){CHAT_BLOCK_OVERRIDE=false;}}   // false positive escape hatch — send the message to the group as-is (one-shot bypass)
 /* Reconciles the all-members group's member list to = every non-archived client. Admin-only (only an admin token may saveGroup).
    Writes ONLY when something changed, so it's cheap to call on load. Keeps a coach-renamed title + original created_at. */
 async function ensureAllMembersGroup(force){
@@ -25646,31 +25650,7 @@ function edClimbPushProfile(){
     const f=$('ed-climb-frame'); if(f&&f.contentWindow&&f.getAttribute('srcdoc'))f.contentWindow.postMessage({type:'climb:profile',profile:cp},'*');
   }catch(e){}
 }
-/* Open the embedded Priority Planner's own admin panel (coach is already authenticated here). */
-function openPlannerAdmin(){
-  // hide the admin overlay WITHOUT refreshAfterAdmin() (that re-enters the portal at the plan tab)
-  $('admin').classList.remove('open');$('admin-gate').classList.remove('open');
-  $('login').classList.add('hidden');$('portal').classList.remove('hidden');
-  document.querySelectorAll('[data-sec]').forEach(b=>b.classList.toggle('active',b.dataset.sec==='time'));
-  CUR_SECTION='time';curView='time';showViewOnly('calendar');loadPlanner();window.scrollTo(0,0);
-  // The embedded planner initialises asynchronously; re-assert its admin a few times
-  // so a late init can't drop us back to the planner's normal (preview) screen.
-  let waited=0,asserts=0;
-  const timer=setInterval(()=>{
-    const w=($('planner-frame')||{}).contentWindow;
-    if(w&&typeof w.s2sOpenAdmin==='function'){try{w.s2sOpenAdmin();}catch(e){}asserts++;if(asserts>=5)clearInterval(timer);}
-    else{waited+=300;if(waited>=9000){clearInterval(timer);if(!asserts)toast('Planner still loading — open Time Management, then try again',true);}}
-  },300);
-}
-/* Open the planner full-screen in its own tab (better on phones), client already filled in. */
-function openPlannerFullscreen(){
-  if(PLANNER_URL){window.open(plannerSrc(),'_blank','noopener');return;}
-  if(!PLANNER_HTML){toast('Planner not available',true);return;}
-  const w=window.open('','_blank');
-  if(!w){toast('Allow pop-ups to open the planner full screen',true);return;}
-  try{w.document.open();w.document.write(injectPlannerIdentity(PLANNER_HTML));w.document.close();}
-  catch(e){toast('Could not open full screen',true);}
-}
+/* openPlannerAdmin / openPlannerFullscreen removed — Priority Planner (Time Management) retired; no callers remained. */
 /* Auto-fill the embedded planner with the signed-in client so it skips its own login. */
 function injectPlannerIdentity(html,client){
   const c=client||SESSION||{};
@@ -25773,7 +25753,7 @@ function closeIngredientReq(){$('ingredient-modal').classList.remove('open');}
 async function submitIngredientReq(){
   const name=$('ing-name').value.trim();if(!name){toast('Enter the food name',true);return;}
   if(IREQ_BUSY)return;
-  const note=$('ing-note').value.trim();const msg=''+eicon('fork')+' Ingredient request: '+name+(note?' — '+note:'');
+  const note=$('ing-note').value.trim();const msg='🥗 Ingredient request: '+name+(note?' — '+note:'');   // stored message is shown via esc() (chat/issues/notifs) — must be an emoji glyph, never eicon()'s <svg>
   // always record the request for the coach (tracked even if the client adds it)
   try{await DB.addIssue({client_id:SESSION.id,client_name:SESSION.name||'',client_email:SESSION.email,message:msg});}catch(e){}
   try{await DB.addAudit({client_id:SESSION.id,actor:SESSION.email,action:'Requested ingredient',detail:name});}catch(e){}
@@ -26311,7 +26291,7 @@ async function renderFlagList(){
   const host=$('flag-list');if(!host||!SESSION)return;
   let list=[];try{list=await DB.listIssues(SESSION.id);}catch(e){}
   if(!list.length){host.innerHTML='<div class="small" style="color:var(--muted)">No issues raised yet.</div>';return;}
-  host.innerHTML=list.slice(0,8).map(i=>'<div style="border-top:1px solid var(--border);padding:8px 0"><div style="font-size:13.5px;line-height:1.5">'+esc(i.message)+'</div><div class="small" style="color:var(--muted)">'+esc(fmtDT(i.created_at))+' · '+(i.status==='resolved'?'<span style="color:var(--good)">resolved ✓</span>':'<span style="color:var(--gold,#f5c842)">open</span>')+'</div></div>').join('');
+  host.innerHTML=list.slice(0,8).map(i=>'<div style="border-top:1px solid var(--border);padding:8px 0"><div style="font-size:13.5px;line-height:1.5">'+esc(issueMsg(i.message))+'</div><div class="small" style="color:var(--muted)">'+esc(fmtDT(i.created_at))+' · '+(i.status==='resolved'?'<span style="color:var(--good)">resolved ✓</span>':'<span style="color:var(--gold,#f5c842)">open</span>')+'</div></div>').join('');
 }
 function renderReminder(){
   // Inline banner mirrors an unresolved reminder; the popup is the primary prompt (maybeShowReminder).
@@ -26338,7 +26318,7 @@ async function renderMyIssues(){
   try{const list=await DB.listIssues(SESSION.id);const host=$('my-issues');if(!host)return;
     if(!list.length){host.innerHTML='';return;}
     host.innerHTML='<div class="eyebrow" style="margin-bottom:8px">Your flags</div>'+list.slice(0,5).map(i=>{const dur=fmtDuration(i.created_at,i.resolved_at);
-      return '<div class="issue'+(i.status==='resolved'?' resolved':'')+'"><div class="top"><span class="pill '+(i.status==='resolved'?'good':'warn')+'">'+(i.status==='resolved'?'Resolved':'Open')+'</span><span class="small">'+fmtDT(i.created_at)+(i.status==='resolved'&&dur?' · resolved in '+dur:'')+'</span></div><div class="msg">'+esc(i.message)+'</div></div>';}).join('');
+      return '<div class="issue'+(i.status==='resolved'?' resolved':'')+'"><div class="top"><span class="pill '+(i.status==='resolved'?'good':'warn')+'">'+(i.status==='resolved'?'Resolved':'Open')+'</span><span class="small">'+fmtDT(i.created_at)+(i.status==='resolved'&&dur?' · resolved in '+dur:'')+'</span></div><div class="msg">'+esc(issueMsg(i.message))+'</div></div>';}).join('');
   }catch(e){}
 }
 async function maybeShowResolvedIssue(){
@@ -26351,7 +26331,7 @@ async function maybeShowResolvedIssue(){
     if(!fresh.length)return;
     fresh.sort((a,b)=>((a.resolved_at||'')<(b.resolved_at||'')?1:-1));
     const it=fresh[0],dur=fmtDuration(it.created_at,it.resolved_at);
-    $('issue-modal-msg').innerHTML='Your coach resolved the issue you flagged'+(dur?' in <b style="color:var(--text)">'+esc(dur)+'</b>':'')+':<br><span style="color:var(--muted)">“'+esc(it.message)+'”</span>';
+    $('issue-modal-msg').innerHTML='Your coach resolved the issue you flagged'+(dur?' in <b style="color:var(--text)">'+esc(dur)+'</b>':'')+':<br><span style="color:var(--muted)">“'+esc(issueMsg(it.message))+'”</span>';
     $('issue-modal').classList.add('open');
     fresh.forEach(i=>seen[i.id]=1);try{localStorage.setItem('s2s_issue_seen_'+SESSION.id,JSON.stringify(seen));}catch(e){}
   }catch(e){}
@@ -27041,7 +27021,7 @@ function renderOverviewTable(){
       const cRem=r.cRemStatus==='open'?'<span class="pill warn" title="'+esc(r.cRemMsg||'')+'">'+(r.cRemSeen?'seen':'sent')+'</span>':(r.cRemStatus==='resolved'?'<span class="pill good">done</span>':'<span class="funit">—</span>');
       const lc=r.lastCall;const lcNote=lc?((lc.outcome||lc.purpose||lc.actions||'').trim()):'';
       const lastCall=lc?('<span class="pill'+(lc.answered==='no'?' crit':'')+'">'+(lc.answered==='no'?''+eicon('ban')+' ':''+eicon('phone')+' ')+esc(callFmtDT(lc.call_at))+'</span>'+(lc.handled_by?' <span class="funit">by '+esc(lc.handled_by)+'</span>':'')+(lcNote?'<div class="small" style="margin-top:2px;white-space:normal">'+esc(lcNote.length>140?lcNote.slice(0,140)+'…':lcNote)+'</div>':'')):'<span class="funit">—</span>';
-      const tlTitle={green:''+eicon('dotgreen')+' Safe / on track — click to change',yellow:''+eicon('dotyellow')+' At some risk — click to change',red:''+eicon('dotred')+' At risk of quitting — click to change'}[r.traffic]||''+eicon('dotwhite')+' Set risk status (click): green → yellow → red';
+      const tlTitle={green:'🟢 Safe / on track — click to change',yellow:'🟡 At some risk — click to change',red:'🔴 At risk of quitting — click to change'}[r.traffic]||'⚪ Set risk status (click): green → yellow → red';   // goes into a title="" attribute — emoji, not eicon()'s <svg>
       const tlDot='<span class="tl-dot '+(r.traffic?('tl-'+r.traffic):'tl-none')+'" title="'+tlTitle+'" onclick="ovCycleTraffic(event,\''+r.id+'\')"></span>';
       const dwu=(function(){if(!r.startDate)return '';const d=Math.floor((new Date(todayISO()+'T00:00:00')-new Date(String(r.startDate).slice(0,10)+'T00:00:00'))/86400000);if(d<0)return '';const wn=(typeof pgWeekNumber==='function')?pgWeekNumber(r.startDate):(Math.floor(d/7)+1);return '<span class="pill" style="background:rgba(74,158,232,.12);color:var(--prot);border-color:rgba(74,158,232,.35);margin-left:6px" title="With us since '+esc(fmtDate(r.startDate))+'">📅 Week '+wn+' · '+d+'d</span>';})();
       const wp=r.weekProg,wpSt=wp?pgStatusMeta(pgData(wp).status):null,wpUpd=wp?(wp.note||pgData(wp).update||''):'';
@@ -29559,7 +29539,8 @@ function copyCallMsg(){const t=$('call-msg-text');if(!t)return;t.focus();t.selec
 /* ---- call-log summary: a clean copy-paste block generated when a call is saved ---- */
 function callSummaryText(r){
   if(!r)return '';
-  const dirL=r.direction==='inbound'?''+eicon('inbox')+' Inbound':''+eicon('outbox')+' Outbound';
+  const dirL=r.direction==='inbound'?'📥 Inbound':'📤 Outbound';   // plain-text summary (textarea+clipboard) — must use an emoji glyph, never eicon()'s <svg>
+
   const ansL=({yes:''+'📞'+' Picked up',no:''+'🚫'+' Not picked up',scheduled:''+'📅'+' Scheduled'})[r.answered]||r.answered||'—';
   const stL=({positive:''+'🟢'+' Positive',neutral:''+'⚪'+' Neutral',concern:''+'🔴'+' Needs attention'})[r.status]||r.status||'—';
   const L=[];
@@ -29895,10 +29876,11 @@ async function renderIssuesAdmin(){
   host.innerHTML=(show.length?show.map(i=>
     '<div class="issue '+issueFlagClass(i.created_at)+'"><div class="top">'+issueKindChip(i)+'<span class="who">'+esc(i.client_name||i.client_email||'Client')+'</span>'+issueTimerHTML(i.created_at)+'<div style="flex:1"></div>'+
     '<button class="btn-sm" onclick="openClientFromIssue(\''+i.client_id+'\')">Open client</button><button class="btn-sm solid" onclick="resolveIssue(\''+i.id+'\')">Mark fixed ✓</button>'+
-    '</div><div class="msg">'+esc(i.message)+'</div></div>').join(''):'<div class="empty">No open issues right now '+eicon('celebrate')+'</div>')+
+    '</div><div class="msg">'+esc(issueMsg(i.message))+'</div></div>').join(''):'<div class="empty">No open issues right now '+eicon('celebrate')+'</div>')+
     (open.length>6?'<div class="small" style="margin-top:8px">+'+(open.length-6)+' more open — open “All issues”.</div>':'');
   startIssueTimers();
 }
+function issueMsg(s){return String(s||'').replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi,'').replace(/\s{2,}/g,' ').trim();}   // strip any eicon() <svg> baked into an older stored message so it never shows as raw markup
 function issueKind(i){const m=(i.message||'');const k=i.kind||'';
   if(k==='swap'||/🔁|swap request/i.test(m))return {cls:'ik-swap',label:''+eicon('repeat')+' Swap'};
   if(k==='comment'||/💬|diet comment/i.test(m))return {cls:'ik-comment',label:''+eicon('chat')+' Comment'};
@@ -29936,7 +29918,7 @@ async function renderAllIssues(){
   host.innerHTML=all.map(i=>{const dur=fmtDuration(i.created_at,i.resolved_at);
     return '<div class="issue'+(i.status==='resolved'?' resolved':(' '+issueFlagClass(i.created_at)))+'"><div class="top">'+issueKindChip(i)+'<span class="who">'+esc(i.client_name||i.client_email||'Client')+'</span>'+(i.status!=='resolved'?issueTimerHTML(i.created_at):'')+'<div style="flex:1"></div>'+
       '<button class="btn-sm" onclick="openClientFromIssue(\''+i.client_id+'\')">Open client</button>'+(i.status!=='resolved'?'<button class="btn-sm solid" onclick="resolveIssueAll(\''+i.id+'\')">Mark fixed ✓</button>':'')+'</div>'+
-      '<div class="msg">'+esc(i.message)+'</div>'+
+      '<div class="msg">'+esc(issueMsg(i.message))+'</div>'+
       '<div class="small" style="margin-top:6px">🕓 Requested '+fmtDT(i.created_at)+(i.resolved_at?' · '+eicon('check')+' Resolved '+fmtDT(i.resolved_at)+(dur?' · took '+dur:''):' · still open')+'</div></div>';}).join('');
   startIssueTimers();
 }
@@ -30792,7 +30774,7 @@ function edRenderTraining(){
     '<div class="row">'+
       '<div class="field"><label class="lab">Goal</label><input value="'+esc(P.goal||'')+'" oninput="edTrProg(\'goal\',this.value)" placeholder="e.g. Build a bigger frame"></div>'+
       '<div class="field" style="max-width:150px"><label class="lab">Program duration</label><input value="'+esc(P.duration||'')+'" oninput="edTrProg(\'duration\',this.value)" placeholder="e.g. 8 Weeks"></div>'+
-      '<div class="field" style="max-width:180px"><label class="lab">Revision date</label><input type="date" id="ed-remind-date" value="'+esc((edPlan.team_reminder||{}).date||'')+'" oninput="edPlan.team_reminder=edPlan.team_reminder||{};edPlan.team_reminder.date=this.value"></div></div>'+
+      '<div class="field" style="max-width:180px"><label class="lab">Revision date</label><input type="date" id="ed-remind-date-tr" value="'+esc((edPlan.team_reminder||{}).date||'')+'" oninput="edPlan.team_reminder=edPlan.team_reminder||{};edPlan.team_reminder.date=this.value;var _m=document.getElementById(\'ed-remind-date\');if(_m)_m.value=this.value;"></div></div>'+
     '<div class="field" style="flex:1 1 100%"><label class="lab">Progressive overload</label><textarea rows="2" oninput="edTrProg(\'progressive\',this.value)" placeholder="e.g. Strength – Focus – Load Dominant / Hypertrophy – DPP">'+esc(P.progressive||'')+'</textarea></div>'+
     '<p class="small" style="margin:2px 0 0">The revision date flags this client in the dashboard (Revision column) when due.</p>'+
     '</div></div>';
@@ -30946,7 +30928,7 @@ function edRenderAlloc(){
     cell('Priority calendar',nEv>0,a.calendar,nEv?nEv+' event(s)':'')+'</div>';
   const rd=edPlan.team_reminder.date||'',overdue=rd&&rd<=todayISO();
   h+='<div class="divider"></div><div class="uline">Revision — when to revisit this plan'+(overdue?' <span class="pill crit" style="margin-left:6px">due</span>':'')+'</div>'+
-    '<div class="row" style="align-items:flex-end;margin-top:8px"><div class="field" style="max-width:190px"><label class="lab">Revision date</label><input type="date" id="ed-remind-date" value="'+esc(rd)+'" onchange="edCalSyncFromInput()"></div>'+
+    '<div class="row" style="align-items:flex-end;margin-top:8px"><div class="field" style="max-width:190px"><label class="lab">Revision date</label><input type="date" id="ed-remind-date" value="'+esc(rd)+'" onchange="edCalSyncFromInput(this.value)"></div>'+
     '<div class="field"><label class="lab">Reason / note (team-only)</label><input id="ed-remind-note" value="'+esc(edPlan.team_reminder.note||'')+'" placeholder="e.g. Reassess macros after 4 weeks"></div></div>'+
     '<p class="small">When the date arrives, this client is flagged in the dashboard (Revision column + Revisions-due filter) so the team knows to update the plan. Never shown to the client.</p>'+
     '<div class="uline" style="margin-top:14px">Allocation &amp; revision calendar</div><p class="small" style="margin:4px 0 8px">Dots show when each area was set up. Tap any day to set or move the revision date.</p><div id="ed-alloc-cal"></div>';
@@ -30971,8 +30953,8 @@ function edRenderAllocCal(){
     '<div class="cal-dows">'+['Mo','Tu','We','Th','Fr','Sa','Su'].map(x=>'<div>'+x+'</div>').join('')+'</div><div class="cal-grid">'+cells+'</div>'+legend;
 }
 function edCalNav(n){const y=+ED_CAL_MONTH.slice(0,4),m=+ED_CAL_MONTH.slice(5,7);const d=new Date(y,m-1+n,1);ED_CAL_MONTH=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');edRenderAllocCal();}
-function edCalPick(iso){edPlan.team_reminder=edPlan.team_reminder||{};edPlan.team_reminder.date=iso;const inp=$('ed-remind-date');if(inp)inp.value=iso;edRenderAllocCal();toast('Revision date set to '+fmtDate(iso));}
-function edCalSyncFromInput(){const v=($('ed-remind-date')||{}).value||'';edPlan.team_reminder=edPlan.team_reminder||{};edPlan.team_reminder.date=v;if(v)ED_CAL_MONTH=v.slice(0,7);edRenderAllocCal();}
+function edCalPick(iso){edPlan.team_reminder=edPlan.team_reminder||{};edPlan.team_reminder.date=iso;const inp=$('ed-remind-date');if(inp)inp.value=iso;const tr=$('ed-remind-date-tr');if(tr)tr.value=iso;edRenderAllocCal();toast('Revision date set to '+fmtDate(iso));}
+function edCalSyncFromInput(val){const v=(typeof val==='string')?val:(($('ed-remind-date')||{}).value||'');edPlan.team_reminder=edPlan.team_reminder||{};edPlan.team_reminder.date=v;const tr=$('ed-remind-date-tr');if(tr)tr.value=v;const al=$('ed-remind-date');if(al&&al.value!==v)al.value=v;if(v)ED_CAL_MONTH=v.slice(0,7);edRenderAllocCal();}
 
 /* ═══════════ ADMIN EDITOR · tabs + per-client section visibility ═══════════ */
 let ED_TAB='client';
@@ -32059,7 +32041,7 @@ async function savePlan(){
   if(((edPlan.milestones||{}).goals||[]).length&&!edPlan.alloc.goals)edPlan.alloc.goals=nowISO;
   const _tr=edPlan.training||{};if(((_tr.days||[]).length||(_tr.phases||[]).length||(_tr.startPoint||'').trim()||(_tr.split||'').trim())&&!edPlan.alloc.training)edPlan.alloc.training=nowISO;
   if(((edPlan.calendar||{}).events||[]).length&&!edPlan.alloc.calendar)edPlan.alloc.calendar=nowISO;
-  const teamReminder={date:($('ed-remind-date')?$('ed-remind-date').value:((edPlan.team_reminder||{}).date||''))||'',note:($('ed-remind-note')?$('ed-remind-note').value.trim():((edPlan.team_reminder||{}).note||''))||''};
+  const teamReminder={date:((edPlan.team_reminder||{}).date||''),note:($('ed-remind-note')?$('ed-remind-note').value.trim():((edPlan.team_reminder||{}).note||''))||''};   // date comes from edPlan (both inputs keep it current) — no longer reads an id that was duplicated
   const plan={client_id:edClient.id,title:$('ed-title').value.trim()||'Diet Plan',
     dayTypes:edPlan.dayTypes,schedule:edPlan.schedule,supplements:edPlan.supplements,hydration:$('ed-hydration').value.trim(),
     profile,disclaimer:$('ed-disclaimer').value.trim(),notes:$('ed-notes').value.trim(),
@@ -32267,7 +32249,7 @@ const PUSH_CATALOG=[
   {id:'streak_milestone',g:'ret',pref:'streak',icon:'🥇',name:'Streak milestone',desc:'Celebrate 7 / 30 / 100-day streaks.',kind:'event',schedLabel:'On milestone',on:false,title:''+'🏅'+' {streak}-day streak!',body:"{streak} days straight, {name} — that's how results are built 🔥"},
   {id:'goal_progress',g:'ret',pref:'retention',icon:'🎯',name:'Goal progress nudge',desc:'"You\'re 80% to your goal — keep going."',kind:'event',schedLabel:'On threshold',on:false,title:''+'🎯'+' Almost there, {name}',body:"You're {pct}% of the way to your goal — the finish line is close!"},
   {id:'challenge',g:'ret',pref:'challenges',icon:'🏅',name:'Challenge updates',desc:'New live challenge, leaderboard moves, or "ends tomorrow".',kind:'event',schedLabel:'On event',on:false,title:''+'🏅'+' Challenge update',body:'{name}, {challenge} — tap to jump in.'},
-  {id:'birthday',g:'ret',pref:'retention',icon:'🎂',name:'Birthday / anniversary',desc:'Birthday wish + "X months with S2S".',kind:'sched',schedLabel:'On date',on:false,title:'🎂 Happy birthday, {name}!',body:'Wishing you a brilliant day from the whole S2S team '+eicon('celebrate')+''},
+  {id:'birthday',g:'ret',pref:'retention',icon:'🎂',name:'Birthday / anniversary',desc:'Birthday wish + "X months with S2S".',kind:'sched',schedLabel:'On date',on:false,title:'🎂 Happy birthday, {name}!',body:'Wishing you a brilliant day from the whole S2S team 🎉'},
   {id:'renewal',g:'ret',pref:'billing',icon:'💳',name:'Membership / renewal reminder',desc:'Heads-up before their plan renews or lapses.',kind:'sched',schedLabel:'Before expiry',on:false,title:''+'💳'+' Membership renewing soon',body:'{name}, your membership renews on {date} — reach out with any questions.'}
 ];
 /* client opt-out categories (grouped) — one toggle per category covers all notifications that use that pref key */
