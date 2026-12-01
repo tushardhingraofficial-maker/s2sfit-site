@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light" data-version="2026-12-01a">
+<html lang="en" data-theme="light" data-version="2026-12-02a">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -701,40 +701,44 @@ function reloadTasks(){var id=CUR&&CUR.id;if(!id)return;api('listAssignments',{c
 
 /* ========================= ACTION SHEETS ========================= */
 function sheet(html){
-  var m=document.createElement('div');m.className='cm-modal';m.onclick=function(e){if(e.target===m){sheetFitStop(m);m.remove();if(window._sheet===m)window._sheet=null;}};
-  m.innerHTML='<div class="cm-sheet">'+html+'</div>';document.body.appendChild(m);window._sheet=m;sheetFitStart(m);return m;
+  var m=document.createElement('div');m.className='cm-modal';m.onclick=function(e){if(e.target===m){vpFitStop(m);m.remove();if(window._sheet===m)window._sheet=null;}};
+  m.innerHTML='<div class="cm-sheet">'+html+'</div>';document.body.appendChild(m);window._sheet=m;vpFitStart(m,'.cm-sheet');return m;
 }
-function closeSheet(){if(window._sheet){sheetFitStop(window._sheet);window._sheet.remove();window._sheet=null;}}
-/* Keep action sheets above the on-screen keyboard. iOS/WebView doesn't shrink the layout
-   viewport when the keyboard opens, so a bottom-anchored fixed sheet slides under it while
-   typing ("takes me down off the screen"). Pin the overlay to the visual viewport (the
-   keyboard-free area) while a field is focused, and scroll the focused input into view. */
-function sheetFitStart(m){
+function closeSheet(){if(window._sheet){vpFitStop(window._sheet);window._sheet.remove();window._sheet=null;}}
+/* Keep any fixed text overlay (action sheets, uiPrompt dialogs) above the on-screen keyboard.
+   iOS/WebView doesn't shrink the layout viewport when the keyboard opens, so a fixed overlay's
+   inputs/buttons slide under it while typing ("screen goes down"). While a field is focused we
+   pin the overlay to the visual viewport (the keyboard-free area) and scroll the field into view;
+   when the keyboard closes we revert to the CSS layout. childSel = the scrollable inner box. */
+function vpFitStart(ov,childSel){
   var vv=window.visualViewport;
   function apply(){
-    if(!document.body.contains(m)){sheetFitStop(m);return;}
-    var card=m.querySelector('.cm-sheet');
+    if(!document.body.contains(ov)){vpFitStop(ov);return;}
+    var card=childSel?ov.querySelector(childSel):null;
     var kb=vv?(window.innerHeight-vv.height):0;   /* ~keyboard height */
     if(vv&&kb>120){
-      m.style.top=vv.offsetTop+'px';m.style.height=vv.height+'px';m.style.bottom='auto';
-      if(card)card.style.maxHeight=(vv.height-8)+'px';
+      ov.style.top=vv.offsetTop+'px';ov.style.height=vv.height+'px';ov.style.bottom='auto';
+      if(card){card.style.maxHeight=(vv.height-8)+'px';card.style.overflowY='auto';}
     }else{
-      m.style.top='';m.style.height='';m.style.bottom='';
-      if(card)card.style.maxHeight='';
+      ov.style.top='';ov.style.height='';ov.style.bottom='';
+      if(card){card.style.maxHeight='';card.style.overflowY='';}
     }
   }
-  m._sheetFit=apply;
+  ov._vpFit=apply;
   if(vv){try{vv.addEventListener('resize',apply);vv.addEventListener('scroll',apply);}catch(_){}}
-  m._sheetFocus=function(e){var t=e.target;if(!t||!(t.matches&&t.matches('input,textarea,select')))return;
+  ov._vpFocus=function(e){var t=e.target;if(!t||!(t.matches&&t.matches('input,textarea,select')))return;
     setTimeout(function(){try{t.scrollIntoView({block:'center',behavior:'smooth'});}catch(_){}},200);};
-  m.addEventListener('focusin',m._sheetFocus);
+  ov.addEventListener('focusin',ov._vpFocus);
 }
-function sheetFitStop(m){
-  if(!m)return;var vv=window.visualViewport;
-  if(vv&&m._sheetFit){try{vv.removeEventListener('resize',m._sheetFit);vv.removeEventListener('scroll',m._sheetFit);}catch(_){}}
-  if(m._sheetFocus)m.removeEventListener('focusin',m._sheetFocus);
-  m._sheetFit=null;m._sheetFocus=null;
+function vpFitStop(ov){
+  if(!ov)return;var vv=window.visualViewport;
+  if(vv&&ov._vpFit){try{vv.removeEventListener('resize',ov._vpFit);vv.removeEventListener('scroll',ov._vpFit);}catch(_){}}
+  if(ov._vpFocus)ov.removeEventListener('focusin',ov._vpFocus);
+  ov._vpFit=null;ov._vpFocus=null;
 }
+/* back-compat aliases (older call sites) */
+function sheetFitStart(m){return vpFitStart(m,'.cm-sheet');}
+function sheetFitStop(m){return vpFitStop(m);}
 function openLogWeight(){
   sheet('<h3>'+eicon('weight')+' Log weight — '+esc(CUR.name||'client')+'</h3>'+
     '<div class="row"><div class="field"><label>Weight (kg)</label><input id="lw-val" type="number" step="0.1" inputmode="decimal" placeholder="e.g. 78.4"></div>'+
@@ -1560,9 +1564,9 @@ function uiPrompt(o){o=o||{};return new Promise(function(resolve){
     (o.label?'<label class="uip-lab">'+esc(o.label)+'</label>':'')+
     (ml?'<textarea class="uip-in" rows="4"></textarea>':'<input class="uip-in" type="text">')+
     '<div class="uip-btns"><button class="uip-cancel" type="button">Cancel</button><button class="uip-ok" type="button">'+esc(o.ok||'OK')+'</button></div></div>';
-  document.body.appendChild(ov);
+  document.body.appendChild(ov);vpFitStart(ov,'.uip-box');
   var inp=ov.querySelector('.uip-in');inp.value=o.value||'';inp.setAttribute('placeholder',o.placeholder||'');
-  function done(val){try{ov.remove();}catch(e){}resolve(val);}
+  function done(val){try{vpFitStop(ov);ov.remove();}catch(e){}resolve(val);}
   ov.querySelector('.uip-cancel').onclick=function(){done(null);};
   ov.querySelector('.uip-ok').onclick=function(){done(inp.value);};
   ov.addEventListener('click',function(e){if(e.target===ov)done(null);});
