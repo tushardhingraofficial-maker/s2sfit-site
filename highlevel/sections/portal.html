@@ -6201,6 +6201,8 @@ textarea.annb-in{min-height:58px;resize:vertical}
               <button class="adash-navbtn" onclick="openIngLib()" title="Ingredient library — the master food + macro list the whole app uses. Import your list, add/edit ingredients &amp; macros, set diet type (veg / vegan / non-veg)."><svg class="nav-ic"><use href="#ic-bowl"/></svg> Ingredient library</button>
               <button class="adash-navbtn" onclick="openRecipeMod()" title="Moderate the shared community recipe book — review every recipe clients have added (macros, author, Smart vs personal) and remove anything inappropriate for everyone."><svg class="nav-ic"><use href="#ic-pot"/></svg> Recipes</button>
               <button class="adash-navbtn" onclick="openSL()" title="Strategy Call leads — who opened your VSL page, watched the video, downloaded the guide and sent their pre-call form, with a call-prep report for each" style="position:relative"><svg class="nav-ic"><use href="#ic-phone"/></svg> Strategy leads <span class="chat-badge hidden" id="sl-nav-badge" style="position:absolute;top:6px;right:8px"></span></button>
+              <button class="adash-navbtn" onclick="leadsOpen()" title="New leads from your apply form — their details, goal &amp; answers, hot/warm score and call status."><svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.5 2 12v6a2 2 0 002 2h16a2 2 0 002-2v-6l-3.5-6.5A2 2 0 0017 4H7a2 2 0 00-1.5 1.5z"/></svg> Leads <span id="leads-navbadge" class="rt-navbadge" style="display:none"></span></button>
+              <button class="adash-navbtn" onclick="leadBuilderOpen()" title="Edit the public apply-form questions &amp; branching, then publish them live."><svg class="nav-ic"><use href="#ic-edit"/></svg> Lead form</button>
               <button class="adash-navbtn" onclick="openChurn()" title="Churn &amp; retention — log client cancellations (reason, feedback, win-back actions), see why clients leave and how long they stay. Recording a cancellation archives the client; they stay off the list until you reactivate them."><svg class="nav-ic"><use href="#ic-trending-down"/></svg> Churn</button>
               <button class="adash-navbtn" id="bh-navbtn" onclick="openBH()" title="Business health (private)" style="display:none"><svg class="nav-ic"><use href="#ic-trending"/></svg> Business health</button>
               <button class="adash-navbtn" onclick="updAnnounce()" title="Announce an update — every client &amp; coach sees an in-app notice telling them what changed, so they refresh to the latest version."><svg class="nav-ic"><use href="#ic-megaphone"/></svg> Announce update</button>
@@ -8141,7 +8143,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-04xl';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-04xm';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -27198,7 +27200,7 @@ async function renderOverview(){
       phase:(function(){try{return effectivePhase(plan);}catch(e){return (plan&&plan.phase)||'Foundation';}})(),mcFlags:(function(){try{return plan?mcEvalClient(plan):[];}catch(e){return [];}})(),
       st:statusByC[c.id]||null};   // dp_client_status() row for this client (new dashboard columns + priority)
   }));
-  renderOverviewSummary();renderOverviewTable();try{rtBadge();}catch(e){}
+  renderOverviewSummary();renderOverviewTable();try{rtBadge();}catch(e){}try{leadsBadge();}catch(e){}
   try{mcWatchBadge();}catch(e){}
   try{rmtNavBadge();}catch(e){}
   try{refreshActivityBadge();}catch(e){}
@@ -33304,6 +33306,209 @@ async function rtAct(cid,action){
     var mm=document.getElementById('retention-modal');if(mm&&mm.classList.contains('open'))mm.innerHTML=retentionHTML();try{rtBadge();}catch(e){}
   }catch(e){toast('Could not update \u2014 try again',true);}}
 
+
+/* ===================== LEADS INBOX + LEAD-FORM BUILDER (apply.html → s2s-lead) ===================== */
+var LEADS=[], LEADS_FILTER='new', LEAD_EXP=null;
+var LEAD_QLBL={goal:'Goal',fat_amount:'Target loss',muscle_block:'Muscle blocker',training_now:'Training level',obstacle:'Obstacles',timeline:'Timeline'};
+var LEADS_DEMO=null;
+function leadApi(action,payload){
+  if(DB.mode!=='api'){   // demo / cloud-dev: keep a small in-memory store so the board + builder still work offline
+    LEADS_DEMO=LEADS_DEMO||{leads:[
+      {id:'d1',name:'Jess Taylor',phone:'0412 555 018',email:'jess@example.com',best_time:'Morning',goal:'Lose body fat',timeline:"I'm ready now",score:'hot',status:'new',booked:false,assigned_to:'',notes:'',created_at:new Date(Date.now()-14*60000).toISOString(),answers:{goal:'Lose body fat',fat_amount:'15 kg or more',training_now:'Train on and off',obstacle:'Time, Nutrition',timeline:"I'm ready now"}},
+      {id:'d2',name:'Marcus Lee',phone:'0433 555 207',email:'marcus@example.com',best_time:'Evening',goal:'Build muscle & strength',timeline:'Within the next month',score:'hot',status:'new',booked:false,assigned_to:'',notes:'',created_at:new Date(Date.now()-3*3600000).toISOString(),answers:{goal:'Build muscle & strength',muscle_block:'No clear program',training_now:'Train regularly but stuck',obstacle:'Don’t know what to do',timeline:'Within the next month'}},
+      {id:'d3',name:'Priya N.',phone:'0401 555 992',email:'priya@example.com',best_time:'Afternoon',goal:'Get fitter & healthier',timeline:'Just exploring for now',score:'warm',status:'called',booked:false,assigned_to:'',notes:'Left voicemail',created_at:new Date(Date.now()-26*3600000).toISOString(),answers:{goal:'Get fitter & healthier',training_now:'Brand new to it',obstacle:'Motivation / accountability',timeline:'Just exploring for now'}}
+    ], form:null};
+    var S=LEADS_DEMO;
+    if(action==='lead.list')return Promise.resolve(S.leads.slice());
+    if(action==='lead.update'){var r=S.leads.find(function(x){return x.id===payload.id;});if(r)Object.assign(r,payload.patch||{});return Promise.resolve([r]);}
+    if(action==='form.get')return Promise.resolve(S.form);
+    if(action==='form.save'){S.form=payload.def;return Promise.resolve(true);}
+    return Promise.resolve(null);
+  }
+  var url=API_URL.replace(/\/[^\/]+$/,'/s2s-lead');
+  var headers={'Content-Type':'application/json'};
+  if(SUPABASE_ANON_KEY){headers['apikey']=SUPABASE_ANON_KEY;headers['Authorization']='Bearer '+SUPABASE_ANON_KEY;}
+  return fetch(url,{method:'POST',headers,body:JSON.stringify(Object.assign({action,token:DB.token},payload||{}))})
+    .then(function(res){return res.json().then(function(j){if(!res.ok||(j&&j.error))throw new Error((j&&j.error)||(action+' failed ('+res.status+')'));return j&&j.data;});});
+}
+function leadAgo(iso){try{var s=Math.floor((Date.now()-new Date(iso))/1000);if(s<60)return 'just now';var m=Math.floor(s/60);if(m<60)return m+' min ago';var h=Math.floor(m/60);if(h<24)return h+' h ago';var d=Math.floor(h/24);return d+' d ago';}catch(e){return '';}}
+function leadCoachNames(){try{var c=(typeof SECTION_LIVE==='object'&&SECTION_LIVE&&SECTION_LIVE._coaches)||[];return c.map(function(x){return (x&&x.name)?x.name:String(x||'');}).filter(Boolean);}catch(e){return [];}}
+function leadsBadge(){
+  if(!(typeof ADMIN_OK!=='undefined'&&ADMIN_OK))return;
+  leadApi('lead.list',{limit:200}).then(function(rows){LEADS=rows||[];var n=LEADS.filter(function(l){return l.status==='new';}).length;
+    var b=document.getElementById('leads-navbadge');if(b){if(n>0){b.textContent=n;b.style.display='';}else b.style.display='none';}}).catch(function(){});
+}
+function leadsOpen(){
+  if(!(typeof ADMIN_OK!=='undefined'&&ADMIN_OK)){toast('Admins only',true);return;}
+  var m=document.getElementById('leads-modal');if(!m){m=document.createElement('div');m.id='leads-modal';m.className='annb-ov';document.body.appendChild(m);}
+  m.innerHTML='<div class="annb-card" style="max-width:600px"><div class="annb-head"><h3>📞 Leads — to call</h3><button class="annb-x" onclick="leadsClose()">×</button></div><div class="annb-body" id="leads-body"><div class="rt-empty">Loading…</div></div></div>';
+  m.classList.add('open');
+  leadApi('lead.list',{limit:300}).then(function(rows){LEADS=rows||[];leadsRender();}).catch(function(e){var b=document.getElementById('leads-body');if(b)b.innerHTML='<div class="rt-empty">Could not load leads — '+esc((e&&e.message)||'error')+'</div>';});
+}
+function leadsClose(){var m=document.getElementById('leads-modal');if(m)m.classList.remove('open');}
+function leadsFilter(f){LEADS_FILTER=f;leadsRender();}
+function leadsRender(){
+  var body=document.getElementById('leads-body');if(!body)return;
+  var nNew=LEADS.filter(function(l){return l.status==='new';}).length,
+      nHot=LEADS.filter(function(l){return l.status==='new'&&l.score==='hot';}).length,
+      nBooked=LEADS.filter(function(l){return l.status==='booked'||l.booked;}).length;
+  var view=LEADS.filter(function(l){
+    if(LEADS_FILTER==='all')return true;
+    if(LEADS_FILTER==='hot')return l.score==='hot'&&l.status!=='lost';
+    if(LEADS_FILTER==='booked')return l.status==='booked'||l.booked;
+    if(LEADS_FILTER==='lost')return l.status==='lost';
+    return l.status==='new';
+  });
+  var coaches=leadCoachNames();
+  var h='<div class="lead-kpis"><div class="lead-kpi hot"><div class="n">'+nNew+'</div><div class="k">New — to call</div></div>'+
+    '<div class="lead-kpi"><div class="n">'+nHot+'</div><div class="k">🔥 Hot &amp; new</div></div>'+
+    '<div class="lead-kpi"><div class="n">'+nBooked+'</div><div class="k">Booked</div></div>'+
+    '<div class="lead-kpi"><div class="n">'+LEADS.length+'</div><div class="k">Total</div></div></div>';
+  h+='<div class="lead-tabs">'+[['new','New'],['hot','🔥 Hot'],['all','All'],['booked','Booked'],['lost','Lost']].map(function(t){return '<button class="lead-tab'+(LEADS_FILTER===t[0]?' on':'')+'" onclick="leadsFilter(\''+t[0]+'\')">'+t[1]+'</button>';}).join('')+'</div>';
+  if(!view.length){h+='<div class="rt-empty">No leads here yet.</div>';}
+  view.forEach(function(l){
+    var badge=l.status==='booked'?'<span class="lead-badge booked">BOOKED</span>':l.status==='called'?'<span class="lead-badge called">CALLED</span>':l.status==='lost'?'<span class="lead-badge lost">LOST</span>':'<span class="lead-badge new">NEW</span>';
+    var score=l.score==='hot'?'<span class="lead-score hot">🔥 hot</span>':'<span class="lead-score warm">warm</span>';
+    var tags=[];if(l.goal)tags.push(l.goal);if(l.timeline)tags.push(l.timeline);
+    var contact=[l.phone?('<a href="tel:'+esc(l.phone)+'">'+esc(l.phone)+'</a>'):'',l.email?('<a href="mailto:'+esc(l.email)+'">'+esc(l.email)+'</a>'):'',l.best_time?('prefers '+esc(l.best_time)):''].filter(Boolean).join(' · ');
+    h+='<div class="lead-card">'+
+      '<div class="lead-top"><div><span class="lead-nm">'+esc(l.name||'(no name)')+'</span> '+score+'</div>'+badge+'</div>'+
+      '<div class="lead-sub">'+esc(leadAgo(l.created_at))+' · '+contact+'</div>'+
+      (tags.length?'<div class="lead-tags">'+tags.map(function(t){return '<span class="lead-tag">'+esc(t)+'</span>';}).join('')+(l.assigned_to?'<span class="lead-tag asg">👤 '+esc(l.assigned_to)+'</span>':'')+'</div>':'')+
+      '<div class="lead-acts">'+
+        '<button class="lead-mini'+(l.status==='called'?' on':'')+'" onclick="leadsAct(\''+l.id+'\',\'called\')">Called</button>'+
+        '<button class="lead-mini'+(l.status==='booked'?' on':'')+'" onclick="leadsAct(\''+l.id+'\',\'booked\')">Booked</button>'+
+        '<button class="lead-mini ghost" onclick="leadsAct(\''+l.id+'\',\'lost\')">Lost</button>'+
+        (coaches.length?'<select class="lead-assign" onchange="leadsAssign(\''+l.id+'\',this.value)"><option value="">Assign…</option>'+coaches.map(function(c){return '<option'+(l.assigned_to===c?' selected':'')+'>'+esc(c)+'</option>';}).join('')+'</select>':'')+
+        '<button class="lead-mini ghost" onclick="leadExpand(\''+l.id+'\')">'+(LEAD_EXP===l.id?'Hide':'Answers')+' ▾</button>'+
+      '</div>'+
+      (LEAD_EXP===l.id?leadAnswersHTML(l):'')+
+      '</div>';
+  });
+  h+='<div class="rt-foot">Leads come straight from your apply form. A lead is saved the moment they submit details — even if they never book. Call the “new” ones first; booked leads have a strategy call locked in.</div>';
+  body.innerHTML=h;
+}
+function leadAnswersHTML(l){
+  var a=l.answers||{},rows=[];
+  Object.keys(a).forEach(function(k){if(k.charAt(0)==='_')return;var lbl=LEAD_QLBL[k]||k;rows.push('<div class="lead-arow"><span>'+esc(lbl)+'</span><span>'+esc(a[k])+'</span></div>');});
+  var notes='<div class="lead-notes"><textarea id="lead-note-'+l.id+'" placeholder="Call notes…" class="lead-ta">'+esc(l.notes||'')+'</textarea>'+
+    '<button class="lead-mini" onclick="leadsSaveNote(\''+l.id+'\')">Save note</button></div>';
+  return '<div class="lead-ans">'+(rows.join('')||'<div class="lead-arow"><span>No answers</span><span></span></div>')+notes+'</div>';
+}
+function leadExpand(id){LEAD_EXP=(LEAD_EXP===id?null:id);leadsRender();}
+function leadsUpdateLocal(id,patch){var r=LEADS.find(function(x){return x.id===id;});if(r)Object.assign(r,patch);}
+function leadsAct(id,status){
+  var patch={status:status};if(status==='booked')patch.booked=true;
+  leadsUpdateLocal(id,patch);leadsRender();try{leadsBadge();}catch(e){}
+  leadApi('lead.update',{id:id,patch:patch}).then(function(){toast(status==='booked'?'Marked booked ✓':status==='called'?'Marked called ✓':'Marked lost');}).catch(function(e){toast('Could not save — '+((e&&e.message)||'error'),true);});
+}
+function leadsAssign(id,name){leadsUpdateLocal(id,{assigned_to:name});leadApi('lead.update',{id:id,patch:{assigned_to:name}}).then(function(){toast(name?('Assigned to '+name):'Unassigned');leadsRender();}).catch(function(e){toast('Could not assign',true);});}
+function leadsSaveNote(id){var el=document.getElementById('lead-note-'+id);var v=el?el.value:'';leadsUpdateLocal(id,{notes:v});leadApi('lead.update',{id:id,patch:{notes:v}}).then(function(){toast('Note saved ✓');}).catch(function(e){toast('Could not save note',true);});}
+
+/* ---------- Lead-form question builder ---------- */
+var LBFORM=null, LB_EDIT=null;
+var LB_TYPES={single:{ic:'◉',name:'Single choice'},multi:{ic:'☑',name:'Multiple choice'},contact:{ic:'✎',name:'Contact details'},end:{ic:'✓',name:'Booking + voucher'}};
+function lbDefault(){return {brand:{name:'Struggle to Strength'},calendar:{embed:'https://api.leadconnectorhq.com/widget/booking/gb7kmF0LFwqHhnW1pABp',script:'https://link.msgsndr.com/js/form_embed.js'},vsl:'https://s2sfit.com/strategy-call-page',voucher:{heading:'Your $500 S2S Fit voucher'},screens:[
+  {id:'goal',type:'single',q:"What's your #1 goal right now?",options:[{label:'Lose body fat'},{label:'Build muscle & strength'},{label:'Get fitter & healthier'},{label:'Train for a sport or event'}]},
+  {id:'contact',type:'contact',q:'Last step — where should your coach reach you?',sub:'Pop your details in — they’re saved right away.'},
+  {id:'end',type:'end'}
+]};}
+function leadBuilderOpen(){
+  if(!(typeof ADMIN_OK!=='undefined'&&ADMIN_OK)){toast('Admins only',true);return;}
+  var m=document.getElementById('lb-modal');if(!m){m=document.createElement('div');m.id='lb-modal';m.className='annb-ov';document.body.appendChild(m);}
+  m.innerHTML='<div class="annb-card" style="max-width:720px"><div class="annb-head"><h3>🛠 Lead form — questions &amp; branching</h3><button class="annb-x" onclick="lbClose()">×</button></div><div class="annb-body" id="lb-body"><div class="rt-empty">Loading…</div></div></div>';
+  m.classList.add('open');
+  leadApi('form.get').then(function(def){LBFORM=(def&&def.screens&&def.screens.length)?def:lbDefault();LB_EDIT=LBFORM.screens[0].id;lbRender();}).catch(function(){LBFORM=lbDefault();LB_EDIT=LBFORM.screens[0].id;lbRender();});
+}
+function lbClose(){var m=document.getElementById('lb-modal');if(m)m.classList.remove('open');}
+function lbScreen(id){return LBFORM.screens.find(function(s){return s.id===id;});}
+function lbRender(){
+  var body=document.getElementById('lb-body');if(!body)return;
+  var list=LBFORM.screens.map(function(s){
+    var br=s.options&&s.options.some(function(o){return o.next;});
+    return '<div class="lb-item'+(s.id===LB_EDIT?' on':'')+'" onclick="lbEdit(\''+s.id+'\')"><span class="lb-ic">'+((LB_TYPES[s.type]||{}).ic||'?')+'</span>'+
+      '<span class="lb-meta"><span class="lb-t">'+esc(s.q||'(untitled)')+'</span><span class="lb-ty">'+((LB_TYPES[s.type]||{}).name||s.type)+'</span></span>'+(br?'<span class="lb-br">branches</span>':'')+'</div>';
+  }).join('');
+  body.innerHTML='<div class="lb-wrap"><div class="lb-list">'+list+'<button class="lb-add" onclick="lbAddQ()">+ Add question</button></div>'+
+    '<div class="lb-editor" id="lb-editor"></div></div>'+
+    '<div class="lb-pub"><span class="lb-url">s2sfit-sections.netlify.app/sections/apply.html</span><button class="btn-sm" onclick="lbPreview()">Open form</button><button class="btn-sm solid" onclick="lbPublish()">Publish</button></div>';
+  lbEditor();
+}
+function lbEdit(id){LB_EDIT=id;lbRender();}
+function lbEditor(){
+  var el=document.getElementById('lb-editor');if(!el)return;var s=lbScreen(LB_EDIT);if(!s){el.innerHTML='';return;}
+  var h='<div class="lb-lbl">Question type</div><div class="lb-types">'+Object.keys(LB_TYPES).map(function(t){return '<button class="'+(s.type===t?'on':'')+'" onclick="lbSetType(\''+t+'\')"><span>'+LB_TYPES[t].ic+'</span>'+LB_TYPES[t].name+'</button>';}).join('')+'</div>';
+  h+='<div class="lb-lbl">Question text</div><input class="lb-inp" value="'+esc(s.q||'')+'" oninput="lbSet(\'q\',this.value)">';
+  if(s.type==='contact'||s.type==='multi')h+='<div class="lb-lbl">Sub-text</div><input class="lb-inp" value="'+esc(s.sub||'')+'" oninput="lbSet(\'sub\',this.value)">';
+  if(s.type==='single'||s.type==='multi'){
+    h+='<div class="lb-lbl">Options'+(s.type==='single'?' &amp; branching':'')+'</div>';
+    h+=(s.options||[]).map(function(o,i){
+      var sel='';
+      if(s.type==='single'){sel='<span class="lb-arr">→</span><select onchange="lbSetNext('+i+',this.value)"><option value="">Next question</option>'+
+        LBFORM.screens.filter(function(x){return x.id!==s.id;}).map(function(x){return '<option value="'+x.id+'"'+(o.next===x.id?' selected':'')+'>Jump: '+esc((x.q||x.id).slice(0,22))+'</option>';}).join('')+'</select>';}
+      return '<div class="lb-optrow"><input class="lb-inp" value="'+esc(o.label||'')+'" oninput="lbSetOpt('+i+',this.value)">'+sel+'<button class="lb-del" onclick="lbDelOpt('+i+')">✕</button></div>';
+    }).join('')+'<button class="lb-addopt" onclick="lbAddOpt()">+ Add option</button>';
+  }
+  if(s.type==='end'){
+    h+='<div class="lb-lbl">Booking calendar embed URL</div><input class="lb-inp" value="'+esc((LBFORM.calendar&&LBFORM.calendar.embed)||'')+'" oninput="lbSetCal(\'embed\',this.value)">';
+    h+='<div class="lb-lbl">Voucher heading</div><input class="lb-inp" value="'+esc((LBFORM.voucher&&LBFORM.voucher.heading)||'')+'" oninput="lbSetVoucher(this.value)">';
+    h+='<div class="lb-lbl">After booking → redirect (VSL page)</div><input class="lb-inp" value="'+esc(LBFORM.vsl||'')+'" oninput="lbSet2(\'vsl\',this.value)">';
+    h+='<div class="lb-help">The lead is saved the moment they submit details — even if they never book. On this screen your GHL calendar loads; booking claims the $500 voucher and redirects to the VSL page.</div>';
+  }
+  el.innerHTML=h;
+}
+function lbSet(k,v){lbScreen(LB_EDIT)[k]=v;if(k==='q'){var t=document.querySelector('.lb-item.on .lb-t');if(t)t.textContent=v||'(untitled)';}}
+function lbSet2(k,v){LBFORM[k]=v;}
+function lbSetCal(k,v){LBFORM.calendar=LBFORM.calendar||{};LBFORM.calendar[k]=v;}
+function lbSetVoucher(v){LBFORM.voucher=LBFORM.voucher||{};LBFORM.voucher.heading=v;}
+function lbSetType(t){var s=lbScreen(LB_EDIT);s.type=t;if((t==='single'||t==='multi')&&!s.options)s.options=[{label:'Option 1'},{label:'Option 2'}];lbRender();}
+function lbSetOpt(i,v){lbScreen(LB_EDIT).options[i].label=v;}
+function lbSetNext(i,v){var s=lbScreen(LB_EDIT);s.options[i].next=v||undefined;lbRender();}
+function lbDelOpt(i){var o=lbScreen(LB_EDIT).options;if(o.length>2){o.splice(i,1);lbEditor();}else toast('Keep at least two options');}
+function lbAddOpt(){lbScreen(LB_EDIT).options.push({label:'New option'});lbEditor();}
+function lbAddQ(){var id='q'+Date.now();LBFORM.screens.splice(LBFORM.screens.length-2,0,{id:id,type:'single',q:'New question',options:[{label:'Option 1'},{label:'Option 2'}]});LB_EDIT=id;lbRender();}
+function lbPreview(){window.open('https://s2sfit-sections.netlify.app/sections/apply.html','_blank');}
+function lbPublish(){
+  leadApi('form.save',{def:LBFORM}).then(function(){toast('✓ Published — live on apply.html');lbClose();}).catch(function(e){toast('Could not publish — '+((e&&e.message)||'error'),true);});
+}
+/* inject the Leads + builder styles once */
+(function(){try{if(document.getElementById('lead-css'))return;var st=document.createElement('style');st.id='lead-css';st.textContent=
+  '.lead-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}'+
+  '.lead-kpi{background:var(--card,#fff);border:1px solid var(--border,#e4e4e7);border-radius:12px;padding:10px 12px}'+
+  '.lead-kpi .n{font-size:22px;font-weight:800}.lead-kpi .k{font-size:11px;color:var(--muted,#6b7280);margin-top:2px}.lead-kpi.hot .n{color:var(--red,#e8170d)}'+
+  '.lead-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}'+
+  '.lead-tab{border:1px solid var(--border,#e4e4e7);background:var(--card,#fff);color:var(--muted,#6b7280);border-radius:999px;padding:6px 12px;font-size:12.5px;font-weight:600;cursor:pointer}'+
+  '.lead-tab.on{background:var(--red,#e8170d);color:#fff;border-color:var(--red,#e8170d)}'+
+  '.lead-card{border:1px solid var(--border,#e4e4e7);border-radius:13px;padding:12px 14px;margin-bottom:10px;background:var(--card,#fff)}'+
+  '.lead-top{display:flex;justify-content:space-between;align-items:center;gap:10px}'+
+  '.lead-nm{font-weight:700;font-size:15px}'+
+  '.lead-score{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px}.lead-score.hot{background:#fdecea;color:#e8170d}.lead-score.warm{background:var(--bg,#f4f4f5);color:var(--muted,#6b7280)}'+
+  '.lead-badge{font-size:10.5px;font-weight:800;padding:4px 10px;border-radius:999px}.lead-badge.new{background:var(--red,#e8170d);color:#fff}.lead-badge.called{background:var(--bg,#f4f4f5);color:var(--muted,#6b7280);border:1px solid var(--border,#e4e4e7)}.lead-badge.booked{background:#1f9d55;color:#fff}.lead-badge.lost{background:#9aa0ab;color:#fff}'+
+  '.lead-sub{font-size:12.5px;color:var(--muted,#6b7280);margin-top:5px}.lead-sub a{color:var(--muted,#6b7280);text-decoration:underline}'+
+  '.lead-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.lead-tag{font-size:11px;font-weight:600;background:var(--bg,#f4f4f5);border:1px solid var(--border,#e4e4e7);border-radius:999px;padding:3px 9px;color:var(--muted,#6b7280)}.lead-tag.asg{color:var(--red,#e8170d);border-color:var(--red,#e8170d)}'+
+  '.lead-acts{display:flex;gap:7px;flex-wrap:wrap;margin-top:11px;align-items:center}'+
+  '.lead-mini{border:1.5px solid var(--border,#e4e4e7);background:var(--card,#fff);color:var(--text,#15161a);border-radius:9px;padding:7px 11px;font-size:12.5px;font-weight:600;cursor:pointer}.lead-mini.on{background:var(--red,#e8170d);color:#fff;border-color:var(--red,#e8170d)}.lead-mini.ghost{color:var(--muted,#6b7280)}'+
+  '.lead-assign{border:1.5px solid var(--border,#e4e4e7);background:var(--card,#fff);color:var(--text,#15161a);border-radius:9px;padding:7px 9px;font-size:12.5px}'+
+  '.lead-ans{margin-top:11px;border-top:1px dashed var(--border,#e4e4e7);padding-top:10px}'+
+  '.lead-arow{display:flex;justify-content:space-between;gap:12px;font-size:13px;padding:4px 0;border-bottom:1px solid var(--border,#e4e4e7)}.lead-arow span:first-child{color:var(--muted,#6b7280)}.lead-arow span:last-child{font-weight:600;text-align:right}'+
+  '.lead-notes{margin-top:10px;display:flex;gap:8px;align-items:flex-start}.lead-ta{flex:1;border:1.5px solid var(--border,#e4e4e7);border-radius:9px;padding:8px 10px;font-size:13px;font-family:inherit;min-height:40px;resize:vertical;background:var(--card,#fff);color:var(--text,#15161a)}'+
+  /* builder */
+  '.lb-wrap{display:grid;grid-template-columns:260px 1fr;gap:14px;align-items:start}@media(max-width:640px){.lb-wrap{grid-template-columns:1fr}}'+
+  '.lb-list{display:flex;flex-direction:column;gap:6px}'+
+  '.lb-item{display:flex;align-items:center;gap:9px;padding:10px 11px;border:1.5px solid var(--border,#e4e4e7);border-radius:10px;cursor:pointer;background:var(--card,#fff)}.lb-item.on{border-color:var(--red,#e8170d);background:#fdecea}'+
+  '.lb-ic{flex:none;width:28px;height:28px;border-radius:8px;background:var(--bg,#f4f4f5);display:grid;place-items:center;font-size:13px}'+
+  '.lb-meta{min-width:0}.lb-t{display:block;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lb-ty{font-size:10.5px;color:var(--muted,#6b7280)}'+
+  '.lb-br{margin-left:auto;flex:none;font-size:10px;font-weight:700;color:var(--red,#e8170d);background:#fdecea;padding:2px 6px;border-radius:999px}'+
+  '.lb-add{border:1.5px dashed var(--border,#e4e4e7);background:transparent;color:var(--muted,#6b7280);border-radius:10px;padding:10px;font-weight:600;cursor:pointer;font-size:13px}.lb-add:hover{border-color:var(--red,#e8170d);color:var(--red,#e8170d)}'+
+  '.lb-editor{padding:2px}'+
+  '.lb-lbl{font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--muted,#6b7280);margin:14px 0 6px}.lb-editor>.lb-lbl:first-child{margin-top:0}'+
+  '.lb-inp{width:100%;border:1.5px solid var(--border,#e4e4e7);background:var(--card,#fff);color:var(--text,#15161a);border-radius:9px;padding:10px 11px;font-size:13.5px}'+
+  '.lb-types{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}.lb-types button{border:1.5px solid var(--border,#e4e4e7);background:var(--card,#fff);color:var(--muted,#6b7280);border-radius:9px;padding:9px 6px;font-size:11.5px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;justify-content:center}.lb-types button.on{border-color:var(--red,#e8170d);color:var(--red,#e8170d);background:#fdecea}'+
+  '.lb-optrow{display:flex;align-items:center;gap:7px;margin-bottom:7px}.lb-optrow .lb-inp{flex:1}.lb-arr{color:var(--muted,#6b7280);flex:none}.lb-optrow select{border:1.5px solid var(--border,#e4e4e7);background:var(--card,#fff);color:var(--text,#15161a);border-radius:8px;padding:8px;font-size:12px;max-width:140px}.lb-del{border:1px solid var(--border,#e4e4e7);background:var(--card,#fff);color:var(--muted,#6b7280);border-radius:8px;width:30px;height:34px;cursor:pointer;flex:none}'+
+  '.lb-addopt{border:1.5px dashed var(--border,#e4e4e7);background:transparent;color:var(--muted,#6b7280);border-radius:8px;padding:7px 11px;font-size:12px;font-weight:600;cursor:pointer}'+
+  '.lb-help{font-size:12px;color:var(--muted,#6b7280);margin-top:8px;line-height:1.5}'+
+  '.lb-pub{display:flex;gap:9px;align-items:center;margin-top:16px;padding-top:14px;border-top:1px solid var(--border,#e4e4e7);flex-wrap:wrap}.lb-url{flex:1;min-width:0;font-size:11.5px;color:var(--muted,#6b7280);font-family:ui-monospace,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}';
+  document.head.appendChild(st);}catch(e){}})();
 
 async function updAutoBump(){   // the newest coach session marks the latest shipped build so older sessions get nudged even if no one typed a note
   if(!ADMIN_OK)return;const cur=updLatest();
