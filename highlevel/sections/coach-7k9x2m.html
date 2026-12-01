@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light" data-version="2026-11-28c">
+<html lang="en" data-theme="light" data-version="2026-12-01a">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -701,10 +701,40 @@ function reloadTasks(){var id=CUR&&CUR.id;if(!id)return;api('listAssignments',{c
 
 /* ========================= ACTION SHEETS ========================= */
 function sheet(html){
-  var m=document.createElement('div');m.className='cm-modal';m.onclick=function(e){if(e.target===m)m.remove();};
-  m.innerHTML='<div class="cm-sheet">'+html+'</div>';document.body.appendChild(m);window._sheet=m;return m;
+  var m=document.createElement('div');m.className='cm-modal';m.onclick=function(e){if(e.target===m){sheetFitStop(m);m.remove();if(window._sheet===m)window._sheet=null;}};
+  m.innerHTML='<div class="cm-sheet">'+html+'</div>';document.body.appendChild(m);window._sheet=m;sheetFitStart(m);return m;
 }
-function closeSheet(){if(window._sheet){window._sheet.remove();window._sheet=null;}}
+function closeSheet(){if(window._sheet){sheetFitStop(window._sheet);window._sheet.remove();window._sheet=null;}}
+/* Keep action sheets above the on-screen keyboard. iOS/WebView doesn't shrink the layout
+   viewport when the keyboard opens, so a bottom-anchored fixed sheet slides under it while
+   typing ("takes me down off the screen"). Pin the overlay to the visual viewport (the
+   keyboard-free area) while a field is focused, and scroll the focused input into view. */
+function sheetFitStart(m){
+  var vv=window.visualViewport;
+  function apply(){
+    if(!document.body.contains(m)){sheetFitStop(m);return;}
+    var card=m.querySelector('.cm-sheet');
+    var kb=vv?(window.innerHeight-vv.height):0;   /* ~keyboard height */
+    if(vv&&kb>120){
+      m.style.top=vv.offsetTop+'px';m.style.height=vv.height+'px';m.style.bottom='auto';
+      if(card)card.style.maxHeight=(vv.height-8)+'px';
+    }else{
+      m.style.top='';m.style.height='';m.style.bottom='';
+      if(card)card.style.maxHeight='';
+    }
+  }
+  m._sheetFit=apply;
+  if(vv){try{vv.addEventListener('resize',apply);vv.addEventListener('scroll',apply);}catch(_){}}
+  m._sheetFocus=function(e){var t=e.target;if(!t||!(t.matches&&t.matches('input,textarea,select')))return;
+    setTimeout(function(){try{t.scrollIntoView({block:'center',behavior:'smooth'});}catch(_){}},200);};
+  m.addEventListener('focusin',m._sheetFocus);
+}
+function sheetFitStop(m){
+  if(!m)return;var vv=window.visualViewport;
+  if(vv&&m._sheetFit){try{vv.removeEventListener('resize',m._sheetFit);vv.removeEventListener('scroll',m._sheetFit);}catch(_){}}
+  if(m._sheetFocus)m.removeEventListener('focusin',m._sheetFocus);
+  m._sheetFit=null;m._sheetFocus=null;
+}
 function openLogWeight(){
   sheet('<h3>'+eicon('weight')+' Log weight — '+esc(CUR.name||'client')+'</h3>'+
     '<div class="row"><div class="field"><label>Weight (kg)</label><input id="lw-val" type="number" step="0.1" inputmode="decimal" placeholder="e.g. 78.4"></div>'+
