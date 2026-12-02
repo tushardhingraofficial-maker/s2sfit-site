@@ -8143,7 +8143,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-04xo';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-04xp';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -20925,7 +20925,7 @@ function renderTrainingV2(){
     wk+='<div class="tw-wd'+(w2.length?'':' rest')+(isT?' is-today':'')+'" data-date="'+iso+'"><div class="tw-wd-day"><span class="dow">'+d.toLocaleDateString(undefined,{weekday:'short'})+'</span><span class="dn">'+d.getDate()+'</span></div><div class="tw-wd-slot">'+slot+'</div></div>';
   }
   wk+='</div></div>';
-  host.innerHTML=wkoResumeBannerHTML()+h+wk;
+  host.innerHTML=wkoResumeBannerHTML()+wk+h;   // calendar-first: the week workout calendar sits at the top, today's full session below
   try{if(canResched)twDragInit();}catch(e){}
 }
 /* ===== Client week drag-to-reschedule (touch + mouse); saves a personal override in milestones.trainingCal ===== */
@@ -21187,7 +21187,7 @@ function renderTraining(){
   const hasSplit=WK_DAYS.some((_,i)=>(sdays[i]||'').trim());
   const hasAny=!!(hasProg||hasSplit||macX.cals||(t.startPoint||'').trim()||(t.nextMilestone||'').trim()||(t.split||'').trim()||(t.periodization||'').trim()||(t.cardio||'').trim()||(t.weeklyAdjust||'').trim()||(t.notes||'').trim()||(t.longTerm||'').trim()||(t.shortTerm||'').trim()||(t.expectations||'').trim()||(t.stage||'').trim()||phases.length||days.length||hasWs);
   if(!hasAny){host.innerHTML=trainingWelcomeHTML();return;}   // fresh client, no programme yet → new-style welcome (same look as live clients)
-  let h=wkoResumeBannerHTML();
+  let h=wkoResumeBannerHTML()+'<div id="tr-compliance"></div><div id="tr-weekcal"></div>';   // calendar-first: workout calendar + compliance at the top
   // programme sheet (new spreadsheet-style layout)
   if(hasProg){
     const pr=[['Current weight',prog.weight?esc(prog.weight)+' kg':''],['Body fat',prog.bodyFat?esc(prog.bodyFat)+'%':''],['Estimate FFM',macX.ffm?esc(macX.ffm):''],['Metrics',esc(prog.metrics||'')],['Goal',esc(prog.goal||'')],['Program duration',esc(prog.duration||'')]].filter(x=>x[1]);
@@ -21199,7 +21199,7 @@ function renderTraining(){
   // (Calorie intake now lives in the Nutrition panel — rendered by renderTrCalories(), synced from this training plan)
   /* Cardio target moved to the dedicated Cardio section (Phase 3) — no longer shown in Training. */
   // 4. Compliance + 5. blended Training-Split & Weekly-Workout Calendar (populated async by renderRecentWorkouts)
-  h+='<div id="tr-compliance"></div><div id="tr-weekcal"></div>';
+  /* calendar + compliance now render at the TOP (calendar-first) — see the top of this function */
   // overview
   const ov=[['Starting point',t.startPoint],['Next milestone',t.nextMilestone],['Training split',t.split],['Periodization',t.periodization],['Cardio',t.cardio],['Weekly surplus / deficit',t.weeklyAdjust]].filter(x=>(x[1]||'').trim());
   if(ov.length||((t.notes||'').trim())){
@@ -33208,21 +33208,23 @@ function maybeShowAnnounce(){
 }
 function annPopShow(a,isClient){
   annPopClose();
+  var ack=!!(isClient&&a.ackRequired);   // when set, the client must tap the button to dismiss (a real "I have read it")
   var ov=document.createElement('div');ov.id='annpop-ov';ov.className='annpop-ov';
   var animClass=a.anim==='slide'?'anim-slide':a.anim==='glow'?'anim-glow':'anim-scale';
   var spot=a.anim==='spotlight'?'<div class="annpop-spot" style="background:radial-gradient(circle,'+_annHexA(a.color||'#e8170d',.5)+',transparent 70%)"></div>':'';
   var conf=(a.anim==='scale')?'<div class="annpop-confetti">'+annConfetti()+'</div>':'';
   ov.innerHTML='<div class="annpop '+animClass+'">'+conf+spot+
-    '<button class="annpop-x" onclick="annPopClose()">\u00d7</button>'+
+    (ack?'':'<button class="annpop-x" onclick="annPopClose()">\u00d7</button>')+
     '<div class="annpop-badge" style="background:linear-gradient(145deg,'+(a.color||'#e8170d')+','+_annShade(a.color||'#e8170d',-18)+')"><span>'+esc(a.emoji||'📣')+'</span></div>'+
     '<div class="annpop-h">'+esc(a.title||'')+'</div>'+
-    (a.msg?'<div class="annpop-msg">'+esc(a.msg)+'</div>':'')+
-    '<button class="annpop-cta" style="background:'+(a.color||'#e8170d')+'" onclick="annPopClose()">'+esc(a.cta||'Got it')+'</button>'+
+    (a.msg?'<div class="annpop-msg" style="white-space:pre-wrap">'+esc(a.msg).replace(/\n/g,'<br>')+'</div>':'')+
+    '<button class="annpop-cta" style="background:'+(a.color||'#e8170d')+'" onclick="'+(ack?('annAck('+(a.id||0)+')'):'annPopClose()')+'">'+esc(a.cta||'Got it')+'</button>'+
   '</div>';
-  ov.addEventListener('click',function(e){if(e.target===ov)annPopClose();});
+  ov.addEventListener('click',function(e){if(e.target===ov&&!ack)annPopClose();});
   document.body.appendChild(ov);requestAnimationFrame(function(){ov.classList.add('show');});
-  if(isClient&&a.id)annMarkSeen(a.id);
+  if(isClient&&a.id&&!ack)annMarkSeen(a.id);   // ack popups are marked seen only when the client taps "I have read it" (annAck)
 }
+function annAck(id){try{annMarkSeen(id);}catch(e){}annPopClose();}
 function annPopClose(){var ov=document.getElementById('annpop-ov');if(ov){ov.classList.add('out');setTimeout(function(){try{ov.remove();}catch(e){}},300);}}
 function annBuilderOpen(){
   if(!(typeof ADMIN_OK!=='undefined'&&ADMIN_OK)){toast('Admins only',true);return;}
