@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light" data-version="2026-12-02a">
+<html lang="en" data-theme="light" data-version="2026-12-03a">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -1768,6 +1768,60 @@ function cmChatOpenFor(id){
   openChat();
   api('markChatRead',{clientId:id}).then(function(){cmChatPoll();}).catch(function(){});
 }
+
+/* ========================= auto-refresh on a new build =========================
+   The app re-fetches its own page (no cache), reads the published data-version and, if this running
+   copy is older, reloads by itself — no manual refresh. It never reloads while the coach is busy:
+   logging a workout, typing, with a sheet / prompt / inbox open, or with the tab hidden. In that case
+   it waits and reloads the moment they're idle. A stored guard stops any reload loop. */
+var CM_VER=(document.documentElement.getAttribute('data-version')||'');
+var CM_UPD_PENDING='', CM_UPD_RETRY=null;
+function cmVerProbe(){
+  return fetch(location.pathname+'?vp='+Date.now(),{cache:'no-store'})
+    .then(function(r){return r.ok?r.text():'';})
+    .then(function(t){var m=/data-version="([^"]+)"/.exec(String(t||'').slice(0,2000));return m?m[1]:'';})
+    .catch(function(){return '';});
+}
+function cmUpdBusy(){
+  try{
+    if(document.hidden)return true;                                            /* tab not visible */
+    if(WK)return true;                                                         /* a workout is being logged */
+    if(document.querySelector('.cm-modal, .uip-ov, .cmchat-ov, .rc-ov.open'))return true;   /* a sheet / prompt / inbox is open */
+    var ae=document.activeElement;                                             /* typing in a field */
+    if(ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName||'')&&!/^(checkbox|radio|button|submit|range)$/.test(ae.type||''))return true;
+    var ci=document.getElementById('chat-in');if(ci&&ci.value)return true;     /* an unsent chat draft */
+  }catch(e){}
+  return false;
+}
+function cmUpdApply(){
+  if(!CM_UPD_PENDING)return;
+  if(cmUpdBusy()){
+    if(!CM_UPD_RETRY)CM_UPD_RETRY=setInterval(function(){
+      if(!CM_UPD_PENDING){clearInterval(CM_UPD_RETRY);CM_UPD_RETRY=null;return;}
+      if(!cmUpdBusy()){clearInterval(CM_UPD_RETRY);CM_UPD_RETRY=null;cmUpdApply();}
+    },12000);
+    return;
+  }
+  var ok=false;try{localStorage.setItem('s2s_cm_upd_try',CM_UPD_PENDING);ok=(localStorage.getItem('s2s_cm_upd_try')===CM_UPD_PENDING);}catch(e){}
+  if(!ok)return;                                                               /* can't store the loop guard → don't auto-reload */
+  toast('Updating to the latest version…');
+  setTimeout(function(){try{location.reload();}catch(e){}},650);
+}
+function cmUpdCheck(){
+  cmVerProbe().then(function(latest){
+    if(!latest||!(String(latest)>String(CM_VER)))return;                       /* up to date, or the probe failed */
+    var tried='';try{tried=localStorage.getItem('s2s_cm_upd_try')||'';}catch(e){}
+    if(tried===latest)return;                                                  /* already reloaded for this build and still behind → stop */
+    CM_UPD_PENDING=latest;cmUpdApply();
+  });
+}
+(function(){
+  try{
+    setTimeout(cmUpdCheck,4000);
+    setInterval(cmUpdCheck,180000);                                            /* every ~3 min */
+    document.addEventListener('visibilitychange',function(){if(!document.hidden)cmUpdCheck();});
+  }catch(e){}
+})();
 
 /* ========================= boot ========================= */
 (function(){ if(TOKEN){ loadClients(); } else { renderLogin(); } })();
