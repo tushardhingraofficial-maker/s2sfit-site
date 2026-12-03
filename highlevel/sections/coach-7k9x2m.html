@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light" data-version="2026-12-03b">
+<html lang="en" data-theme="light" data-version="2026-12-03c">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -286,12 +286,30 @@ try{TOKEN=localStorage.getItem('s2s_coach_tok')||null;}catch(e){}
 function api(action,payload){
   var headers={'Content-Type':'application/json','apikey':ANON,'Authorization':'Bearer '+ANON};
   return fetch(API_URL,{method:'POST',headers:headers,body:JSON.stringify(Object.assign({action:action,token:TOKEN},payload||{}))})
-    .then(function(r){return r.json().then(function(j){ if(!r.ok||j.error) throw new Error(j.error||('Request failed ('+r.status+')')); return j.data; });});
+    .then(function(r){
+      if(r.status===401&&action!=='adminLogin')cmAuthLost();
+      return r.json().then(function(j){ if(!r.ok||j.error) throw new Error(j.error||('Request failed ('+r.status+')')); return j.data; });
+    });
+}
+/* Coach sign-ins end on the server after 30 days. Before this, an ended sign-in left the app showing "0 clients"
+   with every request failing quietly. Now: keep any open workout, clear the dead sign-in, and ask to sign in again. */
+var CM_AUTH_LOST=false;
+function cmAuthLost(){
+  if(CM_AUTH_LOST||!TOKEN)return;CM_AUTH_LOST=true;
+  var kept=false;
+  try{if(typeof WK!=='undefined'&&WK){if(typeof wkPersist==='function')wkPersist();kept=(typeof wkHasProgress==='function')?!!wkHasProgress(WK):true;WK=null;}}catch(e){}
+  TOKEN=null;try{localStorage.removeItem('s2s_coach_tok');}catch(e){}
+  CLIENTS=[];PLANS={};CUR=null;CURPLAN=null;CACHE={};
+  try{cmChatDestroy();}catch(e){}
+  try{if(typeof closeSheet==='function')closeSheet();}catch(e){}
+  try{var ovs=document.querySelectorAll('.cm-modal,.uip-ov,.cmchat-ov');for(var i=0;i<ovs.length;i++){ovs[i].remove();}}catch(e){}
+  try{var rc=document.querySelector('.rc-ov.open');if(rc)rc.classList.remove('open');}catch(e){}
+  try{renderLogin('Your sign-in has ended. Please sign in again.'+(kept?' The workout you were logging is saved. Open the client and tap Resume.':''));}catch(e){}
 }
 function overview(){
   var url=API_URL.replace(/\/[^\/]+$/,'/s2s-overview');
   return fetch(url,{method:'POST',headers:{'Content-Type':'application/json','apikey':ANON,'Authorization':'Bearer '+ANON},body:JSON.stringify({token:TOKEN})})
-    .then(function(r){return r.json();}).then(function(j){return (j&&j.data)||j||{};}).catch(function(){return {};});
+    .then(function(r){if(r.status===401)cmAuthLost();return r.json();}).then(function(j){return (j&&j.data)||j||{};}).catch(function(){return {};});
 }
 /* ========================= helpers ========================= */
 function $(id){return document.getElementById(id);}
@@ -342,6 +360,7 @@ function doLogin(){
   renderLogin('',true);
   api('adminLogin',{password:pw}).then(function(d){
     TOKEN=d&&d.token;if(!TOKEN)throw new Error('No session returned');
+    CM_AUTH_LOST=false;
     try{localStorage.setItem('s2s_coach_tok',TOKEN);}catch(e){}
     loadClients();
   }).catch(function(e){renderLogin((e&&e.message)||'Wrong password');});
@@ -351,12 +370,14 @@ function logout(){TOKEN=null;try{localStorage.removeItem('s2s_coach_tok');}catch
 /* ========================= CLIENTS LIST ========================= */
 function loadClients(){
   app('<div class="cm-top"><div class="cm-logo">S2S</div><div><div class="cm-title">Coach panel</div><div class="cm-sub">loading…</div></div></div><div class="empty"><span class="spin"></span></div>');
-  Promise.all([api('listClients').catch(function(){return [];}), overview()]).then(function(r){
+  Promise.all([api('listClients'), overview()]).then(function(r){
+    if(CM_AUTH_LOST)return;
     CLIENTS=(r[0]||[]).filter(Boolean);
     var ov=r[1]||{};PLANS={};
     (ov.plans||[]).forEach(function(p){if(p&&p.client_id)PLANS[p.client_id]=p;});
     renderClients();
   }).catch(function(e){
+    if(CM_AUTH_LOST)return;                                   /* already back on the sign-in screen */
     if(/sign in|session|expired|token/i.test((e&&e.message)||'')){logout();return;}
     app('<div class="cm-top"><div class="cm-logo">S2S</div><div class="cm-title">Coach panel</div></div><div class="empty">Could not load clients.<br><button class="btn ghost" style="margin-top:14px;max-width:200px" onclick="loadClients()">Retry</button><br><button class="btn ghost" style="margin-top:8px;max-width:200px" onclick="logout()">Sign out</button></div>');
   });
