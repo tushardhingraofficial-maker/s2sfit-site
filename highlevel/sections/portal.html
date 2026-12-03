@@ -8535,7 +8535,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-04yo';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-04yp';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -33917,7 +33917,7 @@ if('serviceWorker' in navigator && location.protocol.indexOf('http')===0){
   window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(function(reg){try{reg.update();}catch(e){}}).catch(function(){});});
   // when a NEW worker takes over an already-controlled page, reload once so the fresh app shell is used
   var __swReloaded=false;
-  try{navigator.serviceWorker.addEventListener('controllerchange',function(){if(!__hadSWCtrl||__swReloaded)return;__swReloaded=true;try{location.reload();}catch(e){}});}catch(e){}
+  try{navigator.serviceWorker.addEventListener('controllerchange',function(){if(!__hadSWCtrl||__swReloaded)return;try{if(typeof updCanAuto==='function'&&(!updCanAuto()||updBusy()))return;}catch(e){return;}__swReloaded=true;try{localStorage.setItem('s2s_upd_auto_at',String(Date.now()));}catch(e){}try{location.reload();}catch(e){}});}catch(e){}
 }
 /* ---- iPhone: put the screen back after the keyboard closes ----
    On iOS (worst in the installed app) the page is panned up while the keyboard is open. When the keyboard goes away
@@ -35348,10 +35348,30 @@ function updCheck(){
    (no "Refresh" click) — but only when it's SAFE. If the client is typing, has a modal/sheet open,
    is mid-workout, or the tab is hidden, we fall back to the banner and retry the instant they're idle. */
 let UPD_PENDING=null, UPD_RETRY=null;
+/* A new build used to reload every open app within ~3 minutes of each release, whatever the person was doing
+   (a day with many releases meant a refresh every few minutes, and coaches were dropped out of the admin panel).
+   Now: coaches are never refreshed automatically (banner only). A client's app refreshes itself only when it has
+   just been brought back to the front or has not been touched for 2 minutes, with nothing open, and at most once
+   every 30 minutes. Otherwise the "Update available" banner waits for them. */
+let UPD_LAST_ACT=Date.now(),UPD_VIS_AT=0;
+try{['pointerdown','keydown','touchstart','wheel'].forEach(function(ev){window.addEventListener(ev,function(){UPD_LAST_ACT=Date.now();},{passive:true,capture:true});});
+  window.addEventListener('scroll',function(){UPD_LAST_ACT=Date.now();},{passive:true,capture:true});
+  document.addEventListener('visibilitychange',function(){if(!document.hidden)UPD_VIS_AT=Date.now();});}catch(e){}
+function updIsCoach(){try{if(typeof ADMIN_OK!=='undefined'&&ADMIN_OK)return true;const a=document.getElementById('admin');if(a&&a.classList.contains('open'))return true;const al=document.getElementById('admin-login');if(al&&!al.classList.contains('hidden'))return true;}catch(e){}return false;}
+function updCanAuto(){
+  try{
+    if(updIsCoach())return false;
+    let last=0;try{last=+localStorage.getItem('s2s_upd_auto_at')||0;}catch(e){}
+    if(last&&(Date.now()-last)<30*60000)return false;
+    const justBack=UPD_VIS_AT&&(Date.now()-UPD_VIS_AT)<8000;
+    const idle=(Date.now()-UPD_LAST_ACT)>=120000;
+    return !!(justBack||idle);
+  }catch(e){return false;}
+}
 function updBusy(){
   try{
     if(document.hidden)return true;                                                  // tab not visible → defer
-    if(document.querySelector('.modal.open, #annpop-ov, #wko-confirm.open, .cm-modal, .uip-ov, .wkc-overlay.open'))return true;   // an open dialog/sheet
+    if(document.querySelector('.modal.open, .overlay.open, .annb-ov.open, #annpop-ov, #wko-confirm.open, .cm-modal, .uip-ov, .wkc-overlay.open, #ig-ov, #ign-ov, #ptchg-ov, #push-modal, #wko-summary, #wko-finprompt'))return true;   // an open dialog/sheet, workout or pop-up
     if(document.body.classList.contains('as-open'))return true;                      // add-food sheet open
     const sh=document.getElementById('addsheet');if(sh&&!sh.classList.contains('hidden'))return true;
     const ae=document.activeElement;                                                 // typing in a field (don't lose their input)
@@ -35360,16 +35380,18 @@ function updBusy(){
   return false;
 }
 async function updAutoRefresh(l){
-  if(updBusy()){
+  if(!updCanAuto()||updBusy()){
     UPD_PENDING=l;try{updBanner(l);}catch(e){}   // not safe now → show the banner as a fallback and keep trying
+    if(updIsCoach())return;                       // coaches refresh when they choose: no automatic retry
     if(!UPD_RETRY)UPD_RETRY=setInterval(function(){
       if(!UPD_PENDING){clearInterval(UPD_RETRY);UPD_RETRY=null;return;}
-      if(!updBusy()){const p=UPD_PENDING;UPD_PENDING=null;clearInterval(UPD_RETRY);UPD_RETRY=null;updAutoRefresh(p);}
+      if(updCanAuto()&&!updBusy()){const p=UPD_PENDING;UPD_PENDING=null;clearInterval(UPD_RETRY);UPD_RETRY=null;updAutoRefresh(p);}
     },12000);
     return;
   }
   UPD_PENDING=null;
   try{if(l)localStorage.setItem('s2s_upd_seen',String(l.at));}catch(e){}   // guard against a reload loop
+  try{localStorage.setItem('s2s_upd_auto_at',String(Date.now()));}catch(e){}
   try{toast('Updating to the latest version…');}catch(e){}
   try{if('caches'in window){const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)));}}catch(e){}
   try{if('serviceWorker'in navigator){const rs=await navigator.serviceWorker.getRegistrations();await Promise.all(rs.map(r=>r.unregister()));}}catch(e){}
@@ -35379,7 +35401,7 @@ function updBanner(l){
   let b=document.getElementById('upd-banner');
   if(!b){b=document.createElement('div');b.id='upd-banner';document.body.appendChild(b);}
   const hint=(typeof ADMIN_OK!=='undefined'&&ADMIN_OK)?'log out and back in':'close and reopen the app';
-  b.innerHTML='<div class="upd-in"><span class="upd-ic">'+eicon('celebrate')+'</span><span class="upd-tx"><b>Update available</b></span>'+
+  b.innerHTML='<div class="upd-in"><span class="upd-ic">'+eicon('celebrate')+'</span><span class="upd-tx"><b>Update available</b> <span style="font-weight:500;opacity:.85">· refresh when you’re ready</span></span>'+
     '<button class="upd-go" onclick="updRefresh()">'+eicon('repeat')+' Refresh</button><button class="upd-x" onclick="updDismiss()" title="Dismiss">×</button></div>';
   b.classList.add('show');
 }
