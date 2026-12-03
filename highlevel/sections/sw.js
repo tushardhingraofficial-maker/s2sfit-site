@@ -1,6 +1,6 @@
 /* S2S Transformation Portal — service worker
    Makes the portal installable and usable offline. Bump CACHE on each release. */
-const CACHE = 's2s-portal-2026-08-04xy';
+const CACHE = 's2s-portal-2026-08-04xz';
 /* served as /sections/portal.html on the standalone origin; icons/manifest are absolute (Supabase bucket). */
 const SHELL = ['./portal.html'];
 const PUSH_ICON = 'https://iiaqezfiqkonajqqcrcj.supabase.co/storage/v1/object/public/app/icon-192.png';
@@ -30,6 +30,8 @@ self.addEventListener('fetch', (e) => {
 
   // The version probe must ALWAYS hit the network (never served stale) so the app can self-heal.
   if (url.pathname.endsWith('version.txt')) return;
+  // The coach app's own version probe (?vp=…): straight to the network, never cached.
+  if (url.searchParams.has('vp')) return;
 
   // App shell (the HTML page): network-first so updates land fast, fall back to cache offline.
   if (req.mode === 'navigate' || url.pathname.endsWith('.html')) {
@@ -67,10 +69,18 @@ self.addEventListener('push', (e) => {
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
+  // A notification can name the page it belongs to (the coach app does); otherwise any open S2S tab will do.
+  const raw = (e.notification.data && e.notification.data.url) || '';
+  let want = '';
+  try { if (raw && raw !== '/' && raw !== './') want = new URL(raw, self.location.origin).pathname; } catch (_) {}
   e.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
-      for (const c of list) { if ('focus' in c) return c.focus(); }   // reuse an open S2S tab
-      if (self.clients.openWindow) return self.clients.openWindow(self.registration.scope || './');
+      for (const c of list) {
+        let path = '';
+        try { path = new URL(c.url).pathname; } catch (_) {}
+        if ('focus' in c && (!want || path === want)) return c.focus();   // reuse the matching open tab
+      }
+      if (self.clients.openWindow) return self.clients.openWindow(want || self.registration.scope || './');
     })
   );
 });

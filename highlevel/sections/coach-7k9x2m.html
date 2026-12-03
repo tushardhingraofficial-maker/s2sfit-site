@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light" data-version="2026-12-03a">
+<html lang="en" data-theme="light" data-version="2026-12-03b">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -211,6 +211,26 @@ input:focus,select,textarea:focus{outline:none;border-color:var(--red)}
 .wk-done{border:1px solid var(--border);background:var(--card2);border-radius:9px;height:38px;font-size:15px;font-weight:800;color:var(--muted);cursor:pointer}
 .wk-done.on{background:var(--good);border-color:var(--good);color:#fff}
 /* ===== floating coach chat widget (global inbox) ===== */
+/* new-message pop-up */
+.cmpop{position:fixed;left:0;right:0;top:0;z-index:990;display:flex;justify-content:center;padding:calc(10px + env(safe-area-inset-top)) 12px 0;pointer-events:none;transform:translateY(-130%);opacity:0;transition:transform .32s cubic-bezier(.2,.9,.3,1.1),opacity .2s}
+.cmpop.open{transform:none;opacity:1}
+.cmpop-card{pointer-events:auto;position:relative;width:100%;max-width:440px;background:var(--surface);border:1px solid var(--border);border-left:5px solid var(--red);border-radius:16px;box-shadow:0 18px 50px rgba(15,20,30,.3),0 2px 8px rgba(15,20,30,.14);padding:14px 14px 13px}
+.cmpop-x{position:absolute;top:8px;right:8px;width:30px;height:30px;border-radius:50%;border:0;background:var(--card2);color:var(--muted);font-size:19px;line-height:1;cursor:pointer}
+.cmpop-top{display:flex;align-items:center;gap:11px;padding-right:34px}
+.cmpop-top .cm-av{flex:none}
+.cmpop-main{min-width:0;flex:1}
+.cmpop-eyebrow{font-size:10.5px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--red)}
+.cmpop-eyebrow span{background:var(--red);color:#fff;border-radius:20px;padding:1px 7px;margin-left:5px;letter-spacing:0;text-transform:none}
+.cmpop-from{font-weight:800;font-size:15.5px;line-height:1.25;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmpop-where{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmpop-text{margin-top:10px;background:var(--card2);border-radius:11px;padding:10px 12px;font-size:14px;line-height:1.45;color:var(--text);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.cmpop-acts{display:flex;gap:8px;margin-top:11px}
+.cmpop-acts button{font-family:inherit;font-weight:800;font-size:14px;border-radius:11px;padding:11px 12px;cursor:pointer}
+.cmpop-open{flex:1;border:0;background:var(--red);color:#fff}
+.cmpop-later{flex:none;border:1px solid var(--border);background:var(--surface);color:var(--muted)}
+.cmchat-bell{flex:none;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);background:var(--surface);color:var(--muted);border-radius:20px;padding:6px 11px;font-family:inherit;font-size:12px;font-weight:800;cursor:pointer}
+.cmchat-bell svg{width:15px;height:15px}
+.cmchat-bell.on{border-color:var(--good);color:var(--good)}
 .cmfab{position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:40;width:56px;height:56px;border-radius:50%;background:var(--red);color:#fff;border:none;box-shadow:0 10px 26px -8px rgba(232,23,13,.6);display:flex;align-items:center;justify-content:center;cursor:pointer}
 .cmfab svg{width:26px;height:26px}
 .cmfab-badge{position:absolute;top:-3px;right:-3px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#111;color:#fff;font-size:11px;font-weight:800;line-height:20px;text-align:center;border:2px solid var(--surface)}
@@ -1686,11 +1706,14 @@ function openChat(){
   app('<div class="cm-top"><button class="cm-back" onclick="renderClient()">‹</button><div class="cm-av sm">'+esc(initial(CUR.name||CUR.email))+'</div><div style="flex:1;min-width:0"><div class="cm-title" style="font-size:16px">'+esc(CUR.name||'Client')+'</div><div class="cm-sub">Chat</div></div></div><div class="cm-body" id="chat-body"><div class="empty"><span class="spin"></span></div></div>');
   api('listMessages',{clientId:id}).then(function(msgs){renderChat(msgs||[]);}).catch(function(e){$('chat-body').innerHTML='<div class="empty">Could not load messages.</div>';});
 }
-function renderChat(msgs){
-  var html='<div class="cm-msgs">'+(msgs.length?msgs.map(function(m){
+function cmMsgsHTML(msgs){
+  return '<div class="cm-msgs">'+(msgs.length?msgs.map(function(m){
     var mine=(m.sender==='admin');
     return '<div class="cm-msg '+(mine?'me':'them')+'">'+(!mine?'<b style="font-size:11px;opacity:.75">'+esc(safeName(m.sender_name)||CUR.name||'Member')+'</b><br>':'')+esc(m.text||'')+'<div class="t">'+ago(m.created_at)+'</div></div>';
   }).join(''):'<div class="empty">No messages yet — say hello</div>')+'</div>';
+}
+function renderChat(msgs){
+  var html=cmMsgsHTML(msgs);
   var cb=$('chat-body');if(cb)cb.innerHTML=html;
   // sticky composer at the very bottom of the app
   var old=$('chat-composer');if(old)old.remove();
@@ -1718,8 +1741,11 @@ function cmChatInit(){
   cmChatPoll();
   if(CMCHAT_POLL)clearInterval(CMCHAT_POLL);
   CMCHAT_POLL=setInterval(cmChatPoll,45000);
+  if(CMPOP_POLL)clearInterval(CMPOP_POLL);
+  CMPOP_POLL=setInterval(cmPopCheck,20000);cmPopCheck();
+  cmPushInit();
 }
-function cmChatDestroy(){var b=$('cmfab');if(b)b.remove();if(CMCHAT_POLL){clearInterval(CMCHAT_POLL);CMCHAT_POLL=null;}cmChatClose();}
+function cmChatDestroy(){var b=$('cmfab');if(b)b.remove();if(CMCHAT_POLL){clearInterval(CMCHAT_POLL);CMCHAT_POLL=null;}if(CMPOP_POLL){clearInterval(CMPOP_POLL);CMPOP_POLL=null;}cmPopClose();cmChatClose();}
 function cmFabShow(show){var b=$('cmfab');if(b)b.style.display=show?'':'none';}
 function cmChatPoll(){
   if(!TOKEN)return;
@@ -1735,10 +1761,10 @@ function cmChatOpen(){
   var ov=document.createElement('div');ov.className='cmchat-ov';ov.id='cmchat-ov';
   ov.onclick=function(e){if(e.target===ov)cmChatClose();};
   ov.innerHTML='<div class="cmchat-panel">'+
-    '<div class="cmchat-hd"><h3>Messages</h3><button class="cmchat-x" onclick="cmChatClose()" aria-label="Close">×</button></div>'+
+    '<div class="cmchat-hd"><h3>Messages</h3><button type="button" class="cmchat-bell" id="cmchat-bell" onclick="cmPushToggle()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>Notifications <span id="cmchat-bell-t">Off</span></button><button class="cmchat-x" onclick="cmChatClose()" aria-label="Close">×</button></div>'+
     '<input class="cmchat-search" id="cmchat-q" placeholder="Search clients…" oninput="cmChatFilter(this.value)" autocomplete="off">'+
     '<div class="cmchat-list" id="cmchat-list"><div class="empty"><span class="spin"></span></div></div></div>';
-  document.body.appendChild(ov);
+  document.body.appendChild(ov);cmPushBtn();
   api('chatThreads').then(function(t){
     CMCHAT_THREADS=(t||[]).slice().sort(function(a,b){return String(a.last_at||'')<String(b.last_at||'')?1:-1;});
     cmChatRenderList('');
@@ -1768,6 +1794,120 @@ function cmChatOpenFor(id){
   openChat();
   api('markChatRead',{clientId:id}).then(function(){cmChatPoll();}).catch(function(){});
 }
+
+/* ========================= new-message pop-up + phone notifications =========================
+   Pop-up: every 20 s (while the app is on screen) ask the s2s-chat-push edge fn for messages clients have
+   sent since the last one shown, and slide a clear card down from the top of any screen.
+   Notifications: this device subscribes to Web Push (shared service worker at ./sw.js) so a client
+   message reaches the coach's phone even when the app is closed. */
+var CHATPUSH_URL=API_URL.replace(/\/[^\/]+$/,'/s2s-chat-push');
+var CM_VAPID='BFYyDtgiEsQ1cGZLNnmkt9nSYXz-fytzBWviiPw0GGD81DjANCXktL9zsf3zLhyzzjXBPUF1B54Cdns8dfr86l8';   /* public key (same as the portal) */
+var CMPOP_BUSY=false, CMPOP_SHOWN={}, CMPOP_POLL=null;
+function cmPushApi(action,payload){
+  return fetch(CHATPUSH_URL,{method:'POST',headers:{'Content-Type':'application/json','apikey':ANON,'Authorization':'Bearer '+ANON},body:JSON.stringify(Object.assign({action:action,token:TOKEN},payload||{}))})
+    .then(function(r){return r.json().then(function(j){if(!r.ok||j.error)throw new Error(j.error||('Request failed ('+r.status+')'));return j.data;});});
+}
+function cmPopCheck(){
+  if(!TOKEN||document.hidden||CMPOP_BUSY)return;
+  CMPOP_BUSY=true;
+  var since='';try{since=localStorage.getItem('s2s_cm_msgpop_at')||'';}catch(e){}
+  if(since){var floor=Date.now()-48*3600*1000;if(Date.parse(since)<floor)since=new Date(floor).toISOString();}
+  cmPushApi('latest',{since:since}).then(function(d){
+    d=d||{};var all=d.items||[];
+    var items=all.filter(function(it){return it&&it.id&&!CMPOP_SHOWN[it.id];});
+    var mark=(all[0]&&all[0].at)?new Date(Date.parse(all[0].at)+1).toISOString():(since||d.now||'');
+    try{if(mark)localStorage.setItem('s2s_cm_msgpop_at',mark);}catch(e){}
+    items.forEach(function(it){CMPOP_SHOWN[it.id]=1;});
+    if(!items.length)return;
+    cmChatPoll();
+    /* the chat with that client is open right now → just refresh it, no pop-up */
+    var openCid=($('chat-composer')&&CUR)?CUR.id:null;
+    if(openCid&&items.some(function(it){return it.kind==='direct'&&it.client_id===openCid;})){
+      api('listMessages',{clientId:openCid}).then(function(m){var cb=$('chat-body');if(cb&&CUR&&CUR.id===openCid){cb.innerHTML=cmMsgsHTML(m||[]);window.scrollTo(0,document.body.scrollHeight);}api('markChatRead',{clientId:openCid}).then(cmChatPoll).catch(function(){});}).catch(function(){});
+      items=items.filter(function(it){return !(it.kind==='direct'&&it.client_id===openCid);});
+    }
+    if(items.length)cmPopShow(items);
+  }).catch(function(){}).then(function(){CMPOP_BUSY=false;});
+}
+function cmPopEl(){var el=$('cmpop');if(!el){el=document.createElement('div');el.id='cmpop';el.className='cmpop';document.body.appendChild(el);}return el;}
+function cmPopShow(items){
+  var it=items[0],more=items.length-1,el=cmPopEl();
+  var where=it.kind==='group'?(it.group_name||'Group chat'):(it.kind==='dm'?'Private 1:1 with a coach':'Private coaching group');
+  var direct=(it.kind==='direct');
+  var cid=/^[A-Za-z0-9_\-]+$/.test(it.client_id||'')?it.client_id:'';
+  el.innerHTML='<div class="cmpop-card" role="alert">'+
+    '<button type="button" class="cmpop-x" aria-label="Dismiss" onclick="cmPopClose()">&times;</button>'+
+    '<div class="cmpop-top"><div class="cm-av">'+esc(initial(it.from))+'</div>'+
+    '<div class="cmpop-main"><div class="cmpop-eyebrow">New message'+(more>0?' <span>+'+more+' more</span>':'')+'</div><div class="cmpop-from">'+esc(it.from||'Client')+'</div><div class="cmpop-where">'+esc(where)+'</div></div></div>'+
+    '<div class="cmpop-text">'+esc(it.text||'')+'</div>'+
+    '<div class="cmpop-acts">'+
+      (direct&&cid?'<button type="button" class="cmpop-open" data-cid="'+esc(cid)+'" onclick="cmPopOpen(this.getAttribute(&quot;data-cid&quot;))">Open &amp; reply</button>'
+                  :'<button type="button" class="cmpop-open" onclick="cmPopPortal()">Reply in the portal</button>')+
+      '<button type="button" class="cmpop-later" onclick="cmPopClose()">Later</button></div></div>';
+  el.classList.remove('open');void el.offsetWidth;el.classList.add('open');
+  try{if(navigator.vibrate)navigator.vibrate([90,50,90]);}catch(e){}
+  cmPopBeep();
+}
+function cmPopBeep(){try{var A=window.AudioContext||window.webkitAudioContext;if(!A)return;var c=new A();var o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.type='sine';o.frequency.value=660;g.gain.setValueAtTime(0.001,c.currentTime);g.gain.exponentialRampToValueAtTime(0.15,c.currentTime+0.02);g.gain.exponentialRampToValueAtTime(0.001,c.currentTime+0.32);o.start();o.stop(c.currentTime+0.34);}catch(e){}}
+function cmPopClose(){var el=$('cmpop');if(el)el.classList.remove('open');}
+function cmPopOpen(cid){cmPopClose();if(cid)cmChatOpenFor(cid);}
+function cmPopPortal(){cmPopClose();try{window.open(String(PORTAL_URL).split('#')[0]+'#coach','_blank','noopener');}catch(e){}}
+
+/* ---- phone notifications (Web Push) for this coach device ---- */
+function cmPushSupported(){return ('serviceWorker' in navigator)&&('PushManager' in window)&&('Notification' in window);}
+function cmPushIsIOS(){return /iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);}
+function cmPushStandalone(){try{return window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone===true;}catch(e){return false;}}
+function cmPushB64(b){var pad='='.repeat((4-b.length%4)%4);var s=atob((b+pad).replace(/-/g,'+').replace(/_/g,'/'));var out=new Uint8Array(s.length);for(var i=0;i<s.length;i++)out[i]=s.charCodeAt(i);return out;}
+function cmPushReg(){return navigator.serviceWorker.register('sw.js').then(function(){return navigator.serviceWorker.ready;});}
+function cmPushOn(){try{return localStorage.getItem('s2s_cm_push')==='1'&&cmPushSupported()&&Notification.permission==='granted';}catch(e){return false;}}
+function cmPushSubscribe(){
+  return cmPushReg().then(function(reg){
+    return reg.pushManager.getSubscription().then(function(s){return s||reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:cmPushB64(CM_VAPID)});});
+  }).then(function(sub){return cmPushApi('coachSubscribe',{sub:sub.toJSON(),url:location.pathname,ua:navigator.userAgent});})
+    .then(function(){try{localStorage.setItem('s2s_cm_push','1');}catch(e){}return true;});
+}
+function cmPushEnable(){
+  cmPopClose();
+  if(!cmPushSupported()){
+    toast(cmPushIsIOS()&&!cmPushStandalone()?'On iPhone: Share → Add to Home Screen, open the app from there, then turn notifications on':'This browser does not support notifications',true);return;
+  }
+  Notification.requestPermission().then(function(perm){
+    if(perm!=='granted'){toast('Notifications are blocked — allow them for this site in your browser settings',true);return;}
+    return cmPushSubscribe().then(function(){toast('Message notifications are on for this device');cmPushBtn();});
+  }).catch(function(e){toast('Could not turn notifications on — try again',true);});
+}
+function cmPushDisable(){
+  try{localStorage.removeItem('s2s_cm_push');}catch(e){}
+  if(!cmPushSupported()){cmPushBtn();return;}
+  navigator.serviceWorker.ready.then(function(reg){return reg.pushManager.getSubscription();}).then(function(s){
+    if(!s)return;return cmPushApi('coachUnsubscribe',{endpoint:s.endpoint}).catch(function(){}).then(function(){return s.unsubscribe();});
+  }).catch(function(){}).then(function(){toast('Message notifications are off for this device');cmPushBtn();});
+}
+function cmPushToggle(){if(cmPushOn())cmPushDisable();else cmPushEnable();}
+/* the bell button in the Messages panel header reflects on/off */
+function cmPushBtn(){var b=$('cmchat-bell');if(!b)return;var on=cmPushOn();b.classList.toggle('on',on);b.title=on?'Notifications are on — tap to turn off':'Turn on message notifications';b.setAttribute('aria-label',b.title);var t=$('cmchat-bell-t');if(t)t.textContent=on?'On':'Off';}
+/* once per device: offer to turn notifications on; and silently refresh an existing subscription */
+function cmPushInit(){
+  if(!TOKEN)return;
+  if(cmPushOn()){cmPushSubscribe().catch(function(){});return;}
+  var asked='';try{asked=localStorage.getItem('s2s_cm_push_asked')||'';}catch(e){}
+  if(asked)return;
+  if(cmPushSupported()&&Notification.permission==='denied')return;
+  if(!cmPushSupported()&&!cmPushIsIOS())return;
+  try{localStorage.setItem('s2s_cm_push_asked','1');}catch(e){}
+  setTimeout(function(){
+    if(!TOKEN||$('cmpop')&&$('cmpop').classList.contains('open'))return;
+    var el=cmPopEl();
+    el.innerHTML='<div class="cmpop-card" role="alert">'+
+      '<button type="button" class="cmpop-x" aria-label="Dismiss" onclick="cmPopClose()">&times;</button>'+
+      '<div class="cmpop-top"><div class="cm-av"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:20px;height:20px"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></div>'+
+      '<div class="cmpop-main"><div class="cmpop-eyebrow">Client messages</div><div class="cmpop-from">Get notified on this phone</div><div class="cmpop-where">Even when the app is closed</div></div></div>'+
+      '<div class="cmpop-text">Turn on notifications and every client message reaches you straight away — no need to keep the app open.</div>'+
+      '<div class="cmpop-acts"><button type="button" class="cmpop-open" onclick="cmPushEnable()">Turn on notifications</button><button type="button" class="cmpop-later" onclick="cmPopClose()">Not now</button></div></div>';
+    el.classList.add('open');
+  },2500);
+}
+try{document.addEventListener('visibilitychange',function(){if(!document.hidden)setTimeout(cmPopCheck,600);});}catch(e){}
 
 /* ========================= auto-refresh on a new build =========================
    The app re-fetches its own page (no cache), reads the published data-version and, if this running
