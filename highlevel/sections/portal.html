@@ -8523,7 +8523,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-04yl';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-04ym';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -33568,7 +33568,7 @@ const PUSH_CATALOG=[
   {id:'goal_progress',g:'ret',pref:'retention',icon:'🎯',name:'Goal progress nudge',desc:'"You\'re 80% to your goal — keep going."',kind:'event',schedLabel:'On threshold',on:false,title:''+'🎯'+' Almost there, {name}',body:"You're {pct}% of the way to your goal — the finish line is close!"},
   {id:'challenge',g:'ret',pref:'challenges',icon:'🏅',name:'Challenge updates',desc:'New live challenge, leaderboard moves, or "ends tomorrow".',kind:'event',schedLabel:'On event',on:false,title:''+'🏅'+' Challenge update',body:'{name}, {challenge} — tap to jump in.'},
   {id:'birthday',g:'ret',pref:'retention',icon:'🎂',name:'Birthday / anniversary',desc:'Birthday wish + "X months with S2S".',kind:'sched',schedLabel:'On date',on:false,title:'🎂 Happy birthday, {name}!',body:'Wishing you a brilliant day from the whole S2S team 🎉'},
-  {id:'renewal',g:'ret',pref:'billing',icon:'💳',name:'Membership / renewal reminder',desc:'Heads-up before their plan renews or lapses.',kind:'sched',schedLabel:'Before expiry',on:false,title:''+'💳'+' Membership renewing soon',body:'{name}, your membership renews on {date} — reach out with any questions.'}
+  {id:'renewal',coachOnly:true,g:'ret',pref:'billing',icon:'💳',name:'Membership / renewal reminder',desc:'Heads-up before their plan renews or lapses.',kind:'sched',schedLabel:'Before expiry',on:false,title:''+'💳'+' Membership renewing soon',body:'{name}, your membership renews on {date} — reach out with any questions.'}
 ];
 /* client opt-out categories (grouped) — one toggle per category covers all notifications that use that pref key */
 const PUSH_PREF_CATS=[
@@ -33590,11 +33590,13 @@ const PUSH_PREF_CATS=[
   ['challenges','ret','🏅','Challenges','updates & leaderboards'],
   ['billing','ret','💳','Membership reminders','before renewal']
 ];
+/* what a CLIENT sees in Reminders: "Retention" is a coach term and the renewal reminder is coach-only, so neither is shown */
+function pushClientGroup(c){if(c[0]==='billing')return null;return c[1]==='ret'?'exp':c[1];}
 const PUSH_PREF_DEFAULT=(function(){var d={};PUSH_PREF_CATS.forEach(function(c){d[c[0]]=true;});return d;})();
 /* admin catalog config (shared KV 'push_catalog' = {id:{on,title,body}} overrides merged over PUSH_CATALOG defaults) */
 let PUSH_CAT_CFG=null;
 async function pushCatLoad(force){if(PUSH_CAT_CFG&&!force)return PUSH_CAT_CFG;try{const d=await kvLoad('push_catalog',null);PUSH_CAT_CFG=(d&&typeof d==='object')?d:{};}catch(e){PUSH_CAT_CFG={};}return PUSH_CAT_CFG;}
-function pushCatEff(id){const base=PUSH_CATALOG.find(function(x){return x.id===id;});if(!base)return null;const o=(PUSH_CAT_CFG&&PUSH_CAT_CFG[id])||{};return Object.assign({},base,{on:(o.on!=null?!!o.on:!!base.on),title:(o.title!=null?o.title:base.title),body:(o.body!=null?o.body:base.body)});}
+function pushCatEff(id){const base=PUSH_CATALOG.find(function(x){return x.id===id;});if(!base)return null;const o=(PUSH_CAT_CFG&&PUSH_CAT_CFG[id])||{};return Object.assign({},base,{on:(base.coachOnly?false:(o.on!=null?!!o.on:!!base.on)),title:(o.title!=null?o.title:base.title),body:(o.body!=null?o.body:base.body)});}
 async function pushCatSave(){if(!kvGuard('push_catalog'))return false;try{await DB.setKV('push_catalog_bak',{cfg:PUSH_CAT_CFG,at:new Date().toISOString()});}catch(e){}try{await DB.setKV('push_catalog',PUSH_CAT_CFG||{});return true;}catch(e){toast('Could not save — '+((e&&e.message)||'error'),true);return false;}}
 function pushSupported(){return ('serviceWorker' in navigator)&&('PushManager' in window)&&('Notification' in window);}
 function pushIsStandalone(){try{return window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone===true;}catch(e){return false;}}
@@ -33640,7 +33642,7 @@ async function pushOpenCard(){
     body='<div style="background:var(--card2,rgba(0,0,0,.04));border:1px solid var(--border);border-radius:12px;padding:12px;font-size:13px;line-height:1.55">On iPhone, reminders only work once the app is on your home screen.<br><br><b>1.</b> Tap the Share button in Safari.<br><b>2.</b> Choose <b>Add to Home Screen</b>.<br><b>3.</b> Open S2S from the new icon, then turn on reminders here.</div><button class="btn btn-primary" style="width:100%;margin-top:12px" onclick="pushCloseCard();igOpen()">Show me how, with pictures</button>';
   } else {
     body=PUSH_GROUPS.map(function(g){
-      var cats=PUSH_PREF_CATS.filter(function(c){return c[1]===g[0];});if(!cats.length)return '';
+      var cats=PUSH_PREF_CATS.filter(function(c){return pushClientGroup(c)===g[0];});if(!cats.length)return '';
       return '<div style="margin-top:10px"><div style="font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;display:flex;align-items:center;gap:5px">'+g[1]+'</div>'+
         cats.map(function(c){var k=c[0],checked=prefs[k]!==false;
           return '<div style="display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--border)"><div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:700">'+c[2]+' '+esc(c[3])+'</div><div style="font-size:11px;color:var(--muted)">'+esc(c[4])+'</div></div><button type="button" data-pk="'+k+'" class="push-sw" onclick="pushToggle(this)" style="width:44px;height:26px;border:none;border-radius:14px;background:'+(checked?'var(--prot)':'var(--border)')+';position:relative;flex:none;cursor:pointer"><i style="position:absolute;top:3px;left:'+(checked?'21px':'3px')+';width:20px;height:20px;border-radius:50%;background:#fff;transition:.15s"></i></button></div>';
@@ -33729,7 +33731,7 @@ function pushCenterRender(){
         '<div style="display:flex;align-items:flex-start;gap:11px">'+
           '<div style="width:30px;height:30px;border-radius:8px;background:var(--card2);display:flex;align-items:center;justify-content:center;font-size:16px;flex:none">'+x.icon+'</div>'+
           '<div style="flex:1;min-width:0"><div style="font-weight:800;font-size:13.5px;overflow-wrap:anywhere">'+esc(x.name)+'</div><div style="font-size:11.5px;color:var(--muted);line-height:1.35;overflow-wrap:anywhere">'+esc(x.desc)+'</div>'+
-            '<div style="margin-top:6px;display:flex;gap:5px;flex-wrap:wrap"><span class="pnc-chip">'+esc(x.schedLabel)+'</span><span class="pnc-chip">opt-out: '+esc(x.pref)+'</span><button class="pnc-chip pnc-edit" onclick="pushMsgEdit(\''+x.id+'\')">✎ Edit message</button></div>'+
+            '<div style="margin-top:6px;display:flex;gap:5px;flex-wrap:wrap"><span class="pnc-chip">'+esc(x.schedLabel)+'</span>'+(x.coachOnly?'<span class="pnc-chip" style="background:#eef6ff;color:#1f5fa8">Coach only · never sent to clients</span>':'')+'<span class="pnc-chip">opt-out: '+esc(x.pref)+'</span><button class="pnc-chip pnc-edit" onclick="pushMsgEdit(\''+x.id+'\')">✎ Edit message</button></div>'+
             '<div id="pnc-msg-'+x.id+'" style="display:none;margin-top:8px"></div>'+
           '</div>'+
           '<button type="button" class="push-sw" onclick="pushCatToggle(\''+x.id+'\',this)" style="width:44px;height:26px;border:none;border-radius:14px;background:'+(e.on?'var(--good)':'var(--border)')+';position:relative;flex:none;cursor:pointer;margin-top:2px"><i style="position:absolute;top:3px;left:'+(e.on?'21px':'3px')+';width:20px;height:20px;border-radius:50%;background:#fff;transition:.15s"></i></button>'+
@@ -33740,6 +33742,7 @@ function pushCenterRender(){
   host.innerHTML=h;
 }
 async function pushCatToggle(id,btn){
+  {const _b=PUSH_CATALOG.find(function(x){return x.id===id;});if(_b&&_b.coachOnly){toast('This one is for coaches only and is never sent to clients',true);return;}}
   PUSH_CAT_CFG=PUSH_CAT_CFG||{};var cur=pushCatEff(id).on;var next=!cur;
   PUSH_CAT_CFG[id]=Object.assign({},PUSH_CAT_CFG[id],{on:next});
   btn.style.background=next?'var(--good)':'var(--border)';var i=btn.querySelector('i');if(i)i.style.left=next?'21px':'3px';
