@@ -8523,7 +8523,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-04ym';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-04yn';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -10046,6 +10046,8 @@ function reconnectNow(){
 }
 
 async function enterPortal(restore){
+  try{const _ae=document.activeElement;if(_ae&&_ae.blur&&/^(INPUT|TEXTAREA|SELECT)$/.test(_ae.tagName))_ae.blur();}catch(e){}
+  try{iosViewportFix(350);setTimeout(function(){try{iosViewportFix(0);}catch(e){}},1500);}catch(e){}
   ['register','admin-login'].forEach(id=>{const e=$(id);if(e)e.classList.add('hidden');});   // enterPortal previously only hid #login/#paused-screen, leaving the sign-up form visible after registering
   $('login').classList.add('hidden');{const ps=$('paused-screen');if(ps)ps.classList.add('hidden');}$('portal').classList.remove('hidden');
   $('p-hello').textContent='Welcome back';$('p-title').textContent=(SESSION.name||SESSION.email);
@@ -33900,6 +33902,33 @@ if('serviceWorker' in navigator && location.protocol.indexOf('http')===0){
   var __swReloaded=false;
   try{navigator.serviceWorker.addEventListener('controllerchange',function(){if(!__hadSWCtrl||__swReloaded)return;__swReloaded=true;try{location.reload();}catch(e){}});}catch(e){}
 }
+/* ---- iPhone: put the screen back after the keyboard closes ----
+   On iOS (worst in the installed app) the page is panned up while the keyboard is open. When the keyboard goes away
+   without the field losing focus cleanly (signing in hides the form, a sheet closes, a message is sent) the page can
+   stay panned: the top bar is off-screen, the bottom nav floats mid-screen and there is a blank band underneath.
+   A tiny scroll makes Safari lay the fixed bars out again, so do that whenever the keyboard has just closed. */
+let _VPFIX_T=null;
+function iosViewportFix(delay){
+  try{clearTimeout(_VPFIX_T);}catch(e){}
+  _VPFIX_T=setTimeout(function(){try{
+    const ae=document.activeElement;
+    if(ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)&&!ae.readOnly&&ae.type!=='checkbox'&&ae.type!=='radio'&&ae.type!=='button'&&ae.offsetParent!==null)return;   // still typing
+    const vv=window.visualViewport,y=window.scrollY||document.documentElement.scrollTop||0;
+    const panned=!!(vv&&(Math.abs(vv.offsetTop)>1||Math.abs((vv.height||0)-window.innerHeight)>2));
+    window.scrollTo(0,y+1);window.scrollTo(0,y);
+    if(panned){requestAnimationFrame(function(){try{window.scrollTo(0,Math.max(0,y-1));window.scrollTo(0,y);}catch(e){}});}
+    ['bottom-nav','topbar'].forEach(function(id){const el=document.getElementById(id);if(!el)return;const d=el.style.display;el.style.display='none';void el.offsetHeight;el.style.display=d;});
+  }catch(e){}},delay==null?140:delay);
+}
+(function(){try{
+  const iOS=/iP(hone|ad|od)/.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  if(!iOS)return;
+  document.addEventListener('focusout',function(){iosViewportFix();},true);
+  if(window.visualViewport){let lastH=window.visualViewport.height;
+    window.visualViewport.addEventListener('resize',function(){const hh=window.visualViewport.height;if(hh>lastH+40)iosViewportFix(180);lastH=hh;});}   // grew back = the keyboard closed
+  window.addEventListener('orientationchange',function(){iosViewportFix(350);});
+  document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')iosViewportFix(250);});
+}catch(e){}})();
 /* ---- Pull-to-refresh: drag down from the very top to reload & fetch the latest data ---- */
 (function(){
   if(!('ontouchstart' in window))return;   // touch devices only
