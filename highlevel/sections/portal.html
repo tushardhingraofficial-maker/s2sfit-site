@@ -2695,6 +2695,28 @@ table.pf-cmp th:first-child,table.pf-cmp td:first-child{text-align:left}
 .annb-card.pck-card{max-width:1120px;width:100%}
 .pck-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .pck-top b{font-size:15px}
+.pck-ggrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin-bottom:6px}
+.pck-g{border:1px solid var(--border);border-radius:12px;padding:10px 11px 9px;background:var(--card);min-width:0}
+.pck-g-h{display:flex;align-items:baseline;gap:8px;margin-bottom:2px}
+.pck-g-h b{font-size:13.5px;line-height:1.25;min-width:0;overflow-wrap:anywhere}
+.pck-g-h span{margin-left:auto;font-family:var(--disp,inherit);font-weight:900;font-size:17px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pck-gsvg{display:block;width:100%;height:auto}
+.pck-gt{font-size:9px;fill:var(--muted);font-family:var(--sans,inherit)}
+.pck-g-c{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-top:6px}
+.pck-gc{border-radius:9px;padding:5px 7px;font-size:12.5px;font-weight:800;line-height:1.25;background:var(--card2,#f1f3f6);color:var(--text);font-variant-numeric:tabular-nums;min-width:0;overflow-wrap:anywhere}
+.pck-gc small{display:block;font-size:9.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.pck-gc i{font-style:normal;font-weight:700;font-size:11px;opacity:.8;white-space:nowrap}
+.pck-gc.good{background:rgba(21,163,74,.12);color:#1f6b3a}
+.pck-gc.bad{background:rgba(234,122,20,.14);color:#a8540a}
+.pck-gc.na{font-weight:600;font-size:11.5px;color:var(--muted)}
+.pck-ent-btn{margin-top:10px}
+.pck-ent-sum{margin-top:10px;font-size:12.5px;line-height:1.45;background:#eef6ff;color:#1f4f86;border-radius:10px;padding:8px 10px}
+.pck-ent{border:1px dashed var(--border);border-radius:12px;padding:10px 12px 12px;margin-top:8px;background:var(--card2,#f7f8fa)}
+.pck-ent-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:4px 0 8px}
+.pck-ent-g.wide{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
+.pck-ent-g label{display:flex;flex-direction:column;gap:3px;font-size:11.5px;font-weight:700;color:var(--muted);min-width:0}
+.pck-ent-g input{font:inherit;font-size:14px;font-weight:500;color:var(--text);background:var(--card);border:1px solid var(--border);border-radius:9px;padding:8px 9px;width:100%;min-width:0}
+.pck-ent-box{border-top:1px solid var(--border);padding:4px 0 10px;margin-top:6px}
 .pck-btn{font:inherit;font-size:12.5px;font-weight:800;border:1px solid var(--border);background:var(--card);color:var(--text);border-radius:9px;padding:7px 11px;cursor:pointer;white-space:nowrap}
 .pck-btn.red{background:var(--red);border-color:var(--red);color:#fff}
 .pck-btn.big{padding:11px 15px;font-size:13.5px;border-radius:11px;white-space:normal}
@@ -8461,7 +8483,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-04yg';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-04yh';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -34419,11 +34441,204 @@ function pckRender(){
   host.innerHTML=h;
   if(PCK.sel)pckReviewRender();
 }
-async function pckSelect(cid){PCK.sel=cid;pckRender();
+async function pckSelect(cid){if(PCK.sel!==cid){PCK.eopen={};PCK.dopen={};}PCK.sel=cid;pckRender();
+  if(!PCK.g[cid])pckGraphLoad(cid).then(function(){if(PCK.sel===cid)pckReviewRender();});
   const el=document.getElementById('pck-review');if(el){try{el.scrollIntoView({behavior:'smooth',block:'start'});}catch(e){}}
   const key=cid+'|'+PCK.week;
   if(!PCK.detail[key]){try{const d=await pckApi('detail',{clientId:cid,week:PCK.week});PCK.detail[key]=(d&&d.detail)||{none:true};}catch(e){PCK.detail[key]={none:true};}
     if(PCK.sel===cid)pckReviewRender();}
+}
+/* ===== PROGRESS CHECK · graphs with three comparison points + coach entries in every review section =====
+   Graphs: every series the client has (body, measurements, training, strength, nutrition, recovery, activity, health),
+   each drawn since the first entry with three marked points: one week ago, four weeks ago and the start.
+   Entries: each review section has a form. Weigh-ins, measurements and body-composition tests are written to the
+   client's own record; "sessions / volume / food days" are stored on the weekly log as data.manual and replace the
+   logged counts when the check re-runs; the notes are the weekly report fields (data.report), coach-side only. */
+PCK.g={};PCK.eopen={};PCK.dopen={};
+function pckSleepHrs(l){const mm=function(t){const m=String(t||'').match(/(\d{1,2}):(\d{2})/);return m?(+m[1])*60+(+m[2]):null;};const b=mm(l&&(l.asleep||l.bed)),w=mm(l&&l.wake);if(b==null||w==null)return null;let d=w-b;if(d<=0)d+=1440;d=d/60;return (d>2&&d<14)?Math.round(d*10)/10:null;}
+async function pckGraphLoad(cid){
+  if(PCK.g[cid])return PCK.g[cid];
+  let plan=null,list=[],wl=[];
+  try{const r=await Promise.all([DB.getPlan(cid).catch(function(){return null;}),DB.listProgress(cid).catch(function(){return [];}),DB.listWorkoutLogs(cid).catch(function(){return [];})]);
+    plan=r[0];list=(r[1]||[]).filter(function(x){return x&&x.client_id===cid;});wl=(r[2]||[]).filter(function(x){return x&&x.client_id===cid;});}catch(e){}
+  try{if(plan)plan=migratePlan(plan);}catch(e){}
+  PCK.g[cid]={plan:plan,list:list,wl:wl};return PCK.g[cid];
+}
+function pckSeries(g,phase){
+  const out=[];const plan=(g&&g.plan)||{},ms=plan.milestones||{};
+  const wDir=(phase==='Fat loss')?'down':(phase==='Hypertrophy')?'up':'';
+  const add=function(grp,id,label,unit,pts,good,agg){
+    pts=(pts||[]).filter(function(p){return p&&p.date&&p.value!=null&&p.value!==''&&!isNaN(p.value);}).map(function(p){return {date:String(p.date).slice(0,10),value:+p.value};}).sort(function(a,b){return a.date<b.date?-1:1;});
+    if(pts.length)out.push({grp:grp,id:id,label:label,unit:unit||'',pts:pts,good:good||'',agg:agg||'last'});};
+  let src=[];try{src=pgMetricSources(plan,(g&&g.list)||[]);}catch(e){}
+  const use=function(grp,id,label,good,agg){const s=src.find(function(x){return x.id===id;});if(s)add(grp,id,label||s.label,s.unit,s.pts,good,agg);};
+  use('Body','weight','Body weight',wDir,'avg');use('Body','fat','Body fat','down');use('Body','muscle','Muscle','up');
+  src.filter(function(s){return s.id.indexOf('meas_')===0;}).forEach(function(s){add('Measurements',s.id,String(s.label).replace(' (cm)',''),'cm',s.pts,/waist/i.test(s.id)?'down':'');});
+  use('Measurements','whr','Waist-to-hip ratio','down');
+  use('Training','wk_workouts','Workouts a week','up');use('Training','wk_vol','Training volume','up');
+  // strength: best estimated 1RM per day for the lifts this client does most often
+  const ex={};((g&&g.wl)||[]).forEach(function(w){const d=String(w.date||'').slice(0,10);if(!d)return;(Array.isArray(w.entries)?w.entries:[]).forEach(function(en){
+    if(!en||en.skipped)return;const name=String(en.name||en.origName||'').trim();if(!name)return;let best=0;
+    (Array.isArray(en.sets)?en.sets:[]).forEach(function(s){const e=est1RM(s&&s.weight,s&&s.reps);if(e>best)best=e;});if(!best)return;
+    const k=name.toLowerCase(),o=ex[k]=ex[k]||{name:name,by:{}};o.by[d]=Math.max(o.by[d]||0,best);});});
+  Object.keys(ex).map(function(k){return ex[k];}).filter(function(o){return Object.keys(o.by).length>=2;})
+    .sort(function(a,b){return Object.keys(b.by).length-Object.keys(a.by).length;}).slice(0,8)
+    .forEach(function(o,i){add('Strength · estimated 1RM','ex_'+i,o.name,'kg',Object.keys(o.by).map(function(d){return {date:d,value:o.by[d]};}),'up');});
+  use('Nutrition','wk_food','Food days tracked','up');use('Nutrition','wk_adh','Calorie adherence','');
+  const sl=(ms.sleep&&Array.isArray(ms.sleep.logs))?ms.sleep.logs:[];
+  add('Recovery','sleep','Sleep','h',sl.map(function(l){return {date:l.date,value:pckSleepHrs(l)};}),'up','avg');
+  add('Recovery','energy','Energy on waking','/10',sl.map(function(l){return {date:l.date,value:(l.energy==null||l.energy==='')?null:+l.energy};}),'up','avg');
+  const fl=(ms.cardio&&ms.cardio.fatloss&&Array.isArray(ms.cardio.fatloss.logs))?ms.cardio.fatloss.logs:[];
+  add('Activity','steps','Daily steps','',fl.map(function(l){return {date:l.date,value:(+l.steps>0?+l.steps:null)};}),'up','avg');
+  const hl=(ms.health&&Array.isArray(ms.health.logs))?ms.health.logs:[];
+  if(typeof HEALTH_FIELD_LABEL!=='undefined')Object.keys(HEALTH_FIELD_LABEL).forEach(function(k){
+    add('Health markers','h_'+k,HEALTH_FIELD_LABEL[k],'',hl.map(function(l){const v=l&&l.v?l.v[k]:null;return {date:l.date,value:(v==null||v==='')?null:+v};}),k==='chol_hdl'?'up':'down');});
+  return out;
+}
+/* value "as at" a date: daily series use the average of the 7 days up to it, everything else the latest entry on or before it */
+function pckValAt(s,T){
+  if(s.agg==='avg'){const lo=addDaysISO(T,-6);const w=s.pts.filter(function(p){return p.date>=lo&&p.date<=T;});if(w.length)return {v:w.reduce(function(a,p){return a+p.value;},0)/w.length,d:w[w.length-1].date};}
+  let hit=null;for(let i=0;i<s.pts.length;i++){if(s.pts[i].date<=T)hit=s.pts[i];else break;}
+  return hit?{v:hit.value,d:hit.date}:null;
+}
+function pckCompare(s,end){
+  const cur=pckValAt(s,end);const first=s.pts[0];
+  let base0=null;if(first){if(s.agg==='avg'){const hi=addDaysISO(first.date,6);const w=s.pts.filter(function(p){return p.date<=hi;});base0={v:w.reduce(function(a,p){return a+p.value;},0)/w.length,d:first.date};}else base0={v:first.value,d:first.date};}
+  const mk=function(b){if(!cur||!b)return null;if(b.d===cur.d&&s.agg!=='avg')return {same:true};return {d:cur.v-b.v,pct:b.v?((cur.v-b.v)/Math.abs(b.v)*100):null,from:b.v};};
+  return {cur:cur,wk:mk(pckValAt(s,addDaysISO(end,-7))),m4:mk(pckValAt(s,addDaysISO(end,-28))),st:(first&&cur&&first.date<cur.d)?mk(base0):null,start:first?first.date:''};
+}
+function pckNum(v,s){if(v==null||isNaN(v))return '';const a=Math.abs(v);
+  if(s&&s.id==='whr')return (Math.round(v*100)/100).toFixed(2);
+  if(a>=1000)return lcNum(Math.round(v));
+  return String(Math.round(v*10)/10);}
+function pckUnit(s){return s.unit?((s.unit==='%'||s.unit.charAt(0)==='/')?s.unit:' '+s.unit):'';}
+function pckDeltaChip(lab,c,s){
+  if(!c)return '<span class="pck-gc na"><small>'+lab+'</small>no earlier entry</span>';
+  if(c.same)return '<span class="pck-gc na"><small>'+lab+'</small>no new entry</span>';
+  const tiny=Math.abs(c.d)<(s.id==='whr'?0.005:0.05);
+  const dir=tiny?'flat':(c.d>0?'up':'down');
+  const tone=tiny||!s.good?'neu':(dir===s.good?'good':'bad');
+  const sign=tiny?'':(c.d>0?'+':'−');
+  return '<span class="pck-gc '+tone+'" title="from '+esc(pckNum(c.from,s)+pckUnit(s))+'"><small>'+lab+'</small>'+(tiny?'no change':(sign+pckNum(Math.abs(c.d),s)+pckUnit(s)+((c.pct!=null&&s.unit!=='%')?' <i>'+sign+(Math.round(Math.abs(c.pct)*10)/10)+'%</i>':'')))+'</span>';
+}
+function pckChart(s,end){
+  const pts=s.pts.filter(function(p){return p.date<=end;});if(!pts.length)return '';
+  const W=320,H=128,pL=36,pR=12,pT=18,pB=22;
+  const t=function(d){return new Date(d+'T00:00:00').getTime();};
+  const t0=t(pts[0].date),t1=Math.max(t(end),t(pts[pts.length-1].date)),span=(t1-t0)||1;
+  let mn=Math.min.apply(null,pts.map(function(p){return p.value;})),mx=Math.max.apply(null,pts.map(function(p){return p.value;}));
+  if(mn===mx){mn-=1;mx+=1;}const pad=(mx-mn)*0.12;mn-=pad;mx+=pad;
+  const x=function(d){return pts.length===1?(pL+(W-pL-pR)/2):pL+((t(d)-t0)/span)*(W-pL-pR);},y=function(v){return H-pB-((v-mn)/(mx-mn))*(H-pT-pB);};
+  const col='var(--red,#e8170d)';
+  let h='<svg class="pck-gsvg" viewBox="0 0 '+W+' '+H+'" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">';
+  h+='<line x1="'+pL+'" y1="'+(H-pB)+'" x2="'+(W-pR)+'" y2="'+(H-pB)+'" stroke="var(--border)"/>';
+  h+='<text x="'+(pL-5)+'" y="'+(pT+4)+'" text-anchor="end" class="pck-gt">'+pckNum(mx,s)+'</text><text x="'+(pL-5)+'" y="'+(H-pB)+'" text-anchor="end" class="pck-gt">'+pckNum(mn,s)+'</text>';
+  // the comparison points: one week ago and four weeks ago as dashed markers, the start as a ringed dot
+  [[-7,'1 wk'],[-28,'4 wk']].forEach(function(m){const d=addDaysISO(end,m[0]);if(t(d)<=t0||pts.length<2)return;const mxx=x(d);
+    h+='<line x1="'+mxx+'" y1="'+(pT-2)+'" x2="'+mxx+'" y2="'+(H-pB)+'" stroke="#8b919c" stroke-width="1" stroke-dasharray="3 3"/><text x="'+mxx+'" y="'+(pT-6)+'" text-anchor="middle" class="pck-gt">'+m[1]+'</text>';});
+  if(pts.length>1){const d='M'+pts.map(function(p){return x(p.date).toFixed(1)+' '+y(p.value).toFixed(1);}).join(' L');
+    h+='<path d="'+d+' L'+x(pts[pts.length-1].date).toFixed(1)+' '+(H-pB)+' L'+x(pts[0].date).toFixed(1)+' '+(H-pB)+' Z" fill="'+col+'" opacity=".07"/><path d="'+d+'" fill="none" stroke="'+col+'" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';}
+  if(pts.length<=26)pts.forEach(function(p,i){if(i===0||i===pts.length-1)return;h+='<circle cx="'+x(p.date).toFixed(1)+'" cy="'+y(p.value).toFixed(1)+'" r="2" fill="var(--card)" stroke="'+col+'" stroke-width="1.4"/>';});
+  const a=pts[0],b=pts[pts.length-1];
+  h+='<circle cx="'+x(a.date).toFixed(1)+'" cy="'+y(a.value).toFixed(1)+'" r="4" fill="var(--card)" stroke="#14171c" stroke-width="2"/>';
+  if(pts.length>1)h+='<circle cx="'+x(b.date).toFixed(1)+'" cy="'+y(b.value).toFixed(1)+'" r="4" fill="'+col+'"/>';
+  h+='<text x="'+pL+'" y="'+(H-7)+'" class="pck-gt">Start · '+esc(fmtDate(a.date))+'</text><text x="'+(W-pR)+'" y="'+(H-7)+'" text-anchor="end" class="pck-gt">'+esc(fmtDate(b.date))+'</text>';
+  return h+'</svg>';
+}
+function pckGraphsHTML(cid,phase){
+  const g=PCK.g[cid];if(!g)return '<details class="pck-det" open><summary>Graphs</summary><div class="pck-det-b"><div class="pck-none">Loading the graphs…</div></div></details>';
+  const end=addDaysISO(PCK.week,6);const all=pckSeries(g,phase).filter(function(s){return s.pts.some(function(p){return p.date<=end;});});
+  if(!all.length)return '<details class="pck-det" open><summary>Graphs</summary><div class="pck-det-b"><div class="pck-none">Nothing to graph yet. Add a weigh-in or measurements below and they will appear here.</div></div></details>';
+  const groups=[];all.forEach(function(s){let gr=groups.find(function(x){return x.k===s.grp;});if(!gr){gr={k:s.grp,items:[]};groups.push(gr);}gr.items.push(s);});
+  let h='<details class="pck-det" open><summary>Graphs · '+all.length+' tracked · compared with one week ago, four weeks ago and the start</summary><div class="pck-det-b">'+
+    '<div class="pck-none">Each graph runs from the client’s first entry to the end of this week. The dashed lines mark one week and four weeks ago; the ringed dot is the start.</div>';
+  groups.forEach(function(gr){h+='<div class="pck-lab">'+esc(gr.k)+'</div><div class="pck-ggrid">'+gr.items.map(function(s){const c=pckCompare(s,end);
+    return '<div class="pck-g"><div class="pck-g-h"><b>'+esc(s.label)+'</b><span>'+(c.cur?(pckNum(c.cur.v,s)+esc(pckUnit(s))):'')+'</span></div>'+pckChart(s,end)+
+      '<div class="pck-g-c">'+pckDeltaChip('Week',c.wk,s)+pckDeltaChip('4 weeks',c.m4,s)+pckDeltaChip('Since start',c.st,s)+'</div></div>';}).join('')+'</div>';});
+  return h+'</div></details>';
+}
+
+/* ── entries: one form per review section ── */
+const PCK_ENT={
+  training:{title:'Add or edit training entries',nums:[['workouts','Sessions finished this week','e.g. 4'],['vol','Training volume this week (kg)','e.g. 18500']],
+    hint:'Use the two numbers when the client trained outside the app. They replace the logged counts when the check re-runs.',
+    notes:[['workouts','Workouts finished'],['strength','Strength'],['volume','Training volume'],['rir','RIR'],['skills','New training skills']]},
+  food:{title:'Add or edit food entries',nums:[['foodDays','Days on plan this week (0 to 7)','e.g. 5']],
+    hint:'Use this when the client followed the plan without tracking in the app. It replaces the tracked-days count when the check re-runs.',
+    notes:[['food','Food compliance']]},
+  body:{title:'Add or edit weight, measurements and body composition',nums:[],
+    hint:'These are saved to the client’s own record, so they also show in their Progress tab. An entry on the same date is updated.',
+    notes:[['bw','Body-weight trend'],['meas','Body measurements'],['comp','Body composition'],['photos','Progress photos']]},
+  activity:{title:'Add or edit recovery and activity notes',nums:[],hint:'',
+    notes:[['cardio','Cardio / steps'],['sleep','Sleep'],['supps','Supplements'],['doms','DOMS / soreness'],['focus','Mental focus and energy']]}
+};
+function pckRow(){return PCK.rows.find(function(x){return x.client_id===PCK.sel;})||null;}
+function pckEntToggle(sec){PCK.eopen[sec]=!PCK.eopen[sec];pckReviewRender();}
+function pckEntSummary(sec,p){const d=(p&&p.data)||{},man=d.manual||{},rep=d.report||{},cfg=PCK_ENT[sec],bits=[];
+  cfg.nums.forEach(function(n){if(man[n[0]]!=null&&man[n[0]]!=='')bits.push(n[1].replace(/ this week.*$/,'')+': '+lcNum(+man[n[0]]));});
+  cfg.notes.forEach(function(n){if(String(rep[n[0]]||'').trim())bits.push(n[1]+': '+String(rep[n[0]]).trim());});
+  return bits.length?'<div class="pck-ent-sum"><b>Coach entries</b> '+bits.map(esc).join(' · ')+'</div>':'';}
+function pckEntryHTML(sec){
+  const p=pckRow();if(!p)return '';const cfg=PCK_ENT[sec],d=p.data||{},man=d.manual||{},rep=d.report||{},open=!!PCK.eopen[sec];
+  let h=pckEntSummary(sec,p)+'<button type="button" class="pck-btn pck-ent-btn" onclick="pckEntToggle(\''+sec+'\')">'+(open?'Close':'＋ '+cfg.title)+'</button>';
+  if(!open)return h;
+  const today=todayISO(),end=addDaysISO(PCK.week,6),dflt=end<today?end:today;
+  h+='<div class="pck-ent">'+(cfg.hint?'<div class="pck-none">'+cfg.hint+'</div>':'');
+  if(cfg.nums.length)h+='<div class="pck-ent-g">'+cfg.nums.map(function(n){return '<label>'+n[1]+'<input type="number" inputmode="decimal" min="0" id="pe-m-'+n[0]+'" value="'+esc(man[n[0]]!=null?String(man[n[0]]):'')+'" placeholder="'+n[2]+'"></label>';}).join('')+'</div>';
+  if(sec==='body'){
+    h+='<div class="pck-ent-box"><div class="pck-lab">Weigh-in</div><div class="pck-ent-g"><label>Date<input type="date" id="pe-w-date" max="'+today+'" value="'+dflt+'"></label><label>Weight (kg)<input type="number" inputmode="decimal" step="0.1" min="0" id="pe-w-val" placeholder="e.g. 78.4"></label></div><button type="button" class="pck-btn" onclick="pckAddWeight()">Add weigh-in</button></div>';
+    h+='<div class="pck-ent-box"><div class="pck-lab">Measurements (cm)</div><div class="pck-ent-g"><label>Date<input type="date" id="pe-ms-date" max="'+today+'" value="'+dflt+'"></label>'+
+      ((typeof MEAS_FIELDS!=='undefined')?MEAS_FIELDS.map(function(f){return '<label>'+esc(f[1])+'<input type="number" inputmode="decimal" step="0.1" min="0" id="pe-ms-'+f[0]+'"></label>';}).join(''):'')+'</div><button type="button" class="pck-btn" onclick="pckAddMeas()">Add measurements</button></div>';
+    h+='<div class="pck-ent-box"><div class="pck-lab">Body composition test</div><div class="pck-ent-g"><label>Date<input type="date" id="pe-c-date" max="'+today+'" value="'+dflt+'"></label><label>Body fat %<input type="number" inputmode="decimal" step="0.1" min="0" id="pe-c-fat"></label><label>Muscle %<input type="number" inputmode="decimal" step="0.1" min="0" id="pe-c-mus"></label></div><button type="button" class="pck-btn" onclick="pckAddComp()">Add test</button></div>';
+  }
+  h+='<div class="pck-lab">Coach notes for this section</div><div class="pck-ent-g wide">'+cfg.notes.map(function(n){return '<label>'+n[1]+'<input type="text" id="pe-r-'+n[0]+'" value="'+esc(rep[n[0]]||'')+'" placeholder="note…"></label>';}).join('')+'</div>'+
+    '<div class="pck-acts" style="margin-top:10px"><button type="button" class="pck-btn red" onclick="pckEntSave(\''+sec+'\')">'+(cfg.nums.length?'Save and re-run the check':'Save notes')+'</button></div></div>';
+  return h;
+}
+async function pckEntSave(sec){
+  const p=pckRow();if(!p)return;const cfg=PCK_ENT[sec],d=Object.assign({},p.data||{});
+  const man=Object.assign({},d.manual||{}),rep=Object.assign({},d.report||{});let numChanged=false;
+  for(const n of cfg.nums){const el=document.getElementById('pe-m-'+n[0]);if(!el)continue;const raw=String(el.value||'').trim();const before=(man[n[0]]==null?'':String(man[n[0]]));
+    if(raw===''){delete man[n[0]];}else{let v=Math.max(0,+raw||0);if(n[0]==='foodDays')v=Math.min(7,Math.round(v));if(n[0]==='workouts')v=Math.round(v);man[n[0]]=v;}
+    if(before!==(man[n[0]]==null?'':String(man[n[0]])))numChanged=true;}
+  cfg.notes.forEach(function(n){const el=document.getElementById('pe-r-'+n[0]);if(!el)return;const v=String(el.value||'').trim();if(v)rep[n[0]]=v;else delete rep[n[0]];});
+  d.manual=man;d.report=rep;
+  try{const entry=Object.assign({},p,{data:d});await DB.saveProgress(entry);Object.assign(p,entry);}
+  catch(e){toast('Could not save — '+((e&&e.message)||'try again'),true);return;}
+  PCK.eopen[sec]=false;
+  if(numChanged){await pckRerun();}else{toast('Notes saved');pckReviewRender();}
+}
+/* write into the client's own record on top of a fresh copy, then re-run their check so the verdict uses it */
+async function pckMsMerge(fn,msg){
+  const cid=PCK.sel;if(!cid)return;
+  try{const raw=(await DB.getPlan(cid))||{client_id:cid};raw.milestones=raw.milestones||{};fn(raw.milestones);await DB.saveMilestones(cid,raw.milestones);
+    toast(msg);await pckRerun();
+  }catch(e){toast('Could not save — '+((e&&e.message)||'try again'),true);}
+}
+function pckDateOk(d){if(!d){toast('Pick a date',true);return false;}if(d>todayISO()){toast('The date cannot be in the future',true);return false;}return true;}
+async function pckAddWeight(){
+  const date=(document.getElementById('pe-w-date')||{}).value||'',v=parseFloat((document.getElementById('pe-w-val')||{}).value);
+  if(!pckDateOk(date))return;if(isNaN(v)||v<=20||v>400){toast('Enter a weight in kg',true);return;}
+  await pckMsMerge(function(m){if(!Array.isArray(m.weightLog))m.weightLog=[];const ex=m.weightLog.find(function(e){return e&&e.date===date;});const at=new Date().toISOString();
+    if(ex){ex.value=v;ex.unit='kg';ex.by='coach';ex.at=at;}else m.weightLog.push({id:uid(),date:date,time:'07:00',value:v,unit:'kg',note:'',by:'coach',at:at});},'Weigh-in saved');
+}
+async function pckAddMeas(){
+  const date=(document.getElementById('pe-ms-date')||{}).value||'';if(!pckDateOk(date))return;const vals={};let any=false;
+  MEAS_FIELDS.forEach(function(f){const v=parseFloat((document.getElementById('pe-ms-'+f[0])||{}).value);if(!isNaN(v)&&v>0){vals[f[0]]=v;any=true;}});
+  if(!any){toast('Enter at least one measurement',true);return;}
+  await pckMsMerge(function(m){m.measurements=m.measurements||{logs:[]};if(!Array.isArray(m.measurements.logs))m.measurements.logs=[];
+    const ex=m.measurements.logs.find(function(l){return l&&l.date===date;});
+    if(ex){ex.values=Object.assign({},ex.values||{},vals);ex.by='coach';ex.at=new Date().toISOString();}else m.measurements.logs.push({id:uid(),date:date,unit:'cm',values:vals,at:new Date().toISOString(),by:'coach'});
+    const latest=m.measurements.logs.slice().sort(function(a,b){return (a.date||'')<(b.date||'')?-1:1;}).pop();
+    if(latest&&latest.date===date)m.measLatest=Object.assign({},m.measLatest,vals,{date:date,unit:'cm'});},'Measurements saved');
+}
+async function pckAddComp(){
+  const date=(document.getElementById('pe-c-date')||{}).value||'';if(!pckDateOk(date))return;
+  const fat=parseFloat((document.getElementById('pe-c-fat')||{}).value),mus=parseFloat((document.getElementById('pe-c-mus')||{}).value);
+  if(isNaN(fat)&&isNaN(mus)){toast('Enter body fat % or muscle %',true);return;}
+  await pckMsMerge(function(m){m.composition=m.composition||{tests:[]};if(!Array.isArray(m.composition.tests))m.composition.tests=[];
+    const ex=m.composition.tests.find(function(t){return t&&t.date===date;});
+    if(ex){if(!isNaN(fat))ex.fat=fat;if(!isNaN(mus))ex.muscle=mus;}else m.composition.tests.push({id:uid(),date:date,fat:isNaN(fat)?null:fat,muscle:isNaN(mus)?null:mus,weight:null,note:'',by:'coach'});},'Body composition saved');
 }
 function pckVerdict(v){return v==='ok'?['On track','ok']:v==='close'?['Close','mid']:v==='bad'?['Off track','bad']:v==='na'?['No data','na']:['Noted','info'];}
 function pckExRows(list,kind){if(!list||!list.length)return '';
@@ -34431,9 +34646,10 @@ function pckExRows(list,kind){if(!list||!list.length)return '';
     return '<div class="pck-ex"><b>'+esc(e.name)+'</b>'+ch+'<small>'+(e.from!=null?(esc(e.unit||'')+' '+e.from+' → '+e.to+' · '):'')+'best set '+esc(e.bestSet||'')+' · '+(e.sets||0)+' sets'+(e.rir!=null?' · RIR '+e.rir:'')+'</small></div>';}).join('');}
 function pckDetailHTML(d){
   if(!d)return '<div class="empty">Loading the full detail…</div>';
-  if(d.none)return '<div class="empty">No extra detail is stored for this week.</div>';
+  if(d.none)return '<div class="pck-none">No extra detail is stored for this week. You can still add entries below.</div>'+['training','food','body','activity'].map(function(k){return '<details class="pck-det" open><summary>'+PCK_ENT[k].title+'</summary><div class="pck-det-b">'+pckEntryHTML(k)+'</div></details>';}).join('');
+  const dop=function(k,def){const o=(PCK.dopen[k]!=null)?PCK.dopen[k]:(def||!!PCK.eopen[k]);return '<details class="pck-det"'+((o||PCK.eopen[k])?' open':'')+' ontoggle="PCK.dopen.'+k+'=this.open">';};
   const t=d.training||{},f=d.food||{},w=d.weight||{},m=d.measurements||{},e=d.engagement||{};let h='';
-  h+='<details class="pck-det" open><summary>Workouts and every exercise · '+(t.done||0)+' of '+(t.planned||0)+' sessions</summary><div class="pck-det-b">'+
+  h+=dop('training',true)+'<summary>Workouts and every exercise · '+(t.done||0)+' of '+(t.planned||0)+' sessions</summary><div class="pck-det-b">'+
     ((t.sessions||[]).length?('<div class="pck-lab">Sessions</div>'+(t.sessions||[]).map(function(s){return '<div class="pck-ex"><b>'+esc(fmtDate(s.date))+' · '+esc(s.name||'Workout')+'</b><small>'+(s.sets||0)+' sets · '+lcNum(s.vol||0)+' kg volume'+(s.completion?' · '+s.completion+'% complete':'')+(s.mins?' · '+s.mins+' min':'')+(s.note?' · “'+esc(s.note)+'”':'')+'</small></div>';}).join('')):'<div class="pck-none">No workouts logged this week.</div>')+
     ((t.improved||[]).length?'<div class="pck-lab pck-ok">Improved ('+t.improved.length+')</div>'+pckExRows(t.improved,'up'):'')+
     ((t.declined||[]).length?'<div class="pck-lab pck-bad">Dropped ('+t.declined.length+')</div>'+pckExRows(t.declined,'down'):'')+
@@ -34442,20 +34658,20 @@ function pckDetailHTML(d){
     ((t.skipped||[]).length?'<div class="pck-lab pck-bad">Skipped</div><div class="pck-none">'+t.skipped.map(esc).join(', ')+'</div>':'')+
     ((t.notes||[]).length?'<div class="pck-lab">Client notes on exercises</div>'+t.notes.map(function(n){return '<div class="pck-ex"><b>'+esc(n.name)+'</b><small>“'+esc(n.text)+'”</small></div>';}).join(''):'')+
     (t.mainLift?'<div class="pck-lab">Main lift trend</div><div class="pck-ex"><b>'+esc(t.mainLift.name)+'</b><small>est. 1RM '+t.mainLift.first+' → '+t.mainLift.last+' kg over '+Math.round((t.mainLift.span||0)/7)+' weeks ('+(t.mainLift.rate>0?'+':'')+t.mainLift.rate+'% a week, '+t.mainLift.n+' sessions)</small></div>':'')+
-    '<div class="pck-none">Volume '+lcNum(t.volume||0)+' kg this week, '+lcNum(t.lastWeekVolume||0)+' kg last week.</div></div></details>';
-  h+='<details class="pck-det"><summary>Food · '+(f.days||0)+' days tracked'+(f.partial?' (+'+f.partial+' partly)':'')+'</summary><div class="pck-det-b">'+
+    '<div class="pck-none">Volume '+lcNum(t.volume||0)+' kg this week, '+lcNum(t.lastWeekVolume||0)+' kg last week.</div>'+pckEntryHTML('training')+'</div></details>';
+  h+=dop('food')+'<summary>Food · '+(f.days||0)+' days tracked'+(f.partial?' (+'+f.partial+' partly)':'')+'</summary><div class="pck-det-b">'+
     ((f.perDay||[]).length?(f.perDay||[]).map(function(x){return '<div class="pck-ex"><b>'+esc(fmtDate(x.date))+'</b><small>'+lcNum(x.cal)+(x.targetCal?' of '+lcNum(x.targetCal):'')+' kcal · protein '+x.p+(x.targetP?' of '+x.targetP:'')+' g</small></div>';}).join(''):'<div class="pck-none">Nothing tracked.</div>')+
-    (f.avgCal!=null?'<div class="pck-none">Average '+lcNum(f.avgCal)+(f.targetCal?' of '+lcNum(f.targetCal):'')+' kcal · calories within 10% on '+(f.calDays||0)+' days · protein hit on '+(f.pDays||0)+' days.</div>':'')+'</div></details>';
-  h+='<details class="pck-det"><summary>Weight, measurements and body composition</summary><div class="pck-det-b">'+
+    (f.avgCal!=null?'<div class="pck-none">Average '+lcNum(f.avgCal)+(f.targetCal?' of '+lcNum(f.targetCal):'')+' kcal · calories within 10% on '+(f.calDays||0)+' days · protein hit on '+(f.pDays||0)+' days.</div>':'')+pckEntryHTML('food')+'</div></details>';
+  h+=dop('body')+'<summary>Weight, measurements and body composition</summary><div class="pck-det-b">'+
     '<div class="pck-ex"><b>Weight</b><small>'+(w.latest?(Math.round(w.latest.v*10)/10+' kg on '+esc(fmtDate(w.latest.d))):'no weigh-ins')+' · '+(w.weighIns||0)+' weigh-ins this week'+(w.rate!=null?' · trend '+(w.rate>0?'+':'')+w.rate+'% a week':'')+(w.goal?' · goal '+w.goal+' kg':'')+'</small></div>'+
     ((m.sites||[]).length?m.sites.map(function(s){return '<div class="pck-ex"><b>'+esc(s.label)+'</b><small>'+s.from+' → '+s.to+' cm ('+(s.delta>0?'+':'')+s.delta+') in '+s.days+' days</small></div>';}).join(''):'<div class="pck-none">'+(m.lastDate?('Last measured '+esc(fmtDate(m.lastDate))+', nothing earlier to compare.'):'No measurements logged.')+'</div>')+
-    (d.composition?'<div class="pck-ex"><b>Body composition</b><small>'+(d.composition.fat?('fat '+d.composition.fat+'%'+(d.composition.dFat!=null?' ('+(d.composition.dFat>0?'+':'')+d.composition.dFat+')':'')):'')+(d.composition.muscle?(' · muscle '+d.composition.muscle+'%'+(d.composition.dMuscle!=null?' ('+(d.composition.dMuscle>0?'+':'')+d.composition.dMuscle+')':'')):'')+' · tested '+esc(fmtDate(d.composition.date))+'</small></div>':'')+'</div></details>';
-  h+='<details class="pck-det"><summary>Check-ins, calls and other activity</summary><div class="pck-det-b">'+
+    (d.composition?'<div class="pck-ex"><b>Body composition</b><small>'+(d.composition.fat?('fat '+d.composition.fat+'%'+(d.composition.dFat!=null?' ('+(d.composition.dFat>0?'+':'')+d.composition.dFat+')':'')):'')+(d.composition.muscle?(' · muscle '+d.composition.muscle+'%'+(d.composition.dMuscle!=null?' ('+(d.composition.dMuscle>0?'+':'')+d.composition.dMuscle+')':'')):'')+' · tested '+esc(fmtDate(d.composition.date))+'</small></div>':'')+pckEntryHTML('body')+'</div></details>';
+  h+=dop('activity')+'<summary>Check-ins, calls and other activity</summary><div class="pck-det-b">'+
     '<div class="pck-ex"><b>Check-ins this week</b><small>'+(e.checkins||0)+(e.checkin?(' · energy '+(e.checkin.energy!=null?e.checkin.energy:'n/a')+(e.checkin.challenges?' · challenges: “'+esc(e.checkin.challenges)+'”':'')+(e.checkin.achievements?' · wins: “'+esc(e.checkin.achievements)+'”':'')):'')+'</small></div>'+
     '<div class="pck-ex"><b>Calls</b><small>'+(e.lastCall?('last call '+esc(fmtDate(e.lastCall))+' · '+(e.callsLast3Wk||0)+' in the last 3 weeks'+(e.lastCallOutcome?' · “'+esc(e.lastCallOutcome)+'”':'')):'no calls on record')+'</small></div>'+
     '<div class="pck-ex"><b>Meal photos / journal</b><small>'+(e.mealPhotos||0)+' this week</small></div>'+
     (e.sleep?'<div class="pck-ex"><b>Sleep</b><small>'+e.sleep.nights+' nights logged'+(e.sleep.avgHours!=null?' · average '+e.sleep.avgHours+' h':'')+'</small></div>':'')+
-    '<div class="pck-ex"><b>Progress photos</b><small>'+(e.photosLast?('last set '+esc(fmtDate(e.photosLast))):'none yet')+'</small></div></div></details>';
+    '<div class="pck-ex"><b>Progress photos</b><small>'+(e.photosLast?('last set '+esc(fmtDate(e.photosLast))):'none yet')+'</small></div>'+pckEntryHTML('activity')+'</div></details>';
   return h;
 }
 function pckReviewRender(){
@@ -34466,6 +34682,7 @@ function pckReviewRender(){
     '<div class="pck-verdict '+PCK_ST[c.status||s][1]+'">'+esc(PCK_ST[c.status||s][0])+'. '+esc(c.why||'')+(c.phaseSet===false?' <b>No phase is set for this client, so they were judged on consistency only.</b>':'')+'</div>'+
     '<div class="rt-tw"><table class="rt-table" style="min-width:520px"><thead><tr><th>Metric</th><th>This phase expects</th><th>This week</th><th>Verdict</th></tr></thead><tbody>'+
       (c.metrics||[]).map(function(m){const v=pckVerdict(m.verdict);return '<tr><td><b>'+esc(m.label)+'</b></td><td>'+esc(m.expect||'')+'</td><td>'+esc(m.actual||'')+(m.note?'<small>'+esc(m.note)+'</small>':'')+'</td><td class="pck-'+v[1]+'">'+v[0]+'</td></tr>';}).join('')+'</tbody></table></div>'+
+    pckGraphsHTML(p.client_id,c.phase)+
     pckDetailHTML(det)+
     '<div class="pck-lab" style="margin-top:14px">'+(p.published?'Update the client can see':'Draft update for the client')+' · editable'+((d.ai&&d.ai.client)?' · AI-written':'')+'</div>'+
     '<textarea id="pck-up" class="pck-ta" rows="7">'+esc(p.note||d.update||'')+'</textarea>'+
@@ -34512,7 +34729,7 @@ async function pckTasks(){
   toast(ok+' task'+(ok===1?'':'s')+' created');try{if(typeof renderDrawerTasks==='function')renderDrawerTasks();}catch(e){}
 }
 async function pckRerun(){const cid=PCK.sel;if(!cid)return;toast('Re-running the check…');
-  try{await pckApi('run',{week:PCK.week,clientId:cid});delete PCK.detail[cid+'|'+PCK.week];await pckLoad(false);PCK.sel=cid;pckRender();pckSelect(cid);toast('Check updated');}
+  try{await pckApi('run',{week:PCK.week,clientId:cid});delete PCK.detail[cid+'|'+PCK.week];delete PCK.g[cid];await pckLoad(false);PCK.sel=cid;pckRender();pckSelect(cid);toast('Check updated');}
   catch(e){toast('Could not re-run — '+((e&&e.message)||'try again'),true);}}
 async function pckRunAll(){
   if(PCK.running)return;
