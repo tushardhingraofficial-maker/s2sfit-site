@@ -8485,7 +8485,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-04yi';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-04yj';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -12610,6 +12610,26 @@ async function ptSessPublishAll(){
 
 /* ═══════════════ Client-facing PT view — reads own published dp_pt_sessions via s2s-pt ═══════════════ */
 let PT_HAS_SESSIONS=false, PT_SESS_CLIENT=[], PT_CLIENT_LOADED=false, PT_CLIENT_BUSY=false;
+/* PT sessions follow the Google calendar. The server copies calendar changes (time, length, gym, deletions, new bookings)
+   onto the sessions every 5 minutes (edge fn s2s-pt-sync); opening a PT screen asks for a sync straight away, and the
+   client's view re-checks every minute while it is on screen. */
+const PT_SYNC_URL=API_URL?API_URL.replace(/\/[^\/]+$/,'/s2s-pt-sync'):'';
+let PT_SYNC_AT=0,PT_LIVE_T=null;
+async function ptSyncNow(){
+  if(!PT_SYNC_URL||DB.mode!=='api'||!DB.token)return null;
+  if(Date.now()-PT_SYNC_AT<40000)return null;PT_SYNC_AT=Date.now();
+  try{const headers={'Content-Type':'application/json'};if(SUPABASE_ANON_KEY){headers['apikey']=SUPABASE_ANON_KEY;headers['Authorization']='Bearer '+SUPABASE_ANON_KEY;}
+    const r=await fetch(PT_SYNC_URL,{method:'POST',headers:headers,body:JSON.stringify({token:DB.token})});const j=await r.json().catch(function(){return {};});return (r.ok&&j.data)||null;}catch(e){return null;}
+}
+function ptcSig(rows){return JSON.stringify((rows||[]).map(function(x){return [x.id,x.starts_at,x.ends_at,x.location_text,x.status];}));}
+async function ptcLive(){
+  const host=$('ptc-host');if(!host||host.offsetParent===null||document.visibilityState!=='visible'||PT_CLIENT_BUSY)return;
+  await ptSyncNow();
+  try{const rows=await DB.ptList({clientId:(SESSION&&SESSION.id)||undefined});if(!Array.isArray(rows))return;
+    if(ptcSig(rows)!==ptcSig(PT_SESS_CLIENT)){PT_SESS_CLIENT=rows;PT_HAS_SESSIONS=rows.length>0;const hh=$('ptc-host');if(hh)hh.innerHTML=ptcBuildHTML(rows);}}catch(e){}
+}
+function ptcLiveStart(){if(PT_LIVE_T)clearInterval(PT_LIVE_T);PT_LIVE_T=setInterval(function(){try{ptcLive();}catch(e){}},60000);try{ptcLive();}catch(e){}}
+function ptcDur(r){try{const m=Math.round((new Date(r.ends_at)-new Date(r.starts_at))/60000);return (m>0&&m<600)?' · '+m+' min':'';}catch(e){return '';}}
 async function ptClientBoot(){
   if(ADMIN_OK&&!PREVIEW)return;   // coaches schedule in the planner, not this view
   try{
@@ -12631,12 +12651,13 @@ async function renderPTClient(){
   let rows=PT_SESS_CLIENT;
   try{rows=await DB.ptList({clientId:(SESSION&&SESSION.id)||undefined});PT_SESS_CLIENT=rows=Array.isArray(rows)?rows:[];PT_HAS_SESSIONS=rows.length>0;}catch(e){}
   host.innerHTML=ptcBuildHTML(rows||[]);
+  ptcLiveStart();
 }
 function ptcBuildHTML(rows){
   const now=Date.now();
   const srt=rows.slice().sort((a,b)=>String(a.starts_at||'').localeCompare(String(b.starts_at||'')));
   const upcoming=srt.filter(r=>r.starts_at&&new Date(r.starts_at).getTime()>=now&&['published','confirmed'].indexOf(r.status)>=0);
-  const declined=srt.filter(r=>r.status==='declined'&&r.starts_at&&new Date(r.starts_at).getTime()>=now);
+  const declined=srt.filter(r=>(r.status==='declined'||r.status==='cancelled')&&r.starts_at&&new Date(r.starts_at).getTime()>=now);
   const past=srt.filter(r=>r.starts_at&&new Date(r.starts_at).getTime()<now).reverse();
   const attended=past.filter(r=>r.status==='attended');
   const t=new Date();
@@ -12649,7 +12670,7 @@ function ptcBuildHTML(rows){
   if(next){
     h+='<div class="ptc-hero"><div class="ptc-hero-lab">Next session</div>'+
       '<div class="ptc-hero-day">'+esc(ptcRelDay(next.starts_at))+'</div>'+
-      '<div class="ptc-hero-time">'+esc(ptcFmtTime(next.starts_at))+(next.ends_at?' – '+esc(ptcFmtTime(next.ends_at)):'')+'</div>'+
+      '<div class="ptc-hero-time">'+esc(ptcFmtTime(next.starts_at))+(next.ends_at?' – '+esc(ptcFmtTime(next.ends_at))+esc(ptcDur(next)):'')+'</div>'+
       (next.location_text?'<div class="ptc-hero-meta"><span>'+eicon('mappin')+' '+esc(next.location_text)+'</span></div>':'')+
       (next.status==='confirmed'?'<div class="ptc-hero-ok">✓ You’re confirmed — see you there</div>':
         '<div class="ptc-hero-act"><button class="ptc-btn solid" onclick="ptcRespond(\''+esc(next.id)+'\',\'confirmed\')">I’ll be there</button><button class="ptc-btn" onclick="ptcDecline(\''+esc(next.id)+'\')">Can’t make it</button></div>')+
@@ -12678,7 +12699,7 @@ function ptcBadge(r){
 function ptcRowHTML(r,upcoming){
   return '<div class="ptc-row'+(['declined','cancelled','no_show'].indexOf(r.status)>=0?' ptc-row-off':'')+'">'+
     '<div class="ptc-date"><div class="d">'+esc(ptcDayNum(r.starts_at))+'</div><div class="dn">'+esc(ptcDayName(r.starts_at))+'</div></div>'+
-    '<div class="ptc-body"><div class="ptc-time">'+esc(ptcFmtTime(r.starts_at))+(r.ends_at?' – '+esc(ptcFmtTime(r.ends_at)):'')+'</div>'+
+    '<div class="ptc-body"><div class="ptc-time">'+esc(ptcFmtTime(r.starts_at))+(r.ends_at?' – '+esc(ptcFmtTime(r.ends_at))+esc(ptcDur(r)):'')+'</div>'+
       (r.location_text?'<div class="ptc-loc">'+eicon('mappin')+' '+esc(r.location_text)+'</div>':'')+
       (upcoming&&r.status==='published'?'<div class="ptc-rowact"><button class="ptc-mini" onclick="ptcRespond(\''+esc(r.id)+'\',\'confirmed\')">Confirm</button><button class="ptc-mini" onclick="ptcDecline(\''+esc(r.id)+'\')">Can’t make it</button></div>':'')+
     '</div>'+ptcBadge(r)+'</div>';
@@ -12704,6 +12725,7 @@ async function edRenderPtSessions(){
   const host=$('ed-ptsess-host');if(!host||typeof edClient==='undefined'||!edClient)return;
   if(!ED_PTSESS.length)host.innerHTML='<div class="empty" style="padding:24px">Loading sessions…</div>';
   let rows=[];
+  try{await Promise.race([ptSyncNow(),new Promise(function(r){setTimeout(r,3500);})]);}catch(e){}
   try{rows=await DB.ptList({clientId:edClient.id});}catch(e){host.innerHTML='<div class="empty" style="padding:24px">Could not load — '+esc((e&&e.message)||'error')+'</div>';return;}
   ED_PTSESS=Array.isArray(rows)?rows:[];
   host.innerHTML=edPtSessHTML(ED_PTSESS);
