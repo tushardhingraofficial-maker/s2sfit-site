@@ -2804,6 +2804,8 @@ table.pf-cmp th:first-child,table.pf-cmp td:first-child{text-align:left}
 .ig-nav{display:flex;gap:8px}
 .ig-btn{font:inherit;font-weight:800;font-size:15px;border:0;background:#e8170d;color:#fff;border-radius:12px;padding:13px;width:100%;cursor:pointer;flex:1}
 .ig-btn:disabled{opacity:.6}
+a.ig-btn{display:block;text-decoration:none;box-sizing:border-box;text-align:center}
+.ign-pop .ig-url{margin:10px 0 4px;text-align:left}
 .ig-btn.back{flex:none;width:auto;padding:13px 16px;background:#fff;color:#6b7280;border:1px solid #e6e8ec}
 .ig-btn.ghost{background:transparent;color:#6b7280;font-size:13px;font-weight:700;padding:9px;margin-top:2px}
 .ig-done,.ign-pop{background:#fff;color:#14171c;width:100%;max-width:340px;max-height:calc(100vh - 28px);max-height:calc(100dvh - 28px);overflow-y:auto;border-radius:22px;padding:24px 18px 16px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.35)}
@@ -8483,7 +8485,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-04yh';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-04yi';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -33797,17 +33799,17 @@ async function igPushOn(e){e=e||igEnv();
 }
 function igDevId(){let id='';try{id=localStorage.getItem('s2s_ig_dev')||'';if(!id){id=Math.random().toString(36).slice(2,10);localStorage.setItem('s2s_ig_dev',id);}}catch(e){id='x';}return id;}
 /* roll every device a client has reported into one line: installed anywhere? notifications on anywhere? */
-function igAgg(a){const o={inst:false,push:false,old:false,os:'',at:'',n:0};if(!a||!a.dev)return o;let rank=-1;
+function igAgg(a){const o={inst:false,push:false,old:false,os:'',at:'',n:0,site:''};if(!a||!a.dev)return o;let rank=-1;
   Object.keys(a.dev).forEach(function(k){const d=a.dev[k]||{};o.n++;if(d.inst)o.inst=true;if(d.push)o.push=true;if(d.old)o.old=true;
-    if(String(d.at||'')>o.at)o.at=String(d.at||'');
+    if(String(d.at||'')>o.at){o.at=String(d.at||'');o.site=d.site||'app';}
     const r=(d.push?4:0)+(d.inst?2:0)+(d.os!=='desk'?1:0);if(r>rank){rank=r;o.os=d.os||'';}});
   if(o.push)o.old=false;return o;}
 function igMine(){try{return igAgg(PLAN&&PLAN.milestones&&PLAN.milestones.appInstall);}catch(e){return igAgg(null);}}
 async function igReport(e,on){try{
   if(ADMIN_OK||(typeof PREVIEW!=='undefined'&&PREVIEW)||!SESSION||!SESSION.id||!PLAN)return;
-  const id=igDevId(),cur={os:e.os,inst:!!(e.standalone&&e.hostOk),push:!!on,old:!!e.iosOld};
+  const id=igDevId(),cur={os:e.os,inst:!!(e.standalone&&e.hostOk),push:!!on,old:!!e.iosOld,site:e.hostOk?'app':'old'};
   const a=(PLAN.milestones&&PLAN.milestones.appInstall)||{},p=(a.dev||{})[id];
-  if(p&&p.os===cur.os&&!!p.inst===cur.inst&&!!p.push===cur.push&&!!p.old===cur.old)return;   // nothing changed on this device
+  if(p&&p.os===cur.os&&!!p.inst===cur.inst&&!!p.push===cur.push&&!!p.old===cur.old&&(p.site||'app')===cur.site)return;   // nothing changed on this device
   const fresh=await DB.getPlan(SESSION.id);
   const ms=(fresh&&fresh.milestones)||PLAN.milestones||{goals:[]};                                                  // write on top of the server copy, never a stale local one
   const dev=Object.assign({},(ms.appInstall&&ms.appInstall.dev)||{});
@@ -33912,7 +33914,7 @@ function igFinish(already){
 /* ── the daily pop-up ── */
 function igCampaign(){try{const c=SECTION_LIVE&&SECTION_LIVE._installNudge;return !!(c&&c.active);}catch(e){return false;}}
 function igBusy(){try{return !!(document.querySelector('.overlay.open,.annb-ov.open,#annpop-ov,#ig-ov,#ign-ov,#push-modal,#onb-wizard.open,.wr-ov.open')||document.body.classList.contains('onb-wiz-open'));}catch(e){return false;}}
-function igSnoozed(){try{const t=+localStorage.getItem('s2s_ig_last')||0;return !!t&&(Date.now()-t)<20*3600000;}catch(e){return false;}}
+function igSnoozed(hrs){try{const t=+localStorage.getItem('s2s_ig_last')||0;return !!t&&(Date.now()-t)<(hrs||20)*3600000;}catch(e){return false;}}
 function igSnooze(){try{localStorage.setItem('s2s_ig_last',String(Date.now()));}catch(e){}}
 async function igNudgeMaybe(n){
   n=n||0;
@@ -33920,11 +33922,13 @@ async function igNudgeMaybe(n){
     if(ADMIN_OK||(typeof PREVIEW!=='undefined'&&PREVIEW)||!SESSION||!PLAN)return;
     const e=igEnv(),on=await igPushOn(e);
     igReport(e,on);                                              // keeps the coach list current even when the pop-up is off
-    if(!igCampaign()||on||igMine().push)return;                  // done on this phone, or on another of the client's phones
+    if(!igCampaign())return;
+    const moved=!e.hostOk;                                       // still opening the old page on the website: ask them to switch, every few hours
+    if(!moved&&(on||igMine().push))return;                       // done on this phone, or on another of the client's phones
     const ms=PLAN.milestones||{};if(ms.onboardPending&&!ms.onboardDone)return;
-    const cant=e.iosOld||(e.standalone&&e.hostOk&&!e.pushSup);   // this phone can never get them: explain once, then stop
+    const cant=!moved&&(e.iosOld||(e.standalone&&e.hostOk&&!e.pushSup));   // this phone can never get them: explain once, then stop
     if(cant){try{if(localStorage.getItem('s2s_ig_old'))return;}catch(_){}}
-    else if(igSnoozed())return;
+    else if(igSnoozed(moved?4:20))return;
     if(igBusy()){if(n<8)setTimeout(function(){igNudgeMaybe(n+1);},6000);return;}
     igNudgeShow(e,cant);
   }catch(err){}
@@ -33936,6 +33940,9 @@ function igNudgeShow(e,cant){
     p=e.iosOld?('Notifications need iOS 16.4 or later, and this iPhone is on iOS '+esc(e.iosVer)+'. Update it in Settings, then General, then Software Update. Everything else in the app works as normal.')
               :'This phone cannot show notifications from the app. Everything else works as normal, and your messages are always in the Coaching tab.';
     btns='<button type="button" class="ig-btn" onclick="igNudgeOld()">OK</button>';}
+  else if(!e.hostOk){h='The S2S app has moved';p='You are on the old page. The app now lives at <b>app.s2sfit.com</b>. Open it, sign in with the same email and password, and install it from there.';
+    why='<div class="ign-why"><div>Same account, nothing is lost</div><div>Notifications when your coach messages you</div><div>Takes about one minute</div></div>';
+    btns='<a class="ig-btn" href="'+IG_URL+'" target="_blank" rel="noopener" onclick="igNudgeClose()">Open app.s2sfit.com</a>'+igUrlBox()+'<button type="button" class="ig-btn ghost" onclick="igOpen()">Show me how to install it</button><button type="button" class="ig-btn ghost" onclick="igNudgeClose()">Remind me later</button>';}
   else if(ready){h='Never miss a message from your coach';p='The app is installed. Turn on notifications for this phone, it takes one tap.';
     why='<div class="ign-why"><div>Messages from your coach pop up straight away</div><div>Your weekly progress update, the moment it is ready</div></div>';
     btns='<button type="button" class="ig-btn" onclick="igEnable(this)">Turn on notifications</button><button type="button" class="ig-btn ghost" onclick="igNudgeClose()">Remind me tomorrow</button>';}
@@ -33947,6 +33954,7 @@ function igNudgeShow(e,cant){
   document.body.appendChild(ov);requestAnimationFrame(function(){ov.classList.add('show');});
   if(!cant)igSnooze();
 }
+function igMovedMaybe(){try{if(ADMIN_OK||(typeof SESSION!=='undefined'&&SESSION)||!igCampaign())return;const e=igEnv();if(e.hostOk||igSnoozed(4)||igBusy())return;igNudgeShow(e,false);}catch(e){}}
 function igNudgeClose(now){const ov=document.getElementById('ign-ov');if(!ov)return;if(now){ov.remove();return;}ov.classList.remove('show');setTimeout(function(){try{ov.remove();}catch(e){}},220);}
 function igNudgeOld(){try{localStorage.setItem('s2s_ig_old','1');}catch(e){}igNudgeClose();}
 
@@ -33960,6 +33968,7 @@ function igbRows(){return (OV_ROWS||[]).filter(function(r){return r&&!r.archived
   .sort(function(a,b){const o={inst:0,seen:1,none:2,old:3,done:4};return (o[a.k]-o[b.k])||String(a.r.name||'').localeCompare(String(b.r.name||''));});}
 function igbReminded(){try{return JSON.parse(localStorage.getItem('s2s_ig_reminded')||'{}')||{};}catch(e){return {};}}
 function igbMsg(x){const first=String(x.r.name||'').trim().split(/\s+/)[0]||'there';
+  if(x.g.site==='old'&&x.k!=='inst')return 'Hi '+first+', one quick thing: the S2S app has moved. Please stop using the old page on our website and open app.s2sfit.com in Safari (iPhone) or Chrome (Android) instead. Sign in with the same email and password, then follow the pop-up to install it and turn on notifications. It takes about a minute.';
   return x.k==='inst'
     ?'Hi '+first+', one quick thing: open the S2S app from your Home Screen and tap "Turn on notifications" when the pop-up appears, so my messages reach you straight away.'
     :'Hi '+first+', one quick thing: please reinstall the S2S app so you get notifications when I message you. On your phone, open app.s2sfit.com in Safari (iPhone) or Chrome (Android), sign in, and follow the pop-up. It takes about a minute.';}
@@ -33981,7 +33990,7 @@ function installBoardHTML(){
   if(list.length){h+='<div class="rt-tw"><table class="rt-table"><thead><tr><th>Client</th><th>Phone</th><th>App installed</th><th>Notifications</th><th>Last change</th><th>Action</th></tr></thead><tbody>'+
     list.map(function(x){const g=x.g,r=x.r,rd=rem[r.id];
       const st=x.k==='old'?'<span class="rt-pill wait">Phone too old</span>':(g.push?yes:no);
-      return '<tr><td><b>'+esc(r.name||'Client')+'</b>'+(x.k==='none'?'<small>not opened since the update</small>':'')+'</td><td>'+esc(osName[g.os]||'—')+'</td><td>'+(g.inst?yes:no)+'</td><td>'+st+'</td><td>'+(g.at?esc(fmtDate(g.at.slice(0,10))):'—')+'</td>'+
+      return '<tr><td><b>'+esc(r.name||'Client')+'</b>'+(x.k==='none'?'<small>not opened since the update</small>':'')+((g.site==='old'&&!g.push)?'<small style="color:#a8540a">last opened on the old website page</small>':'')+'</td><td>'+esc(osName[g.os]||'—')+'</td><td>'+(g.inst?yes:no)+'</td><td>'+st+'</td><td>'+(g.at?esc(fmtDate(g.at.slice(0,10))):'—')+'</td>'+
         '<td><div class="rt-acts">'+(x.k==='done'||x.k==='old'?'':'<button type="button" onclick="igbRemind(\''+r.id+'\',this)">'+(rd?'Message again':'Send a message')+'</button>')+(rd?'<small style="align-self:center;color:var(--muted)">sent '+esc(fmtDate(String(rd).slice(0,10)))+'</small>':'')+'</div></td></tr>';}).join('')+'</tbody></table></div>';}
   else h+='<div class="rt-empty">'+(IGB.filter==='done'?'Nobody has finished yet.':'Everyone is done.')+'</div>';
   h+='<div class="rt-foot">Each client’s phone reports back when they open the app, so a client who has not opened it since this update shows as “not opened”. “Send a message” puts a short note in their Coaching chat with the steps; it comes from you.</div></div></div>';
@@ -35167,7 +35176,8 @@ try{applyTheme(getThemePref());}catch(e){}
   try{featWrapOpeners();}catch(_){}   // record feature usage when an admin opens a tool
   const av=$('app-ver');if(av)av.textContent='v'+APP_VERSION;
   a2hsRefresh();
-  setTimeout(function(){try{maybeShowIosInstallTip();}catch(e){}},2600);   // iPhone has no install button — nudge Safari / redirect in-app browsers
+  setTimeout(function(){try{maybeShowIosInstallTip();}catch(e){}},2600);
+  setTimeout(function(){try{igMovedMaybe();}catch(e){}},4500);   // iPhone has no install button — nudge Safari / redirect in-app browsers
   DB.init();
   // Defer the food DB + supplement loads off the critical boot path so their network fetches don't compete with first paint.
   // requestIdleCallback runs only AFTER the browser's critical render work; on-demand callers (Nutrition/challenge/admin) still trigger them, and both loaders are idempotent, so nothing breaks if the user navigates first.
