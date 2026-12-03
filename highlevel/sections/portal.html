@@ -599,6 +599,16 @@ img,svg,canvas,video,input,select,textarea{max-width:100%}
 .ptc-stat .v span{font-size:13px;font-weight:400;color:var(--muted)}
 .ptc-sec-h{font-family:var(--disp);font-weight:800;font-size:15px;margin:0 0 8px;color:var(--text)}
 .ptc-list{display:flex;flex-direction:column;gap:8px;margin-bottom:16px}
+.ptc-past{margin-top:4px}
+.ptc-past>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;border:1px solid var(--border);border-radius:12px;padding:11px 13px;background:var(--card);font-weight:800;font-size:13.5px;color:var(--muted)}
+.ptc-past>summary::-webkit-details-marker{display:none}
+.ptc-past>summary b{background:var(--card2);border-radius:999px;padding:1px 8px;font-size:11.5px;color:var(--muted)}
+.ptc-past>summary i{margin-left:auto;font-style:normal;font-size:12px;font-weight:700;color:var(--muted)}
+.ptc-past[open]>summary{margin-bottom:8px}
+.ptc-past[open]>summary i{visibility:hidden}
+.ptc-bg-past{background:var(--card2);color:var(--muted)}
+.ptc-past .ptc-row{opacity:.8}
+.ptc-none{border:1px dashed var(--border);border-radius:12px;padding:14px;font-size:13px;color:var(--muted);text-align:center;margin-bottom:14px}
 .ptc-row{display:flex;align-items:center;gap:12px;border:1px solid var(--border);border-radius:12px;background:var(--card2);padding:10px 12px}
 .ptc-row-off{opacity:.6}
 .ptc-date{text-align:center;min-width:42px;flex:none}
@@ -1493,6 +1503,16 @@ body{overflow-x:hidden}
 .dash-glance .mom-tile:hover{border-color:var(--red);transform:translateY(-2px)}
 .dash-glance .mom-tile .v small{margin-left:1px}
 .dash-glance-h{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 4px 8px}
+.dash-log{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 2px 16px}
+.dash-log.one{grid-template-columns:1fr}
+.dlog-card{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;min-width:0;background:var(--card);border:1px solid var(--border);border-radius:16px;padding:13px 13px 12px;cursor:pointer;font:inherit;color:var(--text);box-shadow:0 8px 20px -16px rgba(16,24,40,.4)}
+.dlog-card:hover{border-color:var(--line-strong,var(--border))}
+.dlog-ic{width:38px;height:38px;border-radius:11px;background:rgba(232,23,13,.1);color:var(--red,#e8170d);display:flex;align-items:center;justify-content:center;font-size:19px;margin-bottom:5px}
+.dlog-t{font-family:var(--disp);font-weight:800;font-size:16px;line-height:1.15;text-transform:uppercase;letter-spacing:.02em;overflow-wrap:anywhere}
+.dlog-s{font-size:12px;line-height:1.35;color:var(--muted);overflow-wrap:anywhere;min-height:32px}
+.dlog-go{margin-top:6px;align-self:stretch;text-align:center;background:var(--red,#e8170d);color:#fff;border-radius:10px;padding:8px 6px;font-weight:800;font-size:13px}
+.dlog-card.done .dlog-ic{background:rgba(21,163,74,.13);color:#16a34a}
+.dlog-card.done .dlog-go{background:var(--card2);color:var(--text)}
 .dh2-streak{flex:none;align-self:center;background:var(--card);border:1px solid var(--border);border-radius:999px;padding:6px 12px;font-family:var(--disp);font-weight:900;font-size:15px;color:var(--text);white-space:nowrap;box-shadow:0 8px 20px -16px rgba(16,24,40,.4)}
 /* Minimal Home: vertically centre the short stack in the viewport + enlarge the key blocks so it doesn't read as empty */
 #view-dashboard:not(.hidden) #dash-host{display:flex;flex-direction:column;justify-content:center;min-height:calc(100dvh - 150px)}
@@ -8485,7 +8505,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-04yj';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-04yk';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -8522,7 +8542,31 @@ const DOW_FULL = {0:'Sunday',1:'Monday',2:'Tuesday',3:'Wednesday',4:'Thursday',5
 
 /* ═══════════════ 1 · UTIL ═══════════════ */
 const $=id=>document.getElementById(id);
-const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+/* Our own icon markup (eicon / svgIcon) must never be shown to anyone as code.
+   - esc() drops it: esc is used for plain text and attributes, where an icon cannot draw.
+   - toast() drops it.
+   - a document-wide net turns icon markup that still lands in a text node (a textContent sink) back into the real icon.
+     Only exact eicon() outputs are drawn; anything else that looks like an icon tag is removed. */
+const _IC_RE=/<svg class="ic[^>]*>[\s\S]*?<\/svg>/g;
+function icStrip(s){s=String(s==null?'':s);return s.indexOf('<svg')<0?s:s.replace(_IC_RE,'').replace(/^\s+/,'').replace(/ {2,}/g,' ');}
+const esc=s=>icStrip(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+(function(){try{
+  if(typeof MutationObserver==='undefined')return;
+  let SET=null;const known=function(x){if(!SET){SET=new Set();try{Object.keys(EMOJI_PATHS).forEach(function(k){SET.add(eicon(k));});Object.keys(COLOR_ICONS).forEach(function(k){SET.add(COLOR_ICONS[k]);});}catch(e){}}return SET.has(x);};
+  const MARK='<svg class="ic';
+  const fixText=function(t){const par=t.parentNode;if(!par||par.nodeType!==1||/^(TEXTAREA|SCRIPT|STYLE|TITLE|OPTION|TEMPLATE)$/.test(par.tagName))return;
+    const v=t.nodeValue;if(!v||v.indexOf(MARK)<0)return;
+    const frag=document.createDocumentFragment();let last=0,m,any=false;_IC_RE.lastIndex=0;
+    while((m=_IC_RE.exec(v))){any=true;if(m.index>last)frag.appendChild(document.createTextNode(v.slice(last,m.index)));
+      if(known(m[0])){const tp=document.createElement('template');tp.innerHTML=m[0];frag.appendChild(tp.content);}
+      last=m.index+m[0].length;}
+    if(!any)return;if(last<v.length)frag.appendChild(document.createTextNode(v.slice(last)));par.replaceChild(frag,t);};
+  const scan=function(root){if(root.nodeType===3){fixText(root);return;}if(root.nodeType!==1||/^(SCRIPT|STYLE|TEMPLATE)$/.test(root.tagName))return;
+    if((root.textContent||'').indexOf(MARK)<0)return;
+    const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);const hits=[];let x;while((x=w.nextNode()))if(x.nodeValue.indexOf(MARK)>=0)hits.push(x);hits.forEach(fixText);};
+  new MutationObserver(function(muts){for(let i=0;i<muts.length;i++){const mu=muts[i];if(mu.type==='characterData')fixText(mu.target);else for(let j=0;j<mu.addedNodes.length;j++)scan(mu.addedNodes[j]);}})
+    .observe(document.documentElement,{childList:true,subtree:true,characterData:true});
+}catch(e){}})();
 /* ── KV data-loss guard ──────────────────────────────────────────────
    A transient read error must never let a save overwrite real data with empty.
    kvLoad(key,fallback) records whether the load succeeded in KV_OK[key];
@@ -8542,7 +8586,7 @@ function fmtDT(ts){const d=new Date(ts);return d.toLocaleDateString(undefined,{m
 function fmtDuration(fromISO,toISO){if(!fromISO||!toISO)return '';const ms=new Date(toISO)-new Date(fromISO);if(!(ms>=0))return '';const mins=Math.round(ms/60000);if(mins<60)return mins+' min';const hrs=Math.round(mins/60);if(hrs<48)return hrs+'h';const days=Math.round(hrs/24);return days+' day'+(days===1?'':'s');}
 function hexA(hex,a){hex=(hex||'#e8170d').replace('#','');if(hex.length===3)hex=hex.split('').map(x=>x+x).join('');const n=parseInt(hex,16);return 'rgba('+((n>>16)&255)+','+((n>>8)&255)+','+(n&255)+','+a+')';}
 async function sha256(str){const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(str));return Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,'0')).join('');}
-function toast(msg,isErr){const t=$('toast');t.textContent=msg;t.className='toast show'+(isErr?' err':'');clearTimeout(t._t);t._t=setTimeout(()=>t.className='toast',2600);
+function toast(msg,isErr){const t=$('toast');t.textContent=icStrip(msg);t.className='toast show'+(isErr?' err':'');clearTimeout(t._t);t._t=setTimeout(()=>t.className='toast',2600);
   if(isErr){try{const s=String(msg||'');if(/could not|failed|not saved|unable|couldn/i.test(s)&&!/enter |pick |select |already |haven|reached|no account|incorrect|required\b/i.test(s))logError('portal',s);}catch(e){}}}
 /* ── Global "loading data" indicator ── a thin top bar + a "Loading…" pill, shown whenever the app
    is fetching before it can render. netBusy(+1) on each in-flight request, netBusy(-1) when it
@@ -10701,6 +10745,40 @@ function dashResumeWorkout(date,dayId){
   try{setSection('training');}catch(e){}
   setTimeout(function(){try{ if(dayId&&typeof wkoRunV2==='function'){wkoRunV2(date,dayId);} }catch(e){} },140);
 }
+/* Home "Log today" cards. st = {wName, wSched, wDone, wOpen, cal, tcal, foodAny}; null while the day is still loading. */
+let DASH_LOG={wDone:false};
+function dashLogHTML(st){
+  const cards=[];
+  const card=function(cls,ic,t,s,go,fn){return '<button type="button" class="dlog-card'+(cls?' '+cls:'')+'" onclick="'+fn+'"><span class="dlog-ic">'+ic+'</span><span class="dlog-t">'+t+'</span><span class="dlog-s">'+esc(s)+'</span><span class="dlog-go">'+go+' ›</span></button>';};
+  if(sectionLive('training')){
+    let s='Open your training',go='Open',cls='';
+    if(st){if(st.wDone){s=(st.wName?st.wName+' · ':'')+'done today';go='View';cls='done';}
+      else if(st.wOpen){s=(st.wName||'Workout')+' · started, not finished';go='Resume';}
+      else if(st.wSched){s=st.wName||'Session planned for today';go='Start';}
+      else{s='Nothing planned today';go='Open';}}
+    cards.push(card(cls,eicon('dumbbell'),(st&&st.wDone)?'Workout recorded':'Record workout',s,go,'dashLogWorkout()'));
+  }
+  if(sectionLive('nutrition')){
+    let s='Open your food log',go='Add',cls='';
+    if(st){if(st.cal>0){s=lcNum(Math.round(st.cal))+(st.tcal>0?' of '+lcNum(Math.round(st.tcal)):'')+' kcal logged';go='Add more';if(st.tcal>0&&st.cal>=st.tcal*0.9)cls='done';}
+      else s='Nothing logged yet today';}
+    cards.push(card(cls,eicon('fork'),'Log food',s,go,'dashLogFood()'));
+  }
+  return cards.length?('<div class="dash-glance-h">Log today</div><div class="dash-log'+(cards.length===1?' one':'')+'">'+cards.join('')+'</div>'):'';
+}
+function dashLogWorkout(){
+  const today=todayISO();let ids=[];try{ids=((t2c().calendar||{})[today])||[];}catch(e){}
+  try{setSection('training');}catch(e){}
+  if(DASH_LOG.wDone||!ids.length)return;
+  setTimeout(function(){try{startWorkoutV2(today,ids[0]);}catch(e){}},180);
+}
+function dashLogFood(){
+  try{setSection('nutrition');}catch(e){}
+  setTimeout(function(){try{setNutri('log');}catch(e){}
+    try{const d=$('log-date');if(d&&d.value&&d.value!==todayISO()){d.value=todayISO();loadDayLog();}}catch(e){}
+    setTimeout(function(){try{const b=document.querySelector('#view-log [onclick^="mealAddOpen("]');if(b)b.scrollIntoView({behavior:'smooth',block:'center'});}catch(e){}},500);
+  },60);
+}
 async function renderDashboard(){
   const host=$('dash-host');if(!host)return;
   const today=todayISO();const wkStart=wdMonday(today),wkEnd=addDaysISO(wkStart,6);
@@ -10711,6 +10789,7 @@ async function renderDashboard(){
   host.innerHTML='<div class="dash-hero2"><div style="flex:1;min-width:0"><div class="dh2-kick">'+greet+'</div><div class="dh2-name">'+esc(first)+'</div><div class="dh2-date">'+esc(dstr)+'</div></div><div id="dash-streak"></div></div>'+
     '<div id="dash-resume"></div>'+
     '<div id="dm-focus" class="dash-mom-wrap"><div class="focus-card" style="cursor:default"><div class="focus-inner"><div class="focus-kick">Your focus today</div><div class="focus-title" style="font-size:16px">Loading your day…</div></div></div></div>'+
+    '<div id="dash-log">'+dashLogHTML(null)+'</div>'+
     '<div class="dash-glance-h" id="dash-glance-h" style="display:none">Today at a glance</div>'+
     '<div class="dash-glance" id="dash-glance"></div>'+
     '<div id="dash-quick"></div>';
@@ -10755,8 +10834,12 @@ async function renderDashboard(){
     } else rh.innerHTML='';
   }}
   // macros today
-  let mPct=null;
-  if(sectionLive('nutrition')){try{const dt=dayTypeForDate(PLAN,today);const tgt=(dt&&dt.target)||{};const tcal=calOf(tgt);const tot=sumItems((dayLog&&dayLog.items)||[]);(journal||[]).forEach(e=>{if(e&&e.nutrition&&String(e.date||'').slice(0,10)===today)tot.cal+=+e.nutrition.cal||0;});if(tcal>0)mPct=Math.min(100,Math.round(tot.cal/tcal*100));}catch(_){}}
+  let mPct=null,calToday=0,calTgt=0;
+  if(sectionLive('nutrition')){try{const dt=dayTypeForDate(PLAN,today);const tgt=(dt&&dt.target)||{};const tcal=calOf(tgt);const tot=sumItems((dayLog&&dayLog.items)||[]);(journal||[]).forEach(e=>{if(e&&e.nutrition&&String(e.date||'').slice(0,10)===today)tot.cal+=+e.nutrition.cal||0;});calToday=+tot.cal||0;calTgt=+tcal||0;if(tcal>0)mPct=Math.min(100,Math.round(tot.cal/tcal*100));}catch(_){}}
+  {const lg=$('dash-log');if(lg){let wName='';try{const ids=((t2c().calendar||{})[today])||[];const w0=ids.length?t2cWorkout(ids[0]):null;wName=(w0&&(w0.name||w0.title))||'';}catch(_){}
+    const tLogs=(wlogs||[]).filter(l=>String(l.date||'').slice(0,10)===today);const wOpen=tLogs.some(l=>l.done===false&&(+l.completion||0)<100);const wFin=tLogs.some(l=>l.done!==false);
+    if(!wName&&tLogs.length)wName=tLogs[0].day_name||'';DASH_LOG={wDone:wFin};
+    lg.innerHTML=dashLogHTML({wName:wName,wSched:wSchedToday,wDone:wFin,wOpen:wOpen&&!wFin,cal:calToday,tcal:calTgt});}}
   // cardio today
   let cPct=null,cHit=false,cBurn=0,cTgt=0;
   if(sectionLive('cardio')){try{const weekly=cardioWeeklyTarget(),days=cardioDays();const perDay=trCardioPerDay(weekly,days);const logs=cardioFLLogs();const tl=logs.find(l=>l.date===today)||null;cBurn=cardioDayBurn(tl);cTgt=Math.round(perDay.cals||0);if(cTgt>0){cPct=Math.min(100,Math.round(cBurn/cTgt*100));cHit=cBurn>=cTgt;}}catch(_){}}
@@ -12685,14 +12768,18 @@ function ptcBuildHTML(rows){
     declined.forEach(r=>{h+=ptcRowHTML(r,true);});
     h+='</div>';
   }
-  if(past.length){
-    h+='<div class="ptc-sec-h">Recent</div><div class="ptc-list">';
-    past.slice(0,8).forEach(r=>{h+=ptcRowHTML(r,false);});
-    h+='</div>';
+  /* past sessions stay out of the way: closed by default, cancelled ones left out, each marked as past */
+  const pastShow=past.filter(r=>['cancelled','declined'].indexOf(r.status)<0);
+  if(pastShow.length){
+    h+='<details class="ptc-past"><summary><span>Past sessions</span><b>'+pastShow.length+'</b><i>Show</i></summary><div class="ptc-list">';
+    pastShow.slice(0,12).forEach(r=>{h+=ptcRowHTML(r,false);});
+    h+='</div></details>';
   }
+  if(!next&&!rest.length&&!declined.length)h+='<div class="ptc-none">No upcoming sessions booked. When your coach schedules one, it shows here.</div>';
   return h+'</div>';
 }
-function ptcBadge(r){
+function ptcBadge(r,past){
+  if(past&&(r.status==='published'||r.status==='confirmed'))return '<span class="ptc-badge ptc-bg-past">Past</span>';
   const m={published:['Scheduled','ptc-bg-pub'],confirmed:['Confirmed','ptc-bg-ok'],attended:['Attended','ptc-bg-ok'],no_show:['Missed','ptc-bg-warn'],cancelled:['Cancelled','ptc-bg-can'],declined:['You declined','ptc-bg-can']};
   const x=m[r.status]||['Scheduled','ptc-bg-pub'];return '<span class="ptc-badge '+x[1]+'">'+esc(x[0])+'</span>';
 }
@@ -12702,7 +12789,7 @@ function ptcRowHTML(r,upcoming){
     '<div class="ptc-body"><div class="ptc-time">'+esc(ptcFmtTime(r.starts_at))+(r.ends_at?' – '+esc(ptcFmtTime(r.ends_at))+esc(ptcDur(r)):'')+'</div>'+
       (r.location_text?'<div class="ptc-loc">'+eicon('mappin')+' '+esc(r.location_text)+'</div>':'')+
       (upcoming&&r.status==='published'?'<div class="ptc-rowact"><button class="ptc-mini" onclick="ptcRespond(\''+esc(r.id)+'\',\'confirmed\')">Confirm</button><button class="ptc-mini" onclick="ptcDecline(\''+esc(r.id)+'\')">Can’t make it</button></div>':'')+
-    '</div>'+ptcBadge(r)+'</div>';
+    '</div>'+ptcBadge(r,!upcoming)+'</div>';
 }
 async function ptcRespond(id,status){
   if(PT_CLIENT_BUSY)return;PT_CLIENT_BUSY=true;
@@ -33439,7 +33526,7 @@ async function pushApi(action,payload){
 }
 function pushPrefsGet(){try{return Object.assign({},PUSH_PREF_DEFAULT,JSON.parse(localStorage.getItem('s2s_push_prefs')||'{}'));}catch(e){return Object.assign({},PUSH_PREF_DEFAULT);}}
 function pushPrefsSave(p){try{localStorage.setItem('s2s_push_prefs',JSON.stringify(p));}catch(e){}}
-async function pushCurrentSub(){try{const reg=await navigator.serviceWorker.ready;return await reg.pushManager.getSubscription();}catch(e){return null;}}
+async function pushCurrentSub(){try{const reg=await Promise.race([navigator.serviceWorker.ready,new Promise(function(r){setTimeout(function(){r(null);},2500);})]);if(!reg)return null;return await reg.pushManager.getSubscription();}catch(e){return null;}}
 async function pushEnable(prefs){
   if(!pushSupported())throw new Error('unsupported');
   const perm=await Notification.requestPermission();
@@ -33470,7 +33557,7 @@ async function pushOpenCard(){
   } else {
     body=PUSH_GROUPS.map(function(g){
       var cats=PUSH_PREF_CATS.filter(function(c){return c[1]===g[0];});if(!cats.length)return '';
-      return '<div style="margin-top:10px"><div style="font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.04em">'+esc(g[1])+'</div>'+
+      return '<div style="margin-top:10px"><div style="font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;display:flex;align-items:center;gap:5px">'+g[1]+'</div>'+
         cats.map(function(c){var k=c[0],checked=prefs[k]!==false;
           return '<div style="display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--border)"><div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:700">'+c[2]+' '+esc(c[3])+'</div><div style="font-size:11px;color:var(--muted)">'+esc(c[4])+'</div></div><button type="button" data-pk="'+k+'" class="push-sw" onclick="pushToggle(this)" style="width:44px;height:26px;border:none;border-radius:14px;background:'+(checked?'var(--prot)':'var(--border)')+';position:relative;flex:none;cursor:pointer"><i style="position:absolute;top:3px;left:'+(checked?'21px':'3px')+';width:20px;height:20px;border-radius:50%;background:#fff;transition:.15s"></i></button></div>';
         }).join('')+'</div>';
@@ -33552,7 +33639,7 @@ function pushCenterRender(){
   h+='<p class="small" style="color:var(--muted);margin:0 0 10px"><b style="color:var(--text)">'+activeN+' of '+PUSH_CATALOG.length+' active.</b> Tokens like <b>{name}</b> fill in per client.</p>';
   PUSH_GROUPS.forEach(function(g){
     var items=PUSH_CATALOG.filter(function(x){return x.g===g[0];});if(!items.length)return;
-    h+='<div style="margin:14px 2px 7px;font-weight:800;font-size:13.5px">'+esc(g[1])+'</div>';
+    h+='<div style="margin:14px 2px 7px;font-weight:800;font-size:13.5px">'+g[1]+'</div>';
     items.forEach(function(x){var e=pushCatEff(x.id);
       h+='<div class="pnc-row" style="border:1px solid var(--border);border-radius:12px;padding:11px 12px;margin-bottom:8px;background:var(--card)'+(e.on?'':';opacity:.6')+'">'+
         '<div style="display:flex;align-items:flex-start;gap:11px">'+
