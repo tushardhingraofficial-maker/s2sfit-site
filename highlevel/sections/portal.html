@@ -8535,7 +8535,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-04yp';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-04yq';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -10074,6 +10074,7 @@ async function enterPortal(restore){
   quickRangeInit();
   renderPlan();
   try{var _wp=(PLAN&&PLAN.milestones&&PLAN.milestones.onboardPending&&!PLAN.milestones.onboardDone);if(!ADMIN_OK&&!_wp)setTimeout(function(){try{pushMaybePrompt();}catch(e){}},1800);}catch(e){}
+  try{if(!ADMIN_OK)setTimeout(function(){try{wkoDraftRecover();}catch(e){}},5000);}catch(e){}
   try{if(!ADMIN_OK)setTimeout(function(){try{igNudgeMaybe();}catch(e){}},3200);}catch(e){}   // one-time soft nudge to turn on reminders — NOT over the first-login wizard (it fires on onbWizClose instead)
   // On a page refresh (auto-restore), return the client to the screen they were on; otherwise land on Home.
   var _ns=(restore&&!ADMIN_OK)?navStateGet():null;
@@ -10775,7 +10776,7 @@ async function dashJournalQuick(){
 /* Resume an unfinished workout straight from the Home nudge: open Training, then re-open the runner for that day (wkoRunV2 restores the saved sets). */
 function dashResumeWorkout(date,dayId){
   try{setSection('training');}catch(e){}
-  setTimeout(function(){try{ if(dayId&&typeof wkoRunV2==='function'){wkoRunV2(date,dayId);} }catch(e){} },140);
+  setTimeout(function(){try{ const sv=wkoLoadActive();if(sv&&sv.w&&dayId&&sv.w.day_id===dayId&&sv.w.date===date){wkoResume();return;} if(dayId&&typeof wkoRunV2==='function'){wkoRunV2(date,dayId);} }catch(e){} },140);
 }
 /* Home "Log today" cards. st = {wName, wSched, wDone, wOpen, cal, tcal, foodAny}; null while the day is still loading. */
 let DASH_LOG={wDone:false};
@@ -10855,7 +10856,7 @@ async function renderDashboard(){
     const cut=addDaysISO(today,-10),byDate={};
     (wlogs||[]).forEach(function(l){const d=String(l.date||'').slice(0,10);if(!d||d<cut||d>today)return;const p=byDate[d];if(!p||String(l.created_at||'')>String(p.created_at||''))byDate[d]=l;});
     const hasData=function(l){if(l.summary&&(+l.summary.totalSets>0||+l.summary.volume>0))return true;return (l.entries||[]).some(function(en){return (en.sets||[]).some(function(s){return (s.weight!==''&&s.weight!=null)||(s.reps!==''&&s.reps!=null)||s.dur||s.dist||s.done;});});};
-    wkIncomplete=Object.keys(byDate).map(k=>byDate[k]).filter(function(l){return l.done===false&&(+l.completion||0)<100&&hasData(l);}).sort((a,b)=>b.date<a.date?-1:1);
+    wkIncomplete=Object.keys(byDate).map(k=>byDate[k]).filter(function(l){return !wkLogDone(l)&&hasData(l);}).sort((a,b)=>b.date<a.date?-1:1);
   }catch(_){}}
   {const rh=$('dash-resume');if(rh){
     if(wkIncomplete.length){const l=wkIncomplete[0];const pct=Math.max(0,Math.min(100,Math.round(+l.completion||0)));
@@ -10871,7 +10872,7 @@ async function renderDashboard(){
   let mPct=null,calToday=0,calTgt=0;
   if(sectionLive('nutrition')){try{const dt=dayTypeForDate(PLAN,today);const tgt=(dt&&dt.target)||{};const tcal=calOf(tgt);const tot=sumItems((dayLog&&dayLog.items)||[]);(journal||[]).forEach(e=>{if(e&&e.nutrition&&String(e.date||'').slice(0,10)===today)tot.cal+=+e.nutrition.cal||0;});calToday=+tot.cal||0;calTgt=+tcal||0;if(tcal>0)mPct=Math.min(100,Math.round(tot.cal/tcal*100));}catch(_){}}
   {const lg=$('dash-log');if(lg){let wName='';try{const ids=((t2c().calendar||{})[today])||[];const w0=ids.length?t2cWorkout(ids[0]):null;wName=(w0&&(w0.name||w0.title))||'';}catch(_){}
-    const tLogs=(wlogs||[]).filter(l=>String(l.date||'').slice(0,10)===today);const wOpen=tLogs.some(l=>l.done===false&&(+l.completion||0)<100);const wFin=tLogs.some(l=>l.done!==false);
+    const tLogs=(wlogs||[]).filter(l=>String(l.date||'').slice(0,10)===today);const wOpen=tLogs.some(l=>!wkLogDone(l));const wFin=tLogs.some(l=>wkLogDone(l));
     if(!wName&&tLogs.length)wName=tLogs[0].day_name||'';DASH_LOG={wDone:wFin};
     lg.innerHTML=dashLogHTML({wName:wName,wSched:wSchedToday,wDone:wFin,wOpen:wOpen&&!wFin,cal:calToday,tcal:calTgt});}}
   // cardio today
@@ -15296,7 +15297,7 @@ async function startWorkout(dayId){
   const _saved=wkoLoadActive();
   if(_saved&&_saved.w&&_saved.w.day_id===day.id){
     if(confirm('You have an unfinished “'+(_saved.w.day_name||'workout')+'”.\n\nOK — resume where you left off\nCancel — start over')){return wkoResume();}
-    wkoClearActive();
+    wkoDropDraft();
   }
   await loadExLib();try{WKO_HISTORY=await DB.listWorkoutLogs(SESSION.id);}catch(e){WKO_HISTORY=[];}
   try{await wkGearLoad();}catch(e){}
@@ -15314,9 +15315,104 @@ function wkoStopClock(){if(WKO_CLOCK){clearInterval(WKO_CLOCK);WKO_CLOCK=null;}w
 /* ── resume an in-progress workout across app closes ── */
 function wkoActiveKey(){return 's2s_wko_active_'+((SESSION&&SESSION.id)||'');}
 function wkoActiveHasProgress(o){try{return !!(o&&o.w&&(o.w.entries||[]).some(en=>en.comment||(en.sets||[]).some(s=>s.done||String(s.reps||'').trim()||String(s.weight||'').trim()||String(s.dur||'').trim()||String(s.dist||'').trim()||String(s.cal||'').trim())));}catch(e){return false;}}
-function wkoPersist(){try{if(!WKO||WKO.editId)return;if(!(WKO.entries&&WKO.entries.length))return;const o={w:WKO,i:WKO_IDX,t:WKO_START,at:Date.now()};if(!wkoActiveHasProgress(o))return;localStorage.setItem(wkoActiveKey(),JSON.stringify(o));}catch(e){}}
+function wkoPersist(){try{if(!WKO||WKO.editId||WKO.finished)return;if(!(WKO.entries&&WKO.entries.length))return;const o={w:WKO,i:WKO_IDX,t:WKO_START,at:Date.now()};if(!wkoActiveHasProgress(o))return;wkoSid(WKO);localStorage.setItem(wkoActiveKey(),JSON.stringify(o));wkoDraftSync(false);}catch(e){}}
 function wkoClearActive(){try{localStorage.removeItem(wkoActiveKey());}catch(e){}}
 function wkoLoadActive(){try{const raw=localStorage.getItem(wkoActiveKey());if(!raw)return null;const o=JSON.parse(raw);if(!wkoActiveHasProgress(o)){wkoClearActive();return null;}if(o.at&&(Date.now()-o.at)>129600000){wkoClearActive();return null;}return o;}catch(e){return null;}}
+/* ── a workout that is still open is kept on the server too ──
+   Until "Finish & save" a session lived only on the phone (and was wiped after 36 hours), so a client who trained and then
+   closed the app, or was interrupted, never reached the coach. Now the open session is saved to the server as a draft
+   (summary.draft) while they train, and "Finish & save" turns that same record into the finished session. */
+let WKO_DRAFT_AT=0,WKO_DRAFT_SIG='',WKO_DRAFT_P=null;
+function wkoSid(w){if(!w)return '';if(!w.sid)w.sid=w.resumeId||uid();return w.sid;}
+/* Is this saved session finished? Every finished session counts, whatever share of the sets was logged.
+   A draft is still open on its own day (the client can resume it); once that day has passed it stands as logged. */
+function wkLogHasSets(l){const s=(l&&l.summary)||{};return (+s.totalSets>0)||s.mode==='description'||((+l.completion||0)>0);}
+function wkLogDone(l){
+  if(!l)return false;
+  if(l.done||(+l.completion||0)>=100)return true;
+  const s=l.summary||{};
+  if(s.draft)return String(l.date||'').slice(0,10)<todayISO()&&wkLogHasSets(l);
+  return wkLogHasSets(l);
+}
+function wkoDraftLogOf(w,startT,endT){
+  let planned=0,logged=0,sets=0,reps=0,vol=0;
+  (w.entries||[]).forEach(function(en){(en.sets||[]).forEach(function(s){
+    if(!en.skipped){planned++;if(wkoSetLogged(s))logged++;}
+    const r=+s.reps||0,kg=+s.weight||0;if(r>0){sets++;reps+=r;vol+=r*kg;}
+  });});
+  if(!logged)return null;
+  const auto=planned?Math.max(1,Math.min(100,Math.round(logged/planned*100))):0;
+  const comp=w.completionManual?Math.max(+w.completion||0,1):auto;
+  const t0=+startT||Date.now(),t1=+endT||Date.now();
+  let exs=[];
+  try{exs=(w.entries||[]).map(function(en){const es=wkoEntryStats(en);return {name:en.name,brand:en.brand||'',equipment:en.equipment||'',est1rm:Math.round(wkoEntryBest1RM(en)),vol:es.vol,sets:es.sets,reps:es.reps,aerobic:es.aerobic};}).filter(function(x){return x.est1rm>0||x.vol>0||x.aerobic;});}catch(e){exs=[];}
+  return {id:wkoSid(w),client_id:SESSION.id,date:w.date,day_id:w.day_id||'',day_name:w.day_name||'Workout',entries:w.entries,
+    summary:{draft:true,totalSets:sets,totalReps:reps,volume:Math.round(vol),exercises:exs},
+    completion:comp,duration_sec:Math.max(0,Math.min(21600,Math.floor((t1-t0)/1000))),done:false,created_at:new Date(t0).toISOString()};
+}
+/* quiet background save (no "saving" pill); keepalive lets it finish while the app is being closed */
+function wkoDraftSend(log){
+  try{
+    if(!log||!SESSION||!SESSION.id)return Promise.resolve(false);
+    if(DB.mode==='api'){
+      const headers={'Content-Type':'application/json'};
+      if(SUPABASE_ANON_KEY){headers['apikey']=SUPABASE_ANON_KEY;headers['Authorization']='Bearer '+SUPABASE_ANON_KEY;}
+      const body=JSON.stringify({action:'saveWorkoutLog',token:DB.token,log:log});
+      const opt={method:'POST',headers:headers,body:body};if(body.length<60000)opt.keepalive=true;
+      return fetch(API_URL,opt).then(function(r){return !!(r&&r.ok);}).catch(function(){return false;});
+    }
+    return DB.saveWorkoutLog(log).then(function(){return true;}).catch(function(){return false;});
+  }catch(e){return Promise.resolve(false);}
+}
+function wkoMarkSynced(sid){
+  try{if(WKO&&WKO.sid===sid)WKO.synced=true;
+    const raw=localStorage.getItem(wkoActiveKey());if(!raw)return;const o=JSON.parse(raw);
+    if(o&&o.w&&o.w.sid===sid&&!o.w.synced){o.w.synced=true;localStorage.setItem(wkoActiveKey(),JSON.stringify(o));}
+  }catch(e){}
+}
+/* force=false while training (at most every 2 minutes, only when something changed); force=true on close / app hidden */
+function wkoDraftSync(force){
+  try{
+    if(!WKO||WKO.editId||WKO.finished)return;
+    if(typeof ADMIN_OK!=='undefined'&&ADMIN_OK)return;          // a coach previewing the client view never writes drafts
+    if(!SESSION||!SESSION.id)return;
+    const now=Date.now();
+    if(now-WKO_DRAFT_AT<(force?4000:120000))return;
+    const log=wkoDraftLogOf(WKO,WKO_START,now);if(!log)return;
+    const sig=log.id+'|'+log.completion+'|'+log.summary.totalSets+'|'+log.summary.totalReps+'|'+log.summary.volume+'|'+JSON.stringify(log.entries).length;
+    if(sig===WKO_DRAFT_SIG)return;
+    WKO_DRAFT_AT=now;
+    const p=wkoDraftSend(log).then(function(ok){if(ok){WKO_DRAFT_SIG=sig;wkoMarkSynced(log.id);}return ok;});
+    WKO_DRAFT_P=p;p.then(function(){if(WKO_DRAFT_P===p)WKO_DRAFT_P=null;});
+  }catch(e){}
+}
+/* "Finish & save" waits for a draft save that is still on its way, so the draft can never land after the finished session */
+function wkoDraftSettle(){const p=WKO_DRAFT_P;if(!p)return Promise.resolve();return Promise.race([p,new Promise(function(r){setTimeout(r,6000);})]);}
+/* discard / start over: remove the phone copy and the server draft that mirrors it */
+function wkoDropDraft(){
+  try{const raw=localStorage.getItem(wkoActiveKey());const o=raw?JSON.parse(raw):null;
+    if(o&&o.w&&o.w.sid&&o.w.synced&&!o.w.editId){try{DB.deleteWorkoutLog(o.w.sid).catch(function(){});}catch(e){}WD2_DONE=null;WD2_PARTIAL=null;WD2_LOGS=null;}
+  }catch(e){}
+  wkoClearActive();WKO_DRAFT_SIG='';
+}
+/* On sign-in: a session left on this phone that never reached the server (app closed or reloaded mid-workout) is sent up now,
+   unless that workout already has a saved session for the same day. */
+async function wkoDraftRecover(){
+  try{
+    if(typeof ADMIN_OK!=='undefined'&&ADMIN_OK)return;if(!SESSION||!SESSION.id||WKO)return;
+    const raw=localStorage.getItem(wkoActiveKey());if(!raw)return;const o=JSON.parse(raw);
+    if(!o||!o.w||o.w.editId||o.w.synced||!wkoActiveHasProgress(o))return;
+    let logs=[];try{logs=await DB.listWorkoutLogs(SESSION.id);}catch(e){return;}
+    if(WKO)return;
+    const d=String(o.w.date||'').slice(0,10),wid=String(o.w.day_id||'');
+    if((logs||[]).some(function(l){return String(l.date||'').slice(0,10)===d&&String(l.day_id||'')===wid;}))return;
+    const log=wkoDraftLogOf(o.w,o.t,o.at);if(!log)return;
+    try{localStorage.setItem(wkoActiveKey(),JSON.stringify(o));}catch(e){}   // keeps the record id it was just given
+    const ok=await wkoDraftSend(log);
+    if(ok){wkoMarkSynced(log.id);WD2_DONE=null;WD2_PARTIAL=null;WD2_LOGS=null;}
+  }catch(e){}
+}
+try{document.addEventListener('visibilitychange',function(){if(document.hidden)wkoDraftSync(true);});window.addEventListener('pagehide',function(){wkoDraftSync(true);});}catch(e){}
 function wkoRefreshTraining(){try{if(PLAN&&PLAN.training&&PLAN.training.v2&&PLAN.training.v2.active)renderTrainingV2();else renderTraining();}catch(e){}}
 function wkoResumeBannerHTML(){const o=wkoLoadActive();if(!o)return '';const w=o.w;let done=0,tot=0;(w.entries||[]).forEach(en=>(en.sets||[]).forEach(s=>{tot++;if(s.done)done++;}));const pct=tot?Math.round(done/tot*100):0;
   return '<div class="wko-resume"><div class="wko-resume-ic">'+eicon('pause')+'</div>'+
@@ -15330,10 +15426,10 @@ async function wkoResume(){const o=wkoLoadActive();if(!o||!o.w){toast('No saved 
   wkoLoadClientCols();
   WKO=o.w;WKO_IDX=o.i||0;WKO_START=o.t||Date.now();
   $('workout-modal').classList.add('open');renderWorkout();wkoStartClock();}
-function wkoDiscardActive(){if(!confirm('Discard this unfinished workout? Your unsaved entries will be removed.'))return;wkoClearActive();wkoRefreshTraining();toast('Unfinished workout discarded');}
+function wkoDiscardActive(){if(!confirm('Discard this unfinished workout? Your unsaved entries will be removed.'))return;wkoDropDraft();wkoRefreshTraining();toast('Unfinished workout discarded');}
 function closeWorkout(){
   wkoStopClock();try{wkoHistClose();}catch(e){}
-  if(WKO&&!WKO.editId){if(wkoActiveHasProgress({w:WKO})){wkoPersist();toast('Saved — resume anytime from Training');}else{wkoClearActive();}}
+  if(WKO&&!WKO.editId){if(wkoActiveHasProgress({w:WKO})){wkoPersist();wkoDraftSync(true);toast('Saved — resume anytime from Training');}else{wkoClearActive();}}
   $('workout-modal').classList.remove('open');WKO=null;wkoRefreshTraining();}
 function wkoEntryBest1RM(en){let best=0;(en.sets||[]).forEach(s=>{const v=est1RM(s.weight,s.reps);if(v>best)best=v;});return best;}
 function wkoEntryStats(en){let sets=0,reps=0,vol=0,best=0;(en.sets||[]).forEach(s=>{const r=+s.reps||0,w=+s.weight||0;if(r>0){sets++;reps+=r;vol+=r*w;}const e=est1RM(w,r);if(e>best)best=e;});return {sets,reps,vol:Math.round(vol),best1:Math.round(best),aerobic:wkoIsAerobic(en),cardio:wkoCardioTotals(en.sets)};}
@@ -16221,10 +16317,14 @@ async function wkoFinishConfirm(){
   const summary={totalSets:t.sets,totalReps:t.reps,volume:t.vol,exercises:WKO.entries.map(en=>{const es=wkoEntryStats(en);return {name:en.name,brand:en.brand||'',equipment:en.equipment||'',est1rm:Math.round(wkoEntryBest1RM(en)),vol:es.vol,sets:es.sets,reps:es.reps,aerobic:es.aerobic};}).filter(x=>x.est1rm>0||x.vol>0||x.aerobic)};
   const durationSec=WKO_START?Math.floor((Date.now()-WKO_START)/1000):0;
   const editing=!!WKO.editId;
-  const comp=WKO.completionManual?(+WKO.completion||0):wkoAutoCompletion();
-  const log={id:WKO.editId||WKO.resumeId||uid(),client_id:SESSION.id,date:WKO.date,day_id:WKO.day_id,day_name:WKO.day_name,entries:WKO.entries,summary,completion:comp,duration_sec:durationSec,done:comp>=100};
-  try{await DB.saveWorkoutLog(log);wkoClearActive();wkoStopClock();wkoShowSummary(summary,{durationSec:durationSec,comp:comp,editing:editing});try{if(!editing&&(log.done||(summary&&summary.totalSets>0)))await rwAutoAward('workout','Finished your workout',50,{period:'wk:'+log.date});}catch(e){}}
-  catch(e){toast('Could not save — '+((e&&e.message)||'error'),true);wkoFinishPrompt();}
+  /* editing a saved session: sets added now lift the saved completion (it used to stay at the old figure) */
+  const comp=WKO.completionManual?(editing?Math.max(+WKO.completion||0,wkoAutoCompletion()):(+WKO.completion||0)):wkoAutoCompletion();
+  /* "Finish & save" means the session is finished, even with sets left blank (completion keeps the real share logged).
+     Below 100% it used to be stored as unfinished, so the app kept asking the client to resume a workout they had ended. */
+  const log={id:WKO.editId||WKO.resumeId||WKO.sid||uid(),client_id:SESSION.id,date:WKO.date,day_id:WKO.day_id,day_name:WKO.day_name,entries:WKO.entries,summary,completion:comp,duration_sec:durationSec,done:(comp>0||t.sets>0)};
+  const _w=WKO;let _saved=false;_w.finished=true;
+  try{await wkoDraftSettle();await DB.saveWorkoutLog(log);_saved=true;wkoClearActive();wkoStopClock();wkoShowSummary(summary,{durationSec:durationSec,comp:comp,editing:editing});try{if(!editing&&(log.done||(summary&&summary.totalSets>0)))await rwAutoAward('workout','Finished your workout',50,{period:'wk:'+log.date});}catch(e){}}
+  catch(e){if(!_saved){try{_w.finished=false;}catch(_){}toast('Could not save — '+((e&&e.message)||'error'),true);wkoFinishPrompt();}}
 }
 async function wkoCommit(){return wkoFinishConfirm();}   /* back-compat alias */
 /* Post-save celebration — the details & stats of the workout, shown AFTER completing it. */
@@ -21600,7 +21700,7 @@ let WD2_DONE=null, WD2_PARTIAL=null, WD2_LOGS=null, WD2_LOG_WID=null, WD2=null, 
 async function wd2LoadDone(){WD2_LOADING=true;try{const logs=await DB.listWorkoutLogs(SESSION.id);WK_LOGS=logs||[];
   WD2_LOGS={};WD2_LOG_WID={};(logs||[]).forEach(l=>{const d=String(l.date||'').slice(0,10);if(!d)return;const prev=WD2_LOGS[d];if(!prev||String(l.created_at||'')>String(prev.created_at||''))WD2_LOGS[d]=l;const wk=d+'|'+String(l.day_id||'');const pw=WD2_LOG_WID[wk];if(!pw||String(l.created_at||'')>String(pw.created_at||''))WD2_LOG_WID[wk]=l;});
   WD2_DONE=new Set();WD2_PARTIAL=new Set();
-  Object.keys(WD2_LOGS).forEach(d=>{const l=WD2_LOGS[d];if(l.done||(+l.completion||0)>=100)WD2_DONE.add(d);else WD2_PARTIAL.add(d);});   // a logged-but-unfinished day is "partial", not done
+  Object.keys(WD2_LOGS).forEach(d=>{const l=WD2_LOGS[d];if(wkLogDone(l))WD2_DONE.add(d);else WD2_PARTIAL.add(d);});   // a logged-but-unfinished day is "partial", not done
   WD2_FRESH_AT=Date.now();
 }catch(e){WD2_DONE=new Set();WD2_PARTIAL=new Set();WD2_LOGS={};}WD2_LOADING=false;try{renderTrainingV2();}catch(e){}}
 /* the logged session for a date (latest, if logged twice) + its stats-and-edit panel for a finished day */
@@ -21674,7 +21774,7 @@ function renderTrainingV2(){
   if(todayW.length){
     h+=todayW.map(id=>{
       const w=t2cWorkout(id);if(!w)return '';
-      const myLog=wd2LogForWorkout(today,id);const dn=!!(myLog&&(myLog.done||(+myLog.completion||0)>=100));
+      const myLog=wd2LogForWorkout(today,id);const dn=wkLogDone(myLog);
       let exCount=0,setCount=0;const flat=[];
       (w.sections||[]).forEach(s=>(s.exercises||[]).forEach(e=>{flat.push(e);exCount++;setCount+=wdExSets(e).filter(x=>!x.tech).length;}));
       const mins=Math.max(10,Math.round(setCount*2.6));
@@ -21731,7 +21831,7 @@ function renderTrainingV2(){
         const summ=(multi?('#'+(wi+1)+' · '):'')+exCount+' ex · ~'+mins+' min'+(musc.length?(' · '+musc.slice(0,2).join(', ')):(w.focus?(' · '+esc(w.focus)):''));
         // done is per-WORKOUT (not per-day): each allocated workout starts / opens its own log independently
         const myLog=wd2LogForWorkout(iso,wid);
-        const cDone=!!(myLog&&(myLog.done||(+myLog.completion||0)>=100));
+        const cDone=wkLogDone(myLog);
         const cPart=!!(myLog&&!cDone), cMiss=(iso<today)&&!cDone&&!cPart;
         const onclick=cDone?('wkoShowLogSummary(\''+myLog.id+'\')'):('startWorkoutV2(\''+iso+'\',\''+esc(wid)+'\')');
         const canDrag=canResched&&!cDone;
@@ -21810,7 +21910,7 @@ function startWorkoutV2(iso,wId){
   const _saved=wkoLoadActive();
   if(_saved&&_saved.w&&_saved.w.day_id===w.id){
     if(confirm('You have an unfinished “'+(_saved.w.day_name||'workout')+'”.\n\nOK — resume where you left off\nCancel — start over')){return wkoResume();}
-    wkoClearActive();
+    wkoDropDraft();
   }
   wkoShowConfirm(iso,wId,w);
 }
@@ -21912,7 +22012,7 @@ async function wkoRunV2(iso,wId){
   if(!entries.length){toast('This workout has no exercises yet',true);return;}
   WKO={client_id:SESSION.id,date:iso||todayISO(),day_id:w.id,day_name:w.name||'Workout',completion:0,entries,v2:true};
   // resume an unfinished (saved but <100%) session for this day — bring back the sets already logged so nothing is lost
-  try{const prevs=(WKO_HISTORY||[]).filter(l=>l&&String(l.date||'').slice(0,10)===WKO.date&&l.done===false&&Array.isArray(l.entries)&&l.entries.length).sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')));
+  try{const prevs=(WKO_HISTORY||[]).filter(l=>l&&String(l.date||'').slice(0,10)===WKO.date&&!wkLogDone(l)&&String(l.day_id||'')===String(w.id||'')&&Array.isArray(l.entries)&&l.entries.length).sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')));
     if(prevs[0]){WKO.resumeId=prevs[0].id;wkoRestoreInto(WKO,prevs[0]);}}catch(e){}
   WKO_IDX=0;WKO_START=Date.now();
   $('workout-modal').classList.add('open');renderWorkout();wkoStartClock();
@@ -21936,7 +22036,7 @@ function wd2Start(iso,wId){ const w=t2cWorkout(wId); if(!w){toast('Workout not f
     (w.sections||[]).forEach(sec=>{(sec.exercises||[]).forEach(e=>{const n=Math.max(1,Math.min(12,parseInt((e.scheme&&e.scheme.sets))||3));const track=(e.track&&e.track.length)?e.track.slice():['reps','weight'];WD2.entries.push({secName:sec.name||'Workout',exId:e.exId||'',name:e.name||'Exercise',origName:e.name||'Exercise',track:track,scheme:e.scheme||{},alts:Array.isArray(e.alts)?e.alts:[],altIdx:0,linkNext:!!e.linkNext,note:e.notes||'',sets:Array.from({length:n},()=>{const s={done:false};track.forEach(v=>s[v]='');return s;})});});});
     // resume an unfinished session for this day: bring back the weights/reps already logged
     try{const prev=(typeof wd2LogForDate==='function')?wd2LogForDate(WD2.date):null;
-      if(prev&&prev.done===false&&Array.isArray(prev.entries)&&prev.entries.length){WD2.logId=prev.id;wd2RestoreInto(WD2,prev);}}catch(e){}
+      if(prev&&!wkLogDone(prev)&&Array.isArray(prev.entries)&&prev.entries.length){WD2.logId=prev.id;wd2RestoreInto(WD2,prev);}}catch(e){}
     const t=$('wd2-title');if(t)t.textContent=WD2.name; const m=$('wd2-run-modal');if(m){document.body.appendChild(m);m.classList.add('open');} wd2Render(); };
   loadExLib().then(go).catch(go);
 }
@@ -21992,7 +22092,7 @@ function wd2Finish(){ if(!WD2)return; wd2StopRest();
   let totalSets=0,totalReps=0,volume=0;const exs=[];
   WD2.entries.forEach(en=>{let best=0;en.sets.forEach(s=>{const any=en.track.some(v=>String(s[v]||'').trim()!=='');if(s.done||any){totalSets++;const reps=+s.reps||0,w=+s.weight||0;totalReps+=reps;volume+=reps*w;if(w&&reps)best=Math.max(best,est1RM(w,reps));}});exs.push({name:en.name,est1rm:best||0});});
   const totalAll=WD2.entries.reduce((a,e)=>a+e.sets.length,0),totalDone=WD2.entries.reduce((a,e)=>a+e.sets.filter(s=>s.done).length,0),completion=totalAll?Math.round(totalDone/totalAll*100):0;
-  const log={id:WD2.logId||uid(),client_id:SESSION.id,date:WD2.date,day_id:WD2.workoutId,day_name:WD2.name,entries:WD2.entries,summary:{totalSets,totalReps,volume:Math.round(volume),exercises:exs},completion,duration_sec:Math.round((Date.now()-WD2.started)/1000),done:completion>=100};
+  const log={id:WD2.logId||uid(),client_id:SESSION.id,date:WD2.date,day_id:WD2.workoutId,day_name:WD2.name,entries:WD2.entries,summary:{totalSets,totalReps,volume:Math.round(volume),exercises:exs},completion,duration_sec:Math.round((Date.now()-WD2.started)/1000),done:(completion>=100||totalSets>0)};
   WD2.logId=log.id;
   DB.saveWorkoutLog(log).then(()=>{try{DB.addAudit({client_id:SESSION.id,actor:'client',action:'Completed workout',detail:WD2.name});}catch(e){}toast('Workout saved ✓');wd2Close();WD2_DONE=null;try{renderTraining();}catch(e){}}).catch(e=>toast('Could not save — '+((e&&e.message)||'error'),true));
 }
@@ -32641,7 +32741,7 @@ function wdRenderList(host){
   let h=wdTopBar()+'<div class="row" style="align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px"><p class="small" style="color:var(--muted);flex:1;min-width:200px;margin:0">Build reusable workouts here, then assign them to dates on the Calendar tab. They do not show to the client until you go live.</p><button class="btn-sm solid" style="flex:none" onclick="wdNewWorkout()">＋ New workout</button></div>';
   if(!ws.length)h+='<div class="empty">No workouts yet — create your first.</div>';
   else h+='<div class="wd-tlist">'+ws.map(w=>{const nx=(w.sections||[]).reduce((a,s)=>a+((s.exercises||[]).length),0);return '<div class="wd-tcard"><div style="flex:1;min-width:0;cursor:pointer" onclick="wdOpenDesigner(\''+w.id+'\')"><div class="wd-tname">'+esc(w.name||'Workout')+'</div><div class="funit">'+((w.sections||[]).length)+' sections · '+nx+' exercises'+(w.focus?(' · '+esc(w.focus)):'')+'</div></div><button class="btn-xxs" onclick="wdOpenDesigner(\''+w.id+'\')">✎ Edit</button><button class="btn-xxs" onclick="wdDupWorkout(\''+w.id+'\')" title="Duplicate">⧉</button><button class="btn-xxs" onclick="wlibSaveWorkout(\''+w.id+'\')" title="Save to global library">⭐</button><button class="icon-x" onclick="wdDelWorkout(\''+w.id+'\')">×</button></div>';}).join('')+'</div>';
-  if(WD_CLIENTLOGS&&WD_CLIENTLOGS.length){h+='<div class="uline" style="margin:18px 0 8px">'+eicon('chartbar')+' What the client sees — recent logged workouts</div><div class="wd-tlist">'+WD_CLIENTLOGS.slice(0,8).map(l=>'<div class="wd-tcard"><div style="flex:1;min-width:0"><div class="wd-tname">'+esc(l.day_name||'Workout')+'</div><div class="funit">'+esc(fmtDate(String(l.date||'').slice(0,10)))+' · '+(l.completion||0)+'% done'+((l.summary&&l.summary.volume)?(' · '+Math.round(l.summary.volume).toLocaleString()+' kg vol'):'')+'</div></div></div>').join('')+'</div>';}
+  if(WD_CLIENTLOGS&&WD_CLIENTLOGS.length){h+='<div class="uline" style="margin:18px 0 8px">'+eicon('chartbar')+' What the client sees — recent logged workouts</div><div class="wd-tlist">'+WD_CLIENTLOGS.slice(0,8).map(l=>'<div class="wd-tcard"><div style="flex:1;min-width:0"><div class="wd-tname">'+esc(l.day_name||'Workout')+'</div><div class="funit">'+esc(fmtDate(String(l.date||'').slice(0,10)))+' · '+(l.completion||0)+'% done'+((l.summary&&l.summary.draft)?' · not finished yet':'')+((l.summary&&l.summary.volume)?(' · '+Math.round(l.summary.volume).toLocaleString()+' kg vol'):'')+'</div></div></div>').join('')+'</div>';}
   host.innerHTML=h;
 }
 let WLIB=null;
