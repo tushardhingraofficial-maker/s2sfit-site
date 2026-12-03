@@ -69,18 +69,32 @@ self.addEventListener('push', (e) => {
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  // A notification can name the page it belongs to (the coach app does); otherwise any open S2S tab will do.
+  // Where a tap lands. A notification can name its own page (the coach app does); every other one belongs to the
+  // client portal. Never open the bare folder (registration.scope = /sections/): there is no page there, so the
+  // phone showed a "page not found" error whenever the app was closed.
+  let home = '/sections/portal.html';
+  try { home = new URL('./portal.html', self.registration.scope || self.location.href).pathname; } catch (_) {}
   const raw = (e.notification.data && e.notification.data.url) || '';
   let want = '';
-  try { if (raw && raw !== '/' && raw !== './') want = new URL(raw, self.location.origin).pathname; } catch (_) {}
+  try {
+    if (raw && raw !== '/' && raw !== './') {
+      const u = new URL(raw, self.location.origin);
+      if (u.origin === self.location.origin && /[.]html$/.test(u.pathname)) want = u.pathname;
+    }
+  } catch (_) {}
+  const target = want || home;
   e.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      let other = null;
       for (const c of list) {
+        if (!('focus' in c)) continue;
         let path = '';
         try { path = new URL(c.url).pathname; } catch (_) {}
-        if ('focus' in c && (!want || path === want)) return c.focus();   // reuse the matching open tab
+        if (path === target) return c.focus();                       // the right page is already open
+        if (!want && !other && /[.]html$/.test(path)) other = c;      // any open S2S page will do for a general one
       }
-      if (self.clients.openWindow) return self.clients.openWindow(want || self.registration.scope || './');
+      if (other) return other.focus();
+      if (self.clients.openWindow) return self.clients.openWindow(target);
     })
   );
 });
