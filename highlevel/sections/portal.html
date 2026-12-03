@@ -8535,7 +8535,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-04yr';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-04ys';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -10873,7 +10873,7 @@ async function renderDashboard(){
   if(sectionLive('nutrition')){try{const dt=dayTypeForDate(PLAN,today);const tgt=(dt&&dt.target)||{};const tcal=calOf(tgt);const tot=sumItems((dayLog&&dayLog.items)||[]);(journal||[]).forEach(e=>{if(e&&e.nutrition&&String(e.date||'').slice(0,10)===today)tot.cal+=+e.nutrition.cal||0;});calToday=+tot.cal||0;calTgt=+tcal||0;if(tcal>0)mPct=Math.min(100,Math.round(tot.cal/tcal*100));}catch(_){}}
   {const lg=$('dash-log');if(lg){let wName='';try{const ids=((t2c().calendar||{})[today])||[];const w0=ids.length?t2cWorkout(ids[0]):null;wName=(w0&&(w0.name||w0.title))||'';}catch(_){}
     const tLogs=(wlogs||[]).filter(l=>String(l.date||'').slice(0,10)===today);const wOpen=tLogs.some(l=>!wkLogDone(l));const wFin=tLogs.some(l=>wkLogDone(l));
-    if(!wName&&tLogs.length)wName=tLogs[0].day_name||'';DASH_LOG={wDone:wFin};
+    if(!wName&&tLogs.length)wName=tLogs[0].day_name||'';DASH_LOG={wDone:wFin};try{setTimeout(function(){wkoAutoRewards(wlogs);},1200);}catch(_){}
     lg.innerHTML=dashLogHTML({wName:wName,wSched:wSchedToday,wDone:wFin,wOpen:wOpen&&!wFin,cal:calToday,tcal:calTgt});}}
   // cardio today
   let cPct=null,cHit=false,cBurn=0,cTgt=0;
@@ -15421,13 +15421,28 @@ async function wkoAutoFinish(){
     const log=wkoDraftLogOf(o.w,o.t,o.at);if(!log){wkoClearActive();return;}
     delete log.summary.draft;log.summary.auto=true;log.done=true;log.created_at=new Date(o.at).toISOString();
     const ok=await wkoDraftSend(log);
-    if(ok){wkoClearActive();wkoAfterAuto(true,o.w.day_name);}
+    if(ok){wkoClearActive();wkoAfterAuto(true,o.w.day_name);try{wkoAutoRewards([log]);}catch(e){}}
   }catch(e){}finally{WKO_AUTOFIN=false;}
 }
 function wkoAfterAuto(saved,name){
   WD2_DONE=null;WD2_PARTIAL=null;WD2_LOGS=null;WKO_DRAFT_SIG='';
   try{if(saved)toast('Saved your unfinished workout'+(name?' · '+name:''));}catch(e){}
   try{wkoRefreshTraining();}catch(e){}
+}
+/* An auto-saved session earns the same workout points as "Finish & save" (same once-per-workout-day rule, same amount).
+   The server cannot award points, so the app does it when the client next opens Home or Training. Looks back 14 days. */
+let WKO_AUTORW=false;
+async function wkoAutoRewards(logs){
+  if(WKO_AUTORW)return;WKO_AUTORW=true;
+  try{
+    if(typeof ADMIN_OK!=='undefined'&&ADMIN_OK)return;if(!SESSION||!SESSION.id||!PLAN)return;
+    const cut=addDaysISO(todayISO(),-14),days={};
+    (logs||[]).forEach(function(l){const s=(l&&l.summary)||{};const d=String((l&&l.date)||'').slice(0,10);
+      if(s.auto!==true||!d||d<cut)return;if(l.client_id&&l.client_id!==SESSION.id)return;
+      if(!((+s.totalSets>0)||((+l.completion||0)>0)))return;days[d]=1;});
+    const list=Object.keys(days).sort();
+    for(let i=0;i<list.length;i++){try{await rwAutoAward('workout','Workout logged',50,{period:'wk:'+list[i]});}catch(e){}}
+  }catch(e){}finally{WKO_AUTORW=false;}
 }
 /* On sign-in: a session left on this phone that never reached the server (app closed or reloaded mid-workout) is sent up now,
    unless that workout already has a saved session for the same day. */
@@ -21737,6 +21752,7 @@ async function wd2LoadDone(){WD2_LOADING=true;try{const logs=await DB.listWorkou
   WD2_DONE=new Set();WD2_PARTIAL=new Set();
   Object.keys(WD2_LOGS).forEach(d=>{const l=WD2_LOGS[d];if(wkLogDone(l))WD2_DONE.add(d);else WD2_PARTIAL.add(d);});   // a logged-but-unfinished day is "partial", not done
   WD2_FRESH_AT=Date.now();
+  try{wkoAutoRewards(logs);}catch(e){}
 }catch(e){WD2_DONE=new Set();WD2_PARTIAL=new Set();WD2_LOGS={};}WD2_LOADING=false;try{renderTrainingV2();}catch(e){}}
 /* the logged session for a date (latest, if logged twice) + its stats-and-edit panel for a finished day */
 function wd2LogForDate(iso){const m=WD2_LOGS||{};return m[iso]||null;}
