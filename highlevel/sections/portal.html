@@ -5730,9 +5730,10 @@ img,svg,canvas,video{max-width:100%}
 .mm-bigicon.stay{background:var(--mm-stay-bg);color:var(--mm-stay)}.mm-bigicon.mom{background:var(--mm-mom-bg);color:var(--mm-mom)}.mm-bigicon.warn{background:var(--mm-warn-bg);color:var(--mm-warn)}.mm-bigicon.danger{background:var(--mm-danger-bg);color:var(--mm-danger)}
 .mm-datebox{font-family:var(--disp,inherit);font-weight:700;font-size:17px;background:var(--card2,#edf0f4);border:1px solid var(--border);border-radius:11px;padding:11px;text-align:center;margin-top:12px}
 /* ===== announcement pop-up (client) ===== */
-.annpop-ov{position:fixed;inset:0;z-index:5200;display:flex;align-items:center;justify-content:center;padding:22px;background:rgba(14,16,20,.5);opacity:0;transition:opacity .25s}
+.annpop-ov{position:fixed;inset:0;z-index:5200;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(14,16,20,.5);opacity:0;transition:opacity .25s}
 .annpop-ov.show{opacity:1}.annpop-ov.out{opacity:0}
-.annpop{position:relative;width:100%;max-width:320px;background:var(--card);border:1px solid var(--border);border-radius:22px;padding:26px 22px 20px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.4);overflow:hidden}
+.annpop{position:relative;width:100%;max-width:340px;max-height:calc(100vh - 28px);max-height:calc(100dvh - 28px);background:var(--card);border:1px solid var(--border);border-radius:22px;padding:26px 22px 20px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.4);overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch}
+@media(min-width:700px){.annpop{max-width:460px}}
 .annpop-x{position:absolute;top:8px;right:11px;border:0;background:none;color:var(--muted);font-size:22px;cursor:pointer;line-height:1;z-index:3}
 .annpop-badge{width:74px;height:74px;border-radius:50%;margin:2px auto 12px;display:grid;place-items:center;position:relative;z-index:2;animation:annBadge .6s cubic-bezier(.2,1.5,.4,1) both}
 .annpop-badge span{font-size:36px;line-height:1}
@@ -6372,6 +6373,7 @@ textarea.annb-in{min-height:58px;resize:vertical}
               <button class="adash-navbtn" onclick="updAnnounce()" title="Announce an update — every client &amp; coach sees an in-app notice telling them what changed, so they refresh to the latest version."><svg class="nav-ic"><use href="#ic-megaphone"/></svg> Announce update</button>
               <button class="adash-navbtn" onclick="annBuilderOpen()" title="Design an announcement pop-up that shows in every client's portal next time they open the app."><svg class="nav-ic"><use href="#ic-megaphone"/></svg> Announcement pop-up</button>
               <button class="adash-navbtn" onclick="retentionOpen()" title="Members who paused, requested Momentum, or gave notice — follow up before they go."><svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-4.5-9.5-9A5 5 0 0112 5a5 5 0 019.5 7c-2.5 4.5-9.5 9-9.5 9z"/></svg> Retention <span id="rt-navbadge" class="rt-navbadge" style="display:none"></span></button>
+              <button class="adash-navbtn" onclick="maybeShowCoachAnnounce(true)" title="The latest portal update for coaches, with screenshots">What’s new</button>
               <button class="adash-navbtn" onclick="pushCenterOpen()" title="Notifications control-center — choose what automated push notifications clients receive (experience, compliance, retention), set schedules & messages, or send a one-off broadcast."><svg class="nav-ic"><use href="#ic-bell"/></svg> Notifications</button>
               <button class="adash-navbtn" onclick="openCheckinTriage()" title="Check-in triage — every client's latest check-in read &amp; ranked red/amber/green, with suggested actions you can turn into tasks in one tap."><svg class="nav-ic"><use href="#ic-triage"/></svg> Check-in triage</button>
               <button class="adash-navbtn master-only" id="coaches-navbtn" onclick="openCoaches()" title="Create & manage coach logins (owner only)"><svg class="nav-ic"><use href="#ic-users"/></svg> Coaches</button>
@@ -8307,7 +8309,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-04yb';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-04yc';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -27292,7 +27294,7 @@ function openAdminGate(){if(CLIENT_ONLY)return;if(ADMIN_OK&&(DB.mode!=='api'||DB
 function closeAdminGate(){$('admin-gate').classList.remove('open');}
 async function checkAdmin(){try{const ok=await DB.adminLogin($('admin-pass').value);if(ok){ADMIN_OK=true;saveAdminSession();try{localStorage.setItem('s2s_is_coach_device','1');}catch(e){}closeAdminGate();openAdmin();}else $('admin-err').textContent='Wrong password.';}catch(e){$('admin-err').textContent=(e&&e.message)||'Wrong password.';}}
 function applyCoachUI(){try{const coach=!isMaster();document.body.classList.toggle('coach-mode',coach);const chip=$('coach-id-chip');if(chip){chip.textContent=coach?(''+((COACH&&COACH.name)||'Coach')):'Owner';chip.className='pill '+(coach?'':'good');chip.style.display='';}}catch(e){}}
-async function openAdmin(){$('login').classList.add('hidden');$('admin').classList.add('open');applyCoachUI();loadSupplements();loadActiveClients();backToList();chatShowFab();chatAdmBadge();startChatPolling();loadExLib(true);
+async function openAdmin(){try{setTimeout(function(){maybeShowCoachAnnounce();},2500);}catch(e){}$('login').classList.add('hidden');$('admin').classList.add('open');applyCoachUI();loadSupplements();loadActiveClients();backToList();chatShowFab();chatAdmBadge();startChatPolling();loadExLib(true);
   try{ensureAllMembersGroup();}catch(e){}   // keep the All-Members community chat populated with every active client
   try{ensureCoachGroups();}catch(e){}       // ensure each active client has a 1:1 DM group with each coach
   try{if(window.Notification&&Notification.permission==='default')Notification.requestPermission();}catch(e){}   // so plan follow-ups can fire real notifications
@@ -33734,8 +33736,8 @@ var ANN_DRAFT={title:'',msg:'',cta:'Check it out',emoji:'📣',color:'#e8170d',a
 function _annShade(hex,p){var n=parseInt(hex.slice(1),16),r=(n>>16)+p,g=((n>>8)&255)+p,b=(n&255)+p;function cl(x){return Math.max(0,Math.min(255,x));}return '#'+((1<<24)+(cl(r)<<16)+(cl(g)<<8)+cl(b)).toString(16).slice(1);}
 function _annHexA(hex,a){var n=parseInt(hex.slice(1),16);return 'rgba('+(n>>16)+','+((n>>8)&255)+','+(n&255)+','+a+')';}
 function annCur(){try{return (SECTION_LIVE&&SECTION_LIVE._announce)||null;}catch(e){return null;}}
-function annSeen(id){try{return localStorage.getItem('s2s_ann_seen')===String(id);}catch(e){return false;}}
-function annMarkSeen(id){try{localStorage.setItem('s2s_ann_seen',String(id));}catch(e){}}
+function annSeen(id,coach){try{return localStorage.getItem(coach?'s2s_ann_coach_seen':'s2s_ann_seen')===String(id);}catch(e){return false;}}
+function annMarkSeen(id,coach){try{localStorage.setItem(coach?'s2s_ann_coach_seen':'s2s_ann_seen',String(id));}catch(e){}}
 function annConfetti(){var c=['#e8170d','#f5b800','#15a34a','#2f7fd1','#c9447a','#ffffff'];var s='';for(var i=0;i<22;i++){s+='<i style="left:'+Math.round(Math.random()*100)+'%;background:'+c[i%c.length]+';animation-delay:'+(Math.random()*.5).toFixed(2)+'s"></i>';}return s;}
 function maybeShowAnnounce(){
   if(typeof ADMIN_OK!=='undefined'&&ADMIN_OK)return;
@@ -33745,24 +33747,30 @@ function maybeShowAnnounce(){
 }
 /* announcement media: one image, or a swipeable CAROUSEL when several (a.imgs array) */
 function _annMedia(a){try{return (a&&Array.isArray(a.imgs)&&a.imgs.length)?a.imgs.filter(Boolean):(a&&a.img?[a.img]:[]);}catch(e){return [];}}
+function _annCapHTML(a,i){var c=(a&&Array.isArray(a.caps))?a.caps[i]:null;if(!c||(!c.title&&!c.text))return '';
+  var coach=String(c.tag||'').toLowerCase().indexOf('coach')>=0;
+  return '<div class="annpop-cap" style="padding:10px 12px 12px;text-align:left;background:#fff">'+
+    (c.tag?'<span style="display:inline-block;font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;border-radius:20px;padding:2px 9px;margin-bottom:5px;'+(coach?'background:#eef6ff;color:#1f5fa8':'background:#fdecea;color:#e8170d')+'">'+esc(c.tag)+'</span>':'')+
+    (c.title?'<div style="font-weight:800;font-size:15px;line-height:1.25;color:#14171c">'+esc(c.title)+'</div>':'')+
+    (c.text?'<div style="font-size:13px;line-height:1.45;color:#5f6772;margin-top:3px">'+esc(c.text)+'</div>':'')+'</div>';}
 function _annMediaHTML(a){
   var imgs=_annMedia(a);if(!imgs.length)return '';
-  var st='width:100%;max-height:44vh;object-fit:contain;display:block;background:#eceef1';
-  if(imgs.length===1)return '<img class="annpop-img" src="'+esc(imgs[0])+'" alt="" style="'+st+';border-radius:12px;border:1px solid #e6e8ec;margin:4px 0 14px">';
+  var st='width:100%;max-height:'+((a&&Array.isArray(a.caps)&&a.caps.length)?'38vh':'44vh')+';object-fit:contain;display:block;background:#eceef1';
+  if(imgs.length===1)return '<div style="border-radius:12px;border:1px solid #e6e8ec;overflow:hidden;margin:4px 0 14px"><img class="annpop-img" src="'+esc(imgs[0])+'" alt="" style="'+st+'">'+_annCapHTML(a,0)+'</div>';
   return '<div class="annpop-car" style="position:relative;margin:4px 0 14px">'+
-    '<div class="annpop-cartrack" style="display:flex;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:12px;border:1px solid #e6e8ec;-webkit-overflow-scrolling:touch;scrollbar-width:none">'+
-      imgs.map(function(u){return '<img src="'+esc(u)+'" alt="" style="flex:0 0 100%;scroll-snap-align:center;'+st+'">';}).join('')+
+    '<div class="annpop-cartrack" style="display:flex;align-items:flex-start;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:12px;border:1px solid #e6e8ec;-webkit-overflow-scrolling:touch;scrollbar-width:none;background:#fff">'+
+      imgs.map(function(u,i){return '<div style="flex:0 0 100%;min-width:0;scroll-snap-align:center"><img src="'+esc(u)+'" alt="" style="'+st+'">'+_annCapHTML(a,i)+'</div>';}).join('')+
     '</div>'+
-    '<button type="button" class="annpop-carprev" aria-label="Previous" style="position:absolute;left:6px;top:calc(50% - 22px);width:30px;height:30px;border-radius:50%;border:0;background:rgba(0,0,0,.42);color:#fff;font-size:17px;cursor:pointer">‹</button>'+
-    '<button type="button" class="annpop-carnext" aria-label="Next" style="position:absolute;right:6px;top:calc(50% - 22px);width:30px;height:30px;border-radius:50%;border:0;background:rgba(0,0,0,.42);color:#fff;font-size:17px;cursor:pointer">›</button>'+
+    '<button type="button" class="annpop-carprev" aria-label="Previous" style="position:absolute;left:6px;top:18vh;margin-top:-15px;width:30px;height:30px;border-radius:50%;border:0;background:rgba(0,0,0,.42);color:#fff;font-size:17px;cursor:pointer">‹</button>'+
+    '<button type="button" class="annpop-carnext" aria-label="Next" style="position:absolute;right:6px;top:18vh;margin-top:-15px;width:30px;height:30px;border-radius:50%;border:0;background:rgba(0,0,0,.42);color:#fff;font-size:17px;cursor:pointer">›</button>'+
     '<div class="annpop-dots" style="display:flex;gap:6px;justify-content:center;margin-top:9px">'+
       imgs.map(function(_x,i){return '<span data-i="'+i+'" style="width:7px;height:7px;border-radius:50%;background:'+(i===0?'#e8170d':'#cfd3da')+';cursor:pointer;transition:background .2s"></span>';}).join('')+
-    '</div></div>';
+    '</div><div class="annpop-count" style="text-align:center;font-size:11px;color:#8b919c;margin-top:5px">Swipe for more · 1 of '+imgs.length+'</div></div>';
 }
 function annCarInit(ov){try{
   var car=ov.querySelector('.annpop-car');if(!car)return;
   var track=car.querySelector('.annpop-cartrack');var dots=[].slice.call(car.querySelectorAll('.annpop-dots span'));
-  function paint(){var i=Math.round(track.scrollLeft/Math.max(1,track.clientWidth));dots.forEach(function(d,j){d.style.background=(j===i)?'#e8170d':'#cfd3da';});}
+  var cnt=car.querySelector('.annpop-count');function paint(){var i=Math.round(track.scrollLeft/Math.max(1,track.clientWidth));dots.forEach(function(d,j){d.style.background=(j===i)?'#e8170d':'#cfd3da';});if(cnt)cnt.textContent='Swipe for more · '+(i+1)+' of '+dots.length;}
   track.addEventListener('scroll',function(){window.requestAnimationFrame(paint);});
   dots.forEach(function(d){d.addEventListener('click',function(){track.scrollTo({left:(+d.dataset.i)*track.clientWidth,behavior:'smooth'});});});
   var p=car.querySelector('.annpop-carprev'),n=car.querySelector('.annpop-carnext');
@@ -33782,13 +33790,23 @@ function annPopShow(a,isClient){
     '<div class="annpop-h">'+esc(a.title||'')+'</div>'+
     _annMediaHTML(a)+
     (a.msg?'<div class="annpop-msg" style="white-space:pre-wrap">'+esc(a.msg).replace(/\n/g,'<br>')+'</div>':'')+
-    '<button class="annpop-cta" style="background:'+(a.color||'#e8170d')+'" onclick="'+(ack?('annAck('+(a.id||0)+')'):'annPopClose()')+'">'+esc(a.cta||'Got it')+'</button>'+
+    '<button class="annpop-cta" style="background:'+(a.color||'#e8170d')+'" onclick="'+(ack?('annAck('+(a.id||0)+(isClient==='coach'?',1':'')+')'):'annPopClose()')+'">'+esc(a.cta||'Got it')+'</button>'+
   '</div>';
   ov.addEventListener('click',function(e){if(e.target===ov&&!ack)annPopClose();});
   document.body.appendChild(ov);try{annCarInit(ov);}catch(e){}requestAnimationFrame(function(){ov.classList.add('show');});
-  if(isClient&&a.id&&!ack)annMarkSeen(a.id);   // ack popups are marked seen only when the client taps "I have read it" (annAck)
+  if(isClient&&a.id&&!ack)annMarkSeen(a.id,isClient==='coach');   // ack popups are marked seen only when the client taps "I have read it" (annAck)
 }
-function annAck(id){try{annMarkSeen(id);}catch(e){}annPopClose();}
+function annAck(id,coach){try{annMarkSeen(id,!!coach);}catch(e){}annPopClose();}
+/* COACH "what's new": config._announceCoach, shown once per coach device when the admin panel opens.
+   Same shape as the client announcement (title, msg, imgs[], caps[], cta, ackRequired, active). */
+async function maybeShowCoachAnnounce(force){try{
+  if(!(typeof ADMIN_OK!=='undefined'&&ADMIN_OK)||(typeof PREVIEW!=='undefined'&&PREVIEW))return;
+  var cfg=(await DB.getConfig())||{};var a=cfg._announceCoach;
+  if(!a||!a.id||!a.title||(!a.active&&!force)){if(force)toast('No coach update to show yet');return;}
+  if(!force&&annSeen(a.id,true))return;
+  if(document.getElementById('annpop-ov'))return;
+  annPopShow(a,'coach');
+}catch(e){if(force)toast('Could not load the update',true);}}
 function annPopClose(){var ov=document.getElementById('annpop-ov');if(ov){ov.classList.add('out');setTimeout(function(){try{ov.remove();}catch(e){}},300);}}
 function annBuilderOpen(){
   if(!(typeof ADMIN_OK!=='undefined'&&ADMIN_OK)){toast('Admins only',true);return;}
