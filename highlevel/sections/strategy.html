@@ -425,7 +425,7 @@ html.sv-gated,html.sv-gated body{overflow:hidden}
 @media(max-width:560px){#pa .gr{grid-template-columns:1fr}#pa .row img,#pa .row .ph{width:58px;height:42px}}
 </style>
 
-<div id="s2sv" data-version="2026-11-29b">
+<div id="s2sv" data-version="2026-12-04a">
   <div class="gate" id="sv-gate" role="dialog" aria-modal="true" aria-labelledby="sv-gh"><div class="gbox">
     <div class="logo">S2S <b>FIT</b></div>
     <div id="sv-gq">
@@ -908,6 +908,13 @@ $('pf-done').onclick=function(){if(st.prog.proof||!stepOpen('proof'))return;st.p
 (function(){
   var SUPER=C.API_URL.replace(/strategy-page$/,'super-api'),tok=null,tab='v',W=null,dirty=false,busy=false,msg='',msgErr=false;
   function post(url,b){return fetch(url,{method:'POST',headers:{'Content-Type':'application/json','apikey':C.ANON_KEY,'Authorization':'Bearer '+C.ANON_KEY},body:JSON.stringify(b)}).then(function(r){return r.json().then(function(j){if(!r.ok||j.error)throw new Error(j.error||('Error '+r.status));return j.data;});});}
+  /* owner sign-in is checked by s2s-staff-auth; the old super-api sign-in is used only while that account is not set up yet */
+  function signIn(p){var old=function(){return post(SUPER,{action:'adminLogin',password:p}).then(function(d){return d.token;});};
+    return fetch(SUPER.replace(/super-api$/,'s2s-staff-auth'),{method:'POST',headers:{'Content-Type':'application/json','apikey':C.ANON_KEY,'Authorization':'Bearer '+C.ANON_KEY},body:JSON.stringify({action:'login',staffId:'owner',password:p})})
+      .then(function(r){return r.json().catch(function(){return {};}).then(function(j){
+        if(r.ok&&j.data&&j.data.token)return j.data.token;
+        if((r.status===409&&j.notReady&&j.legacy)||!j.error)return old();
+        throw new Error(j.error);});},old);}
   function open(){$('pa').classList.add('on');draw();}
   function close(){$('pa').classList.remove('on');}
   function say(t,err){msg=t;msgErr=!!err;var m=$('pa-msg');if(m){m.textContent=t;m.style.color=err?'#ff6b62':'#3ecf72';}}
@@ -922,7 +929,7 @@ $('pf-done').onclick=function(){if(st.prog.proof||!stepOpen('proof'))return;st.p
     if(!tok){box.innerHTML='<div class="hd"><h3>🔒 Page admin</h3><button class="x" id="pa-x" aria-label="Close">×</button></div><form class="bd" id="pa-form"><label for="pa-pw">Transformation Portal owner password</label><input type="password" id="pa-pw" autocomplete="current-password"><div style="margin-top:12px"><button class="btnp" type="submit" id="pa-in">Sign in</button></div><div class="msg" id="pa-msg"></div></form>';
       $('pa-x').onclick=close;$('pa-pw').focus();
       $('pa-form').onsubmit=function(e){e.preventDefault();var p=$('pa-pw').value;if(!p)return;$('pa-in').disabled=true;
-        post(SUPER,{action:'adminLogin',password:p}).then(function(d){tok=d.token;load();}).catch(function(er){$('pa-in').disabled=false;say(er.message,true);});};
+        signIn(p).then(function(t){tok=t;load();}).catch(function(er){$('pa-in').disabled=false;say(er.message,true);});};
       return;}
     if(!W){box.innerHTML='<div class="hd"><h3>Results section admin</h3><button class="x" id="pa-x" aria-label="Close">×</button></div><div class="bd"><div class="msg" style="color:'+(msgErr?'#ff6b62':'#a7a39d')+'">'+esc(msg||'Loading…')+'</div></div>';$('pa-x').onclick=close;return;}
     var L=tab==='v'?W.videos:W.tx;

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-version="v2026-11-22c">
+<html lang="en" data-version="v2026-12-04a">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -1348,8 +1348,16 @@ function pgEnsureAdmin(){
     const pw=ov.querySelector('#pg-adm-pw'),msg=ov.querySelector('#pg-adm-msg');
     const done=v=>{ov.remove();res(v);};
     const go=async()=>{if(!pw.value)return;msg.textContent='Checking…';msg.style.color='var(--muted)';
-      try{const d=await fnPost(API_URL,{action:'adminLogin',password:pw.value});ADMIN_TOKEN=d&&d.token||null;}catch(e){ADMIN_TOKEN=null;}
-      if(!ADMIN_TOKEN){msg.textContent='Wrong password.';msg.style.color='var(--red)';return;}
+      /* owner sign-in is checked by s2s-staff-auth; the old super-api sign-in is used only while that account is not set up yet */
+      let why='Wrong password.',legacy=false;ADMIN_TOKEN=null;
+      try{const r=await fetch(`${SB_URL}/functions/v1/s2s-staff-auth`,{method:'POST',headers:{...H,Authorization:'Bearer '+SB_KEY},body:JSON.stringify({action:'login',staffId:'owner',password:pw.value})});
+        let j={};try{j=await r.json();}catch(e){}
+        if(r.ok&&j.data&&j.data.token)ADMIN_TOKEN=j.data.token;
+        else if(r.status===409&&j.notReady&&j.legacy)legacy=true;
+        else if(j.error)why=j.error;else legacy=true;
+      }catch(e){legacy=true;}
+      if(!ADMIN_TOKEN&&legacy){try{const d=await fnPost(API_URL,{action:'adminLogin',password:pw.value});ADMIN_TOKEN=d&&d.token||null;}catch(e){ADMIN_TOKEN=null;}}
+      if(!ADMIN_TOKEN){msg.textContent=why;msg.style.color='var(--red)';return;}
       try{sessionStorage.setItem('s2s_pg_admin_token',ADMIN_TOKEN);}catch(e){}done(true);};
     ov.querySelector('#pg-adm-go').onclick=go;ov.querySelector('#pg-adm-x').onclick=()=>done(false);
     pw.addEventListener('keydown',e=>{if(e.key==='Enter')go();});setTimeout(()=>pw.focus(),30);

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light" data-version="2026-12-03c">
+<html lang="en" data-theme="light" data-version="2026-12-04a">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -339,33 +339,100 @@ var CURPLAN=null, CTAB='overview';
 var CACHE={};                  // per-client loaded bundles
 
 /* ========================= AUTH ========================= */
+/* Staff sign-in checked on the server (edge function s2s-staff-auth): each coach picks their name and uses their own
+   password. Until the owner switches secure sign-in on, the old shared-password sign-in still works as a fallback. */
+var STAFF_URL=API_URL.replace(/\/[^\/]+$/,'/s2s-staff-auth');
+var CM_STAFF={roster:null,secure:false,asked:false};
+var CM_LOGIN={who:'',pw:'',np:'',np2:'',needNew:false};
+try{var _me=JSON.parse(localStorage.getItem('s2s_coach_me')||'null');if(_me&&_me.name)ME.name=String(_me.name);}catch(e){}
+function staffApi(action,body){
+  return fetch(STAFF_URL,{method:'POST',headers:{'Content-Type':'application/json','apikey':ANON,'Authorization':'Bearer '+ANON},body:JSON.stringify(Object.assign({action:action},body||{}))})
+    .then(function(r){return r.json().catch(function(){return {};}).then(function(j){
+      if(r.ok&&j&&j.data)return {ok:true,status:r.status,data:j.data};
+      return Object.assign({},j||{},{ok:false,status:r.status,error:(j&&j.error)||'Could not reach the sign-in service. Try again.'});});})
+    .catch(function(){return {ok:false,status:0,error:'Could not reach the sign-in service. Check your connection and try again.'};});
+}
+function cmSetMe(staff){if(!staff||!staff.name)return;ME.name=String(staff.name);try{localStorage.setItem('s2s_coach_me',JSON.stringify({id:staff.id,name:staff.name,role:staff.role}));}catch(e){}}
+function cmLoadRoster(){
+  if(CM_STAFF.asked)return;CM_STAFF.asked=true;
+  staffApi('roster').then(function(r){
+    if(r.ok){CM_STAFF.roster=r.data.staff||[];CM_STAFF.secure=!!r.data.secure;if($('cm-login')&&!$('cm-login').disabled){cmKeepLogin();renderLogin();}}
+    else{CM_STAFF.asked=false;}
+  });
+}
+function cmKeepLogin(){var g=function(i){var e=$(i);return e?e.value:'';};if($('cm-who'))CM_LOGIN.who=g('cm-who');if($('cm-pw'))CM_LOGIN.pw=g('cm-pw');if($('cm-np'))CM_LOGIN.np=g('cm-np');if($('cm-np2'))CM_LOGIN.np2=g('cm-np2');}
+function cmWhoChange(){CM_LOGIN.needNew=false;CM_LOGIN.np='';CM_LOGIN.np2='';cmKeepLogin();renderLogin();}
 function renderLogin(err,busy){
+  var ros=CM_STAFF.roster;
+  var who=ros?('<div class="field"><label>Who is signing in?</label><select id="cm-who" onchange="cmWhoChange()">'+ros.map(function(s){return '<option value="'+esc(s.id)+'">'+(s.role==='owner'?'👑 ':'🧑‍🏫 ')+esc(s.name)+'</option>';}).join('')+'</select></div>'):'';
+  var np=CM_LOGIN.needNew?('<div class="small" style="margin:0 0 12px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;line-height:1.5"><b>Choose your own password</b><br>The one you were given is temporary. Use at least 10 characters and avoid your name or the business name.</div>'+
+      '<div class="field"><label>New password</label><input id="cm-np" type="password" placeholder="at least 10 characters" autocomplete="new-password"></div>'+
+      '<div class="field"><label>New password again</label><input id="cm-np2" type="password" placeholder="type it again" autocomplete="new-password"></div>'):'';
   app('<div class="cm-top"><div class="cm-logo">S2S</div><div><div class="cm-title">Coach panel</div><div class="cm-sub">mobile access</div></div></div>'+
     '<div class="cm-body" style="padding-top:40px">'+
       '<div style="text-align:center;margin-bottom:22px"><div class="cm-av" style="width:64px;height:64px;font-size:26px;margin:0 auto 10px">'+eicon('muscle')+'</div>'+
         '<div style="font-family:var(--disp);font-weight:900;font-size:24px">Welcome, Coach</div>'+
         '<div class="muted small">Sign in to view & manage your clients</div></div>'+
-      '<div class="field"><label>Coach password</label><input id="cm-pw" type="password" placeholder="Your admin / coach password" autocomplete="current-password"></div>'+
-      (err?'<div class="pill crit" style="display:block;text-align:center;margin-bottom:12px">'+esc(err)+'</div>':'')+
+      who+
+      '<div class="field"><label>Password</label><input id="cm-pw" type="password" placeholder="Your password" autocomplete="current-password"></div>'+
+      np+
+      (err?'<div class="pill crit" style="display:block;text-align:center;margin-bottom:12px;white-space:normal;line-height:1.4">'+esc(err)+'</div>':'')+
       '<button class="btn" id="cm-login" '+(busy?'disabled':'')+'>'+(busy?'Signing in…':'Sign in')+'</button>'+
-      '<p class="small muted" style="margin-top:14px;text-align:center">Uses the same login as the S2S portal admin. Your session stays on this phone.</p>'+
+      '<p class="small muted" style="margin-top:14px;text-align:center">Uses the same sign-in as the S2S portal. Your session stays on this phone.</p>'+
       '<p class="small muted" style="margin-top:6px;text-align:center;opacity:.6">v'+esc((document.documentElement.getAttribute('data-version')||'')).toString()+'</p>'+
     '</div>');
-  var inp=$('cm-pw');if(inp){inp.focus();inp.addEventListener('keydown',function(e){if(e.key==='Enter')doLogin();});}
+  var set=function(i,v){var e=$(i);if(e&&v!=null)e.value=v;};
+  if($('cm-who')){set('cm-who',CM_LOGIN.who||'owner');if(!$('cm-who').value)$('cm-who').selectedIndex=0;}
+  set('cm-pw',CM_LOGIN.pw);set('cm-np',CM_LOGIN.np);set('cm-np2',CM_LOGIN.np2);
+  var enter=function(e){if(e.key==='Enter')doLogin();};
+  ['cm-pw','cm-np','cm-np2'].forEach(function(i){var e=$(i);if(e)e.addEventListener('keydown',enter);});
+  var inp=CM_LOGIN.needNew?$('cm-np'):$('cm-pw');if(inp&&!busy)inp.focus();
   var b=$('cm-login');if(b)b.onclick=doLogin;
+  cmLoadRoster();
+}
+function cmSignedIn(token,staff){
+  TOKEN=token;if(!TOKEN)throw new Error('No session returned');
+  CM_AUTH_LOST=false;CM_LOGIN={who:CM_LOGIN.who,pw:'',np:'',np2:'',needNew:false};
+  try{localStorage.setItem('s2s_coach_tok',TOKEN);}catch(e){}
+  if(staff)cmSetMe(staff);else{ME.name='Coach';try{localStorage.removeItem('s2s_coach_me');}catch(e){}}
+  loadClients();
+}
+function cmLegacyLogin(pw){   // the old shared-password sign-in — only until secure sign-in is switched on
+  api('adminLogin',{password:pw}).then(function(d){cmSignedIn(d&&d.token,null);})
+    .catch(function(e){CM_LOGIN.pw='';renderLogin((e&&e.message)||'Wrong password');});
 }
 function doLogin(){
-  var pw=($('cm-pw')&&$('cm-pw').value||'').trim();
+  cmKeepLogin();
+  var pw=String(CM_LOGIN.pw||'');
   if(!pw){renderLogin('Enter your password');return;}
+  var ros=CM_STAFF.roster,sid=CM_LOGIN.who||'owner';
+  var known=ros?ros.filter(function(s){return s.id===sid;})[0]:null;
+  if(ros&&!CM_STAFF.secure&&(!known||!known.ready)){renderLogin('',true);cmLegacyLogin(pw);return;}   // no new password yet, old flow still allowed
+  var body={staffId:sid,password:pw};
+  if(CM_LOGIN.needNew){
+    if(!CM_LOGIN.np){renderLogin('Choose a new password');return;}
+    if(CM_LOGIN.np!==CM_LOGIN.np2){renderLogin('The two new passwords don’t match');return;}
+    body.newPassword=CM_LOGIN.np;
+  }
   renderLogin('',true);
-  api('adminLogin',{password:pw}).then(function(d){
-    TOKEN=d&&d.token;if(!TOKEN)throw new Error('No session returned');
-    CM_AUTH_LOST=false;
-    try{localStorage.setItem('s2s_coach_tok',TOKEN);}catch(e){}
-    loadClients();
-  }).catch(function(e){renderLogin((e&&e.message)||'Wrong password');});
+  staffApi('login',body).then(function(r){
+    if(r.ok){cmSignedIn(r.data.token,r.data.staff);return;}
+    if(r.mustChange){var first=!CM_LOGIN.needNew;CM_LOGIN.needNew=true;renderLogin(first?'':r.error);return;}
+    if(r.status===409&&r.notReady){if(r.legacy){cmLegacyLogin(pw);return;}CM_LOGIN.pw='';renderLogin('Your sign-in has not been set up yet. Ask the owner to set your password.');return;}
+    if(r.status===401||r.status===429||r.status===400||CM_STAFF.secure||ros){CM_LOGIN.pw='';renderLogin(r.error);return;}
+    cmLegacyLogin(pw);   // sign-in service unreachable and nothing known about it → try the old way
+  }).catch(function(e){renderLogin((e&&e.message)||'Could not sign in');});
 }
-function logout(){TOKEN=null;try{localStorage.removeItem('s2s_coach_tok');}catch(e){}CLIENTS=[];PLANS={};CUR=null;cmChatDestroy();renderLogin();}
+function logout(){try{if(TOKEN)staffApi('logout',{token:TOKEN});}catch(e){}TOKEN=null;try{localStorage.removeItem('s2s_coach_tok');}catch(e){}CLIENTS=[];PLANS={};CUR=null;cmChatDestroy();renderLogin();}
+/* ask the server who a saved sign-in belongs to; once secure sign-in is on, one it does not recognise is signed out */
+function cmWhoAmI(){
+  if(!TOKEN)return;var tok=TOKEN;
+  staffApi('me',{token:tok}).then(function(r){
+    if(TOKEN!==tok)return;
+    if(r.ok){cmSetMe(r.data.staff);CM_STAFF.secure=!!r.data.secure;return;}
+    if(r.status===401){if(r.secure){CM_STAFF.secure=true;cmAuthLost();}else{ME.name='Coach';try{localStorage.removeItem('s2s_coach_me');}catch(e){}}}
+  });
+}
 
 /* ========================= CLIENTS LIST ========================= */
 function loadClients(){
@@ -1985,7 +2052,7 @@ function cmUpdCheck(){
 })();
 
 /* ========================= boot ========================= */
-(function(){ if(TOKEN){ loadClients(); } else { renderLogin(); } })();
+(function(){ if(TOKEN){ loadClients(); cmWhoAmI(); } else { renderLogin(); } })();
 </script>
 </body>
 </html>

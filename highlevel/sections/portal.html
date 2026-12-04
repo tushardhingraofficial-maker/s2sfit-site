@@ -5819,7 +5819,7 @@ img,svg,canvas,video{max-width:100%}
     <h1 style="text-align:center;font-size:24px;font-weight:800;text-transform:uppercase;letter-spacing:.02em">Coach access</h1>
     <p class="small" style="text-align:center;margin-bottom:20px">Sign in to the coaching panel.</p>
     <div class="card"><div class="card-body">
-      <div class="field"><label class="lab">Who's signing in?</label><select id="coach-select"><option value="">👑 Tushar Dhingra</option></select></div>
+      <div class="field"><label class="lab">Who's signing in?</label><select id="coach-select" onchange="try{staffNewPwHide();$('admin-login-err').textContent='';}catch(e){}"><option value="">👑 Tushar Dhingra</option></select></div>
       <div class="field"><label class="lab">Password</label><input id="admin-login-pass" type="password" autocomplete="current-password" placeholder="your password" onkeydown="if(event.key==='Enter')doAdminLogin()"></div>
       <button class="btn btn-primary" style="width:100%" onclick="doAdminLogin()">Sign in</button>
       <div class="err-msg" id="admin-login-err"></div>
@@ -7471,7 +7471,7 @@ textarea.annb-in{min-height:58px;resize:vertical}
 </div>
 <div class="overlay" id="coaches-modal">
   <div class="modal modal-sm">
-    <div class="modal-head"><div class="brand-logo admin-logo" role="img" aria-label="S2S Fit"></div><h2><svg class="hd-ic"><use href="#ic-users"/></svg>Coaches</h2><span class="sync"><span class="small">create & manage coach logins</span></span><span class="sp"></span><button class="icon-x" onclick="closeCoaches()">×</button></div>
+    <div class="modal-head"><div class="brand-logo admin-logo" role="img" aria-label="S2S Fit"></div><h2><svg class="hd-ic"><use href="#ic-users"/></svg>Coaches</h2><span class="sync"><span class="small">coach sign-ins</span></span><span class="sp"></span><button class="icon-x" onclick="closeCoaches()">×</button></div>
     <div class="modal-body"><div id="coaches-host"><div class="empty">Loading…</div></div></div>
   </div>
 </div>
@@ -8627,7 +8627,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-04za';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-04zb';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -9453,7 +9453,7 @@ const DB={
     const arr=this._get('messages');arr.forEach(m=>{if(m.client_id===clientId){if(admin&&m.sender==='client')m.read_by_admin=true;if(!admin&&m.sender==='admin')m.read_by_client=true;}});this._set('messages',arr);},
   async markGroupRead(groupId,side){   // group threads aren't covered by markChatRead (client_id only); flip read flags via SECURITY DEFINER rpc so group unread badges clear
     if(!groupId)return;side=(side==='admin')?'admin':'client';
-    if(this.mode==='api'){try{await fetch(SUPABASE_URL+'/rest/v1/rpc/dp_mark_group_read',{method:'POST',headers:{'Content-Type':'application/json','apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+SUPABASE_ANON_KEY},body:JSON.stringify({p_group:groupId,p_side:side})});}catch(e){}return;}
+    if(this.mode==='api'){try{await fetch(SUPABASE_URL+'/rest/v1/rpc/dp_mark_group_read_s',{method:'POST',headers:{'Content-Type':'application/json','apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+SUPABASE_ANON_KEY},body:JSON.stringify({p_token:this.token||'',p_group:groupId})});}catch(e){}return;}
     if(this.mode==='cloud'){try{if(side==='admin')await this.sb.from('dp_messages').update({read_by_admin:true}).eq('group_id',groupId).eq('sender','client');else await this.sb.from('dp_messages').update({read_by_client:true}).eq('group_id',groupId).eq('sender','admin');}catch(e){}return;}
     const arr=this._get('messages');arr.forEach(m=>{if(m.group_id===groupId){if(side==='admin'&&m.sender==='client')m.read_by_admin=true;if(side==='client'&&m.sender==='admin')m.read_by_client=true;}});this._set('messages',arr);},
   async deleteMessage(id){   // ADMIN ONLY: delete a chat message for EVERYONE (super-api has no delete action → dedicated s2s-chat-del edge fn, admin-token auth)
@@ -9473,7 +9473,7 @@ const DB={
     const seen={},unread={};arr.forEach(m=>{if(!seen[m.client_id])seen[m.client_id]={client_id:m.client_id,last_text:m.text,last_at:m.created_at,last_sender:m.sender};if(m.sender==='client'&&!m.read_by_admin)unread[m.client_id]=(unread[m.client_id]||0)+1;});
     return Object.values(seen).map(t=>Object.assign({},t,{unread:unread[t.client_id]||0}));},
   async chatGroupThreads(){   // last message + unread per GROUP (cdm DMs + other groups) via a SECURITY DEFINER rpc (admin dock only)
-    if(this.mode==='api'){try{const r=await fetch(SUPABASE_URL+'/rest/v1/rpc/dp_chat_group_threads',{method:'POST',headers:{'Content-Type':'application/json','apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+SUPABASE_ANON_KEY},body:'{}'});const j=await r.json();return Array.isArray(j)?j:[];}catch(e){return [];}}
+    if(this.mode==='api'){try{const r=await fetch(SUPABASE_URL+'/rest/v1/rpc/dp_chat_group_threads_s',{method:'POST',headers:{'Content-Type':'application/json','apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+SUPABASE_ANON_KEY},body:JSON.stringify({p_token:this.token||''})});const j=await r.json();return Array.isArray(j)?j:[];}catch(e){return [];}}
     const arr=(this.mode==='cloud')?((await this.sb.from('dp_messages').select('*').order('created_at',{ascending:false})).data||[]):this._get('messages').slice().sort((a,b)=>a.created_at<b.created_at?1:-1);
     const seen={},un={};arr.forEach(m=>{if(!m.group_id)return;if(!seen[m.group_id])seen[m.group_id]={group_id:m.group_id,last_text:m.text,last_at:m.created_at,last_sender:m.sender,last_coach:(m.media&&m.media._coach&&m.media._coach.name)||null};if(m.sender==='client'&&!m.read_by_admin)un[m.group_id]=(un[m.group_id]||0)+1;});
     return Object.values(seen).map(t=>Object.assign({},t,{unread:un[t.group_id]||0}));},
@@ -9930,7 +9930,7 @@ function regCollectDemo(){
   const any=['gender','age','location','occupation','goal','experience','training','interests','motivation','painPoint','channel','notes'].some(k=>d[k]!==''&&d[k]!=null);
   return any?d:null;
 }
-function showAdminLogin(){if(CLIENT_ONLY){showLogin();return;}showAuthScreen('admin-login');const p=$('admin-login-pass');if(p)p.value='';const er=$('admin-login-err');if(er)er.textContent='';try{fillCoachLogin();}catch(e){}try{if(location.hash!=='#coach')history.replaceState(null,'','#coach');}catch(e){}setTimeout(()=>{try{$('admin-login-pass').focus();}catch(e){}},60);}
+function showAdminLogin(){if(CLIENT_ONLY){showLogin();return;}showAuthScreen('admin-login');try{staffNewPwHide();}catch(e){}const p=$('admin-login-pass');if(p)p.value='';const er=$('admin-login-err');if(er)er.textContent='';try{fillCoachLogin();}catch(e){}try{if(location.hash!=='#coach')history.replaceState(null,'','#coach');}catch(e){}setTimeout(()=>{try{$('admin-login-pass').focus();}catch(e){}},60);}
 async function doRegister(){
   const name=($('reg-name').value||'').trim(),email=($('reg-email').value||'').trim().toLowerCase(),pass=$('reg-pass').value,pass2=$('reg-pass2').value,err=$('reg-err');err.textContent='';
   if(!name){err.textContent='Please enter your name.';return;}
@@ -9956,37 +9956,108 @@ async function doRegister(){
     onbWizStart();
   }catch(e){err.textContent=(e&&e.message)||'Could not create your account.';}
 }
+/* ═══════════ STAFF SIGN-IN (checked on the server) — edge function s2s-staff-auth ═══════════
+   Every staff member has their own account: the server checks the password and knows who is signed in.
+   Until the owner switches secure sign-in on, anyone without a new password still uses the old flow further down. */
+const STAFF_URL=API_URL?API_URL.replace(/\/[^\/]+$/,'/s2s-staff-auth'):'';
+let STAFF={me:null,secure:false,setupOpen:false,roster:null,list:null,secureAt:null,flash:null};
+function staffOn(){return DB.mode==='api'&&!!STAFF_URL;}
+function staffOwner(){return staffOn()&&!!(STAFF.me&&STAFF.me.role==='owner');}
+async function staffApi(action,body){
+  try{
+    const headers={'Content-Type':'application/json'};
+    if(SUPABASE_ANON_KEY){headers['apikey']=SUPABASE_ANON_KEY;headers['Authorization']='Bearer '+SUPABASE_ANON_KEY;}
+    const r=await fetch(STAFF_URL,{method:'POST',headers:headers,body:JSON.stringify(Object.assign({action:action},body||{}))});
+    let j={};try{j=await r.json();}catch(e){}
+    if(r.ok&&j&&j.data)return {ok:true,status:r.status,data:j.data};
+    return Object.assign({},j||{},{ok:false,status:r.status,error:(j&&j.error)||'Could not reach the sign-in service. Try again.'});
+  }catch(e){return {ok:false,status:0,error:'Could not reach the sign-in service. Check your connection and try again.'};}
+}
+function staffAdopt(d){DB.token=d.token;STAFF.me=d.staff;STAFF.secure=!!d.secure;COACH=(d.staff.role==='owner')?null:{id:d.staff.id,name:d.staff.name};}
+/* the "choose your own password" step on the coach sign-in screen (created in code, shown only when the server asks for it) */
+function staffNewPwWrap(){let w=$('admin-newpw-wrap');if(w)return w;const p=$('admin-login-pass');if(!p)return null;const f=p.closest('.field');if(!f)return null;
+  w=document.createElement('div');w.id='admin-newpw-wrap';w.style.display='none';
+  w.innerHTML='<div class="small" style="margin:0 0 12px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;line-height:1.5;text-align:left"><b>Choose your own password</b><br>The one you were given is temporary. Use at least 10 characters and avoid your name or the business name.</div>'+
+    '<div class="field"><label class="lab">New password</label><input id="admin-newpw" type="password" autocomplete="new-password" placeholder="at least 10 characters"></div>'+
+    '<div class="field"><label class="lab">New password again</label><input id="admin-newpw2" type="password" autocomplete="new-password" placeholder="type it again" onkeydown="if(event.key===\'Enter\')doAdminLogin()"></div>';
+  f.parentNode.insertBefore(w,f.nextSibling);return w;}
+function staffNewPwShow(){const w=staffNewPwWrap();if(w){w.style.display='';setTimeout(function(){try{$('admin-newpw').focus();}catch(e){}},60);}}
+function staffNewPwHide(){const w=$('admin-newpw-wrap');if(w){w.style.display='none';['admin-newpw','admin-newpw2'].forEach(function(i){const e=$(i);if(e)e.value='';});}}
+function staffNewPwOpen(){const w=$('admin-newpw-wrap');return !!(w&&w.style.display!=='none');}
+let ADMIN_LOGIN_BUSY=false;
 async function doAdminLogin(){
   const err=$('admin-login-err');err.textContent='';
+  if(ADMIN_LOGIN_BUSY)return;
   const pass=$('admin-login-pass').value;const sel=$('coach-select');const coachId=sel?sel.value:'';
+  if(!pass){err.textContent='Enter your password.';return;}
+  ADMIN_LOGIN_BUSY=true;
   try{
-    if(coachId){   // a coach was picked → verify password, decrypt the master credential, then sign in
-      const list=await loadCoaches();const c=list.find(x=>x.id===coachId&&x.active!==false);
-      if(!c){err.textContent='That coach login is unavailable — ask your owner.';return;}
-      const ver=await sha256(pass+':'+c.salt);
-      if(ver!==c.verifier){err.textContent='Wrong password.';return;}
-      let master;try{master=await _decSecret(c.enc,pass,c.salt);}catch(e){err.textContent='Wrong password.';return;}
-      const ok=await DB.adminLogin(master);
-      if(!ok){err.textContent='Could not sign in — contact your owner.';return;}
-      COACH={id:c.id,name:c.name};
-    } else {   // owner / master
-      const ok=await DB.adminLogin(pass);
-      if(!ok){err.textContent='Wrong password.';return;}
-      COACH=null;COACH_MASTER_PW=pass;   // cache so the owner can view coach passwords this session without retyping
+    let done=false;
+    if(staffOn()){
+      const sid=coachId||'owner';
+      const known=Array.isArray(STAFF.roster)?STAFF.roster.find(function(s){return s.id===sid;}):null;
+      const skip=Array.isArray(STAFF.roster)&&!STAFF.secure&&(!known||!known.ready);   // no new password yet and the old flow is still allowed
+      if(!skip){
+        const body={staffId:sid,password:pass};
+        if(staffNewPwOpen()){const a=$('admin-newpw').value,b=$('admin-newpw2').value;
+          if(!a){err.textContent='Choose a new password.';return;}
+          if(a!==b){err.textContent='The two new passwords don’t match.';return;}
+          body.newPassword=a;}
+        const r=await staffApi('login',body);
+        if(r.ok){staffAdopt(r.data);staffNewPwHide();done=true;}
+        else if(r.mustChange){staffNewPwShow();err.textContent=body.newPassword?r.error:'';return;}
+        else if(r.status===409&&r.notReady){
+          if(!r.legacy){err.textContent=coachId?'Your sign-in has not been set up yet — ask the owner to set your password.':'The owner sign-in has not been set up yet.';return;}
+        }
+        else if(r.status===401||r.status===429||r.status===400){err.textContent=r.error;return;}
+        else if(STAFF.secure){err.textContent=r.error;return;}
+      }
+    }
+    if(!done){   // old flow — only until secure sign-in is switched on
+      if(coachId){   // a coach was picked → verify password, decrypt the master credential, then sign in
+        const list=await loadCoaches();const c=list.find(x=>x.id===coachId&&x.active!==false);
+        if(!c){err.textContent='That coach login is unavailable — ask your owner.';return;}
+        if(!c.verifier||!c.enc){err.textContent='Your sign-in has not been set up yet — ask the owner to set your password.';return;}
+        const ver=await sha256(pass+':'+c.salt);
+        if(ver!==c.verifier){err.textContent='Wrong password.';return;}
+        let master;try{master=await _decSecret(c.enc,pass,c.salt);}catch(e){err.textContent='Wrong password.';return;}
+        const ok=await DB.adminLogin(master);
+        if(!ok){err.textContent='Could not sign in — contact your owner.';return;}
+        COACH={id:c.id,name:c.name};
+      } else {   // owner / master
+        const ok=await DB.adminLogin(pass);
+        if(!ok){err.textContent='Wrong password.';return;}
+        COACH=null;COACH_MASTER_PW=pass;   // cache so the owner can view coach passwords this session without retyping
+      }
+      STAFF.me=null;
     }
     ADMIN_OK=true;saveAdminSession();try{localStorage.setItem('s2s_is_coach_device','1');}catch(e){}try{history.replaceState(null,'','#coach');}catch(e){}openAdmin();
     try{loadCoaches(true);}catch(e){}   // authed now → refresh the public roster mirror so the coach picker is populated for the next sign-in
   }catch(e){err.textContent=(e&&e.message)||'Wrong password.';}
+  finally{ADMIN_LOGIN_BUSY=false;}
 }
 function saveAdminSession(){try{localStorage.setItem('s2s_admin',JSON.stringify({token:DB.token||null,mode:DB.mode,coach:COACH||null,exp:Date.now()+30*86400000}));}catch(e){}}
 async function tryRestoreAdmin(){
   let s;try{s=JSON.parse(localStorage.getItem('s2s_admin'));}catch(e){return false;}
   if(!s||!s.exp||s.exp<Date.now()||s.mode!==DB.mode){try{localStorage.removeItem('s2s_admin');}catch(e){}return false;}
   DB.token=s.token||null;ADMIN_OK=true;COACH=s.coach||null;
-  try{await openAdmin();saveAdminSession();try{loadCoaches(true);}catch(e){}return true;}
+  try{await openAdmin();saveAdminSession();try{loadCoaches(true);}catch(e){}try{staffSync();}catch(e){}return true;}
   catch(e){ADMIN_OK=false;DB.token=null;try{localStorage.removeItem('s2s_admin');}catch(e){}return false;}
 }
-function adminLogout(){try{localStorage.removeItem('s2s_admin');}catch(e){}try{localStorage.removeItem('s2s_is_coach_device');}catch(e){}ADMIN_OK=false;COACH=null;DB.token=null;PREVIEW=false;try{ONB_POPUP_SHOWN=false;}catch(e){}try{if(PLANFU_TICK){clearInterval(PLANFU_TICK);PLANFU_TICK=null;}}catch(e){}const pb=$('preview-banner');if(pb)pb.classList.add('hidden');$('admin').classList.remove('open');showLogin();}
+/* ask the server who this saved sign-in belongs to (the browser's own note of it is not trusted);
+   once secure sign-in is on, a sign-in the server does not recognise goes back to the sign-in screen */
+async function staffSync(){
+  if(!staffOn()||!DB.token||!ADMIN_OK)return;
+  const tok=DB.token;const r=await staffApi('me',{token:tok});
+  if(DB.token!==tok)return;
+  if(r.ok){STAFF.me=r.data.staff;STAFF.secure=!!r.data.secure;
+    const c=(r.data.staff.role==='owner')?null:{id:r.data.staff.id,name:r.data.staff.name};
+    if(((c&&c.id)||'')!==((COACH&&COACH.id)||'')||((c&&c.name)||'')!==((COACH&&COACH.name)||'')){COACH=c;saveAdminSession();try{applyCoachUI();}catch(e){}}
+    return;}
+  if(r.status===401){STAFF.me=null;STAFF.secure=!!r.secure;
+    if(r.secure){adminLogout();try{localStorage.setItem('s2s_is_coach_device','1');}catch(e){}showAdminLogin();const er=$('admin-login-err');if(er)er.textContent='Sign-in has been upgraded — please sign in again.';}}
+}
+function adminLogout(){try{if(staffOn()&&DB.token)staffApi('logout',{token:DB.token});}catch(e){}STAFF.me=null;STAFF.list=null;STAFF.flash=null;COACH_MASTER_PW='';COACH_PW_CACHE={};try{closeMyPassword();}catch(e){}try{localStorage.removeItem('s2s_admin');}catch(e){}try{localStorage.removeItem('s2s_is_coach_device');}catch(e){}ADMIN_OK=false;COACH=null;DB.token=null;PREVIEW=false;try{ONB_POPUP_SHOWN=false;}catch(e){}try{if(PLANFU_TICK){clearInterval(PLANFU_TICK);PLANFU_TICK=null;}}catch(e){}const pb=$('preview-banner');if(pb)pb.classList.add('hidden');$('admin').classList.remove('open');showLogin();}
 /* ═══════════ MULTI-COACH — profiles, crypto & login identity (in-app, no backend change) ═══════════
    Owner (master) creates coach profiles. Each profile stores: a password verifier, and the MASTER admin
    password encrypted (AES-GCM, key = PBKDF2 of the coach's own password). A coach logs in by picking their
@@ -10020,19 +10091,80 @@ async function saveCoaches(list){if(!kvGuard('coach_profiles'))return;COACHES_CA
 function coachAuthorName(){return (COACH&&COACH.name)?COACH.name:OWNER_NAME;}   // actual author (master view)
 function isMaster(){return !COACH;}
 /* --- coach login: populate the picker on the coach sign-in screen --- */
-async function fillCoachLogin(){const sel=$('coach-select');if(!sel)return;sel.innerHTML='<option value="">👑 '+esc(OWNER_NAME)+'</option>';
-  try{const list=(await loadCoaches(true)).filter(c=>c&&c.active!==false);list.forEach(c=>{sel.innerHTML+='<option value="'+esc(c.id)+'">🧑‍🏫 '+esc(c.name||'Coach')+'</option>';});}catch(e){}
+async function fillCoachLogin(){const sel=$('coach-select');if(!sel)return;
+  const keep=sel.value;
+  let legacyAll=[];try{legacyAll=(await loadCoaches(true)).filter(function(c){return c&&c.id;});}catch(e){}
+  let ros=null;
+  if(staffOn()){const r=await staffApi('roster');if(r.ok){ros=r.data.staff||[];STAFF.roster=ros;STAFF.secure=!!r.data.secure;STAFF.setupOpen=!!r.data.setupOpen;}}
+  const owner=ros?ros.find(function(s){return s.role==='owner';}):null;
+  let h='<option value="">👑 '+esc((owner&&owner.name)||OWNER_NAME)+'</option>';const seen={};
+  (ros||[]).forEach(function(s){if(s.role==='owner')return;const l=legacyAll.find(function(c){return c.id===s.id;});if(l&&l.active===false)return;seen[s.id]=1;h+='<option value="'+esc(s.id)+'">🧑‍🏫 '+esc((l&&l.name)||s.name||'Coach')+'</option>';});
+  if(!ros||!STAFF.secure)legacyAll.forEach(function(c){if(seen[c.id]||c.active===false||c.id==='owner')return;h+='<option value="'+esc(c.id)+'">🧑‍🏫 '+esc(c.name||'Coach')+'</option>';});
+  sel.innerHTML=h;if(keep){sel.value=keep;if(sel.value!==keep)sel.value='';}
 }
-/* ---- master: manage coach profiles ---- */
-let COACH_MASTER_PW='';   // held in memory only this session so the owner needn't retype for every coach
-let COACH_PW_CACHE={};    // id -> revealed plaintext password, session memory only (owner view)
+/* ---- owner: manage coach sign-ins ---- */
+let COACH_MASTER_PW='';   // old flow only: held in memory this session so the owner needn't retype for every coach
+let COACH_PW_CACHE={};    // old flow only: id -> revealed plaintext password, session memory only
 async function openCoaches(){
   if(!ADMIN_OK||!isMaster()){toast('Only the owner can manage coaches',true);return;}
-  $('coaches-modal').classList.add('open');await loadCoaches(true);renderCoaches();
+  $('coaches-modal').classList.add('open');const host=$('coaches-host');if(host)host.innerHTML='<div class="empty">Loading…</div>';
+  STAFF.pwOpen='';
+  await loadCoaches(true);await staffLoad();renderCoaches();
 }
-function closeCoaches(){$('coaches-modal').classList.remove('open');}
+function closeCoaches(){$('coaches-modal').classList.remove('open');STAFF.flash=null;STAFF.pwOpen='';}
+/* where sign-in stands: the public roster, who this session is, and (owner only) the full list of accounts */
+async function staffLoad(){
+  STAFF.list=null;if(!staffOn())return;
+  const r=await staffApi('roster');if(r.ok){STAFF.roster=r.data.staff||[];STAFF.secure=!!r.data.secure;STAFF.setupOpen=!!r.data.setupOpen;}
+  if(DB.token){const m=await staffApi('me',{token:DB.token});if(m.ok){STAFF.me=m.data.staff;STAFF.secure=!!m.data.secure;}else if(m.status===401){STAFF.me=null;}
+    if(staffOwner()){const l=await staffApi('staffList',{token:DB.token});if(l.ok){STAFF.list=l.data.staff||[];STAFF.secure=!!l.data.secure;STAFF.secureAt=l.data.secureAt||null;}}}
+}
 function renderCoaches(){
-  const host=$('coaches-host');if(!host)return;const list=COACHES_CACHE||[];
+  const host=$('coaches-host');if(!host)return;
+  if(staffOwner()&&STAFF.list){host.innerHTML=coachesSecureHTML();return;}
+  if(staffOn()&&STAFF.secure){host.innerHTML='<div class="empty">Could not load the coach sign-ins. Close this and open it again.</div>';return;}
+  host.innerHTML=coachesSetupHTML()+coachesLegacyHTML();
+}
+function staffBtn(kind){return kind==='black'?'background:#111111;border-color:#111111;color:#fff':'background:#fff;border-color:#111111;color:#111111';}
+/* step 1 (owner still on the old sign-in): claim the owner account with the one-time setup code */
+function coachesSetupHTML(){
+  if(!staffOn())return '';
+  const owner=Array.isArray(STAFF.roster)?STAFF.roster.find(function(s){return s.role==='owner';}):null;
+  const wrap=function(inner){return '<div class="card" style="border:2px solid var(--red);margin-bottom:16px"><div class="card-body">'+inner+'</div></div>';};
+  if(owner&&owner.ready){
+    return wrap('<div class="uline" style="margin:0 0 8px">'+eicon('lock')+' Secure sign-in — your new password is set</div>'+
+      '<p class="small" style="margin:0 0 12px;line-height:1.55">This device is still signed in the old way. Sign out, then sign in again with your new password to carry on with the next steps.</p>'+
+      '<button class="btn-sm" style="'+staffBtn('black')+'" onclick="closeCoaches();adminLogout();showAdminLogin()">Sign out</button>');
+  }
+  if(!STAFF.setupOpen){
+    return wrap('<div class="uline" style="margin:0 0 8px">'+eicon('lock')+' Secure sign-in</div>'+
+      '<p class="small" style="margin:0;line-height:1.55">There is no setup code open right now (they last 7 days). Ask for a new one to switch on secure sign-in.</p>');
+  }
+  return wrap('<div class="uline" style="margin:0 0 8px">'+eicon('lock')+' Set up secure sign-in — step 1 of 3</div>'+
+    '<p class="small" style="margin:0 0 12px;line-height:1.55">Each coach gets their own sign-in that is checked on the server, and the shared owner password stops working. Start by setting your own new password. The setup code is in the file <b>S2S_Owner_Setup_Code.txt</b> in your Downloads folder.</p>'+
+    '<div class="field"><label class="lab">Setup code</label><input id="stf-code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX"></div>'+
+    '<div class="row"><div class="field" style="flex:1;min-width:150px"><label class="lab">Your new password</label><input id="stf-pw" type="password" autocomplete="new-password" placeholder="at least 10 characters"></div>'+
+      '<div class="field" style="flex:1;min-width:150px"><label class="lab">New password again</label><input id="stf-pw2" type="password" autocomplete="new-password" placeholder="type it again"></div></div>'+
+    '<p class="small" style="color:var(--muted);margin:0 0 10px;line-height:1.5">Not one you have used before, and not your name or the business name.</p>'+
+    '<button class="btn btn-primary" onclick="staffSetupGo()">Set my new password</button>'+
+    '<div class="small" id="stf-setup-msg" style="margin-top:8px;color:var(--muted)"></div>');
+}
+async function staffSetupGo(){
+  const code=(($('stf-code')||{}).value||''),a=(($('stf-pw')||{}).value||''),b=(($('stf-pw2')||{}).value||''),msg=$('stf-setup-msg');
+  const say=function(t,bad){if(msg){msg.textContent=t;msg.style.color=bad?'var(--crit)':'var(--muted)';}};
+  if(!code.trim()){say('Enter the setup code.',true);return;}
+  if(a.length<10){say('Use at least 10 characters.',true);return;}
+  if(a!==b){say('The two passwords don’t match.',true);return;}
+  say('Checking…');
+  const old=DB.token;const r=await staffApi('setup',{code:code,password:a});
+  if(!r.ok){say(r.error,true);return;}
+  staffAdopt(r.data);saveAdminSession();COACH_MASTER_PW='';COACH_PW_CACHE={};
+  try{if(old&&old!==DB.token)staffApi('logout',{token:old});}catch(e){}
+  await staffLoad();renderCoaches();toast('Your new owner password is set ✓');
+}
+/* the old coach manager — shown only until the owner has signed in the new way */
+function coachesLegacyHTML(){
+  const list=COACHES_CACHE||[];
   let h='<p class="small" style="color:var(--muted);margin:0 0 12px">Create a login for each coach. Send them their name + password — they pick their name on the coach sign-in screen and enter that password. Changes they make are tagged with their name for you; clients only ever see <b>“S2S Fit Team”</b>. You can view any coach’s password anytime with '+eicon('eye')+' (stored encrypted — only visible to you as owner).</p>'+
     '<div class="card" style="background:var(--card2);margin-bottom:14px"><div class="card-body">'+
       '<div class="uline" style="margin:0 0 8px">'+eicon('plus')+' Add a coach</div>'+
@@ -10049,10 +10181,93 @@ function renderCoaches(){
       :'<span class="small" style="color:var(--muted)">'+eicon('lock')+' password hidden — tap “Reset password” once to make it viewable</span>';
     return '<div class="fc-thread"><div class="fc-thread-head" style="cursor:default"><div class="fc-th-name">'+eicon('people')+' '+esc(c.name||'Coach')+(c.active===false?' <span class="pill muted">disabled</span>':'')+'<div class="fc-th-sub">added '+esc(fmtDate((c.createdAt||'').slice(0,10)))+'</div><div class="fc-th-sub" style="margin-top:4px">'+pwLine+'</div></div>'+
     '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn-xxs" onclick="coachResetPw(\''+c.id+'\')">🔑 Reset password</button><button class="btn-xxs" onclick="coachToggle(\''+c.id+'\')">'+(c.active===false?'✓ Enable':''+eicon('pause')+' Disable')+'</button><button class="icon-x" style="font-size:16px" onclick="coachDelete(\''+c.id+'\')">×</button></div></div></div>';}).join('');
-  host.innerHTML=h;
+  return h;
+}
+/* the new coach manager (owner signed in the new way): names come from the roster, sign-ins from the server */
+function coachRows(){
+  const out=[],seen={},sl=STAFF.list||[];
+  (COACHES_CACHE||[]).forEach(function(c){if(!c||!c.id||c.id==='owner')return;seen[c.id]=1;const s=sl.find(function(x){return x.id===c.id;})||null;
+    out.push({id:c.id,name:c.name||(s&&s.name)||'Coach',createdAt:c.createdAt||(s&&s.createdAt)||'',off:c.active===false||(!!s&&s.active===false),s:s,inRoster:true});});
+  sl.forEach(function(s){if(s.role==='owner'||seen[s.id])return;out.push({id:s.id,name:s.name||'Coach',createdAt:s.createdAt||'',off:s.active===false,s:s,inRoster:false});});
+  return out;
+}
+function staffDay(iso){try{return iso?fmtDate(String(iso).slice(0,10)):'';}catch(e){return '';}}
+function coachesSecureHTML(){
+  const rows=coachRows();const me=(STAFF.list||[]).find(function(s){return s.role==='owner';})||STAFF.me||{name:OWNER_NAME};
+  const pending=rows.filter(function(r){return !r.off&&!(r.s&&r.s.ready);});
+  let h='';
+  if(STAFF.secure){
+    h+='<div class="card" style="background:var(--card2);margin-bottom:14px"><div class="card-body"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="pill good">Secure sign-in is on</span>'+(STAFF.secureAt?'<span class="small" style="color:var(--muted)">since '+esc(staffDay(STAFF.secureAt))+'</span>':'')+'</div>'+
+      '<p class="small" style="color:var(--muted);margin:8px 0 0;line-height:1.55">Every coach signs in with their own password, checked on the server. You can reset a password, but nobody can view one — not even you.</p></div></div>';
+  } else {
+    h+='<div class="card" style="border:2px solid var(--red);margin-bottom:16px"><div class="card-body">'+
+      '<div class="uline" style="margin:0 0 8px">'+eicon('lock')+' Finish switching on secure sign-in</div>'+
+      '<ol class="small" style="margin:0 0 12px 18px;padding:0;line-height:1.6"><li><b>Done</b> — your own new password is set.</li>'+
+        '<li>Give each coach a temporary password below and pass it on. They choose their own the first time they sign in.</li>'+
+        '<li>Switch it on. The old shared password stops working, every coach device signs in again once, and the old sign-in records are removed.</li></ol>'+
+      (pending.length?'<p class="small" style="margin:0 0 12px;line-height:1.5"><span class="pill warn">'+pending.length+' without a password</span> '+esc(pending.map(function(r){return r.name;}).join(', '))+' cannot sign in after you switch on until you set one.</p>':'')+
+      '<div class="field"><label class="lab">Your password (to confirm)</label><input id="stf-lock-pw" type="password" autocomplete="current-password" placeholder="your new owner password"></div>'+
+      '<button class="btn btn-primary" onclick="staffLockGo()">Switch on secure sign-in</button>'+
+      '<div class="small" id="stf-lock-msg" style="margin-top:8px;color:var(--muted)"></div>'+
+    '</div></div>';
+  }
+  h+='<div class="uline" style="margin:0 0 8px">Your account</div>'+
+    '<div class="fc-thread"><div style="padding:12px 14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:150px"><div class="fc-th-name">'+esc(me.name||OWNER_NAME)+' <span class="pill muted">Owner</span></div>'+
+      '<div class="fc-th-sub">'+(me.lastLogin?'last signed in '+esc(staffDay(me.lastLogin)):'')+'</div></div>'+
+      '<button class="btn-sm" style="flex:none;'+staffBtn('white')+'" onclick="openMyPassword()">Change my password</button></div></div>';
+  h+='<div class="card" style="background:var(--card2);margin:14px 0"><div class="card-body">'+
+      '<div class="uline" style="margin:0 0 8px">'+eicon('plus')+' Add a coach</div>'+
+      '<div class="row"><div class="field" style="flex:1;min-width:150px"><label class="lab">Coach name</label><input id="coach-name" placeholder="e.g. Jordan" autocomplete="off"></div>'+
+        '<div class="field" style="flex:1;min-width:150px"><label class="lab">Temporary password</label><div class="row" style="gap:6px;flex-wrap:nowrap"><input id="coach-pw" placeholder="at least 10 characters" autocomplete="off" spellcheck="false"><button class="btn-sm" style="flex:none;'+staffBtn('white')+'" onclick="staffGenInto(\'coach-pw\')">Suggest</button></div></div></div>'+
+      '<p class="small" style="color:var(--muted);margin:0 0 10px;line-height:1.5">They use it once, then choose their own password.</p>'+
+      '<button class="btn btn-primary" onclick="coachCreate()">Add coach</button>'+
+      '<div class="small" id="coach-create-msg" style="margin-top:8px;color:var(--muted)"></div>'+
+    '</div></div>';
+  h+='<div class="uline" style="margin:0 0 8px">Coaches ('+rows.length+')</div>';
+  if(!rows.length)h+='<div class="empty">No coaches yet — add one above.</div>';
+  else h+=rows.map(function(r){const s=r.s,id=esc(r.id);
+    let st;
+    if(!s||!s.ready)st='<span class="pill warn">No password yet</span>';
+    else if(s.mustChange)st='<span class="pill muted">Temporary password — not used yet</span>';
+    else st='<span class="small" style="color:var(--muted)">'+(s.lastLogin?'last signed in '+esc(staffDay(s.lastLogin)):'has not signed in yet')+'</span>';
+    let extra='';
+    if(STAFF.flash&&STAFF.flash.id===r.id)extra+='<div style="margin-top:10px;padding:9px 11px;border:1px dashed var(--border);border-radius:9px;background:var(--card)"><div class="small" style="color:var(--muted);margin-bottom:3px">Temporary password — pass it on now, it is not shown again</div><span style="font-family:monospace;font-size:15px;word-break:break-all">'+esc(STAFF.flash.pw)+'</span> <button class="btn-xxs" style="margin-left:6px" onclick="staffFlashCopy()">Copy</button></div>';
+    if(STAFF.pwOpen===r.id)extra+='<div style="margin-top:10px"><label class="lab">Temporary password for '+esc(r.name)+'</label><div class="row" style="gap:6px;flex-wrap:nowrap"><input id="stf-pw-'+id+'" placeholder="at least 10 characters" autocomplete="off" spellcheck="false"><button class="btn-sm" style="flex:none;'+staffBtn('white')+'" onclick="staffGenInto(\'stf-pw-'+id+'\')">Suggest</button></div>'+
+      '<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn-sm solid" style="flex:none" onclick="coachSetPwGo(\''+id+'\')">Save</button><button class="btn-sm" style="flex:none;'+staffBtn('white')+'" onclick="coachPwForm(\'\')">Cancel</button></div></div>';
+    return '<div class="fc-thread"><div style="padding:12px 14px"><div style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap"><div style="flex:1;min-width:150px"><div class="fc-th-name">'+eicon('people')+' '+esc(r.name)+(r.off?' <span class="pill muted">disabled</span>':'')+'</div>'+
+        '<div class="fc-th-sub">'+(r.createdAt?'added '+esc(staffDay(r.createdAt)):'')+'</div><div class="fc-th-sub" style="margin-top:4px">'+st+'</div></div>'+
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><button class="btn-sm" style="flex:none;'+staffBtn('white')+'" onclick="coachPwForm(\''+id+'\')">'+((s&&s.ready)?'Reset password':'Set password')+'</button>'+
+        '<button class="btn-sm" style="flex:none;'+staffBtn('white')+'" onclick="coachToggle(\''+id+'\')">'+(r.off?'Enable':'Disable')+'</button>'+
+        '<button class="icon-x" style="font-size:16px" title="Delete this coach sign-in" onclick="coachDelete(\''+id+'\')">×</button></div></div>'+extra+'</div></div>';}).join('');
+  return h;
+}
+function staffGenPw(){const a='abcdefghjkmnpqrstuvwxyz23456789';let s='';do{const b=crypto.getRandomValues(new Uint8Array(12));s='';for(let i=0;i<12;i++){s+=a[b[i]%a.length];if(i===3||i===7)s+='-';}}while(/s2s/.test(s));return s;}
+function staffGenInto(id){const el=$(id);if(el)el.value=staffGenPw();}
+function staffFlashCopy(){const f=STAFF.flash;if(!f)return;try{navigator.clipboard.writeText(f.pw).then(function(){toast('Password copied ✓');},function(){toast('Copy failed — select it and copy by hand',true);});}catch(e){toast('Copy failed — select it and copy by hand',true);}}
+function coachPwForm(id){STAFF.pwOpen=(STAFF.pwOpen===id)?'':id;renderCoaches();if(STAFF.pwOpen)setTimeout(function(){try{$('stf-pw-'+id).focus();}catch(e){}},60);}
+async function coachSetPwGo(id){
+  const inp=$('stf-pw-'+id);const pw=((inp&&inp.value)||'').trim();
+  if(pw.length<10){toast('Use at least 10 characters',true);return;}
+  const c=(COACHES_CACHE||[]).find(function(x){return x.id===id;});const s=(STAFF.list||[]).find(function(x){return x.id===id;});
+  const r=s?await staffApi('staffSetPassword',{token:DB.token,staffId:id,password:pw}):await staffApi('staffCreate',{token:DB.token,id:id,name:(c&&c.name)||'Coach',password:pw});
+  if(!r.ok){toast(r.error,true);return;}
+  STAFF.flash={id:id,pw:pw};STAFF.pwOpen='';await staffLoad();renderCoaches();toast('Temporary password saved ✓');
+}
+async function staffLockGo(){
+  const pw=(($('stf-lock-pw')||{}).value||''),msg=$('stf-lock-msg');
+  const say=function(t,bad){if(msg){msg.textContent=t;msg.style.color=bad?'var(--crit)':'var(--muted)';}};
+  if(!pw){say('Enter your password to confirm.',true);return;}
+  if(!confirm('Switch on secure sign-in now?\n\n• The old shared password stops working.\n• Every coach device signs in again once.\n• A coach without a new password cannot sign in until you set one.\n\nThis cannot be undone from this screen.'))return;
+  say('Switching on…');
+  const r=await staffApi('lockdown',{token:DB.token,password:pw});
+  if(!r.ok){say(r.error,true);return;}
+  COACH_MASTER_PW='';COACH_PW_CACHE={};COACHES_CACHE=null;
+  try{if(typeof SECTION_LIVE==='object'&&SECTION_LIVE&&Array.isArray(SECTION_LIVE._coaches))SECTION_LIVE._coaches=SECTION_LIVE._coaches.map(function(c){const o=Object.assign({},c);delete o.verifier;delete o.enc;delete o.pwEnc;delete o.salt;return o;});}catch(e){}
+  await loadCoaches(true);await staffLoad();renderCoaches();toast('Secure sign-in is on ✓');
 }
 function coachGenPw(){const w=['Lift','Strong','Power','Coach','Fit','Pro','Push','Rep','Set','Form'];const p=w[Math.floor(Math.random()*w.length)]+'-'+Math.floor(1000+Math.random()*9000);const el=$('coach-pw');if(el)el.value=p;}
 async function coachCreate(){
+  if(staffOwner())return coachCreateS();
   const name=(($('coach-name')||{}).value||'').trim(),pw=(($('coach-pw')||{}).value||''),master=(($('coach-master')||{}).value||'');
   const msg=$('coach-create-msg');if(msg)msg.textContent='';
   if(!name){toast('Name the coach',true);return;}
@@ -10070,7 +10285,19 @@ async function coachCreate(){
     toast('Coach “'+name+'” created ✓ — send them their password');renderCoaches();
   }catch(e){if(msg)msg.textContent='';toast('Could not create — '+((e&&e.message)||'error'),true);}
 }
+async function coachCreateS(){   // new way: the server makes the sign-in; the roster keeps only the name
+  const name=(($('coach-name')||{}).value||'').trim(),pw=(($('coach-pw')||{}).value||'').trim(),msg=$('coach-create-msg');
+  if(msg)msg.textContent='';
+  if(!name){toast('Name the coach',true);return;}
+  if(pw.length<10){toast('Give them a temporary password of at least 10 characters',true);return;}
+  if(msg)msg.textContent='Adding…';
+  const nid=uid();const r=await staffApi('staffCreate',{token:DB.token,id:nid,name:name,password:pw});
+  if(!r.ok){if(msg)msg.textContent='';toast(r.error,true);return;}
+  try{const list=await loadCoaches(true);list.push({id:nid,name:name,active:true,createdAt:new Date().toISOString()});await saveCoaches(list);}catch(e){}
+  STAFF.flash={id:nid,pw:pw};await staffLoad();renderCoaches();toast('Coach “'+name+'” added ✓');
+}
 async function coachResetPw(id){
+  if(staffOwner()){coachPwForm(id);return;}
   const list=await loadCoaches();const c=list.find(x=>x.id===id);if(!c)return;
   const pw=prompt('New password for '+(c.name||'coach')+':');if(pw==null)return;if(pw.length<4){toast('At least 4 characters',true);return;}
   let master=COACH_MASTER_PW||prompt('Your owner / master password (to re-authorise):');if(!master)return;
@@ -10078,7 +10305,7 @@ async function coachResetPw(id){
   COACH_MASTER_PW=master;
   try{const salt=_randHex(16);c.salt=salt;c.verifier=await sha256(pw+':'+salt);c.enc=await _encSecret(master,pw,salt);c.pwEnc=await _encSecret(pw,master,salt);COACH_PW_CACHE[id]=pw;await saveCoaches(list);toast('Password reset ✓ — send them the new one');renderCoaches();}catch(e){toast('Could not reset',true);}
 }
-async function coachTogglePw(id){   // owner-only: reveal / hide a coach's set password
+async function coachTogglePw(id){   // old flow only: reveal / hide a coach's set password
   const span=$('cpw-'+id),btn=$('cpwb-'+id),cp=$('cpwc-'+id);if(!span)return;
   if(span.dataset.shown==='1'){span.textContent='••••••••';span.dataset.shown='';if(btn)btn.textContent='Show';if(cp)cp.style.display='none';return;}
   let pt=COACH_PW_CACHE[id];
@@ -10092,8 +10319,44 @@ async function coachTogglePw(id){   // owner-only: reveal / hide a coach's set p
   span.textContent=pt;span.dataset.shown='1';if(btn)btn.textContent='🙈 Hide';if(cp)cp.style.display='';
 }
 function coachCopyPw(id){const pt=COACH_PW_CACHE[id];if(pt==null)return;try{navigator.clipboard.writeText(pt);toast('Password copied ✓');}catch(e){toast('Copy failed',true);}}
-async function coachToggle(id){const list=await loadCoaches();const c=list.find(x=>x.id===id);if(!c)return;c.active=(c.active===false);await saveCoaches(list);renderCoaches();}
-async function coachDelete(id){const list=await loadCoaches();const c=list.find(x=>x.id===id);if(!c)return;if(!confirm('Delete the coach login for '+(c.name||'coach')+'? They won’t be able to sign in.'))return;await saveCoaches(list.filter(x=>x.id!==id));renderCoaches();}
+async function coachToggle(id){
+  const list=await loadCoaches();const c=list.find(x=>x.id===id);const so=staffOwner();const s=so?(STAFF.list||[]).find(function(x){return x.id===id;}):null;if(!c&&!s)return;
+  const off=(c&&c.active===false)||(!!s&&s.active===false);const active=off;   // flip: a disabled coach becomes active
+  if(s){const r=await staffApi('staffSetActive',{token:DB.token,staffId:id,active:active});if(!r.ok){toast(r.error,true);return;}}
+  if(c){c.active=active;await saveCoaches(list);}
+  if(so)await staffLoad();renderCoaches();
+}
+async function coachDelete(id){
+  const list=await loadCoaches();const c=list.find(x=>x.id===id);const so=staffOwner();const s=so?(STAFF.list||[]).find(function(x){return x.id===id;}):null;if(!c&&!s)return;
+  if(!confirm('Delete the coach login for '+((c&&c.name)||(s&&s.name)||'coach')+'? They won’t be able to sign in.'))return;
+  if(s){const r=await staffApi('staffDelete',{token:DB.token,staffId:id});if(!r.ok){toast(r.error,true);return;}}
+  if(c)await saveCoaches(list.filter(x=>x.id!==id));
+  if(so)await staffLoad();renderCoaches();
+}
+/* any staff member: change my own password (opens from the name chip in the panel header) */
+function openMyPassword(){
+  if(!staffOn()||!STAFF.me){toast('You can change your password here once secure sign-in is set up',true);return;}
+  let o=$('mypw-modal');if(!o){o=document.createElement('div');o.className='overlay';o.id='mypw-modal';document.body.appendChild(o);}
+  o.innerHTML='<div class="modal modal-sm"><div class="modal-head"><h2>Change my password</h2><span class="sp"></span><button class="icon-x" onclick="closeMyPassword()">×</button></div><div class="modal-body">'+
+    '<p class="small" style="color:var(--muted);margin:0 0 12px;line-height:1.55">Signed in as <b>'+esc(STAFF.me.name||'')+'</b>. Changing it signs you out on your other devices.</p>'+
+    '<div class="field"><label class="lab">Current password</label><input id="mypw-cur" type="password" autocomplete="current-password"></div>'+
+    '<div class="field"><label class="lab">New password</label><input id="mypw-new" type="password" autocomplete="new-password" placeholder="at least 10 characters"></div>'+
+    '<div class="field"><label class="lab">New password again</label><input id="mypw-new2" type="password" autocomplete="new-password" placeholder="type it again" onkeydown="if(event.key===\'Enter\')myPasswordGo()"></div>'+
+    '<button class="btn btn-primary" style="width:100%" onclick="myPasswordGo()">Save new password</button>'+
+    '<div class="err-msg" id="mypw-msg"></div></div></div>';
+  o.classList.add('open');setTimeout(function(){try{$('mypw-cur').focus();}catch(e){}},60);
+}
+function closeMyPassword(){const o=$('mypw-modal');if(o){o.classList.remove('open');o.innerHTML='';}}
+async function myPasswordGo(){
+  const cur=(($('mypw-cur')||{}).value||''),a=(($('mypw-new')||{}).value||''),b=(($('mypw-new2')||{}).value||''),msg=$('mypw-msg');
+  const say=function(t){if(msg)msg.textContent=t;};
+  if(!cur){say('Enter your current password.');return;}
+  if(a.length<10){say('Use at least 10 characters.');return;}
+  if(a!==b){say('The two new passwords don’t match.');return;}
+  say('');const r=await staffApi('changePassword',{token:DB.token,current:cur,password:a});
+  if(!r.ok){say(r.error);return;}
+  closeMyPassword();toast('Password changed ✓');
+}
 /* deep-link from the S2S Coach mobile app: #coach-edit=<clientId> (or ?gotoClient=…) → after admin login, jump into that client's editor */
 let DEEPLINK_CLIENT=(function(){try{var m=(location.hash||'').match(/coach-edit=([A-Za-z0-9_\-]+)/)||(location.search||'').match(/[?&]gotoClient=([A-Za-z0-9_\-]+)/);return m?m[1]:null;}catch(e){return null;}})();
 function routeHash(){
@@ -28337,8 +28600,8 @@ let logoTaps=0, logoTapTimer=null;
 function logoTap(){if(CLIENT_ONLY)return;logoTaps++;clearTimeout(logoTapTimer);logoTapTimer=setTimeout(()=>{logoTaps=0;},1600);if(logoTaps>=5){logoTaps=0;openAdminGate();}}
 function openAdminGate(){if(CLIENT_ONLY)return;if(ADMIN_OK&&(DB.mode!=='api'||DB.token)){openAdmin();return;}$('admin-gate').classList.add('open');$('admin-pass').value='';$('admin-err').textContent='';setTimeout(()=>$('admin-pass').focus(),50);}
 function closeAdminGate(){$('admin-gate').classList.remove('open');}
-async function checkAdmin(){try{const ok=await DB.adminLogin($('admin-pass').value);if(ok){ADMIN_OK=true;saveAdminSession();try{localStorage.setItem('s2s_is_coach_device','1');}catch(e){}closeAdminGate();openAdmin();}else $('admin-err').textContent='Wrong password.';}catch(e){$('admin-err').textContent=(e&&e.message)||'Wrong password.';}}
-function applyCoachUI(){try{const coach=!isMaster();document.body.classList.toggle('coach-mode',coach);const chip=$('coach-id-chip');if(chip){chip.textContent=coach?(''+((COACH&&COACH.name)||'Coach')):'Owner';chip.className='pill '+(coach?'':'good');chip.style.display='';}}catch(e){}}
+async function checkAdmin(){try{const pw=$('admin-pass').value;let ok=false;if(staffOn()){const r=await staffApi('login',{staffId:'owner',password:pw});if(r.ok){staffAdopt(r.data);ok=true;}else if(!(r.status===409&&r.notReady&&r.legacy)&&(r.status===401||r.status===429||r.status===409||r.status===400||STAFF.secure)){$('admin-err').textContent=r.error;return;}}if(!ok)ok=await DB.adminLogin(pw);if(ok){ADMIN_OK=true;saveAdminSession();try{localStorage.setItem('s2s_is_coach_device','1');}catch(e){}closeAdminGate();openAdmin();}else $('admin-err').textContent='Wrong password.';}catch(e){$('admin-err').textContent=(e&&e.message)||'Wrong password.';}}
+function applyCoachUI(){try{const coach=!isMaster();document.body.classList.toggle('coach-mode',coach);const chip=$('coach-id-chip');if(chip){chip.textContent=coach?(''+((COACH&&COACH.name)||'Coach')):'Owner';chip.className='pill '+(coach?'':'good');chip.style.display='';chip.style.cursor='pointer';chip.title='Change my password';chip.onclick=function(){try{openMyPassword();}catch(e){}};}}catch(e){}}
 async function openAdmin(){try{setTimeout(function(){maybeShowCoachAnnounce();},2500);}catch(e){}$('login').classList.add('hidden');$('admin').classList.add('open');applyCoachUI();loadSupplements();loadActiveClients();backToList();chatShowFab();chatAdmBadge();startChatPolling();loadExLib(true);
   try{ensureAllMembersGroup();}catch(e){}   // keep the All-Members community chat populated with every active client
   try{ensureCoachGroups();}catch(e){}       // ensure each active client has a 1:1 DM group with each coach
