@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light" data-version="2026-12-04a">
+<html lang="en" data-theme="light" data-version="2026-12-04b">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -1794,10 +1794,21 @@ function openChat(){
   app('<div class="cm-top"><button class="cm-back" onclick="renderClient()">‹</button><div class="cm-av sm">'+esc(initial(CUR.name||CUR.email))+'</div><div style="flex:1;min-width:0"><div class="cm-title" style="font-size:16px">'+esc(CUR.name||'Client')+'</div><div class="cm-sub">Chat</div></div></div><div class="cm-body" id="chat-body"><div class="empty"><span class="spin"></span></div></div>');
   api('listMessages',{clientId:id}).then(function(msgs){renderChat(msgs||[]);}).catch(function(e){$('chat-body').innerHTML='<div class="empty">Could not load messages.</div>';});
 }
+/* an attachment in a chat message: only a web address or an inline picture / sound / video is ever put on the page */
+function cmMediaHTML(md){
+  if(!md||typeof md!=='object')return '';
+  var src=String(md.url||md.data||'');var web=src.toLowerCase().indexOf('https://')===0;
+  var sz=md.size?(' · '+(md.size<1048576?Math.max(1,Math.round(md.size/1024))+' KB':(md.size/1048576).toFixed(1)+' MB')):'';
+  if(md.type==='image'&&(web||src.toLowerCase().indexOf('data:image/')===0))return '<img src="'+esc(src)+'" alt="Photo" style="display:block;max-width:100%;max-height:260px;border-radius:10px;margin-top:5px">';
+  if(md.type==='video'&&(web||src.toLowerCase().indexOf('data:video/')===0))return '<video controls playsinline preload="metadata" src="'+esc(src)+(web?'#t=0.1':'')+'" style="display:block;max-width:100%;max-height:260px;border-radius:10px;margin-top:5px;background:#111"></video>'+(web?'<a href="'+esc(src)+'" target="_blank" rel="noopener" style="display:inline-block;font-size:12px;margin-top:4px;color:inherit;text-decoration:underline">Open video'+sz+'</a>':'');
+  if(md.type==='audio'&&(web||src.toLowerCase().indexOf('data:audio/')===0))return '<audio controls preload="metadata" src="'+esc(src)+'" style="display:block;max-width:100%;margin-top:5px"></audio>';
+  if(md.type==='file'&&web)return '<a href="'+esc(src)+'" target="_blank" rel="noopener" style="display:inline-block;font-size:13px;margin-top:4px;color:inherit;text-decoration:underline">📎 '+esc(md.name||'Document')+sz+'</a>';
+  return '';
+}
 function cmMsgsHTML(msgs){
   return '<div class="cm-msgs">'+(msgs.length?msgs.map(function(m){
     var mine=(m.sender==='admin');
-    return '<div class="cm-msg '+(mine?'me':'them')+'">'+(!mine?'<b style="font-size:11px;opacity:.75">'+esc(safeName(m.sender_name)||CUR.name||'Member')+'</b><br>':'')+esc(m.text||'')+'<div class="t">'+ago(m.created_at)+'</div></div>';
+    return '<div class="cm-msg '+(mine?'me':'them')+'">'+(!mine?'<b style="font-size:11px;opacity:.75">'+esc(safeName(m.sender_name)||CUR.name||'Member')+'</b><br>':'')+esc(m.text||'')+cmMediaHTML(m.media)+'<div class="t">'+ago(m.created_at)+'</div></div>';
   }).join(''):'<div class="empty">No messages yet — say hello</div>')+'</div>';
 }
 function renderChat(msgs){
