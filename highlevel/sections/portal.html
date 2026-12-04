@@ -6880,7 +6880,7 @@ textarea.annb-in{min-height:58px;resize:vertical}
             </div>
             <div class="row">
               <div class="field"><label class="lab">Password <span class="small" style="text-transform:none;font-weight:400">— hidden; blank keeps the current one</span></label>
-                <div style="display:flex;gap:6px"><input id="ed-pass" type="text" placeholder="Leave blank to keep current — type to set a new one" style="flex:1"><button class="btn-sm" style="flex:none;white-space:nowrap" onclick="edRevealPw()" title="Reveal the client's current password (logged)"><svg class="ic ic-emo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> Reveal</button><button class="btn-sm" style="flex:none;white-space:nowrap" onclick="genPassword()" title="Generate / reset password">↻ Generate</button></div>
+                <div style="display:flex;gap:6px"><input id="ed-pass" type="text" placeholder="Type a new one to reset" style="flex:1"><button class="btn-sm" style="flex:none;white-space:nowrap" onclick="genPassword()" title="Generate / reset password">↻ Generate</button></div>
                 <div id="ed-pw-reveal" class="small" style="display:none;margin-top:5px"></div></div>
               <div class="field"><label class="lab">Plan title</label><input id="ed-title" type="text" placeholder="e.g. Cut — Phase 1"></div>
             </div>
@@ -8627,7 +8627,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-04zb';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-04zc';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -10057,7 +10057,7 @@ async function staffSync(){
   if(r.status===401){STAFF.me=null;STAFF.secure=!!r.secure;
     if(r.secure){adminLogout();try{localStorage.setItem('s2s_is_coach_device','1');}catch(e){}showAdminLogin();const er=$('admin-login-err');if(er)er.textContent='Sign-in has been upgraded — please sign in again.';}}
 }
-function adminLogout(){try{if(staffOn()&&DB.token)staffApi('logout',{token:DB.token});}catch(e){}STAFF.me=null;STAFF.list=null;STAFF.flash=null;COACH_MASTER_PW='';COACH_PW_CACHE={};try{closeMyPassword();}catch(e){}try{localStorage.removeItem('s2s_admin');}catch(e){}try{localStorage.removeItem('s2s_is_coach_device');}catch(e){}ADMIN_OK=false;COACH=null;DB.token=null;PREVIEW=false;try{ONB_POPUP_SHOWN=false;}catch(e){}try{if(PLANFU_TICK){clearInterval(PLANFU_TICK);PLANFU_TICK=null;}}catch(e){}const pb=$('preview-banner');if(pb)pb.classList.add('hidden');$('admin').classList.remove('open');showLogin();}
+function adminLogout(){try{if(staffOn()&&DB.token)staffApi('logout',{token:DB.token});}catch(e){}try{caClose();CA.st=null;CA.att=null;CA.chat=[];CA.rec=null;CA.clients=null;CA.setup=null;}catch(e){}STAFF.me=null;STAFF.list=null;STAFF.flash=null;COACH_MASTER_PW='';COACH_PW_CACHE={};try{closeMyPassword();}catch(e){}try{localStorage.removeItem('s2s_admin');}catch(e){}try{localStorage.removeItem('s2s_is_coach_device');}catch(e){}ADMIN_OK=false;COACH=null;DB.token=null;PREVIEW=false;try{ONB_POPUP_SHOWN=false;}catch(e){}try{if(PLANFU_TICK){clearInterval(PLANFU_TICK);PLANFU_TICK=null;}}catch(e){}const pb=$('preview-banner');if(pb)pb.classList.add('hidden');$('admin').classList.remove('open');showLogin();}
 /* ═══════════ MULTI-COACH — profiles, crypto & login identity (in-app, no backend change) ═══════════
    Owner (master) creates coach profiles. Each profile stores: a password verifier, and the MASTER admin
    password encrypted (AES-GCM, key = PBKDF2 of the coach's own password). A coach logs in by picking their
@@ -10334,6 +10334,347 @@ async function coachDelete(id){
   if(so)await staffLoad();renderCoaches();
 }
 /* any staff member: change my own password (opens from the name chip in the panel header) */
+/* ===== Coach Assistant — Stage 1 (owner only): questions + a read-only "what needs attention" list.
+   It cannot change anything. Everything is checked on the server (edge fn s2s-coach-assistant):
+   own owner account + secure sign-in on + a second-step code on this device. All elements are created in code. ===== */
+const CA_URL=API_URL?API_URL.replace(/\/[^\/]+$/,'/s2s-coach-assistant'):'';
+let CA={st:null,tab:'attn',att:null,filter:'all',why:{},chat:[],thread:'',busy:false,rec:null,clients:null,sent:null,setup:null,err:'',off:false,find:''};
+const CA_RULE={pain:'Pain or injury',waiting:'Message waiting',wrongway:'Weight going the wrong way',flat:'Weight stalled',noworkout:'Workouts stopped',noweigh:'Weigh-ins stopped',nofood:'Food log stopped',nocontact:'No contact',planold:'Plan update due',overdue:'Overdue tasks',milestone:'Good news'};
+const CA_CSS='.ca-modal{max-width:860px}'+
+'.ca-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}'+
+'.ca-tabs button{border:1.5px solid #111111;background:#fff;color:#111111;border-radius:999px;padding:7px 13px;font-size:13px;font-weight:700;cursor:pointer}'+
+'.ca-tabs button.on{background:#111111;color:#fff}'+
+'.ca-bar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}'+
+'.ca-chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}'+
+'.ca-chips button{border:1.5px solid var(--border);background:var(--card);color:var(--text);border-radius:999px;padding:6px 11px;font-size:13px;font-weight:600;cursor:pointer;text-align:left}'+
+'.ca-chips button.on{border-color:#111111;background:#111111;color:#fff}'+
+'.ca-list{display:grid;gap:10px}'+
+'.ca-card{border:1px solid var(--border);border-radius:14px;padding:12px 14px;background:var(--card);min-width:0}'+
+'.ca-k{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px}'+
+'.ca-pill{display:inline-flex;font-size:11.5px;font-weight:700;border-radius:999px;padding:3px 10px;background:var(--card2);color:var(--muted);white-space:nowrap}'+
+'.ca-pill.red{background:rgba(232,23,13,.10);color:#C2130B}.ca-pill.good{background:rgba(21,163,74,.12);color:#117A3A}'+
+'.ca-t{display:block;font-size:16px;line-height:1.3;overflow-wrap:anywhere}'+
+'.ca-why{color:var(--muted);font-size:14px;margin-top:4px;overflow-wrap:anywhere}'+
+'.ca-more{margin-top:10px;font-size:13.5px;background:var(--card2);border-radius:10px;padding:9px 12px;overflow-wrap:anywhere}'+
+'.ca-more ul{margin:4px 0 0;padding-left:18px}.ca-more li{margin:2px 0}'+
+'.ca-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}'+
+'.ca-btn{border:1.5px solid #111111;border-radius:10px;padding:8px 13px;font-weight:700;font-size:13px;cursor:pointer;min-height:38px;background:#fff;color:#111111}'+
+'.ca-btn.red{background:#E8170D;border-color:#E8170D;color:#fff}.ca-btn.black{background:#111111;color:#fff}.ca-btn[disabled]{opacity:.5;cursor:default}'+
+'.ca-link{background:none;border:0;padding:0;color:#C2130B;font-weight:700;cursor:pointer;text-decoration:underline;font-size:13px}'+
+'.ca-fine{font-size:12.5px;color:var(--muted);margin-top:10px;line-height:1.5}'+
+'.ca-chat{height:46vh;min-height:250px;max-height:520px;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px;background:var(--card2);border:1px solid var(--border);border-radius:14px}'+
+'.ca-m{max-width:88%;border-radius:14px;padding:10px 12px;font-size:14.5px;line-height:1.45;overflow-wrap:anywhere}'+
+'.ca-m.u{align-self:flex-end;background:#111111;color:#fff;border-bottom-right-radius:4px}'+
+'.ca-m.a{align-self:flex-start;background:var(--card);border:1px solid var(--border);border-bottom-left-radius:4px}'+
+'.ca-m.e{align-self:flex-start;background:var(--card);border:1px solid var(--border);border-left:4px solid #E8170D}'+
+'.ca-m ul,.ca-m ol{margin:6px 0;padding-left:20px}.ca-m li{margin:2px 0}.ca-m p{margin:0 0 6px}.ca-m p:last-child{margin-bottom:0}'+
+'.ca-src{display:block;font-size:12px;color:var(--muted);margin-top:8px}'+
+'.ca-ask{display:flex;gap:8px;margin-top:10px}'+
+'.ca-ask input{flex:1;min-width:0;border:1.5px solid var(--border);border-radius:10px;padding:9px 12px;background:var(--card);color:var(--text);font-size:16px}'+
+'.ca-lock{border:1px solid var(--border);border-left:5px solid #E8170D;border-radius:12px;padding:14px 16px;background:var(--card)}'+
+'.ca-lock h3{margin:0 0 6px;font-size:17px}.ca-lock ol{margin:8px 0 12px;padding-left:20px}.ca-lock li{margin:5px 0}'+
+'.ca-key{display:block;font-family:monospace;font-size:17px;letter-spacing:.04em;overflow-wrap:anywhere;border:1px dashed var(--border);border-radius:9px;padding:9px 11px;background:var(--card2);margin:6px 0;user-select:all}'+
+'.ca-in{width:100%;border:1.5px solid var(--border);border-radius:10px;padding:10px 12px;background:var(--card);color:var(--text);font-size:16px;box-sizing:border-box}'+
+'.ca-code{max-width:180px;font-size:22px;letter-spacing:.2em;text-align:center}'+
+'.ca-log{display:grid;gap:8px}.ca-log>div{border:1px solid var(--border);border-radius:12px;padding:9px 11px;font-size:13.5px;background:var(--card);overflow-wrap:anywhere}'+
+'.ca-log .top{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:3px}.ca-log .top span{color:var(--muted);font-size:12px;white-space:nowrap}'+
+'.ca-pre{white-space:pre-wrap;word-break:break-word;font-family:monospace;font-size:12px;max-height:220px;overflow:auto;background:var(--card2);border-radius:8px;padding:8px 10px;margin-top:5px}'+
+'.ca-sec{border:1px solid var(--border);border-radius:14px;padding:12px 14px;background:var(--card);margin-bottom:10px}.ca-sec h4{margin:0 0 6px;font-size:15px}'+
+'.ca-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--border);font-size:14px}.ca-row:first-child{border-top:0}'+
+'.ca-err{color:#C2130B;font-size:13.5px;margin-top:8px;min-height:18px}'+
+'@media(max-width:520px){.ca-m{max-width:94%}.ca-acts .ca-btn{flex:1 1 auto}}';
+function caOn(){return DB.mode==='api'&&!!CA_URL;}
+async function caApi(action,body){
+  try{
+    const headers={'Content-Type':'application/json'};
+    if(SUPABASE_ANON_KEY){headers['apikey']=SUPABASE_ANON_KEY;headers['Authorization']='Bearer '+SUPABASE_ANON_KEY;}
+    const r=await fetch(CA_URL,{method:'POST',headers:headers,body:JSON.stringify(Object.assign({action:action,token:DB.token||''},body||{}))});
+    let j={};try{j=await r.json();}catch(e){}
+    if(r.ok&&j&&j.data)return {ok:true,status:r.status,data:j.data};
+    return Object.assign({},j||{},{ok:false,status:r.status,error:(j&&j.error)||'Could not reach the assistant. Try again.'});
+  }catch(e){return {ok:false,status:0,error:'Could not reach the assistant. Check your connection and try again.'};}
+}
+function caNavEnsure(){try{
+  if($('ca-navbtn'))return;const ref=$('coaches-navbtn');if(!ref||!ref.parentNode)return;
+  const b=document.createElement('button');b.className='adash-navbtn master-only';b.id='ca-navbtn';b.title='Ask questions and see what needs attention (owner only, read-only)';
+  b.innerHTML='<svg class="nav-ic"><use href="#ic-chat"/></svg> Assistant';b.onclick=function(){caOpen();};
+  ref.parentNode.insertBefore(b,ref.nextSibling);
+}catch(e){}}
+function caEnsure(){
+  if(!$('ca-style')){const s=document.createElement('style');s.id='ca-style';s.textContent=CA_CSS;document.head.appendChild(s);}
+  let m=$('ca-modal');if(m)return m;
+  m=document.createElement('div');m.className='overlay';m.id='ca-modal';
+  m.innerHTML='<div class="modal ca-modal"><div class="modal-head"><div class="brand-logo admin-logo" role="img" aria-label="S2S Fit"></div><h2>Coach assistant</h2><span id="ca-state"></span><span class="sp"></span><button class="icon-x" onclick="caClose()">×</button></div><div class="modal-body"><div id="ca-host"><div class="empty">Loading…</div></div></div></div>';
+  document.body.appendChild(m);return m;
+}
+async function caOpen(){
+  if(!ADMIN_OK||!isMaster()){toast('The assistant is for the owner only for now',true);return;}
+  caEnsure().classList.add('open');CA.err='';
+  if(!CA.thread)CA.thread='t'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+  await caLoad();
+}
+function caClose(){const m=$('ca-modal');if(m)m.classList.remove('open');CA.setup=null;CA.sent=null;}
+async function caLoad(){
+  if(!caOn()){CA.st={state:'demo'};caRender();return;}
+  if(!CA.st)caRender();
+  const r=await caApi('status');
+  if(r.ok)CA.st=r.data;else CA.st={state:r.status===401?'signin':'error',error:r.error};
+  caRender();
+  if(CA.st.state==='ready'&&CA.st.enabled!==false&&!CA.att)caAttn(false);
+}
+/* a call that may find the lock has closed again (12 hours passed, signed out, switched off) */
+function caGate(r){
+  if(r.ok)return true;
+  if(r.status===403&&r.state){CA.st=Object.assign({},CA.st||{},{state:r.state});caRender();return false;}
+  if(r.status===401){CA.st={state:'signin'};caRender();return false;}
+  if(r.status===409&&r.off){if(CA.st)CA.st.enabled=false;caRender();return false;}
+  return false;
+}
+function caWhen(iso){try{const d=new Date(iso);if(isNaN(d))return '';const today=new Date().toDateString()===d.toDateString();
+  const t=d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});return today?('today, '+t):(d.toLocaleDateString(undefined,{day:'numeric',month:'short'})+', '+t);}catch(e){return '';}}
+function caRender(){
+  const host=$('ca-host');if(!host)return;const st=CA.st;const pill=$('ca-state');
+  const setPill=function(txt,cls){if(pill)pill.innerHTML='<span class="ca-pill '+(cls||'')+'">'+esc(txt)+'</span>';};
+  if(!st){setPill('Loading','');host.innerHTML='<div class="empty">Loading…</div>';return;}
+  if(st.state==='ready'){setPill(st.enabled===false?'Switched off':'On · read-only',st.enabled===false?'red':'good');host.innerHTML=caReadyHTML();caAfter();return;}
+  setPill('Locked','red');
+  host.innerHTML=caLockHTML(st);
+  const f=$('ca-code')||$('ca-pw');if(f)try{f.focus();}catch(e){}
+}
+function caLockHTML(st){
+  const openCo='<button class="ca-btn red" onclick="caClose();openCoaches()">Open Coaches</button>';
+  if(st.state==='demo')return '<div class="ca-lock"><h3>Not available in the demo</h3><div>The assistant works on the live portal only.</div></div>';
+  if(st.state==='error')return '<div class="ca-lock"><h3>The assistant could not be reached</h3><div>'+esc(st.error||'Try again in a minute.')+'</div><div class="ca-acts"><button class="ca-btn" onclick="caLoad()">Try again</button></div></div>';
+  if(st.state==='signin')return '<div class="ca-lock"><h3>Please sign in again</h3><div>Your sign-in has ended. Sign out and back in, then open the assistant.</div></div>';
+  if(st.state==='owner')return '<div class="ca-lock"><h3>Owner only for now</h3><div>The assistant is being tried by the owner first. Coaches are added in a later stage.</div></div>';
+  if(st.state==='staff'||st.state==='secure'){
+    const own=!!(STAFF&&STAFF.me&&STAFF.me.role==='owner');
+    const tick=function(done){return done?' <span class="ca-pill good">Done</span>':' <span class="ca-pill">To do</span>';};
+    return '<div class="ca-lock"><h3>Locked until secure sign-in is switched on</h3>'+
+      '<div>The assistant reads client records, so it only opens for your own owner account, with the old shared password closed off. Three steps in Coaches, then one here:</div>'+
+      '<ol><li>Enter your setup code and choose a new owner password.'+tick(own)+'</li>'+
+      '<li>Give each coach a temporary password.</li>'+
+      '<li>Switch on secure sign-in.</li>'+
+      '<li>Come back here and set up the code from your phone.</li></ol>'+
+      '<div class="ca-acts">'+openCo+'</div>'+
+      '<div class="ca-fine">'+(own?'You are signed in with your own owner account. Steps 2 and 3 are left.':'You are signed in the old way at the moment. Start with step 1.')+'</div></div>';
+  }
+  if(st.state==='setup'){
+    if(!CA.setup)return '<div class="ca-lock"><h3>Set up the code from your phone</h3>'+
+      '<div>Before the assistant opens, you enter a 6-digit code from an authenticator app on your phone. This is on top of your password, so a stolen password alone cannot open it.</div>'+
+      '<ol><li>Have an authenticator app ready: Google Authenticator, Microsoft Authenticator, or Passwords on an iPhone.</li><li>Type your portal password below to start.</li></ol>'+
+      '<input class="ca-in" id="ca-pw" type="password" autocomplete="current-password" placeholder="Your portal password" onkeydown="if(event.key===\'Enter\')caSetupStart()">'+
+      '<div class="ca-err" id="ca-err">'+esc(CA.err)+'</div>'+
+      '<div class="ca-acts"><button class="ca-btn red" id="ca-go" onclick="caSetupStart()">Start set-up</button></div></div>';
+    return '<div class="ca-lock"><h3>Add the portal to your authenticator app</h3>'+
+      '<ol><li>In the app, add an account and choose “Enter a setup key”.</li>'+
+      '<li>Account name: <b>S2S Portal</b>. Key:<span class="ca-key" id="ca-key">'+esc(CA.setup.secret)+'</span>'+
+      '<button class="ca-btn" onclick="caCopyKey()">Copy key</button> <a class="ca-link" style="margin-left:8px" href="'+esc(CA.setup.uri)+'">On this phone? Open it in the app</a></li>'+
+      '<li>Type the 6-digit code the app now shows:</li></ol>'+
+      '<input class="ca-in ca-code" id="ca-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" onkeydown="if(event.key===\'Enter\')caSetupConfirm()">'+
+      '<div class="ca-err" id="ca-err">'+esc(CA.err)+'</div>'+
+      '<div class="ca-acts"><button class="ca-btn red" id="ca-go" onclick="caSetupConfirm()">Switch on</button><button class="ca-btn" onclick="CA.setup=null;CA.err=\'\';caRender()">Start again</button></div>'+
+      '<div class="ca-fine">The key is shown once. Keep it private. If you lose your phone, the second step has to be reset for you in the database.</div></div>';
+  }
+  if(st.state==='code')return '<div class="ca-lock"><h3>Enter the code from your phone</h3>'+
+    '<div>Open your authenticator app and type the 6-digit code for S2S Portal.</div>'+
+    '<div style="margin-top:10px"><input class="ca-in ca-code" id="ca-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" onkeydown="if(event.key===\'Enter\')caUnlock()"></div>'+
+    '<div class="ca-err" id="ca-err">'+esc(CA.err)+'</div>'+
+    '<div class="ca-acts"><button class="ca-btn red" id="ca-go" onclick="caUnlock()">Unlock</button></div>'+
+    '<div class="ca-fine">One code keeps the assistant open on this device for '+esc(String(st.hours||12))+' hours. Lost your phone? The second step has to be reset for you in the database.</div></div>';
+  return '<div class="empty">Loading…</div>';
+}
+function caBusy(on){const b=$('ca-go');if(b)b.disabled=!!on;}
+async function caSetupStart(){
+  const pw=($('ca-pw')||{}).value||'';if(!pw){CA.err='Type your portal password.';caRender();return;}
+  caBusy(true);const r=await caApi('totpBegin',{password:pw});
+  if(r.ok){CA.setup=r.data;CA.err='';}else{CA.err=r.error;if(r.status===403&&r.state)CA.st.state=r.state;}
+  caRender();
+}
+async function caSetupConfirm(){
+  const code=(($('ca-code')||{}).value||'').replace(/\D/g,'');if(code.length!==6){CA.err='Type the 6-digit code.';caRender();return;}
+  caBusy(true);const r=await caApi('totpConfirm',{code:code});
+  if(r.ok){CA.setup=null;CA.err='';toast('Second step switched on ✓');await caLoad();return;}
+  CA.err=r.error;caRender();
+}
+async function caUnlock(){
+  const code=(($('ca-code')||{}).value||'').replace(/\D/g,'');if(code.length!==6){CA.err='Type the 6-digit code.';caRender();return;}
+  caBusy(true);const r=await caApi('totpVerify',{code:code});
+  if(r.ok){CA.err='';await caLoad();return;}
+  CA.err=r.error;if(r.status===409&&r.state)CA.st.state=r.state;caRender();
+}
+function caCopyKey(){const k=CA.setup&&CA.setup.secret;if(!k)return;try{navigator.clipboard.writeText(k.replace(/\s/g,'')).then(function(){toast('Key copied ✓');},function(){toast('Copy failed. Select the key and copy it by hand',true);});}catch(e){toast('Copy failed. Select the key and copy it by hand',true);}}
+
+/* ---------- unlocked ---------- */
+function caTab(t){CA.tab=t;CA.sent=null;caRender();if(t==='record'&&!CA.rec)caRecLoad();if(t==='settings'&&!CA.clients)caSetLoad();if(t==='attn'&&!CA.att)caAttn(false);}
+function caReadyHTML(){
+  const n=CA.att?CA.att.items.length:null;
+  const tab=function(id,label){return '<button class="'+(CA.tab===id?'on':'')+'" onclick="caTab(\''+id+'\')">'+label+'</button>';};
+  let h='<div class="ca-tabs">'+tab('attn','Needs attention'+(n===null?'':' ('+n+')'))+tab('ask','Ask')+tab('record','Record')+tab('settings','Settings')+'</div>';
+  if(CA.st.enabled===false&&(CA.tab==='attn'||CA.tab==='ask'))return h+'<div class="ca-lock"><h3>The assistant is switched off</h3><div>No questions are answered and no checks are shown while it is off.</div><div class="ca-acts"><button class="ca-btn red" onclick="caToggle(true)">Switch it on</button></div></div>';
+  if(CA.tab==='attn')h+=caAttnHTML();else if(CA.tab==='ask')h+=caAskHTML();else if(CA.tab==='record')h+=(CA.sent?caSentHTML():caRecHTML());else h+=caSetHTML();
+  return h;
+}
+function caAfter(){const c=$('ca-chat');if(c)c.scrollTop=c.scrollHeight;}
+async function caAttn(refresh){
+  if(refresh){const b=$('ca-rerun');if(b){b.disabled=true;b.textContent='Checking…';}}
+  const r=await caApi('attention',{refresh:!!refresh});
+  if(!caGate(r)){if(r.status!==403&&r.status!==401&&r.status!==409)toast(r.error,true);return;}
+  CA.att=r.data;if(refresh)toast('Checks run ✓');caRender();
+}
+function caAttnHTML(){
+  const a=CA.att;if(!a)return '<div class="empty">Running the checks…</div>';
+  const cnt=function(g){return a.items.filter(function(i){return g==='all'||i.group===g;}).length;};
+  const chip=function(g,label){return '<button class="'+(CA.filter===g?'on':'')+'" onclick="CA.filter=\''+g+'\';caRender()">'+label+' ('+cnt(g)+')</button>';};
+  let h='<div class="ca-bar"><div><b>'+a.items.length+' thing'+(a.items.length===1?'':'s')+' to look at</b> <span class="small">· checked '+esc(caWhen(a.at))+'</span></div>'+
+    '<button class="ca-btn" id="ca-rerun" onclick="caAttn(true)">Run the checks again</button></div>'+
+    '<div class="ca-chips">'+chip('all','All')+chip('results','Client results')+chip('ops','Coach operations')+'</div>';
+  const items=a.items.filter(function(i){return CA.filter==='all'||i.group===CA.filter;});
+  if(!items.length)h+='<div class="empty">Nothing here right now.</div>';
+  h+='<div class="ca-list">'+items.map(function(i,ix){
+    const open=!!CA.why[i.key];const urgent=(i.rule==='pain'||i.rule==='waiting');
+    return '<div class="ca-card"><div class="ca-k"><span class="ca-pill '+(i.rule==='milestone'?'good':(urgent?'red':''))+'">'+esc(CA_RULE[i.rule]||i.rule)+'</span><span class="ca-pill">'+(i.group==='ops'?'Coach operations':'Client results')+'</span></div>'+
+      '<b class="ca-t">'+esc(i.title)+'</b>'+
+      (open?'':'<div class="ca-why">'+esc((i.why||[])[0]||'')+'</div>')+
+      (open?'<div class="ca-more"><b>What it is based on</b><ul>'+(i.why||[]).map(function(w){return '<li>'+esc(w)+'</li>';}).join('')+'</ul></div>':'')+
+      '<div class="ca-acts"><button class="ca-btn" data-k="'+esc(i.key)+'" onclick="caWhy(this.dataset.k)">'+(open?'Hide':'Why this?')+'</button>'+
+      (i.clientId?'<button class="ca-btn black" data-c="'+esc(i.clientId)+'" onclick="caOpenClient(this.dataset.c)">Open client</button><button class="ca-btn" data-n="'+esc(i.client||'')+'" onclick="caAskAbout(this.dataset.n)">Ask about this</button>':'')+
+      '</div></div>';
+  }).join('')+'</div>';
+  h+='<div class="ca-fine">These come from fixed portal rules, not from the AI. '+(a.rules?a.rules.length:11)+' checks run each morning at 6:00 and whenever you press “Run the checks again”. Nothing here changes anything: approve buttons arrive with the next stage.'+
+    ((a.notYet&&a.notYet.length)?'<br><b>Not running yet:</b><br>'+a.notYet.map(function(x){return '· '+esc(x);}).join('<br>'):'')+'</div>';
+  return h;
+}
+function caWhy(k){CA.why[k]=!CA.why[k];caRender();}
+function caOpenClient(id){caClose();try{editClient(id);}catch(e){}}
+function caAskAbout(name){CA.tab='ask';caRender();const q=$('ca-q');if(q){q.value='What is going on with '+name+', and what would you suggest the coach does next?';q.focus();}}
+function caFmt(t){
+  const lines=String(t||'').split(/\n/);let out='',list='';
+  const close=function(){if(list){out+='</'+list+'>';list='';}};
+  const inl=function(s){return esc(s).replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>');};
+  lines.forEach(function(l){
+    let m;
+    if((m=/^\s*[-•*]\s+(.*)$/.exec(l))){if(list!=='ul'){close();out+='<ul>';list='ul';}out+='<li>'+inl(m[1])+'</li>';}
+    else if((m=/^\s*\d+[.)]\s+(.*)$/.exec(l))){if(list!=='ol'){close();out+='<ol>';list='ol';}out+='<li>'+inl(m[1])+'</li>';}
+    else if(!l.trim()){close();}
+    else{close();out+='<p>'+inl(l.replace(/^#+\s*/,''))+'</p>';}
+  });
+  close();return out;
+}
+function caAskHTML(){
+  const st=CA.st||{};const left=Math.max(0,(st.cap||30)-(st.used||0));
+  let h='<div class="ca-chat" id="ca-chat">';
+  if(!CA.chat.length)h+='<div class="ca-m a"><p>Ask me about a client or about the team’s work. I look it up in the portal and tell you what I based the answer on.</p><p>I can only read. I cannot change anything yet.</p></div>';
+  h+=CA.chat.map(function(m){
+    if(m.role==='u')return '<div class="ca-m u">'+esc(m.text)+'</div>';
+    if(m.role==='e')return '<div class="ca-m e">'+esc(m.text)+'</div>';
+    if(m.role==='w')return '<div class="ca-m a"><span class="small">Looking that up…</span></div>';
+    return '<div class="ca-m a">'+caFmt(m.text)+'<span class="ca-src">'+((m.basedOn&&m.basedOn.length)?'Based on: '+esc(m.basedOn.join(' · ')):'No look-ups were needed for this answer')+
+      (m.id?' · <button class="ca-link" style="font-size:12px" onclick="caSent('+Number(m.id)+')">What was sent to the AI</button>':'')+'</span></div>';
+  }).join('');
+  h+='</div>';
+  if(!CA.chat.length)h+='<div class="ca-chips" style="margin:10px 0 0">'+['Who most needs a coach to reach out today?','Who has stopped logging in the last two weeks?','Which client messages are still waiting for a reply?','Which clients are stalled on weight but still training?'].map(function(q){return '<button data-q="'+esc(q)+'" onclick="caChip(this.dataset.q)">'+esc(q)+'</button>';}).join('')+'</div>';
+  h+='<form class="ca-ask" onsubmit="caAsk(event)"><input id="ca-q" type="text" maxlength="600" autocomplete="off" placeholder="Ask about a client or the team’s work" aria-label="Ask the assistant"'+(CA.busy?' disabled':'')+'><button class="ca-btn red" type="submit"'+(CA.busy?' disabled':'')+'>Ask</button></form>';
+  h+='<div class="ca-fine">Read-only: it cannot create tasks, send messages or change plans. '+left+' of '+(st.cap||30)+' questions left in 24 hours. Names are swapped for codes before anything is sent to the AI. '+
+    (CA.chat.length?'<button class="ca-link" onclick="caNewChat()">Start a new conversation</button>':'')+'</div>';
+  return h;
+}
+function caChip(q){const i=$('ca-q');if(i){i.value=q;}caAsk(null);}
+function caNewChat(){CA.chat=[];CA.thread='t'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);caRender();}
+async function caAsk(ev){
+  if(ev&&ev.preventDefault)ev.preventDefault();
+  if(CA.busy)return;const i=$('ca-q');const q=((i&&i.value)||'').trim();if(q.length<3)return;
+  CA.busy=true;CA.chat.push({role:'u',text:q});CA.chat.push({role:'w'});caRender();
+  const r=await caApi('ask',{question:q,thread:CA.thread});
+  CA.chat=CA.chat.filter(function(m){return m.role!=='w';});CA.busy=false;
+  if(r.ok){CA.chat.push({role:'a',text:r.data.answer,basedOn:r.data.basedOn||[],id:r.data.id});if(CA.st)CA.st.used=(CA.st.cap||30)-(r.data.left||0);CA.rec=null;}
+  else if(r.status===403||r.status===401||(r.status===409&&r.off)){CA.chat.pop();caGate(r);return;}
+  else CA.chat.push({role:'e',text:r.error});
+  caRender();const n=$('ca-q');if(n)try{n.focus();}catch(e){}
+}
+async function caRecLoad(){const r=await caApi('record',{chats:12});if(!caGate(r)){if(r.status!==403&&r.status!==401)toast(r.error,true);return;}CA.rec=r.data;caRender();}
+function caRecHTML(){
+  const d=CA.rec;if(!d)return '<div class="empty">Loading…</div>';
+  const kind={question:'Question',checks:'Checks',settings:'Settings',security:'Sign-in'};
+  let h='<div class="ca-fine" style="margin:0 0 10px">Everything the assistant is asked or does is written here and cannot be edited or deleted. Questions and answers are kept for '+esc(String(d.keepDays||90))+' days.</div>';
+  if(!d.logs.length)return h+'<div class="empty">Nothing yet.</div>';
+  h+='<div class="ca-log">'+d.logs.map(function(l){
+    const cid=l.detail&&l.detail.chat;
+    return '<div><div class="top"><b>'+esc(kind[l.kind]||l.kind)+'</b><span>'+esc(caWhen(l.at))+'</span></div>'+esc(l.summary)+
+      (cid?'<div style="margin-top:4px"><button class="ca-link" onclick="caSent('+Number(cid)+')">What was sent to the AI</button></div>':'')+'</div>';
+  }).join('')+'</div>';
+  return h;
+}
+async function caSent(id){
+  CA.tab='record';CA.sent={loading:true};caRender();
+  const r=await caApi('sent',{id:id});
+  if(!r.ok){if(!caGate(r)){CA.sent=null;if(r.status!==403&&r.status!==401)toast(r.error,true);caRender();}return;}
+  CA.sent=r.data;caRender();
+}
+function caSentHTML(){
+  const s=CA.sent;const back='<button class="ca-link" onclick="CA.sent=null;caRender();if(!CA.rec)caRecLoad()">Back to the record</button>';
+  if(!s||s.loading)return back+'<div class="empty">Loading…</div>';
+  const msgs=(s.sent&&s.sent.messages)||[];
+  let h=back+'<div class="ca-fine" style="margin:8px 0 10px">This is exactly what left the portal for this question, in order. People appear as codes (C-… for clients, K-… for coaches). AI model: '+esc(s.model||'')+'.</div><div class="ca-log">';
+  h+=msgs.map(function(m){
+    let label='',body='';
+    if(m.role==='system'){label='Standing instructions';body=m.content;}
+    else if(m.role==='user'){label='Your question, as sent';body=m.content;}
+    else if(m.role==='assistant'&&m.tool_calls){label='The AI asked the portal to look up';body=m.tool_calls.map(function(t){return ((t.function&&t.function.name)||'')+' '+((t.function&&t.function.arguments)||'');}).join('\n');}
+    else if(m.role==='assistant'){label='Its earlier answer in this conversation';body=m.content;}
+    else if(m.role==='tool'){label='What the portal sent back';try{body=JSON.stringify(JSON.parse(m.content),null,1);}catch(e){body=m.content;}}
+    return '<div><div class="top"><b>'+esc(label)+'</b></div><div class="ca-pre">'+esc(body||'')+'</div></div>';
+  }).join('')+'</div>';
+  return h;
+}
+async function caSetLoad(){const r=await caApi('clients');if(!caGate(r)){if(r.status!==403&&r.status!==401)toast(r.error,true);return;}CA.clients=r.data.clients||[];caRender();}
+function caSetHTML(){
+  const st=CA.st||{};const on=st.enabled!==false;
+  let h='<div class="ca-sec"><h4>The assistant</h4><div class="ca-row"><span>'+(on?'Switched on. Read-only.':'Switched off. Nothing is answered or checked.')+'</span>'+
+    (on?'<button class="ca-btn black" onclick="caToggle(false)">Switch off</button>':'<button class="ca-btn red" onclick="caToggle(true)">Switch on</button>')+'</div></div>';
+  h+='<div class="ca-sec"><h4>Code from your phone</h4><div class="ca-row"><span>On. This device stays unlocked until '+esc(caWhen(st.until))+'.</span>'+
+    (CA.off?'':'<button class="ca-btn" onclick="CA.off=true;CA.err=\'\';caRender()">Switch off the code</button>')+'</div>'+
+    (CA.off?'<div style="margin-top:8px"><div class="small" style="margin-bottom:6px">Switching it off locks the assistant until you set a code up again. Type your password and a current code.</div>'+
+      '<input class="ca-in" id="ca-offpw" type="password" autocomplete="current-password" placeholder="Your portal password" style="margin-bottom:8px">'+
+      '<input class="ca-in ca-code" id="ca-offcode" inputmode="numeric" maxlength="6" placeholder="000000">'+
+      '<div class="ca-err">'+esc(CA.err)+'</div><div class="ca-acts"><button class="ca-btn black" onclick="caOffGo()">Switch off the code</button><button class="ca-btn" onclick="CA.off=false;CA.err=\'\';caRender()">Keep it on</button></div></div>':'')+'</div>';
+  h+='<div class="ca-sec"><h4>Clients left out of the assistant</h4><div class="small" style="margin-bottom:8px">Nothing about a left-out client is ever sent to the AI, and the assistant will say it cannot look them up. They still appear in “Needs attention”, because that list is made by portal rules, not by the AI.</div>';
+  if(!CA.clients)h+='<div class="empty">Loading…</div>';
+  else{
+    const f=(CA.find||'').toLowerCase();
+    const list=CA.clients.filter(function(c){return c.out||!f||c.name.toLowerCase().indexOf(f)>=0;});
+    h+='<input class="ca-in" id="ca-find" placeholder="Find a client" value="'+esc(CA.find||'')+'" oninput="CA.find=this.value;caFindSoon()" style="margin-bottom:6px">';
+    h+='<div id="ca-clist">'+caClientRows(list,f)+'</div>';
+  }
+  h+='</div>';
+  h+='<div class="ca-sec"><h4>What is sent to the AI, and what is not</h4><div class="small" style="line-height:1.6">· Sent: your question, and the look-ups needed to answer it (weights, workout and food logs, message text, check-in answers, task titles), with names swapped for codes and emails, phone numbers and links removed.<br>· Never sent: coach call notes, passwords, billing, photos, and anything about a left-out client.<br>· A name a client types inside a message about someone outside the business may still be in that text.<br>· See exactly what was sent for any question under Record.</div></div>';
+  return h;
+}
+function caClientRows(list,f){
+  if(!list.length)return '<div class="empty">No client matches.</div>';
+  const out=list.filter(function(c){return c.out;});const rest=list.filter(function(c){return !c.out;});
+  const show=out.concat(f?rest:rest.slice(0,6));
+  return show.map(function(c){return '<div class="ca-row"><span>'+esc(c.name)+(c.out?' <span class="ca-pill red">Left out</span>':'')+'</span><button class="ca-btn'+(c.out?' black':'')+'" data-c="'+esc(c.id)+'" data-o="'+(c.out?'0':'1')+'" onclick="caLeave(this.dataset.c,this.dataset.o===\'1\')">'+(c.out?'Put back':'Leave out')+'</button></div>';}).join('')+
+    ((!f&&rest.length>6)?'<div class="small" style="padding-top:6px">Type a name to find the other '+(rest.length-6)+' clients.</div>':'');
+}
+function caFindSoon(){const el=$('ca-clist');if(!el||!CA.clients)return;const f=(CA.find||'').toLowerCase();el.innerHTML=caClientRows(CA.clients.filter(function(c){return c.out||!f||c.name.toLowerCase().indexOf(f)>=0;}),f);}
+async function caToggle(on){
+  if(!on&&!confirm('Switch the assistant off? No questions are answered and no checks are shown until you switch it back on.'))return;
+  const r=await caApi('settings',{enabled:!!on});if(!caGate(r)){if(r.status!==403&&r.status!==401)toast(r.error,true);return;}
+  CA.st.enabled=r.data.enabled;CA.rec=null;toast(on?'Assistant switched on ✓':'Assistant switched off');caRender();if(on&&!CA.att)caAttn(false);
+}
+async function caLeave(id,out){
+  const r=await caApi('settings',{leaveOut:{id:id,out:!!out}});if(!caGate(r)){if(r.status!==403&&r.status!==401)toast(r.error,true);return;}
+  (CA.clients||[]).forEach(function(c){c.out=r.data.leftOut.indexOf(c.id)>=0;});CA.rec=null;toast(out?'Left out of the assistant ✓':'Put back ✓');caRender();
+}
+async function caOffGo(){
+  const pw=($('ca-offpw')||{}).value||'';const code=(($('ca-offcode')||{}).value||'').replace(/\D/g,'');
+  if(!pw||code.length!==6){CA.err='Type your password and the 6-digit code.';caRender();return;}
+  const r=await caApi('totpOff',{password:pw,code:code});
+  if(r.ok){CA.off=false;CA.err='';CA.att=null;CA.rec=null;toast('Code switched off. The assistant is locked.');await caLoad();return;}
+  CA.err=r.error;caRender();
+}
+
 function openMyPassword(){
   if(!staffOn()||!STAFF.me){toast('You can change your password here once secure sign-in is set up',true);return;}
   let o=$('mypw-modal');if(!o){o=document.createElement('div');o.className='overlay';o.id='mypw-modal';document.body.appendChild(o);}
@@ -28601,7 +28942,7 @@ function logoTap(){if(CLIENT_ONLY)return;logoTaps++;clearTimeout(logoTapTimer);l
 function openAdminGate(){if(CLIENT_ONLY)return;if(ADMIN_OK&&(DB.mode!=='api'||DB.token)){openAdmin();return;}$('admin-gate').classList.add('open');$('admin-pass').value='';$('admin-err').textContent='';setTimeout(()=>$('admin-pass').focus(),50);}
 function closeAdminGate(){$('admin-gate').classList.remove('open');}
 async function checkAdmin(){try{const pw=$('admin-pass').value;let ok=false;if(staffOn()){const r=await staffApi('login',{staffId:'owner',password:pw});if(r.ok){staffAdopt(r.data);ok=true;}else if(!(r.status===409&&r.notReady&&r.legacy)&&(r.status===401||r.status===429||r.status===409||r.status===400||STAFF.secure)){$('admin-err').textContent=r.error;return;}}if(!ok)ok=await DB.adminLogin(pw);if(ok){ADMIN_OK=true;saveAdminSession();try{localStorage.setItem('s2s_is_coach_device','1');}catch(e){}closeAdminGate();openAdmin();}else $('admin-err').textContent='Wrong password.';}catch(e){$('admin-err').textContent=(e&&e.message)||'Wrong password.';}}
-function applyCoachUI(){try{const coach=!isMaster();document.body.classList.toggle('coach-mode',coach);const chip=$('coach-id-chip');if(chip){chip.textContent=coach?(''+((COACH&&COACH.name)||'Coach')):'Owner';chip.className='pill '+(coach?'':'good');chip.style.display='';chip.style.cursor='pointer';chip.title='Change my password';chip.onclick=function(){try{openMyPassword();}catch(e){}};}}catch(e){}}
+function applyCoachUI(){try{caNavEnsure();}catch(e){}try{const coach=!isMaster();document.body.classList.toggle('coach-mode',coach);const chip=$('coach-id-chip');if(chip){chip.textContent=coach?(''+((COACH&&COACH.name)||'Coach')):'Owner';chip.className='pill '+(coach?'':'good');chip.style.display='';chip.style.cursor='pointer';chip.title='Change my password';chip.onclick=function(){try{openMyPassword();}catch(e){}};}}catch(e){}}
 async function openAdmin(){try{setTimeout(function(){maybeShowCoachAnnounce();},2500);}catch(e){}$('login').classList.add('hidden');$('admin').classList.add('open');applyCoachUI();loadSupplements();loadActiveClients();backToList();chatShowFab();chatAdmBadge();startChatPolling();loadExLib(true);
   try{ensureAllMembersGroup();}catch(e){}   // keep the All-Members community chat populated with every active client
   try{ensureCoachGroups();}catch(e){}       // ensure each active client has a 1:1 DM group with each coach
@@ -28620,17 +28961,7 @@ function acNameInput(){
 function defaultPw(name,phone){const first=(name||'').trim().split(/\s+/)[0]||'';const last4=(String(phone||'').replace(/\D/g,'')).slice(-4);return first+last4;}
 /* TP-005: reveal the current password on demand (server call is admin-only + audited); falls back to a
    still-cached value on older builds. Replaces the always-visible password field. */
-async function edRevealPw(){
-  if(!edClient||!edClient.id){toast('Open a client first',true);return;}
-  const out=$('ed-pw-reveal');if(out){out.style.display='';out.textContent='Revealing…';}
-  let pw='';
-  try{const r=await DB._api('revealClientPw',{id:edClient.id});pw=(r&&r.pw)||'';}
-  catch(e){pw=edClient.pw||'';}   // server action not deployed yet → use the value already in this session
-  if(!pw)pw=edClient.pw||'';
-  if(!pw){if(out){out.style.display='none';out.innerHTML='';}toast('No password on file for this client',true);return;}
-  if(out){out.style.display='';out.innerHTML='Current password: <b style="user-select:all;font-size:13px">'+esc(pw)+'</b> <button class="btn-xxs" onclick="(function(){var o=document.getElementById(\'ed-pw-reveal\');if(o){o.style.display=\'none\';o.innerHTML=\'\';}})()">hide</button>';
-    setTimeout(function(){try{const o=$('ed-pw-reveal');if(o){o.style.display='none';o.innerHTML='';}}catch(e){}},25000);}
-}
+async function edRevealPw(){toast('Client passwords are no longer kept in readable form. Type a new one to reset it.',true);}
 function genPassword(){
   const name=$('ed-name').value, email=($('ed-email').value||'').trim().toLowerCase();
   const a=(ACTIVE_CLIENTS||[]).find(x=>(x.email||'').toLowerCase()===email||(x.name||'').toLowerCase()===name.trim().toLowerCase());
@@ -32195,7 +32526,7 @@ async function editClient(id){
 function fillEditor(plan){
   $('admin-list').classList.add('hidden');$('admin-editor').classList.remove('hidden');
   try{if(edPlan){const ep=effectivePhase(edPlan);if(ep)edPlan.phase=ep;}}catch(e){}   // current phase auto-syncs to the roadmap block covering today
-  $('ed-name').value=edClient.name||'';$('ed-email').value=edClient.email||'';$('ed-pass').value='';$('ed-title').value=plan.title||'';   // TP-005: password no longer auto-shown — use Reveal
+  $('ed-name').value=edClient.name||'';$('ed-email').value=edClient.email||'';$('ed-pass').value='';$('ed-title').value=plan.title||'';   // passwords are never shown; a coach can only set a new one
   {const _pr=$('ed-pw-reveal');if(_pr){_pr.style.display='none';_pr.innerHTML='';}}
   {const bn=$('ed-banner-name');if(bn)bn.textContent=edClient.name||edClient.email||'New client';}
   {const fn=$('ed-feedback-notes');if(fn){fn.value=edPlan.feedback_notes||plan.feedback_notes||'';setTimeout(()=>taGrow(fn),0);}
