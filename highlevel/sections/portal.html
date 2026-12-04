@@ -5144,6 +5144,7 @@ tr.tr-gr td:first-child{border-left:3px solid var(--red)}
 .wko-topbar{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:8px 12px;margin-bottom:12px}
 .wko-dur{font-family:var(--mono);font-weight:800;font-size:16px;color:var(--good)}
 /* ── premium one-exercise-focus logger ── */
+.wko-updnote{margin:-4px 14px 12px;padding:8px 12px;border-radius:10px;background:#111111;color:#fff;font-size:12.5px;font-weight:700;line-height:1.35;text-align:center}
 .wko-top2{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:10px;background:var(--card);border-bottom:1px solid var(--border);padding:8px 4px 12px;margin:0 0 14px}
 .wko-back{background:var(--card2);border:1px solid var(--border);color:var(--text);border-radius:9px;width:34px;height:34px;font-size:20px;font-weight:800;cursor:pointer;flex:none;line-height:1}
 .wko-back:hover{border-color:var(--red);color:var(--red)}
@@ -8587,7 +8588,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-04zg';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-04zh';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -15655,8 +15656,9 @@ async function coachPushStart(){
       return {exId:e.exId||'',name:e.name||'Exercise',origName:e.origName||e.name||'',brand:e.brand||'',equipment:e.equipment||'',alts:[],group:'',repType:(track.indexOf('time')>=0?'time':track.indexOf('distance')>=0?'distance':'reps'),target:e.target||'',restTarget:0,note:e.note||'',skipped:false,sets:sets};
     })};
   WKO_IDX=0;WKO_START=Date.now();
+  const _upd=wkoOpenSavedIfAny(WKO,WKO_HISTORY);
   $('workout-modal').classList.add('open');renderWorkout();wkoStartClock();
-  try{toast('Let’s go ');}catch(e){}
+  try{if(!_upd)toast('Let’s go ');}catch(e){}
 }
 async function coachPushPoll(){try{
   if(typeof SESSION==='undefined'||!SESSION||(typeof ADMIN_OK!=='undefined'&&ADMIN_OK)||(typeof PREVIEW!=='undefined'&&PREVIEW))return;
@@ -16803,6 +16805,7 @@ async function startWorkout(dayId){
       const target=[(x.sets?x.sets+'×':''),(x.reps||''),(x.load?' @ '+x.load:'')].join(' ').replace(/\s+/g,' ').trim();
       return {exId:x.exId||'',name:x.name||'Exercise',origName:x.name||'Exercise',brand:'',alts:Array.isArray(x.alts)?x.alts.filter(Boolean):[],group:(x.group||''),repType:(x.repType||'reps'),target:target,restTarget:parseSecs(x.rest,0),note:'',skipped:false,sets:Array.from({length:n},()=>({reps:'',weight:'',done:false}))};})};
   WKO_IDX=0;WKO_START=Date.now();
+  wkoOpenSavedIfAny(WKO,WKO_HISTORY);
   $('workout-modal').classList.add('open');renderWorkout();wkoStartClock();
 }
 function wkoStartClock(){if(WKO_CLOCK)return;WKO_CLOCK=setInterval(()=>{const el=$('wko-elapsed');if(!el){return;}const s=Math.floor((Date.now()-WKO_START)/1000);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),ss=s%60;const p=n=>String(n).padStart(2,'0');el.textContent=(h>0?h+':':'')+p(m)+':'+p(ss);},1000);}
@@ -17131,7 +17134,8 @@ function wkoTopbarHTML(){
     '<div class="wko-prog"><div class="wko-prog-bar"><i style="width:'+pct+'%"></i></div><span class="wko-prog-txt">'+(idx<n?('Exercise '+(idx+1)+' / '+n):'Review')+'</span></div>'+
     '<span class="wko-dur" title="Workout duration">'+eicon('clock')+' <span id="wko-elapsed">00:00</span></span>'+
     '<button class="wko-swbtn" onclick="wkoOpenStopwatch()" title="Stopwatch">'+eicon('clock')+'</button>'+
-    '</div>';
+    '</div>'+
+    ((WKO.adopted&&!WKO.folded)?'<div class="wko-updnote">Already logged for this day. You are updating that session.</div>':'');
 }
 /* ═══════════════ REP COACH — auto rep counter + tempo pacer (client runner) ═══════════════
    Default = Pace (audio-led, phone in hand/pocket); Auto = propped camera (beta, on-device pose).
@@ -17495,7 +17499,7 @@ function wkoFocusHTML(en,ei,noNav){
       wkoLiveStatsHTML(en,ei)+
     '</div>'+
     tools+
-    (en.comment?'<div class="wko-comment-box">'+eicon('chat')+' <b>Your note:</b> '+esc(en.comment)+'</div>':'')+
+    (en.comment?'<div class="wko-comment-box">'+eicon('chat')+' <b>'+(en.commentBy==='coach'?'Coach’s note:':'Your note:')+'</b> '+esc(en.comment)+'</div>':'')+
     moreHTML+
     setHead+
     '<div class="wko-sets">'+sets+'</div>'+
@@ -17534,7 +17538,7 @@ function wkoMediaHTML(en){const lib=en.exId&&exById(en.exId);if(!lib)return '';c
 }
 function wkoPlaySlide(btn,emb){emb=decodeURIComponent(emb||'');const slide=btn.closest('.wko-media-slide');if(!slide||!emb)return;slide.innerHTML='<iframe src="'+emb+'?rel=0&modestbranding=1&playsinline=1&autoplay=1" allow="autoplay;fullscreen;encrypted-media" allowfullscreen></iframe>';}
 /* ---- per-exercise: comment, custom, superset, history toggle ---- */
-async function wkoComment(ei){const en=WKO.entries[ei];if(!en)return;const txt=(prompt('Comment on “'+en.name+'” — your coach will see this in the activity feed:',en.comment||'')||'').trim();en.comment=txt;renderWorkout();
+async function wkoComment(ei){const en=WKO.entries[ei];if(!en)return;const txt=(prompt('Comment on “'+en.name+'” — your coach will see this in the activity feed:',en.comment||'')||'').trim();en.comment=txt;en.commentBy=txt?'client':'';renderWorkout();
   if(txt){try{await DB.addAudit({client_id:SESSION.id,actor:(SESSION&&SESSION.email)||'client',action:'Exercise comment',detail:en.name+': '+txt.slice(0,160)});}catch(e){}toast('Comment saved — your coach will see it');}}
 function wkoAddCustom(){const nm=(prompt('Add a custom exercise (not in your library):','')||'').trim();if(!nm)return;WKO.entries.push({exId:'',name:nm,origName:nm,brand:'',alts:[],group:'',repType:'reps',effort:'rir',target:'',restTarget:90,note:'',comment:'',sets:[{reps:'',weight:'',done:false}]});WKO_IDX=WKO.entries.length-1;renderWorkout();}
 function wkoToggleSuperset(ei){const a=WKO.entries[ei],b=WKO.entries[ei+1];if(!a)return;
@@ -17856,20 +17860,33 @@ function wkoFinishPrompt(){
   document.body.appendChild(o);
 }
 function wkoFinish(){wkoFinishPrompt();}   /* back-compat: review-page button routes to the popup */
+let WKO_FINISHING=false;
 async function wkoFinishConfirm(){
   wkoFinishPromptClose();
+  if(!WKO||WKO_FINISHING)return;          // a second tap while the first save is still on its way does nothing
+  WKO_FINISHING=true;
+  try{await wkoFinishRun();}finally{WKO_FINISHING=false;}
+}
+async function wkoFinishRun(){
+  try{toast('Saving…');}catch(e){}
+  try{await wkoFoldSaved();}catch(e){}
   if(!WKO)return;
   const t=wkoTotals();
   const summary={totalSets:t.sets,totalReps:t.reps,volume:t.vol,exercises:WKO.entries.map(en=>{const es=wkoEntryStats(en);return {name:en.name,brand:en.brand||'',equipment:en.equipment||'',est1rm:Math.round(wkoEntryBest1RM(en)),vol:es.vol,sets:es.sets,reps:es.reps,aerobic:es.aerobic};}).filter(x=>x.est1rm>0||x.vol>0||x.aerobic)};
   const durationSec=WKO_START?Math.floor((Date.now()-WKO_START)/1000):0;
-  const editing=!!WKO.editId;
+  const editing=!!WKO.editId&&!WKO.folded;
   /* editing a saved session: sets added now lift the saved completion (it used to stay at the old figure) */
   const comp=WKO.completionManual?(editing?Math.max(+WKO.completion||0,wkoAutoCompletion()):(+WKO.completion||0)):wkoAutoCompletion();
   /* "Finish & save" means the session is finished, even with sets left blank (completion keeps the real share logged).
      Below 100% it used to be stored as unfinished, so the app kept asking the client to resume a workout they had ended. */
-  const log={id:WKO.editId||WKO.resumeId||WKO.sid||uid(),client_id:SESSION.id,date:WKO.date,day_id:WKO.day_id,day_name:WKO.day_name,entries:WKO.entries,summary,completion:comp,duration_sec:durationSec,done:(comp>0||t.sets>0)};
+  /* an update keeps the coach's session note and who logged it first */
+  const ks=WKO.keepSummary||(WKO.editId&&WKO.summary)||null;
+  if(ks){['note','by','loggedBy'].forEach(function(k){if(ks[k]!=null&&ks[k]!==''&&summary[k]==null)summary[k]=ks[k];});}
+  const log={id:WKO.editId||WKO.resumeId||wkoSid(WKO),client_id:SESSION.id,date:WKO.date,day_id:WKO.day_id,day_name:WKO.day_name,entries:WKO.entries,summary,completion:comp,duration_sec:durationSec,done:(comp>0||t.sets>0)};
+  /* opened a day that was marked done with a note, then logged nothing: it stays as it was */
+  if(ks&&ks.mode==='description'&&!(t.sets>0)&&!(comp>0)){summary.mode='description';summary.description=ks.description||'';log.entries=[];log.completion=100;log.done=true;}
   const _w=WKO;let _saved=false;_w.finished=true;
-  try{await wkoDraftSettle();await DB.saveWorkoutLog(log);_saved=true;wkoClearActive();wkoStopClock();wkoShowSummary(summary,{durationSec:durationSec,comp:comp,editing:editing});try{if(!editing&&(log.done||(summary&&summary.totalSets>0)))await rwAutoAward('workout','Finished your workout',50,{period:'wk:'+log.date});}catch(e){}}
+  try{await wkoDraftSettle();await DB.saveWorkoutLog(log);_saved=true;wkoClearActive();wkoStopClock();wkoShowSummary(summary,{durationSec:durationSec,comp:log.completion,editing:editing});try{if(_w.foldedFrom)DB.deleteWorkoutLog(_w.foldedFrom).catch(function(){});}catch(e){}try{if((!editing||_w.adopted)&&(log.done||(summary&&summary.totalSets>0)))await rwAutoAward('workout','Finished your workout',50,{period:'wk:'+log.date});}catch(e){}}
   catch(e){if(!_saved){try{_w.finished=false;}catch(_){}toast('Could not save — '+((e&&e.message)||'error'),true);wkoFinishPrompt();}}
 }
 async function wkoCommit(){return wkoFinishConfirm();}   /* back-compat alias */
@@ -23370,7 +23387,7 @@ function wd2FinishedPanel(log,iso,id){
       '<div class="tw-dstat"><b>'+comp+'%</b><span>done</span></div>'+
     '</div>'+
     (exli?'<div class="tw-done-exli">'+exli+'</div>':'')+
-    '<div class="tw-done-btns"><button class="tw-cta" onclick="wkoEditLog(\''+log.id+'\')">✏️ Edit session</button><button class="tw-cta ghost" onclick="startWorkoutV2(\''+iso+'\',\''+id+'\')">↻ Log again</button></div>'+
+    '<div class="tw-done-btns"><button class="tw-cta" onclick="wkoEditLog(\''+log.id+'\')">✏️ Update session</button></div>'+
   '</div>';
 }
 function wd2WeekNav(d){const cfg=(PLAN&&PLAN.training&&PLAN.training.v2)||{};const n=WD2_WEEK+d;if(n<0&&cfg.showPast===false)return;if(n>0&&cfg.showNext===false)return;WD2_WEEK=n;renderTrainingV2();}
@@ -23598,7 +23615,11 @@ async function wkoQuickSave(){
   const w=t2cWorkout(p.wId)||{};const note=((($('wko-qnote')||{}).value)||'').trim();
   if(!note){toast('Add a quick note of what you did',true);const t=$('wko-qnote');if(t)t.focus();return;}
   const iso=p.iso||todayISO();
-  const log={id:uid(),client_id:SESSION.id,date:iso,day_id:w.id||'',day_name:w.name||'Workout',
+  /* one session per day and workout: a day with sets logged is opened to update, a note-only day has its note replaced */
+  let _prev=null;try{_prev=wd2LogForWorkout(iso,w.id);}catch(e){}
+  if(_prev&&_prev.summary&&_prev.summary.draft)_prev=null;
+  if(_prev&&!(_prev.summary&&_prev.summary.mode==='description')&&wkLogHasSets(_prev)){toast('This workout already has sets logged for that day. Open it to update it.',true);return;}
+  const log={id:(_prev&&_prev.id)||uid(),client_id:SESSION.id,date:iso,day_id:w.id||'',day_name:w.name||'Workout',
     entries:[],summary:{mode:'description',description:note,totalSets:0,totalReps:0,volume:0,exercises:[]},
     completion:100,duration_sec:0,done:true};
   try{await DB.saveWorkoutLog(log);wkoCloseConfirm();toast('✓ Marked done');WD2_DONE=null;WD2_PARTIAL=null;WD2_LOGS=null;try{renderTraining();}catch(e){}}
@@ -23656,7 +23677,128 @@ async function wkoRunV2(iso,wId){
   try{const prevs=(WKO_HISTORY||[]).filter(l=>l&&String(l.date||'').slice(0,10)===WKO.date&&!wkLogDone(l)&&String(l.day_id||'')===String(w.id||'')&&Array.isArray(l.entries)&&l.entries.length).sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')));
     if(prevs[0]){WKO.resumeId=prevs[0].id;wkoRestoreInto(WKO,prevs[0]);}}catch(e){}
   WKO_IDX=0;WKO_START=Date.now();
+  if(!WKO.resumeId)wkoOpenSavedIfAny(WKO,WKO_HISTORY);        // already saved for this day (by the client or the coach): update it
   $('workout-modal').classList.add('open');renderWorkout();wkoStartClock();
+}
+/* ── One saved session per day and workout ──
+   Starting a workout that already has a saved session for that day (logged here, or by the coach in the coach app)
+   opens that session to update it. It used to start a blank one and save a second record, so an update showed up as
+   another copy and each screen could show a different one. */
+function wkoSigOf(log){
+  try{
+    const parts=[];
+    ((log&&log.entries)||[]).forEach(function(en){
+      const p=[String((en&&en.exId)||''),String((en&&en.name)||''),String((en&&en.comment)||'')];
+      ((en&&en.sets)||[]).forEach(function(s){
+        const ks=Object.keys(s||{}).filter(function(k){
+          if(k==='t'||k==='target'||k==='tech')return false;
+          const v=s[k];return !(v==null||v===false||String(v).trim()==='');
+        }).sort();
+        p.push(ks.map(function(k){return k+'='+(s[k]===true?'1':String(s[k]).trim());}).join(','));
+      });
+      parts.push(p.join('~'));
+    });
+    return parts.join('|');
+  }catch(e){return '';}
+}
+/* the finished session for this date and workout, newest first (a session still being logged elsewhere is left alone) */
+function wkoSavedSession(logs,date,dayId,notId){
+  if(!dayId)return null;
+  const d=String(date||'').slice(0,10);let best=null;
+  (logs||[]).forEach(function(l){
+    if(!l||l.id===notId||String(l.date||'').slice(0,10)!==d||String(l.day_id||'')!==String(dayId))return;
+    if((l.summary&&l.summary.draft)||!wkLogDone(l))return;
+    if(!best||String(l.created_at||'')>String(best.created_at||''))best=l;
+  });
+  return best;
+}
+/* Bring a saved session's sets into this one. A set this session already holds always wins; a set it has left blank
+   is filled from the saved one; an exercise only the saved one has is added at the end. */
+function wkoMergeSaved(wk,saved){
+  const used=[];const norm=function(x){return String(x==null?'':x).trim().toLowerCase();};
+  const coachLog=!!(saved&&saved.summary&&saved.summary.by==='coach');     // a note on an exercise in a coach-logged session is the coach's, unless marked as the client's
+  ((saved&&saved.entries)||[]).forEach(function(pe){
+    if(!pe)return;
+    let fe=wk.entries.find(function(x){return used.indexOf(x)<0&&pe.exId&&x.exId&&x.exId===pe.exId;})||null;
+    if(!fe){
+      const pn=norm(pe.name),po=norm(pe.origName);
+      fe=wk.entries.find(function(x){if(used.indexOf(x)>=0)return false;const xn=norm(x.name),xo=norm(x.origName);return (pn&&(pn===xn||pn===xo))||(po&&(po===xo||po===xn));})||null;
+    }
+    const peLogged=(pe.sets||[]).some(wkoSetLogged);
+    if(!fe){
+      if(!peLogged&&!String(pe.comment||'').trim())return;        // nothing was logged on it, so there is nothing to keep
+      fe=Object.assign({brand:'',equipment:'',alts:[],group:'',repType:'reps',comment:'',target:'',restTarget:0,note:'',skipped:false,sets:[]},JSON.parse(JSON.stringify(pe)));
+      if(typeof fe.target!=='string')fe.target='';
+      if(typeof fe.note!=='string')fe.note='';
+      fe.sets=(fe.sets||[]).map(function(s){return Object.assign({reps:'',weight:'',done:false},s);});
+      if(!fe.sets.length)fe.sets=[{reps:'',weight:'',done:false}];
+      if(fe.comment)fe.commentBy=pe.commentBy||(coachLog?'coach':'');
+      wk.entries.push(fe);used.push(fe);return;
+    }
+    used.push(fe);
+    const feLogged=(fe.sets||[]).some(wkoSetLogged);
+    if(!feLogged&&pe.name&&norm(pe.name)!==norm(fe.name))fe.name=pe.name;      // the exercise was swapped in the saved session
+    if(pe.comment&&!fe.comment){fe.comment=pe.comment;fe.commentBy=pe.commentBy||(coachLog?'coach':'');}
+    if(pe.brand&&!fe.brand)fe.brand=pe.brand;
+    if(pe.equipment&&!fe.equipment)fe.equipment=pe.equipment;
+    if(pe.skipped&&!feLogged&&!peLogged)fe.skipped=true;
+    (pe.sets||[]).forEach(function(ps,si){
+      if(!wkoSetLogged(ps))return;
+      while(fe.sets.length<=si)fe.sets.push({reps:'',weight:'',rir:'',rest:'',done:false,tech:'',target:{}});
+      const fs=fe.sets[si];
+      if(wkoSetLogged(fs))return;                                   // this session already has that set
+      Object.keys(ps).forEach(function(k){if(k==='target'||k==='tech'||k==='t'||k==='done')return;const v=ps[k];if(v!=null&&String(v)!=='')fs[k]=v;});
+      if(ps.done)fs.done=true;
+    });
+    if(fe.skipped&&(fe.sets||[]).some(wkoSetLogged))fe.skipped=false;
+  });
+}
+/* open a saved session inside the session being started, so "Finish & save" updates it */
+function wkoAdoptSaved(wk,fin){
+  const s=(fin&&fin.summary)||{};
+  wk.editId=fin.id;wk.adopted=true;wk.baseSig=wkoSigOf(fin);
+  wk.keepSummary={note:s.note,by:s.by,loggedBy:s.loggedBy,mode:s.mode,description:s.description};
+  if(Array.isArray(fin.entries)&&fin.entries.length)wkoMergeSaved(wk,fin);
+  wk.completion=+fin.completion||0;wk.completionManual=true;       // an update never lowers the share already logged
+  if(s.mode==='description'){wk.completion=0;wk.completionManual=false;}   // marked done with a note only: the sets logged now set the share
+  return Math.max(0,+fin.duration_sec||0);
+}
+/* used where a session is started: is this workout already saved for that day? */
+function wkoOpenSavedIfAny(wk,logs){
+  try{
+    const fin=wkoSavedSession(logs,wk.date,wk.day_id,'');
+    if(!fin)return false;
+    const dur=wkoAdoptSaved(wk,fin);
+    WKO_START=Date.now()-dur*1000;
+    try{toast('Already logged for this day. You are updating that session.');}catch(e){}
+    return true;
+  }catch(e){return false;}
+}
+/* Just before "Finish & save": look at what the server holds now. If this workout was saved for this day while the
+   session was open here (the coach logged it in the coach app, or it was finished on another phone), update that one
+   and keep the sets it has that this session left blank. Gives up after 5 seconds and saves as it stands. */
+async function wkoFoldSaved(){
+  if(!WKO||!SESSION||!SESSION.id)return;
+  if(typeof ADMIN_OK!=='undefined'&&ADMIN_OK)return;
+  if(!WKO.day_id&&!WKO.editId)return;
+  const w=WKO;let logs=null;
+  try{logs=await Promise.race([DB.listWorkoutLogs(SESSION.id),new Promise(function(r){setTimeout(function(){r(null);},5000);})]);}catch(e){logs=null;}
+  if(!Array.isArray(logs)||!logs.length||WKO!==w)return;
+  let now=null;
+  if(w.editId){
+    now=logs.find(function(l){return l&&l.id===w.editId;})||null;
+    if(now&&(!w.baseSig||wkoSigOf(now)===w.baseSig))now=null;     // nobody changed it since it was opened here
+  }else{
+    const mine=w.resumeId||w.sid||'';
+    now=wkoSavedSession(logs,w.date,w.day_id,mine);
+    if(now){
+      const s=now.summary||{};
+      w.editId=now.id;w.adopted=true;w.folded=true;
+      w.foldedFrom=(mine&&mine!==now.id)?mine:'';
+      w.keepSummary={note:s.note,by:s.by,loggedBy:s.loggedBy};
+    }
+  }
+  if(now&&Array.isArray(now.entries)&&now.entries.length)wkoMergeSaved(w,now);
 }
 /* merge a saved (unfinished) log's logged values back onto a freshly-built WKO so re-opening resumes it */
 function wkoRestoreInto(wk,prev){
@@ -23924,7 +24066,7 @@ function wkoOpenDayDetail(dayId,iso){
   if(!h)h='<div class="empty">No exercises in this workout yet.</div>';
   const startable=dayAllEx(day).length>0;const canEdit=log&&((typeof ADMIN_OK!=='undefined'&&ADMIN_OK)||wkIsThisWeek(iso));
   h+='<div class="row" style="gap:8px;margin-top:14px;align-items:center">'+
-    (startable?'<button class="btn btn-primary" style="flex:1;min-width:150px" onclick="wkoCloseDetail();startWorkout(\''+day.id+'\')">▶ '+(log?'Log again':'Start workout')+'</button>':'')+
+    (startable?'<button class="btn btn-primary" style="flex:1;min-width:150px" onclick="wkoCloseDetail();startWorkout(\''+day.id+'\')">▶ '+(log?'Update session':'Start workout')+'</button>':'')+
     (canEdit?'<button class="btn-sm" style="flex:none" onclick="wkoEditLog(\''+log.id+'\')">✎ Edit logged session</button>':'')+
     '</div>'+
     (log&&!canEdit?'<div class="small" style="color:var(--muted);margin-top:8px">✓ Logged '+esc(fmtDate(log.date))+' · only this week’s sessions are editable here (your coach can edit older ones).</div>':'')+
@@ -23940,7 +24082,7 @@ async function wkoEditLog(logId){
   try{await wkGearLoad();}catch(e){}
   try{WKO_COLS=(await DB.getKV('workout_log_cols'))||[];}catch(e){WKO_COLS=[];}if(!Array.isArray(WKO_COLS))WKO_COLS=[];
   wkoLoadClientCols();
-  WKO=JSON.parse(JSON.stringify(log));WKO.editId=log.id;
+  WKO=JSON.parse(JSON.stringify(log));WKO.editId=log.id;WKO.baseSig=wkoSigOf(log);
   WKO.entries=(WKO.entries||[]).map(en=>Object.assign({brand:'',alts:[],group:'',repType:'reps',comment:'',target:'',restTarget:0,sets:[]},en));
   WKO.completion=log.completion||0;WKO.completionManual=true;   // editing an existing log keeps its saved completion unless the client re-drags the slider
   WKO_IDX=0;WKO_START=Date.now()-((log.duration_sec||0)*1000);   // clock resumes from the saved duration
@@ -23973,7 +24115,7 @@ function wkCalRender(){
     const moveBtn=(moving==null&&movable)?'<button class="twl-mv" title="Reschedule this workout (this week only)" onclick="wkCalPick('+i+')">⇄</button>':'';
     const action=(moving!=null)
       ? (moving===i?'<button class="twl-mv cancel" onclick="wkCalPick(null)">✕ cancel</button>':(movable?'<button class="twl-start move" onclick="wkCalMove('+i+')">↧ Move here</button>':''))
-      : (startable?'<button class="twl-start" onclick="startWorkout(\''+day.id+'\')">▶ '+(w?'Log again':'Start')+'</button>':'');
+      : (startable?'<button class="twl-start" onclick="startWorkout(\''+day.id+'\')">▶ '+(w?'Update':'Start')+'</button>':'');
     const dnd=' ondragover="wkCalDragOver(event,'+i+')" ondragleave="wkCalDragLeave(event)" ondrop="wkCalDrop(event,'+i+')"'+((movable&&moving==null)?' draggable="true" ondragstart="wkCalDragStart(event,'+i+')" ondragend="wkCalDragLeave(event)"':'');
     const titleHTML=day?('<button class="twl-title twl-title-btn'+(isRest?' rest':'')+'" onclick="wkoOpenDayDetail(\''+day.id+'\',\''+iso+'\')" title="See the full workout">'+esc(title)+'</button>')
       :('<div class="twl-title'+(isRest?' rest':'')+'">'+esc(title)+'</div>');
@@ -24094,7 +24236,7 @@ const GUIDES=[
  {key:'training',sec:'training',group:'Training',icon:'🏋️',title:'Workouts',where:'Training in the bottom bar, then Workouts.',img:'training',
   what:'Your training week, day by day, and where you start each workout.',
   how:['This week lists each day’s session. A tick means it is done.','Tap a day to see its exercises. Drag the handle on a workout to move it to another day.','Tap Start workout, then Start workout again to confirm.'],
-  tip:'If you stopped part-way, the button says Resume workout and picks up where you left off.'},
+  tip:'If you stopped part-way, the button says Resume workout and picks up where you left off. A workout already logged for a day, by you or by your coach, opens again with its sets filled in so you can update it. It stays one session.'},
  {key:'workout',sec:'training',group:'Training',icon:'⏱️',title:'Logging a workout',where:'Training, then Start workout.',img:'workout',
   what:'Record what you actually lift, set by set.',
   how:['Each set shows the weight and reps your coach planned. Change them if you did something different, then tap the circle to tick the set done.','Mark all done ticks every set of the exercise. Next moves to the next exercise.','The row of round buttons lets you swap the exercise, add one of your own, see your past performance and leave a comment for your coach.','Form check at the top sends your coach a video of that exercise.','On the last exercise tap Finish & save.'],

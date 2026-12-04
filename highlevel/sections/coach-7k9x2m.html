@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light" data-version="2026-12-04b">
+<html lang="en" data-theme="light" data-version="2026-12-04c">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -323,7 +323,7 @@ function fmtDate(iso){iso=String(iso||'').slice(0,10);if(!iso)return '';var d=ne
 function ago(iso){var t=Date.parse(iso||'');if(!t)return '';var s=Math.max(0,(Date.now()-t)/1000);if(s<60)return 'just now';var m=s/60;if(m<60)return Math.floor(m)+'m ago';var h=m/60;if(h<24)return Math.floor(h)+'h ago';var dd=h/24;if(dd<7)return Math.floor(dd)+'d ago';return fmtDate(iso);}
 function initial(s){return (String(s||'?').trim().charAt(0)||'?').toUpperCase();}
 function safeName(n){n=String(n==null?'':n).trim();return (!n||n.indexOf('@')>=0)?'':n;}   /* never show an email as a name */
-function toast(msg,bad){var t=document.createElement('div');t.className='toast';if(bad)t.style.background='var(--crit)';t.textContent=msg;document.body.appendChild(t);setTimeout(function(){t.remove();},2600);}
+function toast(msg,bad){var t=document.createElement('div');t.className='toast';if(bad)t.style.background='var(--crit)';t.textContent=msg;document.body.appendChild(t);setTimeout(function(){t.remove();},bad?5200:2600);}
 function calOf(t){t=t||{};if(t.cal!=null)return num(t.cal);return num(t.p)*4+num(t.c)*4+num(t.f)*9;}
 function sumNutr(items){return (items||[]).reduce(function(a,it){a.cal+=num(it&&it.cal);a.p+=num(it&&it.p);a.c+=num(it&&it.c);a.f+=num(it&&it.f);return a;},{cal:0,p:0,c:0,f:0});}
 function round(n){return Math.round(num(n));}
@@ -622,7 +622,7 @@ function evHTML(e,cmap){
     return '<div class="cm-ev"><div class="cm-ev-h"><b>'+eicon('dumbbell')+' Workout</b><span>'+esc(w.day_name||'Session')+'</span><span class="cm-ev-t">'+esc(fmtDate(e.date))+'</span></div>'+
       '<div class="small muted">'+(s.totalSets!=null?('Sets '+s.totalSets+' · '):'')+(s.volume!=null?('Volume '+round(s.volume)+' kg · '):'')+(w.completion!=null?('Done '+w.completion+'%'):'')+'</div>'+
       (snote?'<div class="small" style="margin-top:4px">'+eicon('note')+' <b>Note:</b> '+esc(snote)+'</div>':'')+
-      notes+'</div>';
+      notes+wkUpdBtn(w)+'</div>';
   }
   if(e.type==='checkin'){
     var ck=e.ck;var wt=(ck.low_weight!=null||ck.high_weight!=null)?((ck.low_weight!=null?ck.low_weight:'?')+'–'+(ck.high_weight!=null?ck.high_weight:'?')+' kg'):'';
@@ -631,6 +631,11 @@ function evHTML(e,cmap){
       (ck.achievements?'<div class="small"><b>Wins:</b> '+esc(ck.achievements)+'</div>':'')+(ck.challenges?'<div class="small"><b>Challenges:</b> '+esc(ck.challenges)+'</div>':'')+'</div>';
   }
   return '';
+}
+function wkUpdBtn(w){
+  if(!w||!w.id)return '';
+  if(w.summary&&w.summary.draft)return '<div class="small muted" style="margin-top:6px">Being logged on the client’s phone now</div>';
+  return '<button class="btn ghost" style="margin-top:8px;padding:8px 10px;font-size:13px" onclick="wkEditLog(\''+esc(String(w.id))+'\')">'+eicon('pencil')+' Update this session</button>';
 }
 function jPhoto(e){if(e&&Array.isArray(e.photos)&&e.photos[0])return e.photos[0];var p=e&&e.photo;if(!p||typeof p!=='string')return '';if(p.charAt(0)==='['){try{var a=JSON.parse(p);return (a&&a[0])||'';}catch(x){return p;}}return p;}
 
@@ -1028,7 +1033,7 @@ function wkPersistSoon(){try{if(WK_SAVE_T)clearTimeout(WK_SAVE_T);WK_SAVE_T=setT
 function wkClearSaved(cid){try{localStorage.removeItem(wkPersistKey(cid));}catch(e){}}
 function wkLoadSaved(cid){try{var raw=localStorage.getItem(wkPersistKey(cid));if(!raw)return null;var o=JSON.parse(raw);if(!o||!o.wk)return null;if(o.at&&(Date.now()-o.at)>36*3600*1000){wkClearSaved(cid);return null;}return o;}catch(e){return null;}}
 function wkHasProgress(wk){return !!(wk&&((wk.note&&String(wk.note).trim())||(wk.entries||[]).some(function(en){return (en.comment&&String(en.comment).trim())||(en.sets||[]).some(function(s){return s.done||(en.track||['reps','weight']).some(function(v){return String(s[v]||'').trim()!=='';});});})));}
-function wkSavedPct(wk){var all=0,dn=0;((wk&&wk.entries)||[]).forEach(function(en){(en.sets||[]).forEach(function(s){all++;if(s.done)dn++;});});return all?Math.round(dn/all*100):0;}
+function wkSavedPct(wk){var all=0,dn=0;((wk&&wk.entries)||[]).forEach(function(en){(en.sets||[]).forEach(function(s){all++;if(wkSetAny(en.track,s))dn++;});});return all?Math.round(dn/all*100):0;}
 function wkExit(){wkPersist();WK=null;renderClient();}   /* back = keep the session for later, don't discard */
 function wkResume(){if(!CUR)return;var o=wkLoadSaved(CUR.id);if(!o||!o.wk){toast('Nothing to resume',true);renderClient();return;}WK=o.wk;WK_START=o.start||Date.now();Promise.all([wkEnsureLib(),wkGearLoad()]).then(function(){wkRender();}).catch(function(){wkRender();});}
 var WK_LIB=null, WK_EXBYID={}, WK_EXBYNAME={}, WK_GENURL=null;   // shared exercise library + Smart-webhook URL
@@ -1177,8 +1182,238 @@ function wkRenderPick(){
   if(!ws.length&&!days.length)html='<div class="small muted" style="margin:4px 2px 12px">No training plan set up for this client yet — log a freestyle session below, or build a plan in the full profile.</div>'+html;
   host.innerHTML=html;
 }
+/* ── One saved session per client, day and workout ──
+   Logging a workout that already has a saved session for that date opens that session to update it. Before this,
+   "Log a workout" always started blank and saved a second record, so an update showed up as another copy and the
+   coach app, the client app and the portal could each show a different one. */
+function wkNorm(x){return String(x==null?'':x).trim().toLowerCase();}
+function wkTrackOf(en){
+  if(en&&en.track&&en.track.length)return en.track.slice();
+  var keys=['reps','weight','rir','time','distance','height','tempo'],seen={};
+  ((en&&en.sets)||[]).forEach(function(s){keys.forEach(function(v){if(s&&s[v]!=null&&String(s[v]).trim()!=='')seen[v]=1;});});
+  seen.reps=1;seen.weight=1;
+  return keys.filter(function(v){return seen[v];});
+}
+/* a set counts as logged once it is ticked or has a number in it */
+function wkSetAny(track,s){
+  if(!s)return false;if(s.done)return true;
+  return ((track&&track.length)?track:['reps','weight']).some(function(v){return String(s[v]==null?'':s[v]).trim()!=='';});
+}
+function wkEntryLogged(en){var tr=(en&&en.track&&en.track.length)?en.track:['reps','weight'];return ((en&&en.sets)||[]).some(function(s){return wkSetAny(tr,s);});}
+/* a short fingerprint of what a saved session holds, to tell whether someone changed it while it was open here */
+function wkSig(log){
+  try{
+    var parts=[];
+    ((log&&log.entries)||[]).forEach(function(en){
+      var p=[String((en&&en.exId)||''),String((en&&en.name)||''),String((en&&en.comment)||'')];
+      ((en&&en.sets)||[]).forEach(function(s){
+        var ks=Object.keys(s||{}).filter(function(k){
+          if(k==='t'||k==='target'||k==='tech')return false;
+          var v=s[k];return !(v==null||v===false||String(v).trim()==='');
+        }).sort();
+        p.push(ks.map(function(k){return k+'='+(s[k]===true?'1':String(s[k]).trim());}).join(','));
+      });
+      parts.push(p.join('~'));
+    });
+    return parts.join('|');
+  }catch(e){return '';}
+}
+/* the saved session (not one the client is still logging) for this date and workout, newest first */
+function wkSavedIn(list,date,dayId,notId){
+  if(!dayId)return null;
+  var d=String(date||'').slice(0,10),best=null;
+  (list||[]).forEach(function(l){
+    if(!l||l.id===notId||String(l.date||'').slice(0,10)!==d||String(l.day_id||'')!==String(dayId))return;
+    if(l.summary&&l.summary.draft)return;
+    if(!best||String(l.created_at||'')>String(best.created_at||''))best=l;
+  });
+  return best;
+}
+/* remember the parts of a saved exercise this screen does not show, so saving an update does not drop them */
+function wkKeep(en,pe){
+  try{
+    if(en.src)return;
+    var src={};Object.keys(pe||{}).forEach(function(k){if(k!=='sets')src[k]=pe[k];});
+    en.src=src;en.srcSets=((pe&&pe.sets)||[]).map(function(s){return Object.assign({},s);});
+  }catch(e){}
+}
+function wkEntryFromSaved(pe,track){
+  var lib=(pe.exId&&WK_EXBYID[pe.exId])||(pe.name&&WK_EXBYNAME[String(pe.name).toLowerCase()])||null;
+  var en={name:pe.name||'Exercise',origName:pe.origName||pe.name||'Exercise',exId:pe.exId||'',
+    alts:Array.isArray(pe.alts)?pe.alts.filter(Boolean):[],track:track.slice(),note:(typeof pe.note==='string'?pe.note:''),comment:pe.comment||'',
+    target:(typeof pe.target==='string'?pe.target:''),sec:pe.sec||'',brand:pe.brand||'',equipment:pe.equipment||'',showInfo:false,
+    lib:lib?{video:lib.video||'',howto:lib.howto||'',mistakes:lib.mistakes||'',cues:lib.cues||'',breathing:lib.breathing||''}:{video:'',howto:'',mistakes:'',cues:'',breathing:''},
+    sets:[]};
+  ((pe&&pe.sets)||[]).forEach(function(ps){
+    var s={done:!!(ps&&ps.done),t:(ps&&ps.target&&typeof ps.target==='object')?ps.target:{}};
+    track.forEach(function(v){s[v]=(ps&&ps[v]!=null)?String(ps[v]):'';});
+    en.sets.push(s);
+  });
+  if(!en.sets.length){var s0={done:false,t:{}};track.forEach(function(v){s0[v]='';});en.sets.push(s0);}
+  wkKeep(en,pe);
+  return en;
+}
+/* Bring a saved session's sets into this one. A set this session already holds always wins; a set it has left blank
+   is filled from the saved one; an exercise only the saved one has is added at the end. */
+function wkMergeSaved(wk,saved){
+  var used=[];
+  ((saved&&saved.entries)||[]).forEach(function(pe){
+    if(!pe)return;
+    var fe=null,i,x;
+    for(i=0;i<wk.entries.length&&!fe;i++){x=wk.entries[i];if(used.indexOf(x)<0&&pe.exId&&x.exId&&x.exId===pe.exId)fe=x;}
+    for(i=0;i<wk.entries.length&&!fe;i++){
+      x=wk.entries[i];if(used.indexOf(x)>=0)continue;
+      var pn=wkNorm(pe.name),po=wkNorm(pe.origName),xn=wkNorm(x.name),xo=wkNorm(x.origName);
+      if((pn&&(pn===xn||pn===xo))||(po&&(po===xo||po===xn)))fe=x;
+    }
+    var ptrack=wkTrackOf(pe);
+    var peLogged=((pe.sets)||[]).some(function(s){return wkSetAny(ptrack,s);});
+    if(!fe){
+      if(!peLogged&&!String(pe.comment||'').trim())return;        // nothing was logged on it, so there is nothing to keep
+      fe=wkEntryFromSaved(pe,ptrack);wk.entries.push(fe);used.push(fe);return;
+    }
+    used.push(fe);wkKeep(fe,pe);
+    var ftrack=(fe.track&&fe.track.length)?fe.track:['reps','weight'];
+    ptrack.forEach(function(v){
+      if(ftrack.indexOf(v)<0&&(pe.sets||[]).some(function(s){return s&&s[v]!=null&&String(s[v]).trim()!=='';})){
+        ftrack.push(v);(fe.sets||[]).forEach(function(s){if(s[v]==null)s[v]='';});
+      }
+    });
+    fe.track=ftrack;
+    var feLogged=wkEntryLogged(fe);
+    if(!feLogged&&pe.name&&wkNorm(pe.name)!==wkNorm(fe.name))fe.name=pe.name;      // the exercise was swapped in the saved session
+    if(!fe.comment&&pe.comment)fe.comment=pe.comment;
+    if(!fe.brand&&pe.brand)fe.brand=pe.brand;
+    if(pe.equipment&&(!fe.equipment||!feLogged))fe.equipment=pe.equipment;
+    (pe.sets||[]).forEach(function(ps,si){
+      if(!wkSetAny(ptrack,ps))return;
+      while(fe.sets.length<=si){var ns={done:false,t:{}};ftrack.forEach(function(v){ns[v]='';});fe.sets.push(ns);}
+      var fs=fe.sets[si];
+      if(wkSetAny(ftrack,fs))return;                                // this session already has that set
+      ftrack.forEach(function(v){if(ps[v]!=null&&String(ps[v]).trim()!=='')fs[v]=String(ps[v]);});
+      if(ps.done)fs.done=true;
+    });
+  });
+}
+/* open a saved session inside the session being built, so saving updates it */
+function wkAdopt(wk,prev){
+  var s=(prev&&prev.summary)||{};
+  wk.editId=prev.id;wk.baseSig=wkSig(prev);wk.created_at=prev.created_at||'';
+  wk.updating={by:(s.by==='coach'?'coach':'client'),who:(s.by==='coach'?(s.loggedBy||'the coach'):''),pct:+prev.completion||0};
+  wk.origBy=s.by||'';wk.origLoggedBy=s.loggedBy||'';
+  if(!wk.note)wk.note=String(s.note||(s.mode==='description'?s.description:'')||'');
+  wkMergeSaved(wk,prev);
+  return Math.max(0,+prev.duration_sec||0);
+}
+/* "Update" on a workout in the Activity list: open that saved session */
+function wkEditLog(id){
+  if(!CUR)return;
+  var log=(cur().workouts||[]).filter(function(w){return w&&w.id===id;})[0];
+  if(!log){toast('That session could not be found. Pull the client up again.',true);return;}
+  if(log.summary&&log.summary.draft){toast('The client is still logging this one on their phone',true);return;}
+  var sv=wkLoadSaved(CUR.id);
+  if(sv&&sv.wk&&wkHasProgress(sv.wk)){
+    if(sv.wk.editId===id){wkResume();return;}
+    toast('Finish or discard the workout you have open first (Resume on the profile)',true);return;
+  }
+  Promise.all([wkEnsureLib(),wkGearLoad()]).then(function(){
+    var p=CURPLAN||{},entries=[],kind='free';
+    var ws=((p.training&&p.training.v2&&p.training.v2.workouts)||[]);
+    var w=log.day_id?ws.filter(function(x){return x.id===log.day_id;})[0]:null;
+    if(w){kind='v2';(w.sections||[]).forEach(function(sec){(sec.exercises||[]).forEach(function(e){entries.push(wkEntryFromEx(e,sec.name||''));});});}
+    else if(log.day_id){
+      var days=((p.training&&p.training.days)||[]);
+      days.forEach(function(dy,i){
+        if(kind!=='free'||(dy.id||('day'+i))!==log.day_id)return;
+        kind='day';(dy.sections||[dy]).forEach(function(sec){((sec.exercises)||[]).forEach(function(e){entries.push(wkEntryFromEx(e,(sec!==dy&&sec.name)||''));});});
+      });
+    }
+    WK={client_id:CUR.id,date:String(log.date||'').slice(0,10)||todayISO(),day_id:log.day_id||'',day_name:log.day_name||'Workout',entries:entries,kind:kind,sid:uid()};
+    var dur=wkAdopt(WK,log);
+    WK_START=Date.now()-dur*1000;
+    if(!WK.entries.length)wkAddFreeEx(true);
+    wkRender();
+  });
+}
+/* Just before saving: look at what the server holds now. If this workout was saved for this date while the session was
+   open here (the client finished it on their phone, or another coach logged it), update that one and keep its sets. */
+function wkSaveCheck(wk,cid){
+  if(!wk.day_id&&!wk.editId)return Promise.resolve();
+  var ask=api('listWorkoutLogs',{clientId:cid}).then(function(r){return Array.isArray(r)?r:null;}).catch(function(){return null;});
+  var wait=new Promise(function(res){setTimeout(function(){res(null);},4500);});
+  return Promise.race([ask,wait]).then(function(logs){
+    if(!logs||!logs.length)return;                                  // no answer in time: save as it stands
+    if(CACHE[cid])CACHE[cid].workouts=logs;
+    var now=null;
+    if(wk.editId){
+      now=logs.filter(function(l){return l&&l.id===wk.editId;})[0]||null;
+      if(now&&wk.baseSig&&wkSig(now)===wk.baseSig)now=null;         // nobody changed it since it was opened here
+    }else{
+      now=wkSavedIn(logs,wk.date,wk.day_id,wk.sid);
+      if(now){
+        var s=now.summary||{};
+        wk.editId=now.id;wk.created_at=now.created_at||'';wk.folded=true;wk.origBy=s.by||'';wk.origLoggedBy=s.loggedBy||'';
+        if(!wk.note&&s.note)wk.note=String(s.note);
+      }
+    }
+    if(now&&Array.isArray(now.entries)&&now.entries.length)wkMergeSaved(wk,now);
+  }).catch(function(){});
+}
+/* build the record to save from a session */
+function wkBuildLog(wk,cid,startMs){
+  var entries=(wk.entries||[]).filter(function(en){
+    if((en.name||'').trim())return true;
+    return wkEntryLogged(en);
+  });
+  var totalSets=0,totalReps=0,volume=0,exs=[],all=0,logged=0;
+  entries.forEach(function(en){
+    var tr=(en.track&&en.track.length)?en.track:['reps','weight'];
+    var best=0,evol=0,esets=0,ereps=0;
+    (en.sets||[]).forEach(function(s){
+      all++;
+      if(wkSetAny(tr,s)){logged++;totalSets++;esets++;var r=num(s.reps),w=num(s.weight);totalReps+=r;ereps+=r;var sv=w?w*r:r;volume+=w?w*r:0;evol+=sv;if(w&&r)best=Math.max(best,est1RM(w,r));}
+    });
+    exs.push({name:en.name||'Exercise',brand:en.brand||'',equipment:en.equipment||'',est1rm:best||0,vol:Math.round(evol),sets:esets,reps:ereps});
+  });
+  var completion=all?Math.round(logged/all*100):0;
+  var summary={totalSets:totalSets,totalReps:totalReps,volume:Math.round(volume),exercises:exs,note:(wk.note||'')};
+  if(wk.editId){
+    /* an update keeps who logged it first, and notes who updated it */
+    if(wk.origBy)summary.by=wk.origBy;
+    if(wk.origLoggedBy)summary.loggedBy=wk.origLoggedBy;
+    summary.updatedBy=(ME.name||'Coach');summary.updatedAt=new Date().toISOString();
+  }else{summary.loggedBy=(ME.name||'Coach');summary.by='coach';}
+  var log={id:wk.editId||wk.sid||(wk.sid=uid()),client_id:cid,date:wk.date,day_id:wk.day_id||'',day_name:wk.day_name||'Workout',
+    entries:entries.map(function(en){
+      var tr=(en.track&&en.track.length)?en.track:['reps','weight'];
+      var o=Object.assign({},en.src||{},{name:en.name||'Exercise',exId:en.exId||'',origName:en.origName||en.name||'',brand:en.brand||'',equipment:en.equipment||'',track:tr,note:en.note||'',comment:en.comment||'',sec:en.sec||''});
+      o.sets=(en.sets||[]).map(function(s,si){
+        var keep=(en.srcSets&&en.srcSets[si])||{};
+        var so=Object.assign({},keep,{done:wkSetAny(tr,s)});          // a set with numbers in it is a set that was done
+        tr.forEach(function(v){so[v]=s[v]||'';});
+        return so;
+      });
+      if(o.skipped&&o.sets.some(function(s){return s.done;}))o.skipped=false;
+      if(String(en.comment||'')!==String((en.src&&en.src.comment)||''))o.commentBy=en.comment?'coach':'';   // the coach wrote or changed this exercise note
+      return o;
+    }),
+    summary:summary,completion:completion,
+    duration_sec:Math.max(0,Math.min(21600,Math.round((Date.now()-(startMs||Date.now()))/1000))),
+    /* a saved session is a finished session, whatever share of the sets was logged (the same rule as the client app) */
+    done:(completion>0||totalSets>0)};
+  if(wk.editId&&wk.created_at)log.created_at=wk.created_at;
+  return {log:log,totalSets:totalSets,volume:volume,count:entries.length};
+}
+function wkCachePut(cid,log){var c=CACHE[cid];if(!c)return;c.workouts=(c.workouts||[]).filter(function(w){return w&&w.id!==log.id;});c.workouts.unshift(log);}
+var WK_SAVING=false;
 /* ---- step 2: build WK from the chosen workout and run the entry screen ---- */
-function wkStart(kind,id){ Promise.all([wkEnsureLib(),wkGearLoad()]).then(function(){wkStartBuild(kind,id);}); }
+function wkStart(kind,id){
+  /* ask for this client's saved sessions again first, so a workout the client has just logged is opened, not doubled */
+  var cid=CUR&&CUR.id;
+  var fresh=api('listWorkoutLogs',{clientId:cid}).then(function(r){if(Array.isArray(r)&&r.length&&CACHE[cid])CACHE[cid].workouts=r;}).catch(function(){});
+  var wait=Promise.race([fresh,new Promise(function(res){setTimeout(res,4000);})]);
+  Promise.all([wkEnsureLib(),wkGearLoad(),wait]).then(function(){if(CUR&&CUR.id===cid&&!WK)wkStartBuild(kind,id);});
+}
 function wkStartBuild(kind,id){
   var _sv=wkLoadSaved(CUR&&CUR.id);
   if(_sv&&_sv.wk&&wkHasProgress(_sv.wk)){
@@ -1197,9 +1432,11 @@ function wkStartBuild(kind,id){
     (dy.sections||[dy]).forEach(function(sec){((sec.exercises)||[]).forEach(function(e){entries.push(wkEntryFromEx(e,(sec!==dy&&sec.name)||''));});});
   }else{dayName='Freestyle session';}
   var date=($('wk-date')&&$('wk-date').value)||todayISO();
-  WK={client_id:CUR.id,date:date,day_id:dayId,day_name:dayName,entries:entries,kind:kind};
+  WK={client_id:CUR.id,date:date,day_id:dayId,day_name:dayName,entries:entries,kind:kind,sid:uid()};
   WK_START=Date.now();
-  if(!entries.length&&kind!=='free')wkAddFreeEx(true);
+  var prev=wkSavedIn(cur().workouts,date,dayId,'');
+  if(prev)WK_START=Date.now()-wkAdopt(WK,prev)*1000;          // already logged for this date: open it to update
+  if(!WK.entries.length&&kind!=='free')wkAddFreeEx(true);
   wkRender();
 }
 function wkTotals(){
@@ -1209,7 +1446,7 @@ function wkTotals(){
     var any=(en.track||['reps','weight']).some(function(v){return String(s[v]||'').trim()!=='';});
     if(s.done||any){sets++;var r=num(s.reps),w=num(s.weight);reps+=r;vol+=r*w;}
   });});
-  return {sets:sets,done:done,all:all,reps:reps,vol:vol,pct:all?Math.round(done/all*100):0};
+  return {sets:sets,done:done,all:all,reps:reps,vol:vol,pct:all?Math.round(sets/all*100):0};
 }
 function wkExHTML(en,ei){
   var cols=en.track&&en.track.length?en.track:['reps','weight'];
@@ -1312,13 +1549,17 @@ function wkRender(){
   if(!WK)return;
   var head='<div class="cm-top"><button class="cm-back" onclick="wkExit()" title="Back — your progress is saved, resume it anytime from the profile">‹</button><div style="flex:1;min-width:0"><div class="cm-title" style="font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(WK.day_name||'Workout')+'</div><div class="cm-sub">'+esc(CUR.name||'Client')+' · '+esc(fmtDate(WK.date))+'</div></div></div>';
   var t=wkTotals();
-  var body='<div class="cm-body"><div class="small muted" style="margin:0 0 10px">Enter what '+esc((CUR.name||'the client').split(' ')[0])+' actually did, then tick ✓ each set completed.</div>';
+  var first=esc((CUR.name||'the client').split(' ')[0]);
+  var upd=WK.editId?('<div style="border:1px solid var(--border);border-left:4px solid var(--red);border-radius:12px;padding:10px 12px;margin:0 0 10px;font-size:13px;line-height:1.45"><b>Already logged for '+esc(fmtDate(WK.date))+'</b><br>'+
+    ((WK.updating&&WK.updating.by==='coach')?'Logged in the coach app':('Logged by '+first+' in their app'))+((WK.updating&&WK.updating.pct)?(' · '+WK.updating.pct+'% done'):'')+
+    '. You are updating that saved session. Saving will not add a second one.</div>'):'';
+  var body='<div class="cm-body">'+upd+'<div class="small muted" style="margin:0 0 10px">Enter what '+first+' actually did. A set counts once it has numbers in it or is ticked ✓.</div>';
   var lastSec=null;
   WK.entries.forEach(function(en,ei){var sc=en.sec||'';if(sc!==lastSec){lastSec=sc;if(sc)body+='<div class="wk-sec">'+esc(sc)+'</div>';}body+=wkExHTML(en,ei);});
   body+='<button class="btn ghost" style="margin:4px 0 14px" onclick="wkAddFreeEx()">＋ Add exercise</button>';
   body+='<div onclick="wkSessionNote()" style="border:1px dashed var(--border);border-radius:12px;padding:11px 13px;margin:0 0 10px;cursor:pointer;font-size:13px;line-height:1.45">'+(WK.note?('<b>'+eicon('note')+' Session note</b><div style="margin-top:3px">'+esc(WK.note)+'</div>'):'<span class="muted">'+eicon('note')+' Add a note for this whole session…</span>')+'</div>';
-  body+='<div class="cm-st" style="margin-bottom:10px"><div class="k">Session so far</div><div class="v">'+t.sets+' set'+(t.sets===1?'':'s')+' · '+round(t.vol).toLocaleString()+' kg</div><div class="d">'+t.done+'/'+t.all+' ticked done · '+t.pct+'%</div></div>';
-  body+='<button class="btn" onclick="wkFinish()">✓ Save session</button>';
+  body+='<div class="cm-st" style="margin-bottom:10px"><div class="k">Session so far</div><div class="v">'+t.sets+' set'+(t.sets===1?'':'s')+' · '+round(t.vol).toLocaleString()+' kg</div><div class="d">'+t.sets+' of '+t.all+' sets logged · '+t.pct+'%</div></div>';
+  body+='<button class="btn" onclick="wkFinish()">'+(WK.editId?'✓ Save changes':'✓ Save session')+'</button>';
   body+='<button class="btn ghost" style="margin-top:8px" onclick="wkPushToClient()">'+eicon('phone')+' Push to '+esc((CUR.name||'client').split(' ')[0])+'’s app — they start it live</button>';
   body+='<button class="btn ghost" style="margin-top:8px" onclick="wkQuickOpen()">✓ Mark done with a note (no set logging)</button>';
   body+='<button class="btn ghost" style="margin-top:8px" onclick="wkCancel()">'+eicon('trash')+' Discard session</button></div>';
@@ -1340,17 +1581,21 @@ function wkQuickOpen(){
 }
 function wkQuickSave(){
   if(!WK)return;
+  if(WK_SAVING){toast('Still saving…');return;}
   var note=((document.getElementById('wk-qnote')||{}).value||'').trim();
   if(!note){toast('Add a quick note of what they did',true);var t=document.getElementById('wk-qnote');if(t)t.focus();return;}
-  var log={id:uid(),client_id:CUR.id,date:WK.date,day_id:WK.day_id||'',day_name:WK.day_name||'Workout',
+  if(WK.entries.some(wkEntryLogged)){WK.note=note;wkFinish();return;}   // sets are logged on this session: keep them and save the note with them
+  var wk=WK,cid=CUR.id;
+  var log={id:wk.editId||wk.sid||(wk.sid=uid()),client_id:cid,date:wk.date,day_id:wk.day_id||'',day_name:wk.day_name||'Workout',
     entries:[],summary:{mode:'description',description:note,totalSets:0,totalReps:0,volume:0,exercises:[],loggedBy:(ME.name||'Coach'),by:'coach'},
     completion:100,duration_sec:0,done:true};
-  toast('Saving…');
+  if(wk.editId&&wk.created_at)log.created_at=wk.created_at;
+  WK_SAVING=true;toast('Saving…');
   api('saveWorkoutLog',{log:log}).then(function(){
-    var c=cur();c.workouts=c.workouts||[];c.workouts.unshift(log);
-    wkClearSaved(CUR.id);WK=null;CTAB='activity';renderClient();
+    WK_SAVING=false;wkCachePut(cid,log);
+    wkClearSaved(cid);if(WK===wk)WK=null;if(CUR&&CUR.id===cid){CTAB='activity';renderClient();}
     toast('Marked done ✓');
-  }).catch(function(e){toast((e&&e.message)||'Could not save',true);});
+  }).catch(function(e){WK_SAVING=false;toast('Not saved: '+((e&&e.message)||'no connection')+'. Tap Save again.',true);});
 }
 /* ═══════════════ REP COACH — auto rep counter + tempo pacer ═══════════════
    Two modes on one screen (default = Pace/audio-led; Auto = propped camera, beta).
@@ -1742,7 +1987,7 @@ function wkSessionNote(){
   uiPrompt({title:'Session note',label:'An overall note for this whole session',multiline:true,ok:'Save',placeholder:'e.g. Great energy today — pushed hard on the compounds, bumped squat 5 kg.',value:WK.note||''}).then(function(v){if(v==null)return;WK.note=(v||'').trim();wkRender();});
 }
 function wkAddFreeEx(quiet){if(!WK)return;var tr=WK_DEFAULT_TRACK.slice();var s={done:false,t:{}};tr.forEach(function(v){s[v]='';});WK.entries.push({name:'',origName:'',exId:'',alts:[],track:tr,note:'',comment:'',target:'',sec:'',brand:'',equipment:'',showInfo:false,lib:{video:'',howto:'',mistakes:'',cues:'',breathing:''},sets:[s]});if(!quiet)wkRender();}
-function wkCancel(){if(WK&&wkTotals().sets>0&&!confirm('Discard this session? Your logged progress will be deleted.'))return;wkClearSaved(CUR&&CUR.id);WK=null;renderClient();}
+function wkCancel(){if(WK&&wkTotals().sets>0&&!confirm(WK.editId?'Discard your changes? The saved session stays as it was.':'Discard this session? Your logged progress will be deleted.'))return;wkClearSaved(CUR&&CUR.id);WK=null;renderClient();}
 /* Push the current workout to the client's app — they get a pop-up (any screen) to start it live, pre-filled with what the coach set. */
 function wkPushToClient(){
   if(!WK||!CUR)return;
@@ -1759,33 +2004,25 @@ function wkPushToClient(){
 }
 function wkFinish(){
   if(!WK)return;
-  var entries=WK.entries.filter(function(en){
-    if((en.name||'').trim())return true;
-    return (en.sets||[]).some(function(s){return s.done||(en.track||[]).some(function(v){return String(s[v]||'').trim()!=='';});});
+  if(WK_SAVING){toast('Still saving…');return;}
+  var has=WK.entries.some(function(en){return (en.name||'').trim()||wkEntryLogged(en);});
+  if(!has){toast('Add at least one exercise or set first',true);return;}
+  var wk=WK,cid=CUR.id,start=WK_START;
+  WK_SAVING=true;toast('Saving…');
+  wkSaveCheck(wk,cid).then(function(){
+    var b=wkBuildLog(wk,cid,start);
+    return api('saveWorkoutLog',{log:b.log}).then(function(){return b;});
+  }).then(function(b){
+    WK_SAVING=false;
+    wkCachePut(cid,b.log);wkClearSaved(cid);
+    if(WK===wk)WK=null;
+    if(CUR&&CUR.id===cid){CTAB='activity';renderClient();}
+    toast((wk.editId?'Session updated ✓ ':'Workout logged ✓ ')+b.totalSets+' set'+(b.totalSets===1?'':'s')+' · '+round(b.volume).toLocaleString()+' kg');
+  }).catch(function(e){
+    WK_SAVING=false;
+    try{if(WK===wk){wkPersist();wkRender();}}catch(_){}
+    toast('Not saved: '+((e&&e.message)||'no connection')+'. Your session is kept on this phone. Tap Save again.',true);
   });
-  if(!entries.length){toast('Add at least one exercise or set first',true);return;}
-  var totalSets=0,totalReps=0,volume=0,exs=[];
-  entries.forEach(function(en){
-    var best=0,evol=0,esets=0,ereps=0;
-    (en.sets||[]).forEach(function(s){
-      var any=(en.track||['reps','weight']).some(function(v){return String(s[v]||'').trim()!=='';});
-      if(s.done||any){totalSets++;esets++;var r=num(s.reps),w=num(s.weight);totalReps+=r;ereps+=r;var sv=w?w*r:r;volume+=w?w*r:0;evol+=sv;if(w&&r)best=Math.max(best,est1RM(w,r));}
-    });
-    exs.push({name:en.name||'Exercise',brand:en.brand||'',equipment:en.equipment||'',est1rm:best||0,vol:Math.round(evol),sets:esets,reps:ereps});
-  });
-  var all=0,dn=0;entries.forEach(function(en){(en.sets||[]).forEach(function(s){all++;if(s.done)dn++;});});
-  var completion=all?Math.round(dn/all*100):0;
-  var log={id:uid(),client_id:CUR.id,date:WK.date,day_id:WK.day_id||'',day_name:WK.day_name||'Workout',
-    entries:entries.map(function(en){return {name:en.name||'Exercise',exId:en.exId||'',origName:en.origName||en.name||'',brand:en.brand||'',equipment:en.equipment||'',track:en.track,note:en.note||'',comment:en.comment||'',sec:en.sec||'',
-      sets:en.sets.map(function(s){var o={done:!!s.done};(en.track||[]).forEach(function(v){o[v]=s[v]||'';});return o;})};}),
-    summary:{totalSets:totalSets,totalReps:totalReps,volume:Math.round(volume),exercises:exs,note:(WK.note||''),loggedBy:(ME.name||'Coach'),by:'coach'},
-    completion:completion,duration_sec:Math.max(0,Math.round((Date.now()-WK_START)/1000)),done:completion>=100};
-  toast('Saving…');
-  api('saveWorkoutLog',{log:log}).then(function(){
-    var c=cur();c.workouts=c.workouts||[];c.workouts.unshift(log);
-    wkClearSaved(CUR.id);WK=null;CTAB='activity';renderClient();
-    toast('Workout logged ✓ '+totalSets+' set'+(totalSets===1?'':'s')+' · '+round(volume).toLocaleString()+' kg');
-  }).catch(function(e){toast((e&&e.message)||'Could not save',true);});
 }
 
 /* ========================= CHAT ========================= */
