@@ -8599,7 +8599,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-04zj';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-04zk';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -9727,11 +9727,18 @@ function uNorm(u){return String(u||'').toLowerCase().trim();}
 function uKind(u){u=uNorm(u);if(U_MASS[u]!=null)return 'mass';if(U_VOL[u]!=null)return 'vol';return 'other';}
 function uBaseAmt(food){return ilParseGrams(food&&food.units);}
 function uBaseKind(food){const u=uNorm(food&&food.units);if(/ml|milli|litre|liter/.test(u)||/\bl\b/.test(u))return 'vol';if(/kg|gram|\bg\b|\boz\b|\blb\b/.test(u))return 'mass';return 'other';}
+/* zk: a food listed as a counted serving with its weight in brackets ("1 slice (~43 g)", "Scoop (30g)", "Bar (90 grams)")
+   gets that serving as a unit of its own, so "2 slices" can be picked instead of typing grams. Names that are already
+   weight / volume units (cup, tbsp …) are left to the conversion tables. */
+function uLabelAlt(food){try{const m=String((food&&food.units)||'').match(/^\s*(?:1\s+)?([a-z][a-z .\-]*?)\s*\(\s*(?:~|approx\.?\s*)?([\d.]+)\s*(?:g|gm|gms|gram|grams|ml)\s*\)\s*$/i);
+  if(!m)return null;const u=m[1].trim().toLowerCase(),g=parseFloat(m[2]);
+  if(!u||!(g>0)||u==='number'||uKind(u)!=='other')return null;return {u:u,g:g};}catch(e){return null;}}
 function uAlts(food){return Array.isArray(food&&food.altUnits)?food.altUnits.filter(a=>a&&a.u&&+a.g>0):[];}
 function uToGrams(qty,unit,food){qty=+qty||0;const k=uKind(unit);
   if(k==='mass')return qty*U_MASS[uNorm(unit)];
   if(k==='vol'){const d=(+((food&&food.gPerMl))||1);return qty*U_VOL[uNorm(unit)]*d;}
   const alt=uAlts(food).find(a=>uNorm(a.u)===uNorm(unit));if(alt)return qty*(+alt.g);
+  const la=uLabelAlt(food);if(la&&la.u===uNorm(unit))return qty*la.g;   // zk: the food's own counted serving ("slice", "scoop"), offered in the Add food sheet
   return null;}
 function uPerGram(food){const baseG=uUnitGrams(food&&food.units,food);if(!(baseG>0))return null;   // base grams for "100 g", "250 ml", bare "oz"/"cup", or an alt unit
   return {p:(+food.p||0)/baseG,c:(+food.carb||0)/baseG,f:(+food.f||0)/baseG,cal:(+food.cal||0)/baseG};}
@@ -17175,6 +17182,19 @@ function uiPrompt(o){o=o||{};return new Promise(function(resolve){
   inp.addEventListener('keydown',function(e){if(e.key==='Enter'&&!ml){e.preventDefault();done(inp.value);}else if(e.key==='Escape'){done(null);}});
   setTimeout(function(){try{inp.focus();}catch(e){}},50);
 });}
+/* a two-button question in the same box as uiPrompt. Resolves 'a' (red button), 'b' (plain button) or null (tapped outside). */
+function uiChoice(o){o=o||{};return new Promise(function(resolve){
+  var old=document.getElementById('ui-prompt');if(old)old.remove();
+  var ov=document.createElement('div');ov.id='ui-prompt';ov.className='uip-ov';
+  ov.innerHTML='<div class="uip-box"><div class="uip-ttl">'+esc(o.title||'Check')+'</div>'+
+    '<div class="uip-lab" style="font-size:13.5px;margin:0 0 14px">'+esc(o.msg||'')+'</div>'+
+    '<div class="uip-btns" style="flex-wrap:wrap"><button class="uip-cancel" type="button">'+esc(o.b||'Cancel')+'</button><button class="uip-ok" type="button">'+esc(o.a||'OK')+'</button></div></div>';
+  document.body.appendChild(ov);
+  function done(val){try{ov.remove();}catch(e){}resolve(val);}
+  ov.querySelector('.uip-cancel').onclick=function(){done('b');};
+  ov.querySelector('.uip-ok').onclick=function(){done('a');};
+  ov.addEventListener('click',function(e){if(e.target===ov)done(null);});
+});}
 function wkoTopbarHTML(){
   const n=WKO.entries.length;const idx=Math.min(WKO_IDX,n);const pct=n?Math.round(idx/n*100):0;
   return '<div class="wko-top2">'+
@@ -21753,13 +21773,32 @@ function addSheetTab(tab){
     try{foodAddJournal(ADDSHEET_MEAL,tab==='desc'?'desc':'none');}catch(e){}   // merged "Photo / describe" tab: show the capture without auto-opening the camera or keyboard
   }
 }
-function addSheetAdd(){
+/* zk: catches the two entry slips found in the food logs: a count typed into a grams box ("1 g" of bread, "0.5 g" of peanut
+   butter) and a weight typed into a servings box ("100 serves"). Returns a question to ask, or null when the amount looks fine. */
+function logAmountWarn(f,qty,unit){try{
+  const u=uNorm(unit),gramLike=/^(g|gm|gms|gram|grams|ml|mls)$/.test(u);if(!(qty>0))return null;
+  const kc=Math.round(uMacros(f,qty,unit).cal||0);
+  if(gramLike&&qty<5){
+    const la=uAlts(f)[0]||logSheetAlt(f)||null;
+    if(la&&uToGrams(1,la.u,f)!=null){const g=round(qty*(+la.g),0);
+      return {title:'Only '+qty+' '+unit+'?',msg:qty+' '+unit+' of '+f.name+' is about '+kc+' kcal. One '+la.u+' is about '+round(+la.g,0)+' g. If you had '+qty+' of those, tap the red button.',a:'Use '+qty+' × '+la.u+' ('+g+' g)',b:'Keep '+qty+' '+unit,fix:{qty:qty,unit:la.u}};}
+    return {title:'Only '+qty+' '+unit+'?',msg:qty+' '+unit+' of '+f.name+' is about '+kc+' kcal. This box is in '+(u.charAt(0)==='m'?'millilitres':'grams')+', so enter the '+(u.charAt(0)==='m'?'amount you drank':'weight you ate')+'.',a:'Change amount',b:'Keep '+qty+' '+unit};
+  }
+  if(!gramLike&&qty>=10&&kc>2000)return {title:'Check the amount',msg:qty+' × '+unit+' of '+f.name+' is about '+kc.toLocaleString()+' kcal. If you meant grams, change the unit to g.',a:'Change amount',b:'Keep it'};
+}catch(e){}return null;}
+function addSheetAdd(sure){
   const key='as';
   const mealNm=ADDSHEET_MEAL||'Extra';
   /* relaxed: adding tracked ingredients to a meal that also has a photo is fine (macros already sum both) */
   const f=LOG_PICK[key]||null;
   if(!f){toast('Search and pick a food first',true);try{$('logadd-as').focus();}catch(e){}return;}
   const qty=Number(($('logqty-'+key)||{}).value)||1;const unit=(($('logunit-'+key)||{}).value)||f.units;
+  if(sure!==true){const w=logAmountWarn(f,qty,unit);
+    if(w){uiChoice(w).then(function(r){
+        if(r==='b'){addSheetAdd(true);return;}
+        if(r==='a'&&w.fix){try{$('logqty-as').value=w.fix.qty;$('logunit-as').value=w.fix.unit;logUnitChange('as');}catch(e){}addSheetAdd(true);return;}
+        try{const qi=$('logqty-as');qi.focus();qi.select();}catch(e){}});
+      return;}}
   const pref=clientDiet();if(pref&&!dietAllows(pref,f))toast(''+f.name+' is off your '+pref+' plan — added anyway',true);
   const it=uApplyUnit(f,qty,unit);it.name=f.name;it.cat=f.cat;it.meal=ADDSHEET_MEAL||'Extra';
   DAYLOG.items=DAYLOG.items||[];DAYLOG.items.push(it);LOG_PICK[key]=null;
@@ -21790,14 +21829,17 @@ function logAcInput(key){
 }
 let LOG_PICK={};
 /* "165 kcal / 100 g" — calories for the food's default serving, shown on the add-sheet result rows */
-function asRowBasis(f){try{const d=logDefaultServing(f);const m=uMacros(f,d.qty,d.unit);const u=String(d.unit||'');
+function asRowBasis(f){try{const d=logSheetServing(f);const m=uMacros(f,d.qty,d.unit);const u=String(d.unit||'');
   return Math.round(m.cal)+' kcal / '+((d.qty===1&&!/^(g|ml|oz)$/i.test(u))?u:(d.qty+' '+u));}catch(e){return Math.round((f&&f.cal)||0)+' kcal';}}
 function logDefaultServing(f){const serveG=ilParseGrams(f&&f.serve)||ilParseGrams(f&&f.units);const bk=uBaseKind(f);
   const bare=!ilParseGrams(f&&f.serve)&&/^(g|ml|gram|grams|millilit)/i.test(String((f&&f.units)||'').trim());   // food listed per bare gram/ml → start at a sensible 100, never "1 g"
   if(uPerGram(f)&&serveG>0)return {unit:(bk==='vol'?'ml':'g'),qty:(bare?100:serveG)};
   const alts=uAlts(f);if(alts.length)return {unit:alts[0].u,qty:1};
   return {unit:(uUnitOptions(f)[0]||(f&&f.units)||'serving'),qty:1};}
-function logFillUnits(key,f,keepQty){const sel=$('logunit-'+key);if(!sel||!f)return;const units=uUnitOptions(f);const def=logDefaultServing(f);
+/* zk, Add food sheet only: a food listed as "1 slice (~43 g)" offers "slice" as a unit and starts at 1 slice, not 43 g */
+function logSheetAlt(f){try{const la=uLabelAlt(f);return (la&&uPerGram(f)&&!uAlts(f).some(a=>uNorm(a.u)===la.u))?la:null;}catch(e){return null;}}
+function logSheetServing(f){const la=(!ilParseGrams(f&&f.serve))?logSheetAlt(f):null;return la?{unit:la.u,qty:1}:logDefaultServing(f);}
+function logFillUnits(key,f,keepQty){const sel=$('logunit-'+key);if(!sel||!f)return;const units=uUnitOptions(f);const _la=logSheetAlt(f);if(_la)units.push(_la.u);const def=logSheetServing(f);
   sel.innerHTML=units.map(u=>'<option value="'+esc(u)+'"'+(uNorm(u)===uNorm(def.unit)?' selected':'')+'>'+esc(u)+'</option>').join('');
   if(!keepQty){const qi=$('logqty-'+key);if(qi)qi.value=def.qty;}}
 function logUnitChange(key){if(key==='as'){try{asSelSync();}catch(e){}}const f=LOG_PICK[key]||findIngByLabel((($('logadd-'+key)||{}).value)||'');const el=$('logmac-'+key);
@@ -24334,7 +24376,7 @@ const GUIDES=[
   tip:'Tick as you eat. It takes a few seconds and keeps your numbers honest.'},
  {key:'addfood',sec:'nutrition',group:'Nutrition',icon:'➕',title:'Adding a food',where:'Nutrition, then Add food under a meal.',img:'addfood',
   what:'Log something that is not on your plan.',
-  how:['Tap Add food under the meal you ate it with.','Search food: type the food, pick it and set the amount.','Photo / describe: for a mixed meal, take a photo or write what you ate. The guide on that screen shows how to get an accurate estimate.','Tap Add to save it to that meal.']},
+  how:['Tap Add food under the meal you ate it with.','Search food: type the food, pick it and set the amount.','Check the unit beside the amount. Pick slice, scoop or another serving when the food has one, or g and type the weight in grams.','Photo / describe: for a mixed meal, take a photo or write what you ate. The guide on that screen shows how to get an accurate estimate.','Tap Add to save it to that meal.']},
  {key:'recipes',sec:'nutrition',group:'Nutrition',icon:'📖',title:'Recipes',where:'Nutrition, then Recipes.',img:'recipes',
   what:'Recipe cards you can cook from.',
   how:['Use All, Vegetarian and Non-veg at the top to filter the cards.','Tap a card to open the recipe.','Add your own recipe sits below the list.']},
