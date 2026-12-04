@@ -8590,7 +8590,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-04yy';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-04yz';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -21503,6 +21503,7 @@ async function renderActivity(){
     ev.push({type:'log',pk:dt,cid:l.client_id,name:nm[l.client_id]||'Client',ms:actMs(l.updated_at,dt),date:dt,time:actTimeFrom('',l.updated_at),items,kcal:Math.round(tot.cal),count:items.length});});
   (cks||[]).forEach(c=>{if(c.kind==='booking')return;const dt=String(c.date||'').slice(0,10);if(dt<from)return;
     ev.push({type:'checkin',pk:c.id,cid:c.client_id,name:nm[c.client_id]||'Client',ms:actMs(c.created_at,dt),date:dt,time:actTimeFrom('',c.created_at),checkin:c});});
+  try{((await DB.listCallLogs())||[]).forEach(r=>{if(!r.client_id||!ciIsCheckinCall(r))return;const c=ciCallToCheckin(r);if(c.date<from||c.date>today)return;ev.push({type:'checkin',pk:c.id,cid:r.client_id,name:nm[r.client_id]||r.client_name||'Client',ms:actMs(r.call_at,c.date),date:c.date,time:actTimeFrom('',r.call_at),checkin:c});});}catch(e){}
   ACT_WKS=wks||[];   // keep every workout log around so the detail view can compare a session to the client's history
   try{wkGearHarvest(ACT_WKS);}catch(e){}   // ambient auto-promote: client/coach-logged custom gear → shared picker list
   (wks||[]).forEach(w=>{const dt=String(w.date||'').slice(0,10);if(dt<from)return;
@@ -21530,7 +21531,7 @@ function actItemHTML(e){
   const av='<span class="act-av '+avCls+'">'+esc(ini)+'</span>';
   const verb=e.type==='journal'?''+eicon('camera')+' posted a food journal'
     :e.type==='log'?(''+eicon('fork')+' logged '+e.count+' item'+(e.count===1?'':'s')+' · '+e.kcal+' kcal')
-    :e.type==='checkin'?''+eicon('note')+' submitted a weekly check-in'
+    :e.type==='checkin'?((e.checkin&&e.checkin.source==='call')?(''+eicon('phone')+(e.checkin.medium==='message'?' check-in by message':' check-in call')+(e.checkin.handled_by?' with '+esc(e.checkin.handled_by):'')):''+eicon('note')+' submitted a weekly check-in')
     :e.type==='workout'?(''+eicon('dumbbell')+' logged a workout'+(e.workout&&e.workout.day_name?' · '+esc(e.workout.day_name):'')):'did something';
   const head='<div class="act-head">'+av+'<span class="act-name" onclick="closeActivity();editClient(\''+e.cid+'\')" title="Open '+esc(e.name)+'">'+esc(e.name)+'</span>'+
     '<span class="act-verb">'+verb+'</span><span style="flex:1"></span>'+(e.time?'<span class="act-time">'+esc(e.time)+'</span>':'')+'</div>';
@@ -21539,6 +21540,10 @@ function actItemHTML(e){
     body='<div class="act-body">'+(e.photo?'<a href="'+e.photo+'" target="_blank" rel="noopener" class="act-photo"><img src="'+e.photo+'" alt="meal photo"></a>':'')+
       '<div class="act-desc">'+(esc(e.desc)||'<span style="color:var(--muted)">No description</span>')+'</div></div>'+
       (e.nutri?'<div class="act-nutri">'+jrNutriCardHTML(e.nutri)+'</div>':'');
+  }else if(e.type==='checkin'&&e.checkin&&e.checkin.source==='call'){
+    const c=e.checkin;const ln=(k,v)=>v?'<div class="small" style="overflow-wrap:anywhere"><b style="color:var(--text)">'+k+':</b> '+esc(v)+'</div>':'';
+    body='<div class="act-body"><div style="display:flex;flex-wrap:wrap"><span class="pill" style="margin:0 6px 6px 0">'+esc(c.call_type||'Check-in call')+'</span><span class="pill" style="margin:0 6px 6px 0">from call log</span></div>'+
+      ln('Outcome',c.outcome)+ln('Purpose',c.purpose)+ln('Next actions',c.actions)+'</div>';
   }else if(e.type==='checkin'){
     const c=e.checkin||{};const chip=(k,v)=>v!=null&&v!==''?'<span class="pill" style="margin:0 6px 6px 0">'+k+': <b>'+esc(v)+'</b></span>':'';
     const wt=(c.low_weight!=null||c.high_weight!=null)?((c.low_weight!=null?round(c.low_weight,1):'?')+'–'+(c.high_weight!=null?round(c.high_weight,1):'?')+' kg'):'';
@@ -23528,10 +23533,12 @@ async function renderCheckins(){
   const forms=list.filter(x=>x.kind!=='booking');const booked=list.filter(x=>x.kind==='booking').length;
   CI_LIST=forms;
   const bp=$('ci-booked-pill');if(bp){bp.textContent=booked?booked+' call'+(booked===1?'':'s')+' booked':'no calls booked yet';bp.className='pill '+(booked?'good':'muted');}
-  $('ci-count').textContent=forms.length+(forms.length===1?' check-in':' check-ins');
+  let myCalls=[];try{myCalls=await ciMyCalls();}catch(e){myCalls=[];}
+  const nAll=forms.length+myCalls.length;
+  $('ci-count').textContent=nAll+(nAll===1?' check-in':' check-ins');
   try{await ciLoadQuestions();}catch(e){}
   $('ci-graphs').innerHTML=ciGraphsHTML(forms);
-  $('ci-history').innerHTML=ciHistoryHTML(forms,true);
+  $('ci-history').innerHTML=ciHistoryHTML(forms.concat(myCalls).sort(function(a,b){return String(b.date||'').slice(0,10).localeCompare(String(a.date||'').slice(0,10));}),true);
   try{await ciRenderRewardPromo();}catch(e){}
   try{ciRenderBookReward(list,forms);}catch(e){}
 }
@@ -24097,8 +24104,32 @@ function lineChartSVG(series,opts){
   return '<div style="overflow-x:auto;-webkit-overflow-scrolling:touch"><svg width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" style="display:block;height:auto;max-width:'+(narrow?'100%':'none')+'"><defs>'+defs+'</defs>'+grid+tgt+body+xlabels+'</svg></div>'+(legend?'<div style="margin-top:6px;display:flex;flex-wrap:wrap">'+legend+'</div>':'');
 }
 /* ── Admin-only: treat check-in CALL LOGS as check-ins so both show in the check-in section ── */
-function ciIsCheckinCall(r){var t=(r&&r.call_type||'').toLowerCase();return t.indexOf('check-in')>=0||t.indexOf('checkin')>=0;}
-function ciCallToCheckin(r){var d=String(r.call_at||r.created_at||'').slice(0,10);return {id:'call:'+r.id,client_id:r.client_id,kind:'checkin',source:'call',date:d,call_type:r.call_type||'Check-in',medium:r.medium||'',handled_by:r.handled_by||r.logged_by||'',outcome:r.outcome||'',purpose:r.purpose||'',actions:r.actions||'',challenges:r.purpose||'',other:r.outcome||''};}
+function ciLocalDay(v){try{var d=new Date(v);if(isNaN(d))return String(v||'').slice(0,10);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}catch(e){return String(v||'').slice(0,10);}}
+function ciCallTypeIsCheckin(r){var t=(r&&r.call_type||'').toLowerCase();return t.indexOf('check-in')>=0||t.indexOf('checkin')>=0;}
+function ciCallReached(r){var a=String((r&&r.answered)||'').toLowerCase();return a==='yes'||a==='replied';}
+function ciIsCheckinCall(r){return ciCallTypeIsCheckin(r)&&ciCallReached(r);}
+function ciIsCheckinAttempt(r){return ciCallTypeIsCheckin(r)&&!ciCallReached(r);}
+/* CLIENT side: the date and kind of their own check-in calls, nothing else. The coach's notes are never fetched
+   (server function dp_my_checkin_calls returns call_at + medium only) and never copied into the record below. */
+async function ciMyCalls(){
+  var rows=[];
+  try{
+    if(typeof SESSION==='undefined'||!SESSION||!SESSION.id)return [];
+    if(DB.mode==='api'&&!(typeof ADMIN_OK!=='undefined'&&ADMIN_OK)){
+      var r=await fetch(SUPABASE_URL+'/rest/v1/rpc/dp_my_checkin_calls',{method:'POST',headers:{'Content-Type':'application/json','apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+SUPABASE_ANON_KEY},body:JSON.stringify({p_token:DB.token})});
+      if(r.ok)rows=await r.json();
+    }else{
+      rows=((await DB.listCallLogs())||[]).filter(function(x){return x.client_id===SESSION.id&&ciIsCheckinCall(x);});
+    }
+  }catch(e){rows=[];}
+  return (Array.isArray(rows)?rows:[]).map(function(x){return {source:'callc',kind:'checkin',date:ciLocalDay(x.call_at),medium:String(x.medium||'phone')};}).filter(function(x){return /^\d{4}-\d{2}-\d{2}$/.test(x.date);});
+}
+function ciCallClientCardHTML(f){
+  var m=({meet:'Video call',message:'Message',phone:'Phone call'})[f.medium]||'Phone call';
+  return '<div class="issue ci-callc" style="border-left-color:#111111"><div class="top"><span class="who">'+esc(fmtDate(String(f.date||'').slice(0,10)))+'</span><span class="pill">'+eicon(f.medium==='message'?'chat':'phone')+' '+m+'</span></div>'+
+    '<div style="font-weight:700;margin-top:6px;overflow-wrap:anywhere">'+(f.medium==='message'?'Check-in with your coach':'Check-in call with your coach')+'</div></div>';
+}
+function ciCallToCheckin(r){var d=ciLocalDay(r.call_at||r.created_at);return {id:'call:'+r.id,client_id:r.client_id,kind:'checkin',source:'call',date:d,call_type:r.call_type||'Check-in',medium:r.medium||'',handled_by:r.handled_by||r.logged_by||'',outcome:r.outcome||'',purpose:r.purpose||'',actions:r.actions||'',challenges:r.purpose||'',other:r.outcome||''};}
 function ciCallCardHTML(f){
   var body=[['Outcome',f.outcome],['Purpose',f.purpose],['Next actions',f.actions]].filter(function(x){return x[1]&&String(x[1]).trim();}).map(function(x){return '<div class="small"><b style="color:var(--text)">'+esc(x[0])+':</b> '+esc(x[1])+'</div>';}).join('');
   return '<div class="issue" style="border-left-color:var(--gold,#B07A0C)"><div class="top"><span class="who">'+esc(fmtDate(String(f.date||'').slice(0,10)))+'</span>'+
@@ -24112,6 +24143,7 @@ function ciCallCardHTML(f){
 function ciHistoryHTML(forms,allowDelete){
   if(!forms.length)return '<div class="empty">No check-ins yet.</div>';
   return forms.map(f=>{
+    if(f&&f.source==='callc')return ciCallClientCardHTML(f);
     if(f&&f.source==='call')return ciCallCardHTML(f);
     const photos=(f.photos||[]).map((p,pi)=>'<img src="'+p+'" onclick="ciOpenCompare(\''+f.id+'\')" style="width:70px;height:70px;object-fit:cover;border-radius:8px;border:1px solid var(--border);cursor:pointer">').join('');
     const kv=(k,v)=>v?('<div style="min-width:120px"><div class="funit">'+esc(k)+'</div><div style="font-weight:700">'+esc(v)+'</div></div>'):'';
@@ -24235,16 +24267,17 @@ async function renderCiAdmin(){
   try{[clients,all,calls]=await Promise.all([DB.listClients(),DB.listCheckins(null,from,to),DB.listCallLogs().catch(()=>[])]);}catch(e){host.innerHTML='<div class="empty">Could not load check-ins.</div>';return;}
   const callChk=(calls||[]).filter(ciIsCheckinCall).map(ciCallToCheckin).filter(function(r){return r.client_id&&(!from||r.date>=from)&&(!to||r.date<=to);});
   const merged=(all||[]).concat(callChk);
+  const tries={};(calls||[]).filter(ciIsCheckinAttempt).forEach(function(r){var d=ciLocalDay(r.call_at||r.created_at);if(!r.client_id||(from&&d<from)||(to&&d>to))return;tries[r.client_id]=(tries[r.client_id]||0)+1;});
   CI_ADMIN_ROWS=merged;
   const byClient={};merged.forEach(x=>{(byClient[x.client_id]=byClient[x.client_id]||[]).push(x);});
   const rows=(clients||[]).map(c=>{const list=byClient[c.id]||[];const forms=list.filter(x=>x.kind!=='booking');const callForms=forms.filter(x=>x.source==='call').length;const booked=list.filter(x=>x.kind==='booking').length;
     const last=forms.length?forms.slice().sort((a,b)=>a.date<b.date?1:-1)[0].date:null;
-    return {id:c.id,name:c.name||c.email,email:c.email,forms:forms.length,callForms:callForms,booked,last};});
+    return {id:c.id,name:c.name||c.email,email:c.email,forms:forms.length,callForms:callForms,tries:tries[c.id]||0,booked,last};});
   const totF=rows.reduce((a,r)=>a+r.forms,0),totB=rows.reduce((a,r)=>a+r.booked,0);
   host.innerHTML='<div class="macro-grid" style="margin-bottom:12px">'+macroCard('Clients','k',rows.length,'')+macroCard('Forms filled','p',totF,'')+macroCard('Calls booked','c',totB,'')+macroCard('In range','f',merged.length,'records')+'</div>'+
     '<div class="tbl-scroll"><table class="itbl"><thead><tr><th style="text-align:left">Client</th><th>Forms filled</th><th>Calls booked</th><th style="text-align:left">Last check-in</th><th style="text-align:left"></th></tr></thead><tbody>'+
     rows.sort((a,b)=>b.forms-a.forms).map(r=>'<tr><td class="fname" style="text-align:left">'+esc(r.name)+'<div class="funit">'+esc(r.email)+'</div></td>'+
-      '<td class="tnum">'+r.forms+(r.callForms?'<div class="funit">incl. '+r.callForms+' from calls</div>':'')+'</td><td class="tnum">'+r.booked+'</td>'+
+      '<td class="tnum">'+r.forms+(r.callForms?'<div class="funit">incl. '+r.callForms+' from calls</div>':'')+(r.tries?'<div class="funit">'+r.tries+' call'+(r.tries===1?'':'s')+' not answered</div>':'')+'</td><td class="tnum">'+r.booked+'</td>'+
       '<td style="text-align:left">'+(r.last?'<span class="pill">'+esc(fmtDate(r.last))+'</span>':'<span class="funit">never</span>')+'</td>'+
       '<td style="text-align:left;white-space:nowrap"><button class="btn-sm solid" onclick="ciOpenManual(\''+r.id+'\',\''+esc(r.name).replace(/'/g,"\\'")+'\')" title="Log a check-in / call for this client">📝 Log</button> <button class="btn-sm" onclick="ciAdminLogs(\''+r.id+'\',\''+esc(r.name).replace(/'/g,"\\'")+'\')"'+(r.forms?'':' disabled style="opacity:.5"')+'>View logs</button></td></tr>').join('')+
     '</tbody></table></div>';
@@ -32680,6 +32713,7 @@ async function edRenderActivityAdmin(){
   (jr||[]).forEach(j=>{const dt=String(j.date||'').slice(0,10);if(dt<from)return;ev.push({type:'journal',pk:j.id,cid:cid,name:name,ms:actMs(j.created_at,dt),date:dt,time:actTimeFrom(j.time,j.created_at),photo:(jrPhotos(j)[0]||''),desc:j.description||'',nutri:j.nutrition||null});});
   (logs||[]).forEach(l=>{const items=l.items||[];if(!items.length)return;const dt=String(l.log_date||'').slice(0,10);const tot=sumItems(items);ev.push({type:'log',pk:dt,cid:cid,name:name,ms:actMs(l.updated_at,dt),date:dt,time:actTimeFrom('',l.updated_at),items:items,kcal:Math.round(tot.cal),count:items.length});});
   (cks||[]).forEach(c=>{if(c.kind==='booking')return;const dt=String(c.date||'').slice(0,10);if(dt<from)return;ev.push({type:'checkin',pk:c.id,cid:cid,name:name,ms:actMs(c.created_at,dt),date:dt,time:actTimeFrom('',c.created_at),checkin:c});});
+  try{((await DB.listCallLogs())||[]).forEach(r=>{if(r.client_id!==cid||!ciIsCheckinCall(r))return;const c=ciCallToCheckin(r);if(c.date<from||c.date>today)return;ev.push({type:'checkin',pk:c.id,cid:cid,name:name,ms:actMs(r.call_at,c.date),date:c.date,time:actTimeFrom('',r.call_at),checkin:c});});}catch(e){}
   (wks||[]).forEach(w=>{const dt=String(w.date||'').slice(0,10);if(dt<from)return;ev.push({type:'workout',pk:w.id,cid:cid,name:name,ms:actMs(w.created_at,dt),date:dt,time:actTimeFrom('',w.created_at),workout:w});});
   const counts={all:ev.length,journal:ev.filter(e=>e.type==='journal').length,log:ev.filter(e=>e.type==='log').length,workout:ev.filter(e=>e.type==='workout').length,checkin:ev.filter(e=>e.type==='checkin').length};
   let list=ev.filter(e=>ED_ACT_TYPE==='all'||e.type===ED_ACT_TYPE);list.sort((a,b)=>b.ms-a.ms);
@@ -34206,14 +34240,31 @@ async function triageLoad(force){
   var order={red:0,amber:1,green:2};
   rows.sort(function(a,b){var fa=(a.triage&&a.triage.flag),fb=(b.triage&&b.triage.flag);var oa=order[fa]==null?3:order[fa],ob=order[fb]==null?3:order[fb];if(oa!==ob)return oa-ob;return String(b.date||'').localeCompare(String(a.date||''));});
   TRIAGE_ROWS=rows;
+  TRIAGE_CALLS=[];
+  try{var lastForm={};rows.forEach(function(c){lastForm[c.client_id]=String(c.date||'').slice(0,10);});var lastCall={};
+    ((await DB.listCallLogs())||[]).forEach(function(r){if(!r.client_id||!ciIsCheckinCall(r))return;var c=ciCallToCheckin(r);if(c.date<from||c.date>today)return;if(!lastCall[r.client_id]||c.date>lastCall[r.client_id].date)lastCall[r.client_id]=c;});
+    Object.keys(lastCall).forEach(function(k){if(!lastForm[k]||lastCall[k].date>lastForm[k])TRIAGE_CALLS.push(lastCall[k]);});
+    TRIAGE_CALLS.sort(function(a,b){return String(b.date).localeCompare(String(a.date));});
+  }catch(e){TRIAGE_CALLS=[];}
   var counts={red:0,amber:0,green:0};rows.forEach(function(c){var f=c.triage&&c.triage.flag;if(counts[f]!=null)counts[f]++;});
   host.innerHTML=triageBoardHTML(rows,counts);
 }
+var TRIAGE_CALLS=[];
+function triageCallsHTML(){
+  var L=TRIAGE_CALLS||[];if(!L.length)return '';
+  var ln=function(k,v){return v?'<div style="font-size:12.5px;line-height:1.5;margin-top:5px;overflow-wrap:anywhere"><b>'+k+':</b> '+esc(v)+'</div>':'';};
+  return '<div style="font-family:var(--disp);font-weight:800;text-transform:uppercase;letter-spacing:.04em;font-size:13px;color:var(--muted);margin:18px 2px 4px">Checked in by call · '+L.length+'</div>'+
+    '<div class="small" style="color:var(--muted);margin:0 2px 10px">Their latest check-in was a call a coach logged. There is no form to read, so these are not graded.</div>'+
+    L.map(function(c){var name=TRIAGE_NAMES[c.client_id]||c.client_id;
+      return '<div style="border:1px solid var(--border);border-left:4px solid #111111;border-radius:12px;background:var(--card);padding:12px;margin-bottom:10px">'+
+        '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:15px;overflow-wrap:anywhere">'+esc(name)+'</b><span style="font-size:11px;font-weight:800;border-radius:20px;padding:3px 9px;background:var(--border);color:var(--text)">'+eicon('phone')+' Call</span><span style="flex:1"></span><span class="small" style="color:var(--muted)">'+esc(fmtDate(String(c.date||'')))+(c.handled_by?' · '+esc(c.handled_by):'')+'</span></div>'+
+        ln('Outcome',c.outcome)+ln('Purpose',c.purpose)+ln('Next actions',c.actions)+'</div>';}).join('');
+}
 function triageBoardHTML(rows,counts){
-  if(!rows.length)return '<div class="empty" style="padding:24px;text-align:center">No check-ins in the last 60 days.</div>';
+  if(!rows.length)return triageCallsHTML()||'<div class="empty" style="padding:24px;text-align:center">No check-ins in the last 60 days.</div>';
   var sum='<div style="display:flex;gap:8px;margin:4px 0 14px">'+
     [['red','At risk','#e8170d'],['amber','Watch','#b9770a'],['green','On track','#1a9c4e']].map(function(s){return '<div style="flex:1;text-align:center;border:1px solid var(--border);border-radius:12px;padding:8px 4px;background:var(--card)"><b style="display:block;font-size:20px;font-family:var(--disp);color:'+s[2]+'">'+(counts[s[0]]||0)+'</b><span style="font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em">'+s[1]+'</span></div>';}).join('')+'</div>';
-  return sum+rows.map(triageCardHTML).join('');
+  return sum+rows.map(triageCardHTML).join('')+triageCallsHTML();
 }
 function triageCardHTML(c){
   var name=TRIAGE_NAMES[c.client_id]||c.client_id;
