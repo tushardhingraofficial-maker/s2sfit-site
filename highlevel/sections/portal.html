@@ -4186,6 +4186,13 @@ body.gm-has-switch #custom-host{top:var(--gm-h,48px)}
 .exh-badge span{font-size:10px;font-weight:800}
 .exh-badge-u{color:var(--muted);font-weight:600}
 .exh-prdot{display:inline-block;background:rgba(232,23,13,.12);color:var(--red);font-size:9px;font-weight:800;border-radius:10px;padding:1px 6px;margin-left:4px;vertical-align:middle}
+.exh-su{display:flex;align-items:center;gap:10px;padding:9px 2px;border-top:1px solid var(--border)}
+.exh-su>i{flex:none;width:10px;height:10px;border-radius:50%}
+.exh-su-t{flex:1;min-width:0}
+.exh-su-t b{display:block;font-size:13.5px;overflow-wrap:anywhere}
+.exh-su-t span,.exh-su-v span{display:block;font-size:11px;color:var(--muted)}
+.exh-su-v{flex:none;text-align:right}
+.exh-su-v b{display:block;font-size:14px}
 .exh-open{cursor:pointer}
 .tw-exrow.exh-open:active{opacity:.7}
 .tw-exgo{color:var(--muted);font-size:15px;margin-left:7px;font-weight:700}
@@ -8588,7 +8595,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-04zh';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-04zi';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -24239,7 +24246,7 @@ const GUIDES=[
   tip:'If you stopped part-way, the button says Resume workout and picks up where you left off. A workout already logged for a day, by you or by your coach, opens again with its sets filled in so you can update it. It stays one session.'},
  {key:'workout',sec:'training',group:'Training',icon:'⏱️',title:'Logging a workout',where:'Training, then Start workout.',img:'workout',
   what:'Record what you actually lift, set by set.',
-  how:['Each set shows the weight and reps your coach planned. Change them if you did something different, then tap the circle to tick the set done.','Mark all done ticks every set of the exercise. Next moves to the next exercise.','The row of round buttons lets you swap the exercise, add one of your own, see your past performance and leave a comment for your coach.','Form check at the top sends your coach a video of that exercise.','On the last exercise tap Finish & save.'],
+  how:['Each set shows the weight and reps your coach planned. Change them if you did something different, then tap the circle to tick the set done.','Mark all done ticks every set of the exercise. Next moves to the next exercise.','The row of round buttons lets you swap the exercise, add one of your own, see your past performance and leave a comment for your coach.','Tap the exercise name to see its history. If you used more than one machine or brand, each has its own line.','Form check at the top sends your coach a video of that exercise.','On the last exercise tap Finish & save.'],
   tip:'If you forget to finish, the app saves the workout for you after 2 hours.'},
  {key:'cardio',sec:'cardio',group:'Training',icon:'🚶',title:'Cardio and steps',where:'Training, then Cardio.',
   what:'Your cardio plan and your daily step target.',
@@ -28434,7 +28441,11 @@ async function renderTrainingPerf(force){
   const series=keys.map((k,i)=>{const g=ex.setups[k];return {label:(g.equip||'Any')+(g.brand?' · '+g.brand:''),color:WKO_SETUP_COLORS[i%WKO_SETUP_COLORS.length],pts:g.rows.filter(r=>mval(r)>0).map(r=>({date:r.date,value:mval(r)}))};});
   const allPts=[].concat.apply([],series.map(s=>s.pts));
   const byDate={};allPts.forEach(p=>{if(!(p.date in byDate)||(metric==='pace'?p.value<byDate[p.date]:p.value>byDate[p.date]))byDate[p.date]=p.value;});
-  const odates=Object.keys(byDate).sort();const firstV=odates.length?byDate[odates[0]]:null,lastV=odates.length?byDate[odates[odates.length-1]]:null;
+  const odates=Object.keys(byDate).sort();
+  /* Latest and Since 1st stay on one machine / brand (the one used most recently), so a change of machine never reads as a drop */
+  let lsi=-1,lsd='';series.forEach((sr,i)=>{const p=sr.pts[sr.pts.length-1];if(p&&p.date>lsd){lsd=p.date;lsi=i;}});
+  const lser=lsi>=0?series[lsi]:null,multiSu=series.filter(sr=>sr.pts.length).length>1;
+  const firstV=lser?lser.pts[0].value:null,lastV=lser?lser.pts[lser.pts.length-1].value:null;
   const bestV=odates.length?(metric==='pace'?Math.min.apply(null,odates.map(d=>byDate[d])):Math.max.apply(null,odates.map(d=>byDate[d]))):null;
   const delta=(firstV!=null&&lastV!=null)?Math.round((lastV-firstV)*100)/100:0;const dpct=firstV?Math.round(delta/firstV*100):0;
   const better=(metric==='pace')?(delta<0):(delta>0);const worse=(metric==='pace')?(delta>0):(delta<0);
@@ -28448,9 +28459,9 @@ async function renderTrainingPerf(force){
       '<div class="field"><label class="lab">Metric</label>'+metSel+'</div></div>'+
     '<div class="wt-stats" style="margin-top:10px">'+
       '<div class="wt-stat"><div class="k">Sessions</div><div class="v">'+odates.length+'</div></div>'+
-      '<div class="wt-stat"><div class="k">Latest</div><div class="v">'+fmtV(lastV)+'</div></div>'+
+      '<div class="wt-stat"><div class="k">Latest</div><div class="v">'+fmtV(lastV)+'</div>'+((multiSu&&lser)?'<div class="small" style="color:var(--muted);overflow-wrap:anywhere">'+esc(lser.label)+'</div>':'')+'</div>'+
       '<div class="wt-stat"><div class="k">Best</div><div class="v">'+fmtV(bestV)+'</div></div>'+
-      '<div class="wt-stat"><div class="k">Since 1st</div><div class="v" style="color:'+(better?'var(--good)':worse?'var(--red)':'var(--muted)')+'">'+(delta>0?'▲ +':delta<0?'▼ ':'– ')+Math.abs(delta)+(metric==='pace'?' /km':unit)+(dpct?(' ('+(dpct>0?'+':'')+dpct+'%)'):'')+'</div></div>'+
+      '<div class="wt-stat"><div class="k">Since 1st</div><div class="v" style="color:'+(better?'var(--good)':worse?'var(--red)':'var(--muted)')+'">'+(delta>0?'▲ +':delta<0?'▼ ':'– ')+Math.abs(delta)+(metric==='pace'?' /km':unit)+(dpct?(' ('+(dpct>0?'+':'')+dpct+'%)'):'')+'</div>'+(multiSu?'<div class="small" style="color:var(--muted)">on that machine / brand</div>':'')+'</div>'+
     '</div>'+
     '<div class="trend" style="margin-top:12px">'+(allPts.length>=1?lineChartSVG(series,metric==='pace'?{}:{min:0}):'<div class="empty">Not enough data for this metric.</div>')+'</div>'+
     '<div class="small" style="color:var(--muted);margin-top:8px">'+(aerobic?'Pace = duration ÷ distance (min/km) — lower is faster.':'1RM = weight × (1 + (reps+RIR)/30) · 10RM = 1RM ÷ 1.33 · Volume = Σ weight×reps.')+'</div>'+
@@ -28458,7 +28469,7 @@ async function renderTrainingPerf(force){
   host.innerHTML=h;
 }
 /* ═══════════════ PER-EXERCISE HISTORY (tap any exercise → its progress) — client + coach ═══════════════ */
-let EXH=null, EXH_LOGS={};
+let EXH=null, EXH_LOGS={}, EXH_AT={};
 async function openExHistory(name,clientId){
   name=(name||'').trim(); if(!name)return;
   clientId=clientId||(typeof SESSION!=='undefined'&&SESSION&&SESSION.id); if(!clientId)return;
@@ -28467,7 +28478,9 @@ async function openExHistory(name,clientId){
   if(!ov){ov=document.createElement('div');ov.id='exhist-modal';ov.className='exh-overlay';document.body.appendChild(ov);ov.addEventListener('click',function(e){if(e.target===ov)closeExHistory();});}
   ov.innerHTML='<div class="exh-sheet"><button class="exh-x" onclick="closeExHistory()" aria-label="Close">×</button><div id="exhist-body"><div class="empty" style="padding:48px 20px;text-align:center">Loading history… '+eicon('dumbbell')+'</div></div></div>';
   ov.classList.add('open');
-  if(!EXH_LOGS[clientId]){try{EXH_LOGS[clientId]=await DB.listWorkoutLogs(clientId);}catch(e){EXH_LOGS[clientId]=[];}}
+  /* show what is already loaded straight away, then read the saved sessions again so a workout logged since then is included */
+  if(EXH_LOGS[clientId]){renderExHistory();if(Date.now()-(EXH_AT[clientId]||0)<45000)return;}
+  try{const r=await DB.listWorkoutLogs(clientId);if(Array.isArray(r)&&(r.length||!(EXH_LOGS[clientId]||[]).length)){EXH_LOGS[clientId]=r;EXH_AT[clientId]=Date.now();}}catch(e){if(!EXH_LOGS[clientId])EXH_LOGS[clientId]=[];}
   if(EXH&&EXH.name===name&&EXH.clientId===clientId)renderExHistory();
 }
 function openExHistoryEnc(s,clientId){try{openExHistory(decodeURIComponent(s),clientId);}catch(e){openExHistory(s,clientId);}}
@@ -28486,16 +28499,24 @@ function renderExHistory(){
       (en.sets||[]).forEach(function(s){const w=+s.weight||0,r=+s.reps||0,rr=(s.rir===''||s.rir==null)?null:+s.rir;
         if(r>0){if(w>topW||(w===topW&&r>topReps)){topW=w;topReps=r;}vol+=(w>0?w*r:r);const e1=wkoE1RM(w,r,rr);if(e1>best)best=e1;setStrs.push(w>0?(w+'×'+r):(r+' reps'));if(rr!=null&&rir==null)rir=rr;}});
       if(!setStrs.length)return;
-      sessions.push({date:date,topW:Math.round(topW*10)/10,topReps:topReps,e1:Math.round(best),vol:Math.round(vol),sets:setStrs,rir:rir});
+      sessions.push({date:date,topW:Math.round(topW*10)/10,topReps:topReps,e1:Math.round(best),vol:Math.round(vol),sets:setStrs,rir:rir,equip:String(en.equipment||'').trim(),brand:String(en.brand||'').trim()});
     });
   });
   if(!sessions.length){body.innerHTML='<div class="exh-hero"><div class="exh-k">Exercise history</div><div class="exh-n">'+esc(nm)+'</div></div><div class="empty" style="padding:28px 16px">No logged sets for <b>'+esc(nm)+'</b> yet. Once it’s logged in a workout, every past entry and the strength trend show up here.</div>';return;}
   sessions.sort(function(a,b){return a.date<b.date?-1:1;});
+  /* each machine / brand is its own line, so loads stay comparable */
+  const setups={},skeys=[];
+  sessions.forEach(function(x){x.key=(x.equip||'Any')+'||'+(x.brand||'Default');x.label=(x.equip||'Any')+(x.brand?' · '+x.brand:'');if(!setups[x.key]){setups[x.key]={label:x.label,rows:[]};skeys.push(x.key);}setups[x.key].rows.push(x);});
+  skeys.sort(function(a,b){return setups[b].rows.length-setups[a].rows.length;});
+  skeys.forEach(function(k,i){setups[k].color=WKO_SETUP_COLORS[i%WKO_SETUP_COLORS.length];});
+  const split=skeys.length>1||skeys[0]!=='Any||Default';
   const metric=EXH.metric, mval=function(s){return metric==='v'?s.vol:metric==='e'?s.e1:s.topW;};
   const mLabel=metric==='v'?'Volume':metric==='e'?'Est. 1RM':'Top-set weight';
   const pts=sessions.filter(function(s){return mval(s)>0;}).map(function(s){return {date:s.date,value:mval(s)};});
-  const series=[{label:mLabel,color:'var(--red)',pts:pts}];
-  const last=sessions[sessions.length-1], prev=sessions.length>1?sessions[sessions.length-2]:null;
+  const series=split?skeys.map(function(k){const g=setups[k],byD={};g.rows.forEach(function(x){const v=mval(x);if(v>0&&(!(x.date in byD)||v>byD[x.date]))byD[x.date]=v;});return {label:g.label,color:g.color,pts:Object.keys(byD).sort().map(function(d){return {date:d,value:byD[d]};})};}):[{label:mLabel,color:'var(--red)',pts:pts}];
+  const last=sessions[sessions.length-1];
+  /* the change is against the last time on the same machine / brand */
+  let prev=null;for(let i=sessions.length-2;i>=0;i--){if(sessions[i].key===last.key){prev=sessions[i];break;}}
   const best1=Math.max.apply(null,sessions.map(function(s){return s.e1;}));
   const bestVol=Math.max.apply(null,sessions.map(function(s){return s.vol;}));
   const bestW=Math.max.apply(null,sessions.map(function(s){return s.topW;}));
@@ -28507,13 +28528,17 @@ function renderExHistory(){
     tile(last.topW,'kg','Top set ×'+last.topReps,dW,'kg')+
     tile(last.e1,'kg','Est. 1RM',dE,'')+
     tile(last.vol>=1000?(Math.round(last.vol/100)/10):last.vol,last.vol>=1000?'t':'kg','Volume',null,'')+
-    '</div></div>';
+    '</div>'+(split?('<div style="font-size:12px;opacity:.8;margin-top:10px;overflow-wrap:anywhere">'+esc(last.label)+(prev?(' · change is since the last time on it ('+esc(fmtDate(prev.date))+')'):' · first time on it')+'</div>'):'')+'</div>';
   h+='<div class="exh-card"><div class="exh-ch"><h3>Progression</h3><div class="exh-seg">'+
     '<button class="'+(metric==='w'?'on':'')+'" onclick="exhSetMetric(\'w\')">Top wt</button>'+
     '<button class="'+(metric==='e'?'on':'')+'" onclick="exhSetMetric(\'e\')">1RM</button>'+
     '<button class="'+(metric==='v'?'on':'')+'" onclick="exhSetMetric(\'v\')">Volume</button></div></div>'+
     (pts.length>=1?lineChartSVG(series,{min:0}):'<div class="empty">Not enough data for this metric yet.</div>')+
-    '<div class="small" style="color:var(--muted);margin-top:6px">'+esc(mLabel)+' · '+sessions.length+' session'+(sessions.length===1?'':'s')+'</div></div>';
+    '<div class="small" style="color:var(--muted);margin-top:6px">'+esc(mLabel)+' · '+sessions.length+' session'+(sessions.length===1?'':'s')+(split?' · one line for each machine / brand':'')+'</div></div>';
+  if(split){h+='<div class="exh-card"><div class="exh-ch"><h3>By machine / brand</h3></div>'+skeys.map(function(k,i){const g=setups[k];
+      const b1=Math.max.apply(null,g.rows.map(function(x){return x.e1;})),bw=Math.max.apply(null,g.rows.map(function(x){return x.topW;})),ls=g.rows[g.rows.length-1];
+      return '<div class="exh-su"'+(i?'':' style="border-top:0"')+'><i style="background:'+g.color+'"></i><div class="exh-su-t"><b>'+esc(g.label)+'</b><span>'+g.rows.length+' session'+(g.rows.length===1?'':'s')+' · last '+esc(fmtDate(ls.date))+'</span></div>'+
+        '<div class="exh-su-v"><b>'+b1+'kg</b><span>best 1RM · top '+bw+'kg</span></div></div>';}).join('')+'</div>';}
   h+='<div class="exh-card"><div class="exh-ch"><h3>Personal records</h3></div><div class="exh-prs">'+
     '<div class="exh-pr"><b>'+best1+'kg</b><span>Best 1RM</span><span class="tag">'+esc(fmtDate(prDate('e1')))+'</span></div>'+
     '<div class="exh-pr"><b>'+bestW+'kg</b><span>Heaviest set</span><span class="tag">'+esc(fmtDate(prDate('topW')))+'</span></div>'+
@@ -28523,7 +28548,7 @@ function renderExHistory(){
   const rev=sessions.slice().reverse();
   rev.forEach(function(s,i){const prevS=rev[i+1];const de=prevS?dOf(s.e1,prevS.e1):null;const isPR=(s.e1===best1&&s.e1>0);const d=new Date(s.date+'T00:00:00');
     h+='<div class="exh-row"><div class="exh-dt"><b>'+d.getDate()+'</b><span>'+d.toLocaleDateString(undefined,{month:'short'})+'</span></div>'+
-      '<div class="exh-sets"><div class="s">'+esc(s.sets.join(' · '))+(isPR?' <span class="exh-prdot">PR</span>':'')+'</div><div class="m">'+s.sets.length+' set'+(s.sets.length===1?'':'s')+(s.rir!=null?(' · RIR '+s.rir):'')+' · '+exhVolFmt(s.vol)+'</div></div>'+
+      '<div class="exh-sets"><div class="s">'+esc(s.sets.join(' · '))+(isPR?' <span class="exh-prdot">PR</span>':'')+'</div><div class="m">'+s.sets.length+' set'+(s.sets.length===1?'':'s')+(s.rir!=null?(' · RIR '+s.rir):'')+' · '+exhVolFmt(s.vol)+((split&&s.label!=='Any')?(' · '+esc(s.label)):'')+'</div></div>'+
       '<div class="exh-badge"><b>'+s.e1+'</b>'+(de!=null?('<span class="'+(de>0?'up':de<0?'dn':'')+'">'+(de>0?'▲ +':de<0?'▼ ':'– ')+Math.abs(de)+'</span>'):'<span class="exh-badge-u">1RM</span>')+'</div></div>';
   });
   h+='</div>';
@@ -35527,28 +35552,70 @@ function edRenderPhotosAdmin(){
   host.innerHTML=h;
 }
 
-let ED_PERF_LOGS=null,ED_PERF_EX='',ED_PERF_METRIC='strength';
+let ED_PERF_LOGS=null,ED_PERF_EX='',ED_PERF_METRIC='e';
 function edPerfSetEx(v){ED_PERF_EX=v;edRenderPerfAdmin();}
 function edPerfSetMetric(v){ED_PERF_METRIC=v;edRenderPerfAdmin();}
+/* Coach view of a client's training performance. Each machine / brand is its own line, the same as the client's own
+   view. It used to add every machine and brand of an exercise into one line, so the loads could not be compared. */
 async function edRenderPerfAdmin(force){
   const host=$('ed-perf-host');if(!host)return;
   if(force)ED_PERF_LOGS=null;
   if(!ED_PERF_LOGS){host.innerHTML='<div class="empty" style="padding:24px">Loading training history… '+eicon('dumbbell')+'</div>';try{ED_PERF_LOGS=await DB.listWorkoutLogs(edClient.id);}catch(e){ED_PERF_LOGS=[];}}
-  const logs=ED_PERF_LOGS||[];const byEx={};
-  logs.forEach(function(l){const date=(l.date||'').slice(0,10);if(!date)return;(l.entries||[]).forEach(function(en){const name=(en.name||en.origName||'').trim();if(!name)return;let best1=0,vol=0;(en.sets||[]).forEach(function(s){const w=+s.weight||0,r=+s.reps||0;if(r>0){if(w>0){const e=w*(1+r/30);if(e>best1)best1=e;vol+=w*r;}else{vol+=r;}}});if(best1>0||vol>0){const a=(byEx[name]=byEx[name]||{});const d=(a[date]=a[date]||{e:0,v:0});if(best1>a[date].e)a[date].e=Math.round(best1);a[date].v+=Math.round(vol);}});});
-  const exNames=Object.keys(byEx).sort(function(a,b){return Object.keys(byEx[b]).length-Object.keys(byEx[a]).length;});
-  if(!exNames.length){host.innerHTML='<div class="empty" style="padding:30px">No training data yet — once this client logs workouts, their strength &amp; volume per exercise shows here.</div>';return;}
+  const logs=ED_PERF_LOGS||[];
+  const byEx={};
+  logs.forEach(function(l){const date=(l.date||'').slice(0,10);if(!date)return;(l.entries||[]).forEach(function(en){const name=(en.name||en.origName||'').trim();if(!name)return;
+    const a=(byEx[name]=byEx[name]||{aerobic:false,setups:{},dates:{}});
+    const key=(en.equipment||'Any')+'||'+(en.brand||'Default');
+    if(wkoIsAerobic(en)){a.aerobic=true;const t=wkoCardioTotals(en.sets);if(!(t.dur||t.dist||t.cal||t.hr))return;const g=a.setups[key]||(a.setups[key]={equip:en.equipment||'',brand:en.brand||'',rows:[]});g.rows.push({date,dur:t.dur,dist:t.dist,cal:t.cal,hr:t.hr,pace:(t.dur>0&&t.dist>0)?Math.round(t.dur/t.dist*100)/100:0});a.dates[date]=1;}
+    else{let best=0,bs=null,vol=0,topW=0;(en.sets||[]).forEach(function(s){const w=+s.weight||0,r=+s.reps||0,rr=(s.rir===''||s.rir==null)?null:+s.rir;const e1=wkoE1RM(w,r,rr);if(e1>best){best=e1;bs={e1:Math.round(e1)};}if(r>0){vol+=(w>0?w*r:r);if(w>topW)topW=w;}});if(!bs&&vol<=0)return;const g=a.setups[key]||(a.setups[key]={equip:en.equipment||'',brand:en.brand||'',rows:[]});g.rows.push({date,e:bs?bs.e1:0,e10:bs?Math.round(wkoE10RM(bs.e1)):0,vol:Math.round(vol),topW:topW});a.dates[date]=1;}
+  });});
+  const exNames=Object.keys(byEx).sort(function(a,b){return Object.keys(byEx[b].dates).length-Object.keys(byEx[a].dates).length;});
+  if(!exNames.length){host.innerHTML='<div class="empty" style="padding:30px">No training data yet. Once this client logs workouts, their progress for each exercise, split by machine / brand, shows here.</div>';return;}
   if(!ED_PERF_EX||!byEx[ED_PERF_EX])ED_PERF_EX=exNames[0];
-  const dates=Object.keys(byEx[ED_PERF_EX]).sort();
-  const strengthPts=dates.map(d=>({date:d,value:byEx[ED_PERF_EX][d].e})).filter(p=>p.value>0);
-  const volPts=dates.map(d=>({date:d,value:byEx[ED_PERF_EX][d].v})).filter(p=>p.value>0);
-  const usePts=(ED_PERF_METRIC==='strength')?strengthPts:volPts;
-  const first=usePts[0],lastp=usePts[usePts.length-1];const delta=(first&&lastp)?(lastp.value-first.value):0;const dpct=(first&&first.value)?Math.round(delta/first.value*100):0;
-  const exSel='<select onchange="edPerfSetEx(this.value)">'+exNames.map(n=>'<option value="'+esc(n)+'"'+(n===ED_PERF_EX?' selected':'')+'>'+esc(n)+'</option>').join('')+'</select>';
-  let h='<p class="small" style="color:var(--muted);margin:0 0 10px">This client’s strength (estimated 1RM) and volume per exercise, from their logged workouts — the same view they see.</p>'+
-    '<div class="pg-grid"><div class="field"><label class="lab">Exercise</label>'+exSel+'</div><div class="field"><label class="lab">Metric</label><select onchange="edPerfSetMetric(this.value)"><option value="strength"'+(ED_PERF_METRIC==='strength'?' selected':'')+'>💪 Strength (1RM)</option><option value="volume"'+(ED_PERF_METRIC==='volume'?' selected':'')+'>📊 Volume</option></select></div></div>'+
-    '<div class="wt-stats" style="margin-top:10px"><div class="wt-stat"><div class="k">Sessions</div><div class="v">'+dates.length+'</div></div><div class="wt-stat"><div class="k">Latest</div><div class="v">'+(lastp?(lastp.value+(ED_PERF_METRIC==='strength'?' kg':'')):'—')+'</div></div><div class="wt-stat"><div class="k">Best</div><div class="v">'+(usePts.length?Math.max.apply(null,usePts.map(p=>p.value))+(ED_PERF_METRIC==='strength'?' kg':''):'—')+'</div></div><div class="wt-stat"><div class="k">Since 1st</div><div class="v" style="color:'+(delta>=0?'var(--good)':'var(--red)')+'">'+(delta>0?'▲ +':(delta<0?'▼ ':'– '))+Math.abs(delta)+(ED_PERF_METRIC==='strength'?'kg':'')+(dpct?(' ('+(dpct>0?'+':'')+dpct+'%)'):'')+'</div></div></div>'+
-    '<div class="trend" style="margin-top:12px">'+(usePts.length>=1?lineChartSVG([{label:(ED_PERF_METRIC==='strength'?'Est 1RM (kg)':'Volume'),color:(ED_PERF_METRIC==='strength'?'var(--red)':'var(--prot)'),pts:usePts}],{min:0}):'<div class="empty">Not enough data for this metric.</div>')+'</div>';
+  const ex=byEx[ED_PERF_EX];const aerobic=ex.aerobic;
+  const strM=['e','t','v'],aerM=['dur','dist','pace','cal'];
+  if(aerobic){if(aerM.indexOf(ED_PERF_METRIC)<0)ED_PERF_METRIC='dur';}else{if(strM.indexOf(ED_PERF_METRIC)<0)ED_PERF_METRIC='e';}
+  const metric=ED_PERF_METRIC;
+  const mval=aerobic?(r=>metric==='dist'?r.dist:metric==='pace'?r.pace:metric==='cal'?r.cal:r.dur):(r=>metric==='v'?r.vol:metric==='t'?r.e10:r.e);
+  const unit=aerobic?(metric==='dist'?' km':metric==='cal'?' kcal':metric==='pace'?' /km':' min'):(metric==='v'?'':' kg');
+  const keys=Object.keys(ex.setups);keys.forEach(k=>ex.setups[k].rows.sort((a,b)=>a.date<b.date?-1:1));
+  keys.sort((a,b)=>ex.setups[b].rows.length-ex.setups[a].rows.length);
+  const lab=g=>(g.equip||'Any')+(g.brand?' · '+g.brand:'');
+  const better2=(a,b)=>metric==='pace'?a<b:a>b;
+  /* one point per day per machine / brand (the best of that day) */
+  const series=keys.map((k,i)=>{const g=ex.setups[k];const byD={};g.rows.forEach(r=>{const v=mval(r);if(v>0&&(!(r.date in byD)||better2(v,byD[r.date])))byD[r.date]=v;});
+    return {label:lab(g),color:WKO_SETUP_COLORS[i%WKO_SETUP_COLORS.length],pts:Object.keys(byD).sort().map(d=>({date:d,value:byD[d]}))};});
+  const allPts=[].concat.apply([],series.map(s=>s.pts));
+  const byDate={};allPts.forEach(p=>{if(!(p.date in byDate)||better2(p.value,byDate[p.date]))byDate[p.date]=p.value;});
+  const odates=Object.keys(byDate).sort();
+  /* Latest and Since 1st stay on one machine / brand (the one used most recently), so a change of machine never reads as a drop */
+  let lsi=-1,lsd='';series.forEach((sr,i)=>{const p=sr.pts[sr.pts.length-1];if(p&&p.date>lsd){lsd=p.date;lsi=i;}});
+  const lser=lsi>=0?series[lsi]:null,multiSu=series.filter(sr=>sr.pts.length).length>1;
+  const firstV=lser?lser.pts[0].value:null,lastV=lser?lser.pts[lser.pts.length-1].value:null;
+  const bestV=odates.length?(metric==='pace'?Math.min.apply(null,odates.map(d=>byDate[d])):Math.max.apply(null,odates.map(d=>byDate[d]))):null;
+  const delta=(firstV!=null&&lastV!=null)?Math.round((lastV-firstV)*100)/100:0;const dpct=firstV?Math.round(delta/firstV*100):0;
+  const better=(metric==='pace')?(delta<0):(delta>0);const worse=(metric==='pace')?(delta>0):(delta<0);
+  const fmtV=v=>v==null?'—':(metric==='pace'?(v+' /km'):(v+unit));
+  const exSel='<select onchange="edPerfSetEx(this.value)">'+exNames.map(n=>'<option value="'+esc(n)+'"'+(n===ED_PERF_EX?' selected':'')+'>'+esc(n)+(byEx[n].aerobic?' 🏃':'')+'</option>').join('')+'</select>';
+  const metOpts=aerobic?[['dur','Duration'],['dist','Distance'],['pace','Pace'],['cal','Calories']]:[['e','Est. 1RM'],['t','Est. 10RM'],['v','Volume']];
+  const metSel='<select onchange="edPerfSetMetric(this.value)">'+metOpts.map(o=>'<option value="'+o[0]+'"'+(metric===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select>';
+  /* a row per machine / brand under the chart */
+  const setupRows=keys.map(function(k,i){const g=ex.setups[k];const vals=g.rows.map(mval).filter(v=>v>0);const last=g.rows[g.rows.length-1];
+    const b=vals.length?(metric==='pace'?Math.min.apply(null,vals):Math.max.apply(null,vals)):null;
+    return '<div class="exh-su"'+(i?'':' style="border-top:0"')+'><i style="background:'+WKO_SETUP_COLORS[i%WKO_SETUP_COLORS.length]+'"></i>'+
+      '<div class="exh-su-t"><b>'+esc(lab(g))+'</b><span>'+g.rows.length+' session'+(g.rows.length===1?'':'s')+' · last '+esc(fmtDate(last.date))+((!aerobic&&last.topW)?(' · top '+last.topW+' kg'):'')+'</span></div>'+
+      '<div class="exh-su-v"><b>'+esc(fmtV(b))+'</b><span>best</span></div></div>';}).join('');
+  let h='<p class="small" style="color:var(--muted);margin:0 0 10px">This client’s progress per exercise, from their logged workouts. <b>Each machine / brand is its own line</b>, so loads stay comparable. It is the same view they see.</p>'+
+    '<div class="pg-grid"><div class="field"><label class="lab">Exercise</label>'+exSel+'</div><div class="field"><label class="lab">Metric</label>'+metSel+'</div></div>'+
+    '<div class="wt-stats" style="margin-top:10px">'+
+      '<div class="wt-stat"><div class="k">Sessions</div><div class="v">'+odates.length+'</div></div>'+
+      '<div class="wt-stat"><div class="k">Latest</div><div class="v">'+fmtV(lastV)+'</div>'+((multiSu&&lser)?'<div class="small" style="color:var(--muted);overflow-wrap:anywhere">'+esc(lser.label)+'</div>':'')+'</div>'+
+      '<div class="wt-stat"><div class="k">Best</div><div class="v">'+fmtV(bestV)+'</div></div>'+
+      '<div class="wt-stat"><div class="k">Since 1st</div><div class="v" style="color:'+(better?'var(--good)':worse?'var(--red)':'var(--muted)')+'">'+(delta>0?'▲ +':delta<0?'▼ ':'– ')+Math.abs(delta)+(metric==='pace'?' /km':unit)+(dpct?(' ('+(dpct>0?'+':'')+dpct+'%)'):'')+'</div>'+(multiSu?'<div class="small" style="color:var(--muted)">on that machine / brand</div>':'')+'</div>'+
+    '</div>'+
+    '<div class="trend" style="margin-top:12px">'+(allPts.length>=1?lineChartSVG(series,metric==='pace'?{}:{min:0}):'<div class="empty">Not enough data for this metric.</div>')+'</div>'+
+    '<div class="uline" style="margin:14px 0 2px">By machine / brand</div><div>'+setupRows+'</div>'+
+    '<div class="small" style="color:var(--muted);margin-top:8px">'+(aerobic?'Pace = duration ÷ distance (min/km). Lower is faster.':'1RM = weight × (1 + (reps + RIR) / 30) · 10RM = 1RM ÷ 1.33 · Volume = total of weight × reps.')+'</div>';
   host.innerHTML=h;
 }
 function edAssessData(){edPlan.milestones=edPlan.milestones||{goals:[]};const a=edPlan.milestones.assessment=edPlan.milestones.assessment||{values:{},levels:{},notes:''};a.values=a.values||{};a.levels=a.levels||{};return a;}

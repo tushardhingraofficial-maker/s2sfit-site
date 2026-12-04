@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light" data-version="2026-12-04d">
+<html lang="en" data-theme="light" data-version="2026-12-04e">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -86,6 +86,18 @@ input:focus,select,textarea:focus{outline:none;border-color:var(--red)}
 .cm-seg{display:flex;gap:6px;background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:4px;margin:12px 0}
 .cm-seg button{flex:1;border:0;background:transparent;color:var(--muted);font-family:var(--disp);font-weight:800;font-size:13px;padding:9px 4px;border-radius:9px;cursor:pointer}
 .cm-seg button.on{background:var(--red);color:#fff}
+.cm-mseg{display:flex;gap:4px;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:3px;margin:8px 0}
+.cm-mseg button{flex:1;min-width:0;border:0;background:transparent;color:var(--muted);font-family:var(--disp);font-weight:800;font-size:12.5px;padding:7px 2px;border-radius:7px;cursor:pointer;white-space:nowrap}
+.cm-mseg button.on{background:var(--text);color:var(--surface)}
+.cm-sul{border:1px solid var(--border);border-radius:12px;padding:2px 11px;background:var(--surface)}
+.cm-su{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--border)}
+.cm-su>i{flex:none;width:10px;height:10px;border-radius:50%}
+.cm-su-t{flex:1;min-width:0}
+.cm-su-t b{font-size:13.5px;overflow-wrap:anywhere}
+.cm-su-t .d{display:block;font-size:11px;color:var(--muted)}
+.cm-su-v{flex:none;text-align:right}
+.cm-su-v b{display:block;font-size:14px}
+.cm-su-v span{display:block;font-size:11px;color:var(--muted)}
 .cm-qa{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:4px 0 6px}
 .cm-qab{display:flex;flex-direction:column;align-items:center;gap:4px;border:1px solid var(--border);border-radius:13px;background:var(--card2);padding:11px 4px;cursor:pointer;text-align:center}
 .cm-qab .i{font-size:20px;line-height:1}
@@ -689,7 +701,7 @@ function cmChart(series,opts){
   svg+='<text x="'+pl+'" y="'+(H-6)+'" font-size="9" text-anchor="start" style="fill:var(--muted)">'+esc(fmtDate(dates[0]))+'</text>';
   if(n>1)svg+='<text x="'+(W-pr)+'" y="'+(H-6)+'" font-size="9" text-anchor="end" style="fill:var(--muted)">'+esc(fmtDate(dates[n-1]))+'</text>';
   svg+='</svg>';
-  var legend=series.length>1?('<div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:2px">'+series.map(function(s){return '<span class="small" style="display:inline-flex;align-items:center;gap:5px"><i style="width:10px;height:10px;border-radius:50%;background:'+s.color+';display:inline-block"></i>'+esc(s.label||'')+'</span>';}).join('')+'</div>'):'';
+  var legend=(series.length>1&&opts.legend!==false)?('<div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:2px">'+series.map(function(s){return '<span class="small" style="display:inline-flex;align-items:center;gap:5px"><i style="width:10px;height:10px;border-radius:50%;background:'+s.color+';display:inline-block"></i>'+esc(s.label||'')+'</span>';}).join('')+'</div>'):'';
   return '<div style="border:1px solid var(--border);border-radius:12px;background:var(--card2);padding:10px 10px 7px;margin-bottom:4px">'+svg+legend+'</div>';
 }
 /* unify measurement history across logs[].values + legacy per-key arrays → {key:[{date,value}]} */
@@ -747,26 +759,6 @@ function progressHTML(){
   out+= pr.length?pr.slice(0,10).map(function(e){var dd=progData(e);var stTxt=dd.status?('<span class="pill '+(dd.status==='good'?'good':dd.status==='concern'?'crit':'')+'">'+esc(dd.status)+'</span>'):'';
     return '<div class="cm-ev"><div class="cm-ev-h"><b>Week of '+esc(fmtDate(e.week||e.created_at))+'</b>'+stTxt+'<span class="cm-ev-t">'+esc(ago(e.created_at||e.week))+'</span></div>'+(dd.update?'<div class="small">'+esc(dd.update)+'</div>':'<div class="small muted">No coach note.</div>')+'</div>';}).join(''):'<div class="small muted" style="padding:4px 2px">No weekly reports yet.</div>';
   out+=healthSectionHTML();
-  return out;
-}
-/* training performance — volume trend, per-exercise estimated 1RM, best-lift list (from workout logs) */
-function perfSection(){
-  var ws=(cur().workouts||[]).filter(function(w){return w&&w.summary;}).slice().sort(function(a,b){return String(a.date||a.created_at||'')<String(b.date||b.created_at||'')?-1:1;});
-  var out='<div class="uline">Training performance</div>';
-  if(!ws.length)return out+'<div class="small muted" style="padding:4px 2px">No workouts logged yet.</div>';
-  var totVol=0,compSum=0,compN=0;ws.forEach(function(w){totVol+=num(w.summary.volume);if(w.completion!=null){compSum+=num(w.completion);compN++;}});
-  out+='<div class="cm-stat"><div class="cm-st"><div class="k">Sessions</div><div class="v">'+ws.length+'</div><div class="d">last '+esc(fmtDate(ws[ws.length-1].date||ws[ws.length-1].created_at))+'</div></div>'+
-    '<div class="cm-st"><div class="k">Total volume</div><div class="v">'+round(totVol).toLocaleString()+'</div><div class="d">kg lifted'+(compN?(' · '+round(compSum/compN)+'% done avg'):'')+'</div></div></div>';
-  var volPts=ws.map(function(w){return {date:String(w.date||w.created_at||'').slice(0,10),value:num(w.summary.volume)};});
-  out+='<div class="small" style="font-weight:700;margin:6px 2px 3px">Volume per session (kg)</div>'+cmChart([{label:'Volume',color:'#15A34A',pts:volPts}]);
-  var exMap={};ws.forEach(function(w){(w.summary.exercises||[]).forEach(function(ex){if(!ex||!ex.name||!(num(ex.est1rm)>0))return;(exMap[ex.name]=exMap[ex.name]||[]).push({date:String(w.date||w.created_at||'').slice(0,10),value:num(ex.est1rm)});});});
-  var exNames=Object.keys(exMap);
-  if(exNames.length){
-    exNames.sort(function(a,b){return exMap[b].length-exMap[a].length;});var top=exNames[0];
-    if(exMap[top].length>=2)out+='<div class="small" style="font-weight:700;margin:10px 2px 3px">Est. 1RM · '+esc(top)+' (kg)</div>'+cmChart([{label:top,color:'#2F7FD1',pts:exMap[top]}]);
-    var best=exNames.map(function(k){return {name:k,best:exMap[k].reduce(function(mx,p){return Math.max(mx,p.value);},0)};}).sort(function(a,b){return b.best-a.best;}).slice(0,12);
-    out+='<div class="small" style="font-weight:700;margin:12px 2px 4px">Best estimated 1RM by exercise</div><div class="cm-ev">'+best.map(function(x){return '<div style="display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:3px 0"><span class="muted" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(x.name)+'</span><span style="font-weight:700;flex:none">'+round(x.best)+' kg</span></div>';}).join('')+'</div>';
-  }
   return out;
 }
 function progData(e){e=e||{};var d=(e.data&&typeof e.data==='object')?e.data:{};var update=d.update||e.note||d.observed||'';var st=String(d.status||'').toLowerCase();if(/good|great|on ?track|positive/.test(st))st='good';else if(/concern|off|behind|stall|negative/.test(st))st='concern';else st=st?'steady':'';return {update:update,status:st};}
@@ -1265,7 +1257,7 @@ function wkLogView(id){
       '<div class="cm-st"><div class="k">Time</div><div class="v">'+(mins?mins:'—')+'</div><div class="d">'+(mins?'minutes':'not recorded')+'</div></div></div>';
     var ents=Array.isArray(l.entries)?l.entries:[];
     if(!ents.length)h+='<div class="small muted" style="padding:4px 2px 10px">No exercises were saved with this session.</div>';
-    h+=ents.map(function(e){
+    h+=ents.map(function(e,ei){
       if(!e)return '';
       var tr=wkTrackOf(e),all=(e.sets||[]),got=all.filter(function(x){return wkSetAny(tr,x);});
       var tags=[e.equipment,e.brand].filter(function(x){return x&&String(x).trim();}).map(function(x){return '<span class="pill">'+esc(String(x))+'</span>';}).join(' ');
@@ -1274,7 +1266,8 @@ function wkLogView(id){
         return '<div style="display:flex;gap:9px;font-size:13.5px;padding:2px 0"><span class="muted" style="flex:none;width:18px;text-align:right">'+(i+1)+'</span><span style="min-width:0;flex:1">'+wkSetLine({track:tr},x)+'</span>'+(x.done?'<span style="flex:none;color:var(--good);font-weight:800">✓</span>':'')+'</div>';
       }).join(''):('<div class="small muted">'+(e.skipped?'Skipped':'No sets logged')+'</div>');
       return '<div class="cm-ev"><div class="cm-ev-h" style="flex-wrap:wrap"><b style="min-width:0;overflow-wrap:anywhere">'+esc(e.name||'Exercise')+'</b>'+tags+'<span class="cm-ev-t">'+got.length+' of '+all.length+'</span></div>'+lines+
-        ((e.comment&&String(e.comment).trim())?'<div class="small" style="margin-top:5px;overflow-wrap:anywhere">'+eicon('chat')+' <b>'+((e.commentBy==='coach'||(s.by==='coach'&&e.commentBy!=='client'))?'Coach note:':'Client note:')+'</b> '+esc(e.comment)+'</div>':'')+'</div>';
+        ((e.comment&&String(e.comment).trim())?'<div class="small" style="margin-top:5px;overflow-wrap:anywhere">'+eicon('chat')+' <b>'+((e.commentBy==='coach'||(s.by==='coach'&&e.commentBy!=='client'))?'Coach note:':'Client note:')+'</b> '+esc(e.comment)+'</div>':'')+
+        ((got.length&&!dr)?'<button class="cm-back" style="padding:5px 11px;margin-top:8px;font-size:12.5px" onclick="wkLogHist(\''+esc(String(l.id))+'\','+ei+')">'+eicon('trend')+' History by machine / brand</button>':'')+'</div>';
     }).join('');
     if(s.note&&String(s.note).trim())h+='<div class="cm-ev"><div class="small" style="overflow-wrap:anywhere">'+eicon('note')+' <b>Note:</b> '+esc(s.note)+'</div></div>';
   }
@@ -1686,50 +1679,163 @@ function wkSetLine(e,s){
   var parts=track.filter(function(v){return String(s[v]||'').trim()!=='';}).map(function(v){return esc(wkVarLabel(v))+' '+esc(String(s[v]));});
   return parts.join(' · ')||'—';
 }
-/* Scan this client's saved workout logs for entries matching `en`; newest first, with est-1RM + PR flags. */
-function wkExHistoryFor(en){
+/* ---- Machine / brand: each one an exercise was done on is its own line, the same as the client's own view.
+   The coach views used to put every machine and brand of an exercise into one line, so the loads could not be compared. ---- */
+var WK_SETUP_COLORS=['#E8170D','#2F7FD1','#15A34A','#D4A017','#a855f7','#06b6d4','#ff7a2f','#f472b6'];
+var WK_METRICS=[['e','Est. 1RM'],['t','Est. 10RM'],['w','Top weight'],['v','Volume']];
+/* estimated 1RM, counting reps in reserve — the same sum the client app uses */
+function wkE1(w,r,rir){w=num(w);r=num(r);if(w<=0||r<=0)return 0;var x=(rir===''||rir==null)?0:Number(rir);if(!isFinite(x)||x<0)x=0;return w*(1+(r+x)/30);}
+function wkSetupKey(eq,br){return (String(eq||'').trim()||'Any')+'||'+(String(br||'').trim()||'Default');}
+function wkSetupLabel(eq,br){eq=String(eq||'').trim();br=String(br||'').trim();return (eq||'Any')+(br?' · '+br:'');}
+/* every finished, saved session of the exercises `test` accepts, oldest first; a best on its own machine / brand is flagged */
+function wkExSessions(test){
   var out=[];
   (cur().workouts||[]).forEach(function(w){
     if(!w||!Array.isArray(w.entries))return;
+    if(w.summary&&w.summary.draft)return;
+    var date=String(w.date||w.created_at||'').slice(0,10);if(!date)return;
     w.entries.forEach(function(e){
-      if(!wkMatch(en,e))return;
-      var sets=(e.sets||[]).filter(function(s){
-        return s.done||(e.track||['reps','weight']).some(function(v){return String(s[v]||'').trim()!=='';});
-      });
+      if(!e||!test(e))return;
+      var tr=wkTrackOf(e);
+      var sets=(e.sets||[]).filter(function(s){return wkSetAny(tr,s);});
       if(!sets.length)return;
-      var best=0,vol=0,reps=0;
-      sets.forEach(function(s){var r=num(s.reps),wt=num(s.weight);reps+=r;if(wt&&r){best=Math.max(best,est1RM(wt,r));vol+=wt*r;}});
-      out.push({date:String(w.date||w.created_at||'').slice(0,10),day:w.day_name||'',entry:e,sets:sets,best:best,vol:vol,reps:reps});
+      var best=0,vol=0,reps=0,topW=0,topR=0;
+      sets.forEach(function(s){var r=num(s.reps),wt=num(s.weight);reps+=r;if(wt>0&&r>0){var e1=wkE1(wt,r,s.rir);if(e1>best)best=e1;vol+=wt*r;if(wt>topW||(wt===topW&&r>topR)){topW=wt;topR=r;}}});
+      out.push({date:date,day:w.day_name||'',entry:e,track:tr,sets:sets,best:Math.round(best),vol:Math.round(vol),reps:reps,topW:topW,topR:topR,
+        key:wkSetupKey(e.equipment,e.brand),label:wkSetupLabel(e.equipment,e.brand)});
     });
   });
-  out.sort(function(a,b){return a.date<b.date?-1:1;});        // oldest→newest so we can flag running PRs
-  var run=0;out.forEach(function(h){h.pr=(h.best>0&&h.best>run);if(h.best>run)run=h.best;});
-  return out.reverse();                                        // newest first for display
+  out.sort(function(a,b){return a.date<b.date?-1:(a.date>b.date?1:0);});
+  var run={};out.forEach(function(h){var p=run[h.key]||0;h.pr=(h.best>0&&h.best>p);if(h.best>p)run[h.key]=h.best;});
+  return out;
 }
+function wkSetupGroups(sessions){
+  var g={},keys=[];
+  sessions.forEach(function(h){if(!g[h.key]){g[h.key]={key:h.key,label:h.label,rows:[]};keys.push(h.key);}g[h.key].rows.push(h);});
+  keys.sort(function(a,b){return g[b].rows.length-g[a].rows.length;});
+  return keys.map(function(k,i){g[k].color=WK_SETUP_COLORS[i%WK_SETUP_COLORS.length];return g[k];});
+}
+function wkMetricVal(h,m){return m==='v'?h.vol:(m==='w'?h.topW:(m==='t'?(h.best?Math.round(h.best/(1+10/30)):0):h.best));}
+function wkKg(v){return v>0?((Math.round(v*10)/10).toLocaleString()+' kg'):'—';}
+/* metric buttons + one chart line for each machine / brand + a row for each under the chart */
+function wkSetupBlock(sessions,metric,fn,useKey){
+  var groups=wkSetupGroups(sessions);
+  var split=groups.length>1||(groups[0]&&groups[0].key!=='Any||Default');
+  var seg='<div class="cm-mseg">'+WK_METRICS.map(function(x){return '<button class="'+(x[0]===metric?'on':'')+'" onclick="'+fn+'(\''+x[0]+'\')">'+x[1]+'</button>';}).join('')+'</div>';
+  var series=groups.map(function(g){var byD={};g.rows.forEach(function(h){var v=wkMetricVal(h,metric);if(v>0&&(!(h.date in byD)||v>byD[h.date]))byD[h.date]=v;});
+    return {label:g.label,color:g.color,pts:Object.keys(byD).sort().map(function(d){return {date:d,value:byD[d]};})};});
+  var out=seg+cmChart(series,{legend:false});
+  if(!split)return out+'<div class="small muted" style="padding:2px 2px 8px">No machine or brand has been recorded for this exercise yet. Pick them when logging and each one gets its own line here.</div>';
+  out+='<div class="cm-sul">'+groups.map(function(g,i){
+    var vals=g.rows.map(function(h){return wkMetricVal(h,metric);}).filter(function(v){return v>0;});
+    var b=vals.length?Math.max.apply(null,vals):0,last=g.rows[g.rows.length-1];
+    return '<div class="cm-su"'+(i?'':' style="border-top:0"')+'><i style="background:'+g.color+'"></i><div class="cm-su-t"><b>'+esc(g.label)+'</b>'+((useKey&&g.key===useKey)?' <span class="pill prot">selected now</span>':'')+
+      '<span class="d">'+g.rows.length+' session'+(g.rows.length===1?'':'s')+' · last '+esc(fmtDate(last.date))+(last.topW?(' · '+esc(String(last.topW))+' kg × '+esc(String(last.topR))):'')+'</span></div>'+
+      '<div class="cm-su-v"><b>'+wkKg(b)+'</b><span>best</span></div></div>';}).join('')+'</div>';
+  return out+'<div class="small muted" style="padding:6px 2px 8px">Each machine / brand is its own line, so the loads can be compared.</div>';
+}
+/* ---- Exercise history sheet (from the workout being logged, a saved session, or the Progress tab) ---- */
+var WK_HIST=null;
 function wkHistoryOpen(ei){
   if(!WK)return;var en=WK.entries[ei];if(!en){toast('No exercise',true);return;}
-  var nm=(en.name||'Exercise').trim();var first=(CUR&&CUR.name?CUR.name:'this client').split(' ')[0];
-  var hist=wkExHistoryFor(en);
-  var body='<h3 style="display:flex;align-items:center;gap:8px;margin-bottom:2px">'+eicon('trend')+' '+esc(nm)+'</h3>'+
+  wkHistSheet({name:en.name,exId:en.exId},{useKey:wkSetupKey(en.equipment,en.brand)});
+}
+function wkHistSheet(en,opt){
+  opt=opt||{};
+  WK_HIST={en:en,metric:(WK_HIST&&WK_HIST.metric)||'e',back:opt.back||'',useKey:opt.useKey||''};
+  sheet('<div id="wk-hist-body">'+wkHistBody()+'</div>');
+}
+function wkHistMetric(m){if(!WK_HIST)return;WK_HIST.metric=m;var b=$('wk-hist-body');if(b)b.innerHTML=wkHistBody();}
+function wkHistBack(){var id=WK_HIST&&WK_HIST.back;closeSheet();if(id)wkLogView(id);}
+function wkHistBody(){
+  var H=WK_HIST;if(!H)return '';
+  var en=H.en,nm=String(en.name||'Exercise').trim()||'Exercise';var first=(CUR&&CUR.name?CUR.name:'this client').split(' ')[0];
+  var asc=wkExSessions(function(e){return wkMatch(en,e);});
+  var body='<h3 style="display:flex;align-items:center;gap:8px;margin-bottom:2px">'+eicon('trend')+' <span style="min-width:0;overflow-wrap:anywhere">'+esc(nm)+'</span></h3>'+
     '<div class="small muted" style="margin:0 0 12px">'+esc(first)+'’s past sessions of this exercise</div>';
-  if(!hist.length){
-    body+='<div class="small muted" style="padding:6px 2px 12px">No logged sets for this exercise yet. Once you save a session with '+esc(nm)+', it shows up here — so you can see what '+esc(first)+' did last time and decide whether to push the weight.</div>';
+  if(!asc.length){
+    body+='<div class="small muted" style="padding:6px 2px 12px">No logged sets for this exercise yet. Once a session with '+esc(nm)+' is saved, it shows up here, so you can see what '+esc(first)+' did last time and decide whether to push the weight.</div>';
   }else{
-    var best=hist.reduce(function(m,h){return Math.max(m,h.best);},0);
-    var last=hist[0];var est10=best?Math.round(best/1.3333):0;   // Epley: 10RM ≈ 1RM / (1+10/30)
+    var groups=wkSetupGroups(asc),colorOf={};groups.forEach(function(g){colorOf[g.key]=g.color;});
+    var split=groups.length>1||groups[0].key!=='Any||Default';
+    var best=asc.reduce(function(m,h){return Math.max(m,h.best);},0);
+    var last=asc[asc.length-1];var est10=best?Math.round(best/(1+10/30)):0;
     body+='<div class="cm-stat" style="margin-bottom:12px">'+
-      '<div class="cm-st"><div class="k">Best est. 1RM</div><div class="v" style="color:var(--good)">'+(best?round(best)+' kg':'—')+'</div><div class="d">across '+hist.length+' session'+(hist.length===1?'':'s')+'</div></div>'+
-      '<div class="cm-st"><div class="k">Est. 10RM</div><div class="v" style="color:var(--prot)">'+(est10?est10+' kg':'—')+'</div><div class="d">≈ working weight</div></div>'+
-      '<div class="cm-st"><div class="k">Last session</div><div class="v">'+(last.best?round(last.best)+' kg':'—')+'</div><div class="d">'+esc(fmtDate(last.date))+'</div></div></div>';
-    body+=hist.slice(0,12).map(function(h){
-      var setsHTML=h.sets.map(function(s,i){return '<div style="display:flex;gap:9px;font-size:13px;padding:2px 0"><span class="muted" style="flex:none;width:18px;text-align:right">'+(i+1)+'</span><span style="min-width:0">'+wkSetLine(h.entry,s)+'</span></div>';}).join('');
+      '<div class="cm-st"><div class="k">Best est. 1RM</div><div class="v" style="color:var(--good)">'+(best?round(best)+' kg':'—')+'</div><div class="d">across '+asc.length+' session'+(asc.length===1?'':'s')+'</div></div>'+
+      '<div class="cm-st"><div class="k">Est. 10RM</div><div class="v" style="color:var(--prot)">'+(est10?est10+' kg':'—')+'</div><div class="d">about a working weight</div></div>'+
+      '<div class="cm-st"><div class="k">Last session</div><div class="v">'+(last.best?round(last.best)+' kg':'—')+'</div><div class="d">'+esc(fmtDate(last.date))+(split?(' · '+esc(last.label)):'')+'</div></div>'+
+      '<div class="cm-st"><div class="k">Machines / brands</div><div class="v">'+(split?groups.length:'—')+'</div><div class="d">'+(split?'each has its own line':'none recorded yet')+'</div></div></div>';
+    body+='<div class="uline" style="margin-top:4px">'+(split?'Progress by machine / brand':'Progress')+'</div>'+wkSetupBlock(asc,H.metric,'wkHistMetric',H.useKey);
+    body+='<div class="uline">Sessions</div>';
+    var desc=asc.slice().reverse();
+    body+=desc.slice(0,12).map(function(h){
+      var setsHTML=h.sets.map(function(s,i){return '<div style="display:flex;gap:9px;font-size:13px;padding:2px 0"><span class="muted" style="flex:none;width:18px;text-align:right">'+(i+1)+'</span><span style="min-width:0">'+wkSetLine({track:h.track},s)+'</span></div>';}).join('');
       var meta=[];if(h.best>0)meta.push('1RM ~'+round(h.best)+'kg');if(h.vol>0)meta.push(round(h.vol).toLocaleString()+'kg vol');
-      return '<div class="cm-ev"><div class="cm-ev-h"><b>'+esc(fmtDate(h.date))+'</b>'+(h.pr?'<span class="pill good">★ PR</span>':'')+(h.day?'<span class="pill">'+esc(h.day)+'</span>':'')+'<span class="cm-ev-t">'+esc(ago(h.date))+'</span></div>'+setsHTML+(meta.length?'<div class="small muted" style="margin-top:4px">'+esc(meta.join(' · '))+'</div>':'')+'</div>';
+      var su=split?('<span class="pill" style="max-width:100%;overflow-wrap:anywhere"><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+(colorOf[h.key]||'#999')+';margin-right:5px"></i>'+esc(h.label)+'</span>'):'';
+      return '<div class="cm-ev"><div class="cm-ev-h"><b>'+esc(fmtDate(h.date))+'</b>'+(h.pr?'<span class="pill good">★ PR</span>':'')+su+'<span class="cm-ev-t">'+esc(ago(h.date))+'</span></div>'+
+        (h.day?'<div class="small muted" style="margin:-2px 0 4px;overflow-wrap:anywhere">'+esc(h.day)+'</div>':'')+setsHTML+(meta.length?'<div class="small muted" style="margin-top:4px">'+esc(meta.join(' · '))+'</div>':'')+'</div>';
     }).join('');
-    if(hist.length>12)body+='<div class="small muted" style="padding:2px 2px 8px">Showing the 12 most recent of '+hist.length+' sessions.</div>';
+    if(split)body+='<div class="small muted" style="padding:0 2px 8px">★ PR = the best so far on that machine / brand.</div>';
+    if(desc.length>12)body+='<div class="small muted" style="padding:2px 2px 8px">Showing the 12 most recent of '+desc.length+' sessions.</div>';
   }
-  body+='<button class="btn ghost" style="margin-top:6px" onclick="closeSheet()">Close</button>';
-  sheet(body);
+  if(H.back)body+='<button class="btn ghost" style="margin-top:6px" onclick="wkHistBack()">‹ Back to the session</button>';
+  body+='<button class="btn ghost" style="margin-top:'+(H.back?'8':'6')+'px" onclick="closeSheet()">Close</button>';
+  return body;
+}
+/* from a saved session's sets sheet: open one exercise's history */
+function wkLogHist(id,i){
+  var l=(cur().workouts||[]).filter(function(w){return w&&w.id===id;})[0];var e=l&&Array.isArray(l.entries)&&l.entries[i];
+  if(!e){toast('That exercise could not be found',true);return;}
+  closeSheet();wkHistSheet({name:e.name,exId:e.exId},{back:id,useKey:wkSetupKey(e.equipment,e.brand)});
+}
+/* ---- Progress tab: pick an exercise, see one line for each machine / brand ---- */
+var PERF_EX='',PERF_METRIC='e';
+function perfExData(){
+  var by={},names=[];
+  wkExSessions(function(){return true;}).forEach(function(h){
+    if(!(h.best>0||h.vol>0))return;
+    var n=String(h.entry.name||h.entry.origName||'').trim();if(!n)return;
+    if(!by[n]){by[n]=[];names.push(n);}by[n].push(h);});
+  names.sort(function(a,b){return by[b].length-by[a].length||(a<b?-1:1);});
+  return {names:names,by:by};
+}
+function perfExHTML(d){
+  d=d||perfExData();if(!d.names.length)return '';
+  if(!PERF_EX||!d.by[PERF_EX])PERF_EX=d.names[0];
+  window._perfNames=d.names;
+  return wkSetupBlock(d.by[PERF_EX],PERF_METRIC,'perfExMetric','')+
+    '<button class="cm-back" style="padding:7px 12px;margin:0 0 6px" onclick="perfExHist()">'+eicon('trend')+' Every session of this exercise</button>';
+}
+function perfExRedraw(){var h=$('perf-ex-host');if(h)h.innerHTML=perfExHTML();}
+function perfExPick(i){var n=(window._perfNames||[])[i];if(!n)return;PERF_EX=n;perfExRedraw();}
+function perfExMetric(m){PERF_METRIC=m;perfExRedraw();}
+function perfExHist(){if(PERF_EX)wkHistSheet({name:PERF_EX});}
+/* training performance — volume trend, each exercise by machine / brand, best-lift list (from workout logs) */
+function perfSection(){
+  var ws=(cur().workouts||[]).filter(function(w){return w&&w.summary&&!w.summary.draft;}).slice().sort(function(a,b){return String(a.date||a.created_at||'')<String(b.date||b.created_at||'')?-1:1;});
+  var out='<div class="uline">Training performance</div>';
+  if(!ws.length)return out+'<div class="small muted" style="padding:4px 2px">No workouts logged yet.</div>';
+  var totVol=0,compSum=0,compN=0;ws.forEach(function(w){totVol+=num(w.summary.volume);if(w.completion!=null){compSum+=num(w.completion);compN++;}});
+  out+='<div class="cm-stat"><div class="cm-st"><div class="k">Sessions</div><div class="v">'+ws.length+'</div><div class="d">last '+esc(fmtDate(ws[ws.length-1].date||ws[ws.length-1].created_at))+'</div></div>'+
+    '<div class="cm-st"><div class="k">Total volume</div><div class="v">'+round(totVol).toLocaleString()+'</div><div class="d">kg lifted'+(compN?(' · '+round(compSum/compN)+'% done avg'):'')+'</div></div></div>';
+  var volPts=ws.map(function(w){return {date:String(w.date||w.created_at||'').slice(0,10),value:num(w.summary.volume)};});
+  out+='<div class="small" style="font-weight:700;margin:6px 2px 3px">Volume per session (kg)</div>'+cmChart([{label:'Volume',color:'#15A34A',pts:volPts}]);
+  var pd=perfExData();
+  if(pd.names.length){
+    if(!PERF_EX||!pd.by[PERF_EX])PERF_EX=pd.names[0];
+    out+='<div class="small" style="font-weight:700;margin:12px 2px 5px">Progress by exercise</div>'+
+      '<select id="perf-ex-sel" onchange="perfExPick(this.selectedIndex)" style="padding:10px 12px;font-size:14px;font-weight:700">'+pd.names.map(function(n){return '<option'+(n===PERF_EX?' selected':'')+'>'+esc(n)+'</option>';}).join('')+'</select>'+
+      '<div id="perf-ex-host">'+perfExHTML(pd)+'</div>';
+  }
+  /* best estimated 1RM for each exercise, with the machine / brand it was done on */
+  var best={};
+  pd.names.forEach(function(n){pd.by[n].forEach(function(h){if(h.best>0&&(!best[n]||h.best>best[n].v))best[n]={v:h.best,label:h.label};});});
+  ws.forEach(function(w){(w.summary.exercises||[]).forEach(function(ex){if(!ex||!ex.name||!(num(ex.est1rm)>0)||pd.by[ex.name])return;if(!best[ex.name]||num(ex.est1rm)>best[ex.name].v)best[ex.name]={v:num(ex.est1rm),label:''};});});
+  var bl=Object.keys(best).map(function(k){return {name:k,v:best[k].v,label:best[k].label};}).sort(function(a,b){return b.v-a.v;}).slice(0,12);
+  if(bl.length)out+='<div class="small" style="font-weight:700;margin:12px 2px 4px">Best estimated 1RM by exercise</div><div class="cm-ev">'+bl.map(function(x){
+    return '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;padding:4px 0"><span style="min-width:0"><span style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(x.name)+'</span>'+
+      ((x.label&&x.label!=='Any')?'<span class="muted" style="display:block;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(x.label)+'</span>':'')+'</span><span style="font-weight:700;flex:none">'+round(x.v)+' kg</span></div>';}).join('')+'</div>';
+  return out;
 }
 function wkRender(){
   if(!WK)return;
