@@ -8668,7 +8668,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-04zo';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-04zp';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -10446,7 +10446,7 @@ const CA_CSS='.ca-modal{max-width:860px}.ca-task small.ca-dw{color:var(--text,#1
 '.ca-pt td:first-child,.ca-pt th:first-child{text-align:left;color:var(--muted);padding-left:0}.ca-pt td:last-child,.ca-pt th:last-child{padding-right:0}'+
 '.ca-pt tr.k td{font-size:15px}.ca-pt tr.k td:first-child{color:var(--text);font-weight:700}'+
 '.ca-num{width:66px;border:1.5px solid var(--border);border-radius:8px;padding:5px 6px;font:inherit;font-size:16px;text-align:right;background:var(--card);color:var(--text);box-sizing:border-box}'+
-'.ca-pday{font-weight:700;font-size:13.5px;margin-top:10px}'+
+'.ca-pday{font-weight:700;font-size:13.5px;margin-top:10px}'+'.ca-tline{margin-top:6px;padding:8px 10px;background:#f6f6f7;border-radius:8px;min-width:0}'+'.ca-twhat{font-size:13px;font-weight:600;color:#111;overflow-wrap:anywhere}'+'.ca-tft{font-size:13.5px;line-height:1.45;margin-top:2px;overflow-wrap:anywhere}'+'.ca-tfrom{color:#6b6b70;text-decoration:line-through;text-decoration-color:rgba(107,107,112,.5)}'+'.ca-tarrow{margin:0 6px;color:#E8170D;font-weight:700}'+
 '.ca-pline{font-size:14px;line-height:1.45;margin-top:4px;overflow-wrap:anywhere}'+
 '.ca-warn{font-size:13.5px;line-height:1.45;margin-top:8px;background:#f3f4f6;border-left:3px solid #E8170D;border-radius:6px;padding:8px 10px;overflow-wrap:anywhere}'+
 '.ca-cards .ca-prop .ca-task{margin-top:8px}'+
@@ -10472,7 +10472,7 @@ async function caApi(action,body){
   try{
     const headers={'Content-Type':'application/json'};
     if(SUPABASE_ANON_KEY){headers['apikey']=SUPABASE_ANON_KEY;headers['Authorization']='Bearer '+SUPABASE_ANON_KEY;}
-    const r=await fetch(CA_URL,{method:'POST',headers:headers,body:JSON.stringify(Object.assign({action:action,token:DB.token||'',v:5},body||{}))});
+    const r=await fetch(CA_URL,{method:'POST',headers:headers,body:JSON.stringify(Object.assign({action:action,token:DB.token||'',v:6},body||{}))});
     let j={};try{j=await r.json();}catch(e){}
     if(r.ok&&j&&j.data)return {ok:true,status:r.status,data:j.data};
     return Object.assign({},j||{},{ok:false,status:r.status,error:(j&&j.error)||'Could not reach the assistant. Try again.'});
@@ -10876,7 +10876,7 @@ function caItemHTML(i){
   const why='<button class="ca-link" data-k="'+k+'" onclick="caWhy(this.dataset.k)">'+(open?'Hide why':'Why this?')+'</button>';
   const act=i.actId?CA.acts[i.actId]:null;
   if(i.state==='done'){
-    const what=act?(act.kind==='message'?'Message sent':(act.kind==='plan'?'Daily target changed':('Task created'+(act.assigneeName?' for '+act.assigneeName:'')))):'Dealt with';
+    const what=act?(act.kind==='message'?'Message sent':(act.kind==='plan'?'Daily target changed':act.kind==='training'?'Training program changed':('Task created'+(act.assigneeName?' for '+act.assigneeName:'')))):'Dealt with';
     h+='<div class="ca-acts"><span class="ca-pill good">'+esc(what)+'</span><span class="small">by '+esc(i.mine?'you':(i.by||'a coach'))+'</span>'+
       ((act&&act.kind==='task'&&act.status==='done'&&i.mine)?'<button class="ca-link" onclick="caTaskUndo('+Number(act.id)+')">Undo</button>':'')+
       ((act&&act.kind==='plan'&&act.status==='done'&&i.mine&&!CA.fresh[i.key])?'<button class="ca-link" onclick="caPlanUndo('+Number(act.id)+')">Undo</button>':'')+'</div>';
@@ -11266,6 +11266,84 @@ function caN(n){return String(Math.round(+n||0)).replace(/\B(?=(\d{3})+(?!\d))/g
 function caFirst(name){return String(name||'').trim().split(/\s+/)[0]||'the client';}
 function caDelta(a,b,grams){const d=Math.round((+b||0)-(+a||0));if(!d)return 'same';const s=(d>0?'+':'−')+caN(Math.abs(d));
   if(grams)return s+' g';return s+((+a>0)?' ('+(d>0?'+':'−')+Math.round(Math.abs(d)/a*100)+'%)':'');}
+/* zp: a change to a client's training program (Workout Builder). Same as the food-target card: a before/after card,
+   nothing changes until the coach taps Apply, it can be undone, and the coach can tell the client. */
+function caTrainLinesHTML(a,done){
+  const by={};const order=[];(a.lines||[]).forEach(function(l){const w=String(l.w||'Workout');if(!by[w]){by[w]=[];order.push(w);}by[w].push(l);});
+  return order.map(function(w){
+    return '<div class="ca-pday">'+esc(w)+'</div>'+by[w].map(function(l){
+      return '<div class="ca-tline"><div class="ca-twhat">'+esc(l.what||'')+'</div>'+
+        '<div class="ca-tft"><span class="ca-tfrom">'+esc(l.from||'')+'</span><span class="ca-tarrow" aria-hidden="true">→</span><b>'+esc(l.to||'')+'</b></div></div>';
+    }).join('');
+  }).join('');
+}
+function caTrainCard(a){
+  const id=Number(a.id);const first=caFirst(a.client);const busy=!!CA.work['t'+id];
+  const who='<div class="ca-prow"><span>Client</span><b>'+esc(a.client||'')+'</b></div>';
+  if(a.status==='cancelled')return '<div class="ca-prop done"><span class="ca-pill">Cancelled. Nothing was changed.</span></div>';
+  if(a.status==='undone')return '<div class="ca-prop done"><h4>Training change undone</h4>'+who+
+    '<div class="ca-fine" style="margin-top:4px">The program is back to how it was.'+(a.clientSaw?' '+esc(first)+' had already been told about the change, so let them know it was put back.':'')+'</div></div>';
+  if(a.status==='done'||a.status==='undoing'){
+    let h='<div class="ca-prop done"><h4>Training program changed</h4>'+who+caTrainLinesHTML(a,true)+
+      '<div class="ca-fine" style="margin-top:6px">Changed '+esc(caWhen(a.trDoneAt||a.at))+' by you. '+esc(first)+'’s app shows it the next time it loads.</div>';
+    if(CA.tell['t'+id])h+='<div class="ca-more"><b>'+esc(first)+' will see this pop-up in their app</b><ul>'+String(a.trTell||'').split(/;\s*/).filter(Boolean).map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul></div>'+
+      '<div class="ca-acts"><button class="ca-btn red" onclick="caTrainTell('+id+',true)"'+(busy?' disabled':'')+'>Send to '+esc(first)+'</button><button class="ca-btn" onclick="delete CA.tell[\'t'+id+'\'];caRender()"'+(busy?' disabled':'')+'>Not now</button></div>';
+    else h+='<div class="ca-acts">'+(a.trTold?'<span class="ca-pill good">'+esc(first)+' has been told</span>':'<button class="ca-btn" onclick="CA.tell[\'t'+id+'\']=true;caRender()"'+(busy?' disabled':'')+'>Tell '+esc(first)+'</button>')+
+      (a.clientId?'<button class="ca-btn black" data-c="'+esc(a.clientId)+'" onclick="caOpenClient(this.dataset.c)">Open client</button>':'')+
+      '<button class="ca-link" onclick="caTrainUndo('+id+')"'+(busy?' disabled':'')+'>Undo</button></div>';
+    return h+'</div>';
+  }
+  let h='<div class="ca-prop"><h4>Training change to approve</h4>'+who+caTrainLinesHTML(a,false);
+  if(a.live===false)h+='<div class="ca-warn">This client’s Workout Builder is not switched live, so they will not see these workouts until it is.</div>';
+  if(a.trReason)h+='<div class="ca-fine" style="margin-top:6px"><b>Why:</b> '+esc(a.trReason)+'</div>';
+  h+='<div class="ca-err">'+esc(CA.aerr[id]||'')+'</div>'+
+    '<div class="ca-acts"><button class="ca-btn red" onclick="caTrainApply('+id+')"'+(busy?' disabled':'')+'>'+(busy?'Applying…':'Apply change')+'</button>'+
+    '<button class="ca-btn" onclick="caActCancel('+id+')"'+(busy?' disabled':'')+'>Cancel</button></div>'+
+    '<div class="ca-fine">Nothing changes until you tap Apply, and it can be undone. If the program is edited in the Workout Builder first, this card stops and you ask again.</div></div>';
+  return h;
+}
+/* keep this browser in step: a Workout Builder or client editor open on this client must not save its old copy over the change */
+function caTrainSync(a,v2){try{
+  if(!a||!a.clientId||!v2)return;
+  if(typeof edClient!=='undefined'&&edClient&&edPlan&&edClient.id===a.clientId){
+    try{if(typeof WD_SAVE_T!=='undefined'&&WD_SAVE_T){clearTimeout(WD_SAVE_T);WD_SAVE_T=null;}}catch(e){}
+    edPlan.training=edPlan.training||{};edPlan.training.v2=JSON.parse(JSON.stringify(v2));
+    try{const m=$('wd-modal');if(m&&m.classList.contains('open'))wdRender();}catch(e){}
+    try{edTrLiveStatus();}catch(e){}try{renderAuditAdmin(edClient.id);}catch(e){}try{edRenderVersions('training','ed-tr-history',true);}catch(e){}
+  }
+  (async function(){try{if(!(await allocEnsureLoaded()))return;allocEnsure(a.clientId).training.on=todayISO();await allocSave();}catch(e){}})();
+}catch(e){}}
+async function caTrainApply(id){
+  const a=CA.acts[id];if(!a||a.status!=='proposed'||CA.work['t'+id])return;
+  CA.aerr[id]='';CA.work['t'+id]=1;caRender();
+  const r=await caApi('act',{id:id,op:'apply'});delete CA.work['t'+id];
+  if(!r.ok){
+    if((r.status===403&&r.state)||r.status===401||(r.status===409&&r.off)){caGate(r);return;}
+    CA.aerr[id]=r.error;caRender();return;
+  }
+  caReg(r.data.action);delete CA.aerr[id];
+  if(a.itemKey){caItemSet(a.itemKey,{state:'done',by:(CA.st&&CA.st.name)||'',mine:true,actId:a.id});}
+  caTrainSync(CA.acts[id],r.data.v2);CA.rec=null;toast('Training program changed ✓');caRender();
+}
+async function caTrainUndo(id){
+  const a=CA.acts[id];if(!a||a.status!=='done'||CA.work['t'+id])return;CA.work['t'+id]=1;caRender();
+  const r=await caApi('act',{id:id,op:'undo'});delete CA.work['t'+id];
+  if(!r.ok){caFail(r);return;}
+  caReg(r.data.action);CA.acts[id].clientSaw=!!r.data.clientSaw;delete CA.tell['t'+id];
+  if(a.itemKey){caItemSet(a.itemKey,{state:null,by:null,mine:false,actId:null});}
+  caTrainSync(CA.acts[id],r.data.v2);CA.rec=null;
+  toast(r.data.clientSaw?('Change undone. '+caFirst(a.client)+' had already been told, so let them know.'):'Change undone ✓');caRender();
+}
+async function caTrainTell(id,go){
+  const a=CA.acts[id];if(!a||a.status!=='done'||a.trTold||CA.work['t'+id])return;
+  if(!go){CA.tell['t'+id]=true;caRender();return;}
+  CA.work['t'+id]=1;caRender();
+  const r=await caApi('act',{id:id,op:'tell'});delete CA.work['t'+id];
+  if(!r.ok){caFail(r);return;}
+  caReg(r.data.action);delete CA.tell['t'+id];
+  try{pushFireEvent('plan_update',a.clientId,{name:r.data.first||''});}catch(e){}
+  CA.rec=null;toast(caFirst(a.client)+' will see it the next time they open the app ✓');caRender();
+}
 function caPlanVals(a,n){const s=(a.sets||[])[n]||{};const e=(CA.pe[a.id]||{})[s.dt];const t=e||s.to||{};
   const g=function(v){return Math.max(0,Math.round(+v||0));};const p=g(t.p),c=g(t.c),f=g(t.f);
   return {p:p,c:c,f:f,cal:e?Math.round(p*4+c*4+f*9):Math.round(+(s.to||{}).cal||0)};}
@@ -11408,7 +11486,7 @@ function caFmt(t){
 function caAskHTML(){
   const st=CA.st||{};const left=Math.max(0,(st.cap||30)-(st.used||0));const mleft=Math.max(0,(st.msgCap||20)-(st.msgUsed||0));const pleft=Math.max(0,(st.planCap||10)-(st.planUsed||0));
   let h='<div class="ca-chat" id="ca-chat">';
-  if(!CA.chat.length)h+='<div class="ca-m a"><p>Ask me about a client or about the team’s work. I look it up in the portal and tell you what I based the answer on.</p><p>I can also create a task for you or another coach, draft a message for you to check and send, and prepare a change to a client’s daily calories and macros for you to check and apply. I cannot change meals or training programs.</p><p>I can read your Tasks and Notifications cards too. Ask me to mark a task done, change it or delete it, or to approve, decline or dismiss a notification, and I put a card here for you to confirm.</p><p>I can show the reminders the app sends to clients, turn one on or off or reword it, and prepare a notification to all clients\u2019 phones. Each one is a card you confirm. Nothing changes or goes out before that.</p></div>';
+  if(!CA.chat.length)h+='<div class="ca-m a"><p>Ask me about a client or about the team’s work. I look it up in the portal and tell you what I based the answer on.</p><p>I can also create a task for you or another coach, draft a message for you to check and send, and prepare a change to a client’s daily calories and macros for you to check and apply. I can prepare changes to a client’s training program too: sets, reps, weights, swapping, adding or removing an exercise, notes, and which days a workout is on. I cannot change meals.</p><p>If you tell me about a problem, I may suggest a card myself. Nothing happens until you tap it.</p><p>I can read your Tasks and Notifications cards too. Ask me to mark a task done, change it or delete it, or to approve, decline or dismiss a notification, and I put a card here for you to confirm.</p><p>I can show the reminders the app sends to clients, turn one on or off or reword it, and prepare a notification to all clients\u2019 phones. Each one is a card you confirm. Nothing changes or goes out before that.</p></div>';
   h+=CA.chat.map(function(m){
     if(m.role==='u')return '<div class="ca-m u">'+esc(m.text)+'</div>';
     if(m.role==='e')return '<div class="ca-m e">'+esc(m.text)+'</div>';
@@ -11417,13 +11495,13 @@ function caAskHTML(){
     const pend=acts.filter(function(a){return a.kind==='task'&&a.status==='proposed';});
     return '<div class="ca-m a">'+caFmt(m.text)+'<span class="ca-src">'+((m.basedOn&&m.basedOn.length)?'Based on: '+esc(m.basedOn.join(' · ')):'No look-ups were needed for this answer')+
       (m.id?' · <button class="ca-link" style="font-size:12px" onclick="caSent('+Number(m.id)+')">What was sent to the AI</button>':'')+'</span></div>'+
-      (acts.length?'<div class="ca-cards">'+acts.map(function(a){return a.kind==='task'?caTaskCard(a):(a.kind==='plan'?caPlanCard(a):((a.kind==='taskedit'||a.kind==='notif'||a.kind==='push')?caDeskCard(a):(a.kind==='broadcast'?caCastCard(a):caMsgCard(a))));}).join('')+
+      (acts.length?'<div class="ca-cards">'+acts.map(function(a){return a.kind==='task'?caTaskCard(a):(a.kind==='training'?caTrainCard(a):a.kind==='plan'?caPlanCard(a):((a.kind==='taskedit'||a.kind==='notif'||a.kind==='push')?caDeskCard(a):(a.kind==='broadcast'?caCastCard(a):caMsgCard(a))));}).join('')+
         (pend.length>1?'<div class="ca-acts" style="margin-top:0"><button class="ca-btn red" data-ids="'+pend.map(function(a){return Number(a.id);}).join(',')+'" onclick="caTaskAll(this.dataset.ids)">Create all '+pend.length+' tasks</button></div>':'')+'</div>':'');
   }).join('');
   h+='</div>';
-  if(!CA.chat.length)h+='<div class="ca-chips" style="margin:10px 0 0">'+['Who most needs a coach to reach out today?','Which client messages are still waiting for a reply?','Who is stalled on weight, and what calorie change would you suggest?','Draft a check-in for the client who has gone quietest','Which tasks are overdue, and what is on my Notifications card?','Which client reminders are switched on?'].map(function(q){return '<button data-q="'+esc(q)+'" onclick="caChip(this.dataset.q)">'+esc(q)+'</button>';}).join('')+'</div>';
+  if(!CA.chat.length)h+='<div class="ca-chips" style="margin:10px 0 0">'+['Who most needs a coach to reach out today?','Which client messages are still waiting for a reply?','Who is stalled on weight, and what calorie change would you suggest?','Draft a check-in for the client who has gone quietest','Which tasks are overdue, and what is on my Notifications card?','Which client reminders are switched on?','Look at a client’s program and suggest the next progression'].map(function(q){return '<button data-q="'+esc(q)+'" onclick="caChip(this.dataset.q)">'+esc(q)+'</button>';}).join('')+'</div>';
   h+='<form class="ca-ask" onsubmit="caAsk(event)"><input id="ca-q" type="text" maxlength="600" autocomplete="off" placeholder="Ask, or say what you need done" aria-label="Ask the assistant"'+(CA.busy?' disabled':'')+'><button class="ca-btn red" type="submit"'+(CA.busy?' disabled':'')+'>Ask</button></form>';
-  h+='<div class="ca-fine">A task you ask for is created straight away and has Undo. A message is only a draft until you tap Send. A change to a client’s calories is only a preview until you tap Apply. A change to an existing task, a notification or a client reminder waits for your tap on its card. A broadcast is only sent when you tap Send, and cannot be unsent. '+left+' of '+(st.cap||30)+' questions, '+mleft+' of '+(st.msgCap||20)+' messages and '+pleft+' of '+(st.planCap||10)+' plan changes left in 24 hours. Names are swapped for codes before anything is sent to the AI. '+
+  h+='<div class="ca-fine">A task you ask for is created straight away and has Undo. A message is only a draft until you tap Send. A change to a client’s calories or training program is only a preview until you tap Apply. A change to an existing task, a notification or a client reminder waits for your tap on its card. A broadcast is only sent when you tap Send, and cannot be unsent. '+left+' of '+(st.cap||30)+' questions, '+mleft+' of '+(st.msgCap||20)+' messages and '+pleft+' of '+(st.planCap||10)+' plan changes left in 24 hours. Names are swapped for codes before anything is sent to the AI. '+
     (CA.chat.length?'<button class="ca-link" onclick="caNewChat()">Start a new conversation</button>':'')+'</div>';
   return h;
 }
@@ -11451,12 +11529,12 @@ async function caAsk(ev){
 async function caRecLoad(){const r=await caApi('record',{chats:12});if(!r.ok){caFail(r);return;}CA.rec=r.data;caRender();}
 function caRecHTML(){
   const d=CA.rec;if(!d)return '<div class="empty">Loading…</div>';
-  const kind={question:'Question',checks:'Checks',settings:'Settings',security:'Sign-in',task:'Task',message:'Message',suggestion:'Needs attention',plan:'Plan change',notification:'Notification',push:'Client reminder',broadcast:'Broadcast'};
+  const kind={question:'Question',checks:'Checks',settings:'Settings',security:'Sign-in',task:'Task',message:'Message',suggestion:'Needs attention',plan:'Plan change',training:'Training change',notification:'Notification',push:'Client reminder',broadcast:'Broadcast'};
   let h='<div class="ca-fine" style="margin:0 0 10px">Everything the assistant is asked or does is written here and cannot be edited or deleted. '+(d.all?'As the owner you see every coach’s entries.':'You see your own entries; the owner sees everyone’s.')+' Questions and answers are kept for '+esc(String(d.keepDays||90))+' days.</div>';
   if(!d.logs.length)return h+'<div class="empty">Nothing yet.</div>';
   h+='<div class="ca-log">'+d.logs.map(function(l){
     const cid=l.detail&&l.detail.chat;const who=(d.all&&l.staff_id&&d.names&&d.names[l.staff_id])?(' · '+d.names[l.staff_id]):'';
-    const said=((l.kind==='message'||l.kind==='plan'||l.kind==='broadcast')&&l.detail&&l.detail.text)?'<div class="ca-ptext">'+esc(String(l.detail.text).replace(/;\s*/g,'\n'))+'</div>':'';
+    const said=((l.kind==='message'||l.kind==='plan'||l.kind==='training'||l.kind==='broadcast')&&l.detail&&l.detail.text)?'<div class="ca-ptext">'+esc(String(l.detail.text).replace(/;\s*/g,'\n'))+'</div>':'';
     return '<div><div class="top"><b>'+esc((kind[l.kind]||l.kind)+who)+'</b><span>'+esc(caWhen(l.at))+'</span></div>'+esc(l.summary)+said+
       (cid?'<div style="margin-top:4px"><button class="ca-link" onclick="caSent('+Number(cid)+')">What was sent to the AI</button></div>':'')+'</div>';
   }).join('')+'</div>';
