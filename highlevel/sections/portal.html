@@ -6063,7 +6063,7 @@ img,svg,canvas,video{max-width:100%}
 .fcp-n{font-family:var(--disp);font-weight:900;font-size:20px;text-transform:uppercase;line-height:1.08;margin:3px 44px 8px 0;overflow-wrap:anywhere}
 .fcp-p{font-size:13.5px;color:var(--muted);margin:0 0 10px;line-height:1.5}
 .fcp-tips{margin:0 0 14px;padding:10px 12px 10px 28px;border-radius:12px;background:var(--card2,#edf0f4);font-size:13px;line-height:1.55;color:var(--text,#111)}
-.fcp-up{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:14px 12px;border-radius:12px;background:var(--red,#e8170d);color:#fff;font-family:var(--disp);font-weight:800;font-size:14px;text-transform:uppercase;letter-spacing:.04em;cursor:pointer;text-align:center}
+.fcp-up{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;border:0;padding:14px 12px;border-radius:12px;background:var(--red,#e8170d);color:#fff;font-family:var(--disp);font-weight:800;font-size:14px;text-transform:uppercase;letter-spacing:.04em;cursor:pointer;text-align:center}
 .fcp-up .ic{flex:none;width:18px;height:18px}
 .fcp-up.busy{opacity:.55;pointer-events:none}
 .fcp-st{font-size:13px;color:var(--muted);text-align:center;min-height:18px;margin-top:8px}
@@ -8618,7 +8618,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-04zl';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-04zm';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -9182,7 +9182,7 @@ const DB={
   },
   /* ---- comments on activity posts (logs / journal) ---- */
   async listComments(opts){opts=opts||{};
-    const cid=opts.clientId||(ADMIN_OK?null:(SESSION&&SESSION.id));
+    const cid=opts.clientId||((ADMIN_OK&&!PREVIEW)?null:(SESSION&&SESSION.id));
     if(this.mode==='api')return this._api('listComments',{clientId:cid||null,postType:opts.postType||null,postKey:(opts.postKey!=null?String(opts.postKey):null),limit:opts.limit||1000});
     if(this.mode==='cloud'){let q=this.sb.from('dp_comments').select('*');if(cid)q=q.eq('client_id',cid);if(opts.postType)q=q.eq('post_type',opts.postType);if(opts.postKey!=null)q=q.eq('post_key',String(opts.postKey));const{data,error}=await q.order('created_at').limit(opts.limit||1000);if(error)throw error;return data||[];}
     return this._get('comments').filter(c=>(!cid||c.client_id===cid)&&(!opts.postType||c.post_type===opts.postType)&&(opts.postKey==null||String(c.post_key)===String(opts.postKey))).sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)));},
@@ -9199,7 +9199,7 @@ const DB={
     const arr=this._get('comments');arr.push(c);this._set('comments',arr);return c;},
   /* Likes / reactions on posts (food journal + day log); either side can like, both see them */
   async listLikes(opts){opts=opts||{};
-    const cid=opts.clientId||(ADMIN_OK?null:(SESSION&&SESSION.id));
+    const cid=opts.clientId||((ADMIN_OK&&!PREVIEW)?null:(SESSION&&SESSION.id));
     if(this.mode==='api')return this._api('listLikes',{clientId:cid||null,postType:opts.postType||null,postKey:(opts.postKey!=null?String(opts.postKey):null)});
     if(this.mode==='cloud'){let q=this.sb.from('dp_likes').select('*');if(cid)q=q.eq('client_id',cid);if(opts.postType)q=q.eq('post_type',opts.postType);if(opts.postKey!=null)q=q.eq('post_key',String(opts.postKey));const{data,error}=await q;if(error)throw error;return data||[];}
     return this._get('likes').filter(l=>(!cid||l.client_id===cid)&&(!opts.postType||l.post_type===opts.postType)&&(opts.postKey==null||String(l.post_key)===String(opts.postKey)));},
@@ -9239,7 +9239,7 @@ const DB={
     this._set('journal',this._get('journal').filter(j=>j.id!==id));},
   /* ---- client reports / documents (labs, scans, PDFs…) ---- */
   async listDocuments(clientId){
-    const cid=clientId||(ADMIN_OK?null:(SESSION&&SESSION.id));
+    const cid=clientId||((ADMIN_OK&&!PREVIEW)?null:(SESSION&&SESSION.id));
     if(this.mode==='api')return this._api('listDocuments',{clientId:cid||null});
     if(this.mode==='cloud'){let q=this.sb.from('dp_documents').select('*');if(cid)q=q.eq('client_id',cid);const{data,error}=await q.order('doc_date',{ascending:false});if(error)throw error;return data||[];}
     return this._get('documents').filter(d=>!cid||d.client_id===cid).sort((a,b)=>((a.doc_date||'')<(b.doc_date||'')?1:-1));},
@@ -21338,8 +21338,8 @@ async function loadDayLog(){
   let res=[[],[],[]];
   try{res=await Promise.all([
     DB.listJournal(SESSION.id).catch(function(){return [];}),
-    DB.listComments({postType:'journal'}).catch(function(){return [];}),
-    DB.listLikes({postType:'journal'}).catch(function(){return [];})
+    DB.listComments({clientId:SESSION.id,postType:'journal'}).catch(function(){return [];}),
+    DB.listLikes({clientId:SESSION.id,postType:'journal'}).catch(function(){return [];})
   ]);}catch(e){}
   if(($('log-date').value||todayISO())!==date)return;
   DAY_JOURNAL=(res[0]||[]).filter(function(e){return e&&String(e.date||'').slice(0,10)===date;});   // journaled meals for this day (count toward macros)
@@ -21500,8 +21500,8 @@ function foodLogRefresh(){try{if(NUTRI_SUB==='log'&&$('log-date'))loadDayLog();}
 /* Comment thread on the client's own day log (coach ↔ client). */
 async function renderLogComments(date){
   const host=$('log-comments');if(!host)return;
-  let list=[],likes=[];try{list=await DB.listComments({postType:'log',postKey:date});}catch(e){}
-  try{likes=await DB.listLikes({postType:'log',postKey:date});}catch(e){}
+  let list=[],likes=[];try{list=await DB.listComments({clientId:SESSION.id,postType:'log',postKey:date});}catch(e){}
+  try{likes=await DB.listLikes({clientId:SESSION.id,postType:'log',postKey:date});}catch(e){}
   host.innerHTML='<div class="cmt-cap">'+eicon('chat')+' Comments on '+esc(fmtDate(date))+'</div>'+clientCmtBlockInnerHTML('log',date,list,likes);
 }
 /* Food Log summary hero — one calorie ring + 3 macro bars (replaces the scattered pool/sticky/ring) */
@@ -22609,7 +22609,7 @@ async function jrAdd(){
 async function renderJournal(){
   const host=$('jr-list');if(!host)return;host.innerHTML='<div class="empty">Loading…</div>';
   let list=[],cs=[],ls=[];
-  try{[list,cs,ls]=await Promise.all([DB.listJournal(SESSION.id),DB.listComments({postType:'journal'}).catch(()=>[]),DB.listLikes({postType:'journal'}).catch(()=>[])]);}
+  try{[list,cs,ls]=await Promise.all([DB.listJournal(SESSION.id),DB.listComments({clientId:SESSION.id,postType:'journal'}).catch(()=>[]),DB.listLikes({clientId:SESSION.id,postType:'journal'}).catch(()=>[])]);}
   catch(e){host.innerHTML='<div class="empty">Could not load entries.</div>';return;}
   $('jr-count').textContent=list.length+(list.length===1?' entry':' entries');
   if(!list.length){host.innerHTML='<div class="empty">No entries yet — add your first meal photo above.</div>';return;}
@@ -24385,7 +24385,7 @@ const GUIDES=[
   tip:'If the screen says cardio is coming soon, your coach has not switched it on for you yet.'},
  {key:'formcheck',sec:'formcheck',group:'Training',icon:'🎥',title:'Form check',where:'Training, then Form check. Or the Form check button inside a workout.',img:'formcheck',
   what:'Send your coach a video of an exercise and get corrections back.',
-  how:['Pick the exercise.','Record a short clip (side-on is best) or choose a video or photo from your gallery.','Your coach reviews it and leaves corrections. A green flag means your form is spot on.']},
+  how:['Pick the exercise.','Record a short clip (side-on is best) or choose a video or photo from your gallery.','A big video from your gallery is made smaller on your phone first. Keep the app open until it says sent.','Your coach reviews it and leaves corrections. A green flag means your form is spot on.']},
  {key:'pt',sec:'pt',group:'Training',icon:'📅',title:'PT sessions',where:'Training, then PT sessions.',img:'pt',
   what:'Your booked personal training sessions.',
   how:['Next session shows the day, time and place. Tap I’ll be there, or Can’t make it if you cannot come.','Upcoming lists the sessions already booked. Past sessions and your attendance are underneath.','If your coach moves or cancels a session, the app tells you.']},
@@ -28718,25 +28718,101 @@ let FC_OPEN=null;
 function fcClientToggle(id){FC_OPEN=(FC_OPEN===id)?null:id;renderFormCheck();}
 function fcStartFor(exName){try{setSection('formcheck');}catch(e){}setTimeout(function(){const el=$('fc-ex');if(el){el.value=exName||'';try{el.scrollIntoView({block:'center'});el.focus();}catch(e){}}},140);}
 function fcStartForEnc(s){try{fcStartFor(decodeURIComponent(s));}catch(e){try{fcStartFor(s);}catch(_){}}}
-async function fcClientUpload(inp,threadId,exArg){
-  const f=inp&&inp.files&&inp.files[0];if(!f){return;}
+/* zm: ONE file picker kept on the page itself (created in code), so a screen that redraws while the client is in their
+   gallery can no longer drop the chosen video. FC_PICK remembers where the pick came from. */
+let FC_PICK=null;
+function fcPickInput(){
+  let i=document.getElementById('fc-pick-input');
+  if(!i){i=document.createElement('input');i.type='file';i.accept='video/*,image/*';i.id='fc-pick-input';i.setAttribute('aria-hidden','true');i.tabIndex=-1;
+    i.style.cssText='position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0';
+    i.addEventListener('change',function(){const c=FC_PICK||{};fcClientUpload(i,c.threadId||null,c.exArg||'',c.src||'page');});
+    document.body.appendChild(i);}
+  return i;}
+function fcPick(src,threadId,exArg){
+  if(src==='pop'&&FCP_BUSY)return;
+  if(src==='page'&&!exArg)exArg=(($('fc-ex')||{}).value||'').trim();   // read now: the box can be redrawn while the gallery is open
+  FC_PICK={src:src||'page',threadId:threadId||null,exArg:exArg||''};
+  const i=fcPickInput();try{i.value='';}catch(e){}i.click();}
+/* Gallery videos are often far bigger than the 50 MB the file store takes. A big video is re-recorded on the phone at
+   720p (it plays through once, hidden, so a one-minute set takes about a minute). Returns null when the phone can't. */
+const FC_SEND_MAX=45*1024*1024;
+async function fcShrinkVideo(f,onp){
+  if(typeof MediaRecorder==='undefined')return null;
+  const c=document.createElement('canvas');if(!c.captureStream)return null;
+  const mt=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(function(t){try{return MediaRecorder.isTypeSupported(t);}catch(e){return false;}});
+  if(!mt)return null;
+  let url='';try{url=URL.createObjectURL(f);}catch(e){return null;}
+  const v=document.createElement('video');v.muted=true;v.defaultMuted=true;v.playsInline=true;v.setAttribute('playsinline','');v.setAttribute('muted','');v.preload='auto';
+  v.style.cssText='position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none;z-index:-1';
+  document.body.appendChild(v);v.src=url;
+  let raf=0,done=false;
+  try{
+    await new Promise(function(res,rej){v.onloadedmetadata=res;v.onerror=function(){rej(new Error('read'));};setTimeout(function(){rej(new Error('timeout'));},20000);});
+    let dur=v.duration;
+    if(!isFinite(dur)){   /* some recorders leave the length out: seek to the end once to learn it */
+      await new Promise(function(r){v.ondurationchange=function(){if(isFinite(v.duration))r();};v.currentTime=1e101;setTimeout(r,5000);});
+      dur=v.duration;try{v.currentTime=0;}catch(e){}await new Promise(function(r){v.onseeked=r;setTimeout(r,1500);});}
+    if(!isFinite(dur)||dur<=0||dur>240)return null;
+    const vw=v.videoWidth,vh=v.videoHeight;if(!vw||!vh)return null;
+    const sc=Math.min(1,720/Math.min(vw,vh));c.width=Math.max(2,Math.round(vw*sc/2)*2);c.height=Math.max(2,Math.round(vh*sc/2)*2);
+    const g=c.getContext('2d');const stream=c.captureStream(30);
+    const bps=Math.max(700000,Math.min(2500000,Math.floor(36*1024*1024*8/dur)));
+    const rec=new MediaRecorder(stream,{mimeType:mt,videoBitsPerSecond:bps});const parts=[];
+    rec.ondataavailable=function(e){if(e.data&&e.data.size)parts.push(e.data);};
+    const stopped=new Promise(function(r){rec.onstop=r;});
+    function draw(){if(done)return;try{g.drawImage(v,0,0,c.width,c.height);}catch(e){}if(onp)onp(Math.min(99,Math.round(v.currentTime/dur*100)));raf=requestAnimationFrame(draw);}
+    try{g.drawImage(v,0,0,c.width,c.height);}catch(e){}
+    rec.start(1000);
+    await v.play();draw();
+    /* the phone pauses hidden videos when the app goes to the background: carry on when it comes back */
+    const resume=function(){if(!done&&!v.ended&&document.visibilityState==='visible')v.play().catch(function(){});};
+    document.addEventListener('visibilitychange',resume);
+    const ok=await new Promise(function(r){v.onended=function(){r(true);};setTimeout(function(){r(false);},(dur*4+30)*1000);});
+    document.removeEventListener('visibilitychange',resume);
+    done=true;cancelAnimationFrame(raf);
+    try{rec.stop();}catch(e){}await stopped;
+    try{stream.getTracks().forEach(function(t){t.stop();});}catch(e){}
+    if(!ok)return null;
+    const blob=new Blob(parts,{type:mt.split(';')[0]});
+    return blob.size?blob:null;
+  }catch(e){return null;}
+  finally{done=true;cancelAnimationFrame(raf);try{v.pause();v.removeAttribute('src');v.load();}catch(e){}try{v.remove();}catch(e){}try{URL.revokeObjectURL(url);}catch(e){}}
+}
+function fcExtType(name,isImg){const ext=((String(name||'').split('.').pop()||'').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,5));
+  const map={mp4:'video/mp4',m4v:'video/mp4',mov:'video/quicktime',webm:'video/webm','3gp':'video/3gpp',mkv:'video/x-matroska',avi:'video/x-msvideo',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',heic:'image/heic',heif:'image/heif'};
+  return {ext:ext||(isImg?'jpg':'mp4'),type:map[ext]||(isImg?'image/jpeg':'video/mp4')};}
+async function fcClientUpload(inp,threadId,exArg,src){
+  let f=inp&&inp.files&&inp.files[0];if(!f){return;}
   const isImg=/^image\//i.test(f.type||'')||/\.(jpe?g|png|gif|webp|heic|heif)$/i.test(f.name||'');
-  const maxMB=isImg?25:80;const noun=isImg?'Photo':'Video';
-  if(f.size>maxMB*1024*1024){toast(noun+' too large ('+maxMB+' MB max)'+(isImg?'':' — trim it or lower the quality'),true);inp.value='';return;}
+  const noun=isImg?'Photo':'Video';
+  /* older calls (no src): the pop-up passed the exercise name, the page passed nothing */
+  if(!src)src=threadId?'thread':((typeof exArg==='string'&&exArg.trim()!=='')?'pop':'page');
+  const pop=src==='pop';
+  if(isImg&&f.size>25*1024*1024){toast('Photo too large (25 MB max)',true);try{inp.value='';}catch(_){}return;}
+  if(!isImg&&f.size>1500*1024*1024){toast('That video is too long. Trim it to one set (under a minute) and try again.',true);try{inp.value='';}catch(_){}return;}
   let exName='';
-  const pop=!threadId&&typeof exArg==='string'&&exArg.trim()!=='';
   if(threadId){const t=fcData(PLAN).threads.find(x=>x.id===threadId);exName=t?t.exName:'';}
-  else if(pop){exName=exArg.trim();}
-  else{exName=(($('fc-ex')||{}).value||'').trim();if(!exName){toast('Pick which exercise this is for first',true);inp.value='';return;}}
+  else exName=String(exArg||'').trim()||(src==='page'?((($('fc-ex')||{}).value||'').trim()):'');
+  if(!exName){   // the video is kept: ask which exercise it is for instead of throwing it away
+    const nm=await uiPrompt({title:'Which exercise is this for?',label:'Type the exercise name, for example Back squat',placeholder:'Exercise name',ok:'Upload'});
+    exName=String(nm||'').trim();if(!exName){toast('Upload cancelled');try{inp.value='';}catch(_){}return;}
+  }
   /* looked up by id each time: the pop-up can be re-drawn while a clip is still uploading */
   const stId=pop?'fc-upst-pop':(threadId?('fc-upst-'+threadId):'fc-upst-new');
   const st={set textContent(v){const el=$(stId);if(el)el.textContent=v;}};
   if(pop){FCP_BUSY=true;const b=$('fcp-up');if(b)b.classList.add('busy');}
-  st.textContent='Uploading… 0%';
+  let wl=null;try{if(navigator.wakeLock)wl=await navigator.wakeLock.request('screen');}catch(e){}
   try{
-    const ext=((f.name.split('.').pop()||(isImg?'jpg':'mp4')).toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,5))||(isImg?'jpg':'mp4');
-    const d=await DB._api('climbSignUpload',{clientId:SESSION.id,key:'fc-'+Date.now(),ext,contentType:f.type});
-    await new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open('PUT',d.signedUrl);x.setRequestHeader('content-type',f.type||'application/octet-stream');x.setRequestHeader('x-upsert','true');if(x.upload)x.upload.onprogress=function(e){if(e.lengthComputable&&st)st.textContent='Uploading… '+Math.round(e.loaded/e.total*100)+'%';};x.onload=()=>x.status<300?res():rej(new Error('Upload failed ('+x.status+')'));x.onerror=()=>rej(new Error('Network error'));x.send(f);});
+    let ft=fcExtType(f.name,isImg);let ctype=(f.type&&f.type.indexOf('/')>0)?f.type:ft.type;let ext=ft.ext;
+    if(!isImg&&f.size>FC_SEND_MAX){
+      st.textContent='Getting your video ready… 0%';
+      const small=await fcShrinkVideo(f,function(p){st.textContent='Getting your video ready… '+p+'%';});
+      if(small&&small.size<=FC_SEND_MAX){ctype=small.type||'video/mp4';ext=/webm/.test(ctype)?'webm':'mp4';f=small;}
+      else throw new Error('That video is too big to send. Trim it to one set (under a minute) and try again.');
+    }
+    st.textContent='Uploading… 0%';
+    const d=await DB._api('climbSignUpload',{clientId:SESSION.id,key:'fc-'+Date.now(),ext,contentType:ctype});
+    await new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open('PUT',d.signedUrl);x.setRequestHeader('content-type',ctype||'application/octet-stream');x.setRequestHeader('x-upsert','true');if(x.upload)x.upload.onprogress=function(e){if(e.lengthComputable&&st)st.textContent='Uploading… '+Math.round(e.loaded/e.total*100)+'%';};x.onload=()=>x.status<300?res():rej(new Error(x.status===413?'That video is too big to send. Trim it to one set (under a minute) and try again.':'Upload failed ('+x.status+')'));x.onerror=()=>rej(new Error('Network error. Check your connection and try again.'));x.send(f);});
     const fc=fcData(PLAN);let t=threadId?fc.threads.find(x=>x.id===threadId):fc.threads.find(x=>(x.exName||'').toLowerCase()===exName.toLowerCase()&&x.status!=='approved');
     if(!t){t={id:uid(),exName:exName,status:'open',entries:[],createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};fc.threads.push(t);}
     t.entries.push(isImg?{id:uid(),by:'client',kind:'image',imageUrl:d.publicUrl,imagePath:d.path,at:new Date().toISOString()}:{id:uid(),by:'client',kind:'video',videoUrl:d.publicUrl,videoPath:d.path,at:new Date().toISOString()});
@@ -28745,8 +28821,11 @@ async function fcClientUpload(inp,threadId,exArg){
     try{await DB.addAudit({client_id:SESSION.id,actor:'client',action:'Uploaded a form-check '+(isImg?'photo':'video'),detail:exName});}catch(e){}
     toast(noun+' uploaded — your coach will review it ');FC_OPEN=t.id;if($('fc-ex'))$('fc-ex').value='';renderFormCheck();
     if(pop){FCP_BUSY=false;fcPopRender();st.textContent=noun+' sent — your coach will review it';}
-  }catch(e){if(st)st.textContent=pop?'That did not upload. Please try again.':'';toast((e&&e.message)||'Upload failed',true);}
-  finally{try{inp.value='';}catch(_){}if(pop){FCP_BUSY=false;const b=$('fcp-up');if(b)b.classList.remove('busy');}}
+  }catch(e){
+    st.textContent=pop?'That did not upload. Please try again.':'';
+    try{if(typeof logError==='function')logError('formcheck-upload',(e&&e.message)||'failed');}catch(_){}
+    toast((e&&e.message)||'Upload failed',true);}
+  finally{try{if(wl)wl.release();}catch(_){}try{inp.value='';}catch(_){}if(pop){FCP_BUSY=false;const b=$('fcp-up');if(b)b.classList.remove('busy');}}
 }
 /* ---- form check from the exercise itself: a button under the video, and a pop-up that opens OVER whatever is on screen
         (the workout runs in a full-screen layer, so switching to the Form Check page opened it behind the workout) ---- */
@@ -28776,7 +28855,7 @@ function fcPopRender(){
     '<div class="fcp-k">Form check</div><div class="fcp-n">'+esc(FCP_EX)+'</div>'+
     '<p class="fcp-p">Film one working set and upload it here. Your coach reviews your technique, sends you corrections and gives you a green flag when it is spot on.</p>'+
     '<ul class="fcp-tips"><li>Side-on, with your whole body in the frame</li><li>One set is enough (under a minute)</li><li>Good light, phone held still</li></ul>'+
-    '<label class="fcp-up'+(FCP_BUSY?' busy':'')+'" id="fcp-up">'+eicon('camera')+'<span>'+(sent?'Upload a new video or photo':'Upload a video or photo')+'</span><input type="file" accept="video/*,image/*" style="display:none" onchange="fcClientUpload(this,null,FCP_EX)"></label>'+
+    '<button type="button" class="fcp-up'+(FCP_BUSY?' busy':'')+'" id="fcp-up" onclick="fcPick(\'pop\',null,FCP_EX)">'+eicon('camera')+'<span>'+(sent?'Upload a new video or photo':'Upload a video or photo')+'</span></button>'+
     '<div class="fcp-st" id="fc-upst-pop">'+(FCP_BUSY?'Uploading…':'Record a new clip or choose one from your gallery')+'</div>'+
     (has?('<div class="fcp-thread"><div class="fcp-th"><span>Your uploads and coach feedback</span><span class="fc-badge '+m.cls+'">'+m.ic+' '+m.lbl+'</span></div>'+fcThreadBodyHTML(t,'client','')+'</div>'):'')+
   '</div>';
@@ -28797,7 +28876,7 @@ function renderFormCheck(){
   let h='<div class="card"><div class="card-head"><span class="step-no">'+eicon('camera')+'</span><h2>Form check</h2></div><div class="card-body">'+
     '<p class="small" style="color:var(--muted);margin:0 0 12px">Record a short clip of an exercise (side-on is best) <b>or pick a video / photo from your gallery</b>, upload it here, and your coach will review your form, leave corrections, and give you a '+eicon('dotgreen')+' <b>green flag</b> when it’s spot on.</p>'+
     '<div class="pg-grid"><div class="field"><label class="lab">Which exercise?</label><input id="fc-ex" list="fc-exlist" placeholder="Pick or type an exercise"><datalist id="fc-exlist">'+exNames.map(n=>'<option value="'+esc(n)+'">').join('')+'</datalist></div></div>'+
-    '<label class="btn btn-primary" style="cursor:pointer;display:block;text-align:center;margin-top:10px">'+eicon('camera')+' Upload a video or photo<input type="file" accept="video/*,image/*" style="display:none" onchange="fcClientUpload(this)"></label>'+
+    '<button type="button" class="btn btn-primary" style="cursor:pointer;display:block;width:100%;text-align:center;margin-top:10px" onclick="fcPick(\'page\')">'+eicon('camera')+' Upload a video or photo</button>'+
     '<div class="small" style="color:var(--muted);text-align:center;margin-top:5px">Choose from your gallery or record a new clip</div>'+
     '<div class="small" id="fc-upst-new" style="color:var(--muted);margin-top:7px"></div>'+
   '</div></div>';
@@ -28805,7 +28884,7 @@ function renderFormCheck(){
   if(!threads.length)h+='<div class="empty">No form checks yet — upload your first video or photo above.</div>';
   else h+=threads.map(function(t){const m=fcStatusMeta(t.status);const open=FC_OPEN===t.id;const n=(t.entries||[]).filter(e=>e.kind==='video'||e.kind==='image').length;
     return '<div class="fc-thread '+(t.status||'')+'"><div class="fc-thread-head" onclick="fcClientToggle(\''+t.id+'\')"><div class="fc-th-name">'+esc(t.exName)+'<div class="fc-th-sub">'+n+' upload'+(n===1?'':'s')+' · updated '+esc(fmtDate((t.updatedAt||'').slice(0,10)))+'</div></div><span class="fc-badge '+m.cls+'">'+m.ic+' '+m.lbl+'</span></div>'+
-    (open?('<div class="fc-body">'+fcThreadBodyHTML(t,'client','')+(t.status==='reupload'?('<label class="btn btn-primary" style="cursor:pointer;display:block;text-align:center;margin-top:10px">'+eicon('camera')+' Upload a new video or photo<input type="file" accept="video/*,image/*" style="display:none" onchange="fcClientUpload(this,\''+t.id+'\')"></label><div class="small" id="fc-upst-'+t.id+'" style="color:var(--muted);margin-top:6px"></div>'):'')+'</div>'):'')+
+    (open?('<div class="fc-body">'+fcThreadBodyHTML(t,'client','')+(t.status==='reupload'?('<button type="button" class="btn btn-primary" style="cursor:pointer;display:block;width:100%;text-align:center;margin-top:10px" onclick="fcPick(\'thread\',\''+t.id+'\')">'+eicon('camera')+' Upload a new video or photo</button><div class="small" id="fc-upst-'+t.id+'" style="color:var(--muted);margin-top:6px"></div>'):'')+'</div>'):'')+
     '</div>';}).join('');
   h+='</div></div>';
   host.innerHTML=h;
