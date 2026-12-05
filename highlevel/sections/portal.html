@@ -8694,7 +8694,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-04zq';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-04zr';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -10498,12 +10498,22 @@ async function caApi(action,body){
   try{
     const headers={'Content-Type':'application/json'};
     if(SUPABASE_ANON_KEY){headers['apikey']=SUPABASE_ANON_KEY;headers['Authorization']='Bearer '+SUPABASE_ANON_KEY;}
-    const r=await fetch(CA_URL,{method:'POST',headers:headers,body:JSON.stringify(Object.assign({action:action,token:DB.token||'',v:7},body||{}))});
+    const r=await fetch(CA_URL,{method:'POST',headers:headers,body:JSON.stringify(Object.assign({action:action,token:DB.token||'',v:8},body||{}))});
     let j={};try{j=await r.json();}catch(e){}
     if(r.ok&&j&&j.data)return {ok:true,status:r.status,data:j.data};
     return Object.assign({},j||{},{ok:false,status:r.status,error:(j&&j.error)||'Could not reach the assistant. Try again.'});
   }catch(e){return {ok:false,status:0,error:'Could not reach the assistant. Check your connection and try again.'};}
 }
+async function caApiDup(action,body){
+  let r=await caApi(action,body);
+  if(!r.ok&&r.status===409&&r.dup){
+    const v=await uiChoice({title:'Another coach got there first',msg:(r.warn||r.error||'')+' Do you still want to go ahead?',a:'Yes, go ahead',b:'Cancel'});
+    if(v==='a')r=await caApi(action,Object.assign({},body||{},{dupOk:true}));
+    else r={ok:false,status:409,dupStop:true,error:''};
+  }
+  return r;
+}
+function caWarnHTML(a){return (a&&a.warn&&a.status==='proposed')?'<div class="ca-warn"><b>Heads up:</b> '+esc(a.warn)+'</div>':'';}
 function caNavEnsure(){try{
   if($('ca-navbtn'))return;const ref=$('coaches-navbtn');if(!ref||!ref.parentNode)return;
   const b=document.createElement('button');b.className='adash-navbtn';b.id='ca-navbtn';b.title='Your morning list, questions, tasks and notifications, message drafts, calorie targets and client reminders';
@@ -10542,6 +10552,7 @@ function caGate(r){
 }
 /* a failed call: the lock screen if that is why, otherwise say what went wrong */
 function caFail(r){
+  if(r&&r.dupStop){caRender();return;}
   const quiet=(r.status===403&&r.state)||r.status===401||(r.status===409&&r.off);
   caGate(r);if(!quiet){toast(r.error,true);caRender();}
 }
@@ -10922,11 +10933,12 @@ function caItemHTML(i){
     return h+'<div class="ca-acts"><span class="small">Give the task to</span><select class="ca-sel" id="ca-pick-'+k+'">'+staff.map(function(s){return '<option value="'+esc(s.id)+'"'+(s.id===me?' selected':'')+'>'+esc(s.name+(s.id===me?' (me)':''))+'</option>';}).join('')+'</select></div>'+
       '<div class="ca-acts"><button class="ca-btn red" data-k="'+k+'" onclick="caSugTask(this.dataset.k,(document.getElementById(\'ca-pick-\'+this.dataset.k)||{}).value)">Create task</button><button class="ca-btn" data-k="'+k+'" onclick="delete CA.pick[this.dataset.k];caRender()">Cancel</button></div></div>';
   }
+  if(i.heads)h+='<div class="ca-warn"><b>Heads up:</b> '+esc(i.heads)+'</div>';
   const first=CA_FIRST[i.rule]||'task';
   const tBtn=function(cls){return '<button class="ca-btn'+cls+'" data-k="'+k+'" onclick="caSugTask(this.dataset.k)">Create task</button>';};
   const mBtn=function(cls){return '<button class="ca-btn'+cls+'" data-k="'+k+'" onclick="caSugMsg(this.dataset.k)">'+esc(CA_DRAFT[i.rule]||'Draft a message')+'</button>';};
   const pBtn=(i.canAct&&(i.rule==='flat'||i.rule==='wrongway'))?'<button class="ca-btn" data-k="'+k+'" onclick="caSugPlan(this.dataset.k)">Suggest a calorie change</button>':'';
-  const rBtn=(i.rule==='training'&&i.clientId&&!i.leftOut)?'<button class="ca-btn red" data-n="'+esc(i.client||'')+'" onclick="caReviewAsk(this.dataset.n)">Review training</button>':'';
+  const rBtn=(i.rule==='training'&&i.clientId&&!i.leftOut)?'<button class="ca-btn red" data-n="'+esc(i.client||'')+'" data-k="'+k+'" onclick="caReviewAsk(this.dataset.n,this.dataset.k)">Review training</button>':'';
   h+='<div class="ca-acts">'+(i.canAct?(first==='review'?(rBtn?rBtn+tBtn(''):tBtn(' red'))+mBtn(''):first==='task'?tBtn(' red')+pBtn+mBtn(''):mBtn(' red')+tBtn('')):rBtn)+
     (i.clientId?'<button class="ca-btn black" data-c="'+esc(i.clientId)+'" onclick="caOpenClient(this.dataset.c)">Open client</button>':'')+'</div>';
   h+='<div class="ca-links">'+why+
@@ -10937,7 +10949,7 @@ function caItemHTML(i){
 }
 function caWhy(k){CA.why[k]=!CA.why[k];caRender();}
 function caOpenClient(id){caClose();try{editClient(id);}catch(e){}}
-function caReviewAsk(name){CA.tab='ask';caRender();const q=$('ca-q');if(q){q.value='Review '+name+'’s training: what is going well, what needs attention for their phase, and what should change?';}caAsk(null);}
+function caReviewAsk(name,key){CA.askItem=key||null;CA.tab='ask';caRender();const q=$('ca-q');if(q){q.value='Review '+name+'’s training: what is going well, what needs attention for their phase, and what should change?';}caAsk(null);}
 function caAskAbout(name){CA.tab='ask';caRender();const q=$('ca-q');if(q){q.value='What is going on with '+name+', and what would you suggest the coach does next?';q.focus();}}
 /* dismiss an item for a week, or bring it back */
 async function caSug(key,op){
@@ -10993,7 +11005,7 @@ async function caTaskUndo(id){
 /* a tap on "Create task" under a needs-attention item */
 async function caSugTask(key,assignee){
   if(CA.work[key])return;CA.work[key]='Creating the task…';delete CA.pick[key];caRender();
-  const r=await caApi('suggest',{key:key,op:'task',assignee:assignee||''});
+  const r=await caApiDup('suggest',{key:key,op:'task',assignee:assignee||''});
   if(!r.ok){delete CA.work[key];caFail(r);return;}
   const a=caReg(r.data.action);const res=await caTaskDo(a);delete CA.work[key];
   if(res.error){toast(res.error,true);caRender();return;}
@@ -11003,7 +11015,7 @@ async function caSugTask(key,assignee){
 /* task cards in the chat that were not created straight away */
 async function caTaskApprove(id,quiet){
   const a=CA.acts[id];if(!a||a.status!=='proposed')return;a.status='approved';caRender();
-  const r=await caApi('act',{id:id,op:'approve'});
+  const r=await caApiDup('act',{id:id,op:'approve'});
   if(!r.ok){a.status='proposed';caFail(r);return;}
   caReg(r.data.action);const res=await caTaskDo(a);
   if(res.error)toast(res.error,true);else if(!quiet)toast('Task created ✓');
@@ -11026,7 +11038,7 @@ function caTaskCard(a){
   else if(a.status==='proposed'){right='<button class="ca-btn red" onclick="caTaskApprove('+id+')">Create task</button><button class="ca-link" onclick="caActCancel('+id+')">Cancel</button>';}
   else if(a.status==='cancelled'){cls=' undone';right='<span class="ca-pill">Cancelled</span>';}
   else{cls=' undone';sub=a.error||'Not created';right='<span class="ca-pill red">Not created</span>';}
-  return '<div class="ca-task'+cls+'"><div><b>'+esc(a.title||'Task')+'</b><small>'+esc(sub)+'</small></div><div class="ca-tr">'+right+'</div></div>';
+  return '<div class="ca-task'+cls+'"><div><b>'+esc(a.title||'Task')+'</b><small>'+esc(sub)+'</small>'+caWarnHTML(a)+'</div><div class="ca-tr">'+right+'</div></div>';
 }
 /* ---------- the Tasks card and the Notifications card: the assistant reads both and can put a change in front of the coach.
    Nothing changes until the coach taps the card. The change is then made HERE, the same way the Tasks or Notifications
@@ -11254,7 +11266,7 @@ function caMsgCard(a){
     '<div class="ca-prow pick"><span>Goes to</span><select class="ca-where" aria-label="Where this message goes" onchange="caMsgWhere('+id+',this.value)"'+((busy||conf)?' disabled':'')+'>'+
       (grps.length?'<optgroup label="Private">'+priv.map(opt).join('')+'</optgroup><optgroup label="Group chats (everyone in the group can read it)">'+grps.map(opt).join('')+'</optgroup>':priv.map(opt).join(''))+'</select></div>'+
     (grp?'<div class="ca-warn">'+(conf?'<b>Check before you post.</b> ':'')+'Everyone in this group ('+(+cur.n||0)+' people) will be able to read this message, not only '+esc(first)+'.</div>':'')+
-    '<textarea id="ca-mt-'+id+'" maxlength="1200" aria-label="Message text" oninput="CA.edit['+id+']=this.value;caGrow(this)"'+(busy?' disabled':'')+'>'+esc(text)+'</textarea>'+
+    caWarnHTML(a)+'<textarea id="ca-mt-'+id+'" maxlength="1200" aria-label="Message text" oninput="CA.edit['+id+']=this.value;caGrow(this)"'+(busy?' disabled':'')+'>'+esc(text)+'</textarea>'+
     '<div class="ca-err">'+esc(CA.aerr[id]||'')+'</div>'+
     '<div class="ca-acts">'+acts+'</div>'+
     '<div class="ca-fine">'+(grp?'You can edit the words and change where it goes. Nothing is posted until you confirm.':'You can edit the words and choose where it goes. Nothing is sent until you tap Send, and it goes to this one client only.')+'</div></div>';
@@ -11263,7 +11275,7 @@ function caMsgWhere(id,v){const a=CA.acts[id];if(!a||a.status!=='proposed')retur
 function caMsgBack(id){delete CA.gconf[id];CA.aerr[id]='';caRender();}
 async function caSugMsg(key){
   if(CA.work[key])return;CA.work[key]='Writing a draft…';caRender();
-  const r=await caApi('suggest',{key:key,op:'message'});delete CA.work[key];
+  const r=await caApiDup('suggest',{key:key,op:'message'});delete CA.work[key];
   if(!r.ok){caFail(r);return;}
   const a=caReg(r.data.action);CA.drafts[key]=a.id;
   if(CA.st&&typeof r.data.left==='number')CA.st.used=(CA.st.cap||30)-r.data.left;
@@ -11276,7 +11288,7 @@ async function caMsgSend(id,sure){
   const pl=caPlaceOf(a);
   if(pl.group&&sure!==true){CA.edit[id]=text;CA.aerr[id]='';CA.gconf[id]=1;caRender();return;}   // a group post is confirmed first
   CA.edit[id]=text;CA.aerr[id]='';CA.work['m'+id]=1;caRender();
-  const r=await caApi('act',{id:id,op:'send',text:text,thread:pl.id,groupOk:!!(pl.group&&sure===true)});delete CA.work['m'+id];
+  const r=await caApiDup('act',{id:id,op:'send',text:text,thread:pl.id,groupOk:!!(pl.group&&sure===true)});delete CA.work['m'+id];
   if(!r.ok){
     if((r.status===403&&r.state)||r.status===401||(r.status===409&&r.off)){caGate(r);return;}
     if(!r.confirm)delete CA.gconf[id];
@@ -11335,7 +11347,7 @@ function caTrainCard(a){
       '<button class="ca-link" onclick="caTrainUndo('+id+')"'+(busy?' disabled':'')+'>Undo</button></div>';
     return h+'</div>';
   }
-  let h='<div class="ca-prop"><h4>Training change to approve</h4>'+who+caTrainLinesHTML(a,false);
+  let h='<div class="ca-prop"><h4>Training change to approve</h4>'+who+caWarnHTML(a)+caTrainLinesHTML(a,false);
   if(a.live===false)h+='<div class="ca-warn">This client’s Workout Builder is not switched live, so they will not see these workouts until it is.</div>';
   if(a.trReason)h+='<div class="ca-fine" style="margin-top:6px"><b>Why:</b> '+esc(a.trReason)+'</div>';
   h+='<div class="ca-err">'+esc(CA.aerr[id]||'')+'</div>'+
@@ -11358,7 +11370,7 @@ function caTrainSync(a,v2){try{
 async function caTrainApply(id){
   const a=CA.acts[id];if(!a||a.status!=='proposed'||CA.work['t'+id])return;
   CA.aerr[id]='';CA.work['t'+id]=1;caRender();
-  const r=await caApi('act',{id:id,op:'apply'});delete CA.work['t'+id];
+  const r=await caApiDup('act',{id:id,op:'apply'});delete CA.work['t'+id];
   if(!r.ok){
     if((r.status===403&&r.state)||r.status===401||(r.status===409&&r.off)){caGate(r);return;}
     CA.aerr[id]=r.error;caRender();return;
@@ -11428,7 +11440,7 @@ function caPlanCard(a){
     return h+'</div>';
   }
   const edit=!!CA.pshow[id];
-  let h='<div class="ca-prop"><h4>Plan change to approve</h4>'+who;
+  let h='<div class="ca-prop"><h4>Plan change to approve</h4>'+who+caWarnHTML(a);
   sets.forEach(function(s,n){
     const t=caPlanVals(a,n);const sx='-'+id+'-'+n;
     const cell=function(k,v,label){return edit?('<input class="ca-num" id="ca-p'+k+sx+'" type="number" inputmode="numeric" min="0" max="900" step="1" value="'+v+'" aria-label="New '+label+' in grams" oninput="caPlanCalc('+id+','+n+')"'+(busy?' disabled':'')+'>'):('<b>'+caN(v)+' g</b>');};
@@ -11467,7 +11479,7 @@ async function caPlanApply(id){
   const body={id:id,op:'apply'};const e=CA.pe[id];
   if(e)body.sets=Object.keys(e).map(function(dt){return {dt:dt,p:e[dt].p,c:e[dt].c,f:e[dt].f};});
   CA.aerr[id]='';CA.work['p'+id]=1;caRender();
-  const r=await caApi('act',body);delete CA.work['p'+id];
+  const r=await caApiDup('act',body);delete CA.work['p'+id];
   if(!r.ok){
     if((r.status===403&&r.state)||r.status===401||(r.status===409&&r.off)){caGate(r);return;}
     CA.aerr[id]=r.error;caRender();return;
@@ -11508,7 +11520,7 @@ async function caPlanMealTask(id){
 /* a tap on "Suggest a calorie change" under a stalled or wrong-way weight item (a fixed rule works out the number) */
 async function caSugPlan(key){
   if(CA.work[key])return;CA.work[key]='Working out a change…';caRender();
-  const r=await caApi('suggest',{key:key,op:'plan'});delete CA.work[key];
+  const r=await caApiDup('suggest',{key:key,op:'plan'});delete CA.work[key];
   if(!r.ok){caFail(r);return;}
   const a=caReg(r.data.action);CA.plans[key]=a.id;CA.rec=null;caRender();
 }
@@ -11554,7 +11566,8 @@ async function caAsk(ev){
   if(CA.busy)return;const i=$('ca-q');const q=((i&&i.value)||'').trim();if(q.length<3)return;CA.qfill='';
   CA.busy=true;CA.chat.push({role:'u',text:q});CA.chat.push({role:'w'});caRender();
   let pl=[];try{pl=await caPushList();}catch(e){}
-  const r=await caApi('ask',{question:q,thread:CA.thread,notifs:caNotifList(),push:pl});
+  const item=CA.askItem||null;CA.askItem=null;
+  const r=await caApi('ask',{question:q,thread:CA.thread,notifs:caNotifList(),push:pl,item:item});
   CA.chat=CA.chat.filter(function(m){return m.role!=='w';});CA.busy=false;
   let todo=[];
   if(r.ok){
