@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light" data-version="2026-12-06c">
+<html lang="en" data-theme="light" data-version="2026-12-06d">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -350,6 +350,15 @@ function overview(){
   var url=API_URL.replace(/\/[^\/]+$/,'/s2s-overview');
   return fetch(url,{method:'POST',headers:{'Content-Type':'application/json','apikey':ANON,'Authorization':'Bearer '+ANON},body:JSON.stringify({token:TOKEN})})
     .then(function(r){if(r.status===401)cmAuthLost();return r.json();}).then(function(j){return (j&&j.data)||j||{};}).catch(function(){return {};});
+}
+/* every client's saved sessions at once. The database hands back at most 1000 rows per request, so this reads through the
+   s2s-workouts-all edge fn (pages of 1000; older sessions used to drop off). Falls back to super-api if that fails. */
+function allWorkouts(){
+  var url=API_URL.replace(/\/[^\/]+$/,'/s2s-workouts-all');
+  return fetch(url,{method:'POST',headers:{'Content-Type':'application/json','apikey':ANON,'Authorization':'Bearer '+ANON},body:JSON.stringify({token:TOKEN})})
+    .then(function(r){if(r.status===401)cmAuthLost();return r.json();})
+    .then(function(j){if(j&&!j.error&&Array.isArray(j.data))return j.data;throw new Error((j&&j.error)||'no data');})
+    .catch(function(){return api('listWorkoutLogs',{clientId:null});});
 }
 /* ========================= helpers ========================= */
 function $(id){return document.getElementById(id);}
@@ -1977,7 +1986,7 @@ function ovlBoardOpen(force){
   var head='<div class="cm-top"><button class="cm-back" onclick="renderClients()">‹</button><div style="flex:1;min-width:0"><div class="cm-title" style="font-size:16px">Progression</div><div class="cm-sub">Who is ready to add weight, who is stuck</div></div><button class="cm-back" onclick="ovlBoardOpen(true)" title="Refresh">↻</button></div>';
   app(head+'<div class="cm-body" id="ovl-bd"><div class="empty"><span class="spin"></span><div style="margin-top:8px">Reading every client’s saved sessions…</div></div></div>');
   var fresh=OVL_ALL&&!force&&(Date.now()-OVL_ALL_AT<5*60e3);
-  (fresh?Promise.resolve(OVL_ALL):api('listWorkoutLogs',{clientId:null})).then(function(all){
+  (fresh?Promise.resolve(OVL_ALL):allWorkouts()).then(function(all){
     if(!Array.isArray(all))throw new Error('No sessions came back');
     OVL_ALL=all;OVL_ALL_AT=Date.now();
     var by={};all.forEach(function(l){if(l&&l.client_id)(by[l.client_id]=by[l.client_id]||[]).push(l);});
