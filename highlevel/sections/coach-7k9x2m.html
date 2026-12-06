@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light" data-version="2026-12-06a">
+<html lang="en" data-theme="light" data-version="2026-12-06b">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -1215,6 +1215,21 @@ function wkPollStart(){
   },60000);
   try{document.addEventListener('visibilitychange',function(){if(!document.hidden&&CUR&&!WK&&($('wk-pick')||document.querySelector('#app .cm-seg')))setTimeout(function(){wkLogsSync(false);},400);});}catch(e){}
 }
+/* cardio sessions (portal zw): calendar entries with kind 'cardio'. Done = steps or calories logged in the client's Cardio that day */
+function wkIsCx(w){return !!(w&&w.kind==='cardio');}
+function wkStrWs(ws){return (ws||[]).filter(function(w){return !wkIsCx(w);});}
+function wkCxAim(w){var c=(w&&w.cardio)||{},tv=+c.tv||0;if(tv>0)return tv.toLocaleString()+' '+(c.tu==='steps'?'steps':c.tu==='min'?'min':'kcal');return c.log==='steps'?'Log steps':c.log==='kcal'?'Log calories':'Log steps or calories';}
+function wkCxLog(date){var cm=(CURPLAN&&CURPLAN.milestones&&CURPLAN.milestones.cardio)||{};var l=((cm.fatloss&&cm.fatloss.logs)||[]).filter(function(x){return x&&x.date===date;})[0];if(!l||!((+l.steps||0)>0||(+l.cals||0)>0))return '';var a=[];if(+l.cals>0)a.push(Math.round(+l.cals)+' kcal');if(+l.steps>0)a.push(Math.round(+l.steps).toLocaleString()+' steps');return a.join(' · ');}
+function wkCxRow(date,w,today){
+  var d=new Date(date+'T00:00:00'),wd='';try{wd=d.toLocaleDateString(undefined,{weekday:'short'});}catch(e){}
+  var lg=wkCxLog(date);
+  var st=lg?'<span class="pill good">Done</span> <span class="cm-cl-sub" style="display:inline">'+esc(lg)+'</span>':(date<today?'<span class="pill crit">Not logged</span>':date===today?'<span class="pill">Today</span>':'<span class="pill">Planned</span>')+' <span class="cm-cl-sub" style="display:inline">'+esc(wkCxAim(w))+'</span>';
+  return '<div class="cm-cl" style="margin-bottom:8px;padding:9px 12px;border-style:dashed;cursor:default">'+
+    '<div style="flex:none;width:38px;text-align:center"><div class="muted" style="font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.04em">'+esc(wd)+'</div><div style="font-family:var(--disp);font-weight:800;font-size:17px;line-height:1.1'+(date===today?';color:var(--red)':'')+'">'+d.getDate()+'</div></div>'+
+    '<div style="flex:1;min-width:0"><div style="font-weight:700;font-size:14.5px">🏃 Cardio session</div>'+
+    ((w.cardio&&w.cardio.note)?'<div class="cm-cl-sub" style="white-space:normal">'+esc(w.cardio.note)+'</div>':'')+
+    '<div style="margin-top:4px">'+st+'</div></div></div>';
+}
 /* the calendar the client sees: the coach's calendar with the days the client moved laid over it */
 function wkCalFor(p){
   var v2=(p&&p.training&&p.training.v2)||{};
@@ -1314,6 +1329,7 @@ function wkWeekHTML(){
     var date=addDays(mon,i),ids=Array.isArray(cal[date])?cal[date]:[];
     ids.forEach(function(id){
       var w=ws.filter(function(x){return x.id===id;})[0];if(!w)return;
+      if(wkIsCx(w)){rows+=wkCxRow(date,w,today);return;}
       plan++;slots[date+'|'+id]=1;
       var l=wkLogOn(date,id);if(l&&!(l.summary&&l.summary.draft))done++;
       rows+=wkWeekRow(date,w.name||'Workout',l,today);
@@ -1363,7 +1379,7 @@ function wkCard(kind,id,name,focus,nx,sched,log,near){
 function wkRenderPick(){
   var host=$('wk-pick');if(!host)return;
   var p=CURPLAN||{};var v2=(p.training&&p.training.v2)||{};
-  var ws=Array.isArray(v2.workouts)?v2.workouts:[];
+  var ws=wkStrWs(Array.isArray(v2.workouts)?v2.workouts:[]);
   var days=(p.training&&Array.isArray(p.training.days))?p.training.days:[];
   var cal=wkCalFor(p);
   var date=($('wk-date')&&$('wk-date').value)||todayISO();
@@ -1898,7 +1914,7 @@ function ovlPlanCardHTML(){
   h+='<label class="ovl-tg"><input type="checkbox" '+(c.on?'checked':'')+' onchange="ovlSetClient(\'on\',this.checked)"> <span><b>Suggestions '+(c.on?'on':'paused')+'</b><br><span class="small muted">'+(c.on?'Weights and reps are filled in for '+first+' from their last session.':'Nothing is filled in for '+first+'. Use this for an injury or a deload week.')+'</span></span></label>';
   h+='<div class="field" style="margin-top:10px"><label>Type</label><select onchange="ovlSetClient(\'type\',this.value)">'+Object.keys(OVL_TYPES).map(function(k){return '<option value="'+k+'"'+(c.type===k?' selected':'')+'>'+esc(OVL_TYPES[k])+(k==='dp'?' (default)':'')+'</option>';}).join('')+'</select></div>';
   h+='<div class="small muted" style="margin:10px 0 4px;font-weight:700">Workouts</div>';
-  v2.workouts.forEach(function(w){var cur0=w.overload||'';
+  wkStrWs(v2.workouts).forEach(function(w){var cur0=w.overload||'';
     h+='<div class="ovl-wr"><span>'+esc(w.name||'Workout')+'</span><select onchange="ovlSetWorkout(\''+esc(String(w.id))+'\',this.value)">'+
       '<option value=""'+(cur0===''?' selected':'')+'>Follow client</option>'+
       Object.keys(OVL_TYPES).map(function(k){return '<option value="'+k+'"'+(cur0===k?' selected':'')+'>'+esc(OVL_SHORT[k])+'</option>';}).join('')+
