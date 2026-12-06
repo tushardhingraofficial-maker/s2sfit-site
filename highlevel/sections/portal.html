@@ -8991,7 +8991,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05ad';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05ae';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -14819,6 +14819,9 @@ async function ptpHandle(kind,data){
   if(kind==='db-get')return ptpDbGet(data.path);
   if(kind==='db-set')return ptpDbSet(data.path,data.data);
   if(kind==='mcp')return ptpMcp(data.server,data.tool,data.input);
+  if(kind==='pt-cancel'){   // one session cancelled from the planner: the client's row shows Cancelled (the mirror then keeps it, never deletes it)
+    try{await DB.ptSetStatus('ptp-'+String(data.id||''),'cancelled',{cancelled_by:'coach'});return true;}catch(e){return false;}
+  }
   throw {code:'tool_error',message:'unknown rpc '+kind};
 }
 async function ptpDbGet(path){
@@ -14896,13 +14899,15 @@ async function ptpMirror(wk,doc){
 }
 /* Planner's Google Calendar calls → s2s-ptcal (reuses the coach's s2s-gcal Google link). */
 async function ptpMcp(server,tool,input){
-  if(server==='Google Calendar'&&(tool==='list_events'||tool==='create_event'||tool==='update_event')){
-    const action=tool==='list_events'?'listEvents':tool==='update_event'?'updateEvent':'createEvent';
+  if(server==='Google Calendar'&&(tool==='list_events'||tool==='create_event'||tool==='update_event'||tool==='delete_event')){
+    const action=tool==='list_events'?'listEvents':tool==='update_event'?'updateEvent':tool==='delete_event'?'deleteEvent':'createEvent';
     const payload=Object.assign({action,coach_id:gcalCoachId(),calendarId:input.calendarId},
       tool==='list_events'
         ? {startTime:input.startTime,endTime:input.endTime,pageSize:input.pageSize,pageToken:input.pageToken}
+        : tool==='delete_event'
+        ? {eventId:input.eventId,notificationLevel:input.notificationLevel}
         : tool==='update_event'
-        ? {eventId:input.eventId,summary:input.summary,startTime:input.startTime,endTime:input.endTime,location:input.location,colorId:input.colorId,notificationLevel:input.notificationLevel}
+        ? Object.assign({eventId:input.eventId,summary:input.summary,startTime:input.startTime,endTime:input.endTime,location:input.location,colorId:input.colorId,notificationLevel:input.notificationLevel},Array.isArray(input.attendees)?{attendees:input.attendees}:{})   // guest only sent when the client changed
         : {summary:input.summary,startTime:input.startTime,endTime:input.endTime,location:input.location,colorId:input.colorId,notificationLevel:input.notificationLevel,attendees:input.attendees});
     const url=GCAL_URL.replace(/s2s-gcal$/,'s2s-ptcal');
     let res,j={};
@@ -40273,6 +40278,10 @@ h1,h2,h3{font-family:var(--display);font-weight:600;letter-spacing:.01em;margin:
 .blk.dim{opacity:.3}
 .blk.hl{outline:2px solid var(--ink);outline-offset:-1px;z-index:2;opacity:1}
 .blk.pushed b::before{content:"\2713\00a0"}
+.blk.pushed.stale{opacity:1}
+.blk.pushed.stale b::before{content:"\270E\00a0"}
+.rowbtn{white-space:nowrap}
+.edcal{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:10px;margin-top:2px}
 .legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--muted);margin-top:8px;align-items:center}
 .sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
 .footbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:12px}
@@ -40525,12 +40534,12 @@ function renderDesign(){
       '<div class="grp"><span class="lab">Length</span><div class="seg">'+DURS.map(function(d){return '<button class="'+(b.dur===d?"on":"")+'" data-act="brush-dur" data-d="'+d+'">'+d+' min</button>';}).join("")+'</div></div>'+
       (armed?'<span class="armedchip">Placing '+esc(armed.first)+'<button data-act="disarm" aria-label="Stop placing">&times;</button></span>':'')+
       '<span class="spacer"></span>'+
-      '<div class="grp"><button class="btn small" data-act="auto-plan">Auto-plan from trends</button><button class="btn small" data-act="copy-prev">Copy last week\'s layout</button><button class="btn small danger" data-act="clear">Clear week</button></div>'+
+      '<div class="grp"><button class="btn small primary" data-act="book-new">Book a session</button><button class="btn small" data-act="auto-plan">Auto-plan from trends</button><button class="btn small" data-act="copy-prev">Copy last week\'s layout</button><button class="btn small danger" data-act="clear">Clear week</button></div>'+
     '</div>'+
     '<div class="daytabs" id="daytabs"></div>'+
     '<div class="gridwrap" id="gridwrap"><div id="grid"></div></div>'+
-    '<div class="legend"><span><i class="sw" style="background:var(--wg)"></i>Windsor Gardens</span><span><i class="sw" style="background:var(--gc)"></i>Gepps Cross</span><span><i class="sw" style="background:var(--cx)"></i>Custom</span><span><i class="sw" style="box-shadow:inset 0 0 0 2px var(--warn)"></i>Tight travel</span><span><i class="sw" style="box-shadow:inset 0 0 0 2px var(--bad)"></i>Overlap</span><span><i class="sw" style="outline:2px dashed var(--warn);outline-offset:-2px;background:var(--warn-bg)"></i>Not in Active list</span><span><i class="sw" style="background:var(--bad);border-radius:50%"></i>Cancelled here before</span><span>&#10003; already in calendar</span></div>'+
-    '<div class="footbar"><span class="hint">'+(armed?esc(armed.first)+'\'s sessions are highlighted. Click any time slot to add another, or click the name again to clear.':'Pick a client on the left, then click time slots to place them. Drag a session to another time or day, drag its bottom edge to change the length, and click its WG or GC tag to switch location. Click a session for everything else.')+'</span>'+
+    '<div class="legend"><span><i class="sw" style="background:var(--wg)"></i>Windsor Gardens</span><span><i class="sw" style="background:var(--gc)"></i>Gepps Cross</span><span><i class="sw" style="background:var(--cx)"></i>Custom</span><span><i class="sw" style="box-shadow:inset 0 0 0 2px var(--warn)"></i>Tight travel</span><span><i class="sw" style="box-shadow:inset 0 0 0 2px var(--bad)"></i>Overlap</span><span><i class="sw" style="outline:2px dashed var(--warn);outline-offset:-2px;background:var(--warn-bg)"></i>Not in Active list</span><span><i class="sw" style="background:var(--bad);border-radius:50%"></i>Cancelled here before</span><span>&#10003; already in calendar</span><span>&#9998; changed, calendar not updated yet</span></div>'+
+    '<div class="footbar"><span class="hint">'+(armed?esc(armed.first)+'\'s sessions are highlighted. Click any time slot to add another, or click the name again to clear.':'Book a session adds one client and puts it straight into Google Calendar. Or pick a client on the left, then click time slots to place them. Drag a session to another time or day, drag its bottom edge to change the length, and click its WG or GC tag to switch location. Click a session for everything else.')+'</span>'+
     '<button class="btn primary" data-act="to-list"'+(S.sessions.length?"":" disabled")+'>Approve design and generate list</button></div>'+
   '</section></div>';
   renderRoster();renderGrid(true);
@@ -40578,7 +40587,7 @@ function renderGrid(resetScroll){
     var blocks=layoutDay(list).map(function(o){
       var s=o.s,w=who(s),top=(s.start-DAY_START)/STEP*ROW,h=s.dur/STEP*ROW-1,wd=100/o.n;
       var f=a.flags[s.id]||"";
-      return '<div role="button" tabindex="0" class="blk '+locCls(s)+(f?" "+f:"")+(s.pushed?" pushed":"")+(a.risks[s.id]?" risk":"")+(isOff(s.cid)?" off":"")+(S.armed?(s.cid===S.armed?" hl":" dim"):"")+'" data-act="edit" data-id="'+esc(s.id)+'" style="top:'+top+'px;height:'+h+'px;left:calc('+(o.c*wd)+'% + 2px);width:calc('+wd+'% - 4px)" title="'+esc(w.first+" ("+locFull(s)+") "+t12(s.start)+" to "+t12(s.start+s.dur)+(a.risks[s.id]?". "+a.risks[s.id]:""))+'"><span class="l"><b>'+esc(w.first)+'</b> <span class="t">'+t12(s.start)+'</span></span>'+(s.dur>=45?'<span class="l t">'+esc(locShort(s))+'</span>':'')+'<span class="lc" role="button" data-act="loc-cycle" data-id="'+esc(s.id)+'" title="Switch location">'+(s.lk==="X"?"Other":s.lk)+'</span><span class="rz"></span></div>';
+      return '<div role="button" tabindex="0" class="blk '+locCls(s)+(f?" "+f:"")+(s.pushed?" pushed":"")+(s.pushed&&s.pushed.stale?" stale":"")+(a.risks[s.id]?" risk":"")+(isOff(s.cid)?" off":"")+(S.armed?(s.cid===S.armed?" hl":" dim"):"")+'" data-act="edit" data-id="'+esc(s.id)+'" style="top:'+top+'px;height:'+h+'px;left:calc('+(o.c*wd)+'% + 2px);width:calc('+wd+'% - 4px)" title="'+esc(w.first+" ("+locFull(s)+") "+t12(s.start)+" to "+t12(s.start+s.dur)+(a.risks[s.id]?". "+a.risks[s.id]:""))+'"><span class="l"><b>'+esc(w.first)+'</b> <span class="t">'+t12(s.start)+'</span></span>'+(s.dur>=45?'<span class="l t">'+esc(locShort(s))+'</span>':'')+'<span class="lc" role="button" data-act="loc-cycle" data-id="'+esc(s.id)+'" title="Switch location">'+(s.lk==="X"?"Other":s.lk)+'</span><span class="rz"></span></div>';
     }).join("");
     return '<div class="daycol" data-day="'+i+'" style="height:'+H+'px">'+blocks+'</div>';
   }).join("");
@@ -40590,18 +40599,24 @@ function renderGrid(resetScroll){
 }
 function statusPill(s){
   var l=S.log[s.id];
-  if(l){if(l.state==="working")return '<span class="pill idle">Creating…</span>';if(l.state==="ok")return '<span class="pill ok">Created</span>';if(l.state==="found")return '<span class="pill ok">Already in calendar</span>';if(l.state==="unknown")return '<span class="pill warn" title="'+esc(l.msg)+'">Unconfirmed</span>';return '<span class="pill bad" title="'+esc(l.msg)+'">Failed</span>';}
+  if(l){if(l.state==="working")return '<span class="pill idle">Working…</span>';if(l.state==="ok")return '<span class="pill ok">Created</span>';if(l.state==="updated")return '<span class="pill ok">Updated</span>';if(l.state==="found")return '<span class="pill ok">Already in calendar</span>';if(l.state==="unknown")return '<span class="pill warn" title="'+esc(l.msg)+'">Unconfirmed</span>';return '<span class="pill bad" title="'+esc(l.msg)+'">Failed</span>';}
+  if(s.pushed&&s.pushed.stale)return '<span class="pill warn">Changed, not updated</span>';
   return s.pushed?'<span class="pill ok">In calendar</span>':'<span class="pill idle">Not pushed</span>';
 }
+function rowBtn(s){   // one session at a time: push or update just this row
+  if(!S.mcp||(s.pushed&&!s.pushed.stale))return '';
+  var l=S.log[s.id];if(l&&l.state==="working")return '';
+  return '<button class="btn small rowbtn" data-act="row-push" data-id="'+esc(s.id)+'"'+(S.pushing||S.one?" disabled":"")+'>'+(s.pushed?"Update":"Push")+'</button>';
+}
 function renderList(){
-  var rows=sorted(),a=analyse(),todo=rows.filter(function(s){return !s.pushed;}).length,last=-1;
+  var rows=sorted(),a=analyse(),todo=rows.filter(function(s){return !s.pushed||s.pushed.stale;}).length,last=-1;
   var body=rows.map(function(s,i){
     var w=who(s),brk=s.day!==last;last=s.day;
-    return '<tr class="'+(brk&&i?"daybreak":"")+'"><td class="num">'+(i+1)+'</td><td>'+esc(w.first)+'</td><td>'+DAYS[s.day].slice(0,3)+' '+esc(shortDate(dateOf(s)))+'</td><td class="num">'+t12(s.start)+'</td><td class="num">'+t12(s.start+s.dur)+'</td><td class="num">'+s.dur+'</td><td><span class="pill '+locCls(s)+'">'+esc(s.lk==="X"?"Custom":LOCS[s.lk].short)+'</span> '+esc(locFull(s))+'</td><td>'+esc(w.email||"none")+'</td><td>'+esc(title(s))+'</td><td>'+statusPill(s)+'</td></tr>';
+    return '<tr class="'+(brk&&i?"daybreak":"")+'"><td class="num">'+(i+1)+'</td><td>'+esc(w.first)+'</td><td>'+DAYS[s.day].slice(0,3)+' '+esc(shortDate(dateOf(s)))+'</td><td class="num">'+t12(s.start)+'</td><td class="num">'+t12(s.start+s.dur)+'</td><td class="num">'+s.dur+'</td><td><span class="pill '+locCls(s)+'">'+esc(s.lk==="X"?"Custom":LOCS[s.lk].short)+'</span> '+esc(locFull(s))+'</td><td>'+esc(w.email||"none")+'</td><td>'+esc(title(s))+'</td><td>'+statusPill(s)+' '+rowBtn(s)+'</td></tr>';
   }).join("");
   var canPush=S.checked&&!S.pushing&&S.mcp&&todo>0;
   $("main").innerHTML='<div class="listview">'+
-    '<div class="listhead"><div><h2>Appointment list</h2><p>'+rows.length+' sessions for Mon '+esc(shortDate(S.week))+' to Sun '+esc(shortDate(addDays(S.week,6)))+'. Nothing reaches the calendar until you push.</p></div>'+
+    '<div class="listhead"><div><h2>Appointment list</h2><p>'+rows.length+' sessions for Mon '+esc(shortDate(S.week))+' to Sun '+esc(shortDate(addDays(S.week,6)))+'. Nothing reaches the calendar until you push. Use Push or Update on a row to send just that one.</p></div>'+
     '<div class="grp"><button class="btn" data-act="to-design"'+(S.pushing?" disabled":"")+'>Back to design</button><button class="btn" data-act="copy-list">Copy list for the sheet</button></div></div>'+
     (a.warn.length?'<ul class="warnlist">'+a.warn.map(function(w){return '<li>'+esc(w)+'</li>';}).join("")+'</ul>':'')+
     '<div class="tablewrap"><table><thead><tr><th>#</th><th>First name</th><th>Date</th><th>Start</th><th>Finish</th><th>Min</th><th>Location</th><th>Guest email</th><th>Calendar title</th><th>Status</th></tr></thead><tbody>'+body+'</tbody></table></div>'+
@@ -40617,7 +40632,7 @@ function renderList(){
 function renderModal(){
   var m=$("modal");
   if(S.confirm){
-    m.innerHTML='<div class="overlay"><div class="dialog" role="dialog" aria-modal="true"><h2>'+esc(S.confirm.title)+'</h2><p style="margin:0">'+esc(S.confirm.text)+'</p><div class="dlgbtns"><button class="btn" data-act="confirm-no">Cancel</button><button class="btn primary" data-act="confirm-yes">'+esc(S.confirm.yes)+'</button></div></div></div>';return;
+    m.innerHTML='<div class="overlay"><div class="dialog" role="dialog" aria-modal="true"><h2>'+esc(S.confirm.title)+'</h2><p style="margin:0">'+esc(S.confirm.text)+'</p><div class="dlgbtns"><button class="btn" data-act="confirm-no">'+esc(S.confirm.no||"Cancel")+'</button><button class="btn primary" data-act="confirm-yes">'+esc(S.confirm.yes)+'</button></div></div></div>';return;
   }
   var e=S.ed;if(!e){m.innerHTML="";return;}
   var opts=S.roster.filter(function(c){return isActive(c)||c.id===e.cid||countFor(c.id)>0;}).sort(function(a,b){return a.first.localeCompare(b.first);}).map(function(c){return '<option value="'+esc(c.id)+'"'+(c.id===e.cid?" selected":"")+'>'+esc(c.first+" "+(c.last||""))+'</option>';}).join("");
@@ -40626,7 +40641,7 @@ function renderModal(){
   var durs=[30,45,60,75,90,120];if(durs.indexOf(e.dur)<0)durs.push(e.dur);
   m.innerHTML='<div class="overlay"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="ed-h">'+
     '<h2 id="ed-h">'+(e.isNew?"New session":"Edit session")+'</h2>'+
-    (e.pushed?'<div class="notice warn">This session is already in the calendar. Changes here will not update that event. Remove the old event in Google Calendar, then push again.</div>':'')+
+    (e.pushed?(e.pushed.stale?'<div class="notice warn">This session is in Google Calendar, but your last change is not there yet. Save &amp; update calendar moves the same event.</div>':'<div class="notice ok">This session is in Google Calendar. Save &amp; update calendar moves the same event, so nothing is doubled.</div>'):'')+
     '<div class="field"><label for="ed-client">Client</label><select id="ed-client"><option value="">Choose a client</option>'+opts+'</select></div>'+
     '<div class="two"><div class="field"><label for="ed-day">Day</label><select id="ed-day">'+DAYS.map(function(d,i){return '<option value="'+i+'"'+(i===e.day?" selected":"")+'>'+d+' '+esc(shortDate(addDays(S.week,i)))+'</option>';}).join("")+'</select></div>'+
     '<div class="field"><label for="ed-start">Start</label><select id="ed-start">'+times+'</select></div></div>'+
@@ -40634,8 +40649,11 @@ function renderModal(){
     '<div class="field"><label for="ed-loc">Location</label><select id="ed-loc"><option value="WG"'+(e.lk==="WG"?" selected":"")+'>Windsor Gardens</option><option value="GC"'+(e.lk==="GC"?" selected":"")+'>Gepps Cross</option><option value="X"'+(e.lk==="X"?" selected":"")+'>Custom location</option></select></div></div>'+
     '<div class="field" id="ed-custom-wrap"'+(e.lk==="X"?"":" hidden")+'><label for="ed-custom">Custom location address</label><input id="ed-custom" type="text" list="ed-locs" value="'+esc(e.loc||"")+'"><datalist id="ed-locs">'+S.settings.customLocations.map(function(l){return '<option value="'+esc(l)+'">';}).join("")+'</datalist></div>'+
     (e.isNew?'<div class="field"><label>Also add at the same time on</label><div class="days">'+DAYS.map(function(d,i){return i===e.day?"":'<label><input type="checkbox" class="ed-also" value="'+i+'">'+d.slice(0,3)+'</label>';}).join("")+'</div></div>':'')+
+    (S.mcp?'<div class="edcal"><label class="check" for="ed-notify"><input type="checkbox" id="ed-notify"><span>'+(e.pushed?"Email the client about this change":"Email the client a calendar invitation")+'</span></label></div>':'')+
     '<div class="sub" id="ed-err" role="alert"></div>'+
-    '<div class="dlgbtns">'+(e.isNew?'':'<button class="btn danger'+(countFor(e.cid)>1?'':' left')+'" data-act="ed-delete">Remove this session</button>'+(countFor(e.cid)>1?'<button class="btn danger left" data-act="ed-delete-all">Remove all '+countFor(e.cid)+' this week</button>':''))+'<button class="btn" data-act="ed-cancel">Cancel</button><button class="btn primary" data-act="ed-save">'+(e.isNew?"Add session":"Save changes")+'</button></div>'+
+    '<div class="dlgbtns">'+(e.isNew?'':'<button class="btn danger'+(countFor(e.cid)>1?'':' left')+'" data-act="ed-delete">'+(e.pushed&&e.pushed.id&&S.mcp?"Cancel this session":"Remove this session")+'</button>'+(countFor(e.cid)>1?'<button class="btn danger left" data-act="ed-delete-all">Remove all '+countFor(e.cid)+' this week</button>':''))+'<button class="btn" data-act="ed-cancel">Close</button>'+
+      (S.mcp?'<button class="btn" data-act="ed-save">'+(e.isNew?"Add to plan only":e.pushed?"Save to plan only":"Save to plan")+'</button><button class="btn primary" data-act="ed-push">'+(e.isNew?"Book &amp; push now":e.pushed?"Save &amp; update calendar":"Save &amp; push now")+'</button>'
+        :'<button class="btn primary" data-act="ed-save">'+(e.isNew?"Add session":"Save changes")+'</button>')+'</div>'+
   '</div></div>';
   var f=$("ed-client");if(f&&e.isNew&&!e.cid)f.focus();
 }
@@ -40656,20 +40674,103 @@ function slotClick(day,start){
     addSession({cid:S.armed,day:day,start:start,dur:S.brush.dur,lk:S.brush.lk,loc:S.brush.custom});flash("");warnPlaced(S.sessions[S.sessions.length-1]);touch();refreshDesign();
   }else{S.ed={isNew:true,cid:"",day:day,start:start,dur:S.brush.dur,lk:S.brush.lk,loc:S.brush.custom};renderModal();}
 }
-function saveEditor(){
+function saveEditor(push){
   var e=S.ed,cid=$("ed-client").value,day=+$("ed-day").value,start=+$("ed-start").value,dur=+$("ed-dur").value,lk=$("ed-loc").value,loc=$("ed-custom").value.trim();
   if(!cid){$("ed-err").textContent="Choose a client.";return;}
   if(lk==="X"&&!loc){$("ed-err").textContent="Type the address for the custom location.";return;}
+  if(push&&(S.pushing||S.one)){$("ed-err").textContent="Wait for the calendar to finish the last change.";return;}
+  var notify=!!($("ed-notify")&&$("ed-notify").checked),done=[];
   if(e.isNew){
-    var days=[day];document.querySelectorAll(".ed-also:checked").forEach(function(x){days.push(+x.value);});
-    days.forEach(function(d){addSession({cid:cid,day:d,start:start,dur:dur,lk:lk,loc:loc,first:e.first,email:e.email});});
+    var days=[day];document.querySelectorAll(".ed-also:checked").forEach(function(x){if(days.indexOf(+x.value)<0)days.push(+x.value);});   // never the same day twice
+    days.forEach(function(d){addSession({cid:cid,day:d,start:start,dur:dur,lk:lk,loc:loc,first:e.first,email:e.email});done.push(S.sessions[S.sessions.length-1]);});
   }else{
     var s=S.sessions.filter(function(x){return x.id===e.id;})[0];
-    if(s){var c=S.roster.filter(function(c){return c.id===cid;})[0];s.cid=cid;if(c){s.first=c.first;s.email=c.email||"";}s.day=day;s.start=start;s.dur=dur;s.lk=lk;s.loc=lk==="X"?loc:"";delete s.pushed;delete S.log[s.id];if(lk==="X")rememberCustom(loc);}
+    if(s){
+      var nloc=lk==="X"?loc:"",changed=s.cid!==cid||s.day!==day||s.start!==start||s.dur!==dur||s.lk!==lk||(s.loc||"")!==nloc,guest=s.cid!==cid;
+      var c=S.roster.filter(function(c){return c.id===cid;})[0];s.cid=cid;if(c){s.first=c.first;s.email=c.email||"";}s.day=day;s.start=start;s.dur=dur;s.lk=lk;s.loc=nloc;
+      if(s.pushed){if(changed){edited(s);if(guest)s.pushed.guest=true;}}   // keep the event id: the push moves the SAME event (never a second copy)
+      else delete S.log[s.id];
+      if(lk==="X")rememberCustom(loc);done.push(s);
+    }
   }
   S.ed=null;renderModal();touch();refreshDesign();
   var rm=[];S.sessions.forEach(function(x){if(x.cid===cid&&x.start===start){var m=riskMsg(x);if(m&&rm.indexOf(m)<0)rm.push(m);}});
   if(rm.length)flash("Heads up. "+rm.join(" "),"warn");
+  if(push&&done.length)pushSome(done,notify,rm.length?"Heads up. "+rm.join(" "):"");
+}
+/* ---------- one session at a time: book, update or cancel straight in Google Calendar ---------- */
+function calInput(s,notify){
+  var w=who(s),date=dateOf(s);
+  var input={calendarId:CAL_ID,summary:title(s),startTime:date+"T"+hhmm(s.start)+":00",endTime:date+"T"+hhmm(s.start+s.dur)+":00",location:locFull(s),colorId:s.lk==="WG"?"9":"10",notificationLevel:notify?"ALL":"NONE"};
+  if(w.email)input.attendees=[{email:w.email}];
+  return input;
+}
+async function pushOne(s,notify){
+  var input=calInput(s,notify),sleep=function(ms){return new Promise(function(r){setTimeout(r,ms);});};
+  if(s.pushed&&s.pushed.id&&!s.pushed.stale){S.log[s.id]={state:"found"};return S.log[s.id];}
+  S.log[s.id]={state:"working"};
+  if(s.pushed&&s.pushed.id){   // already in the calendar → move the SAME event
+    var up=Object.assign({eventId:s.pushed.id},input);
+    if(s.pushed.guest)up.attendees=input.attendees||[];else delete up.attendees;   // the guest list is only replaced when the client changed
+    try{
+      await S.mcp.callTool("Google Calendar","update_event",up,{cache:false});
+      delete s.pushed.stale;delete s.pushed.guest;s.pushed.at=new Date().toISOString();S.log[s.id]={state:"updated"};saveWeek();return S.log[s.id];
+    }catch(e){
+      if(e&&e.code==="tool_error"&&/404|not.?found/i.test((e.message||"")+""))delete s.pushed;   // the event was deleted in Google → book it again below
+      else{S.log[s.id]={state:"fail",msg:mcpMessage(e,"Google Calendar")};return S.log[s.id];}   // stays marked as changed; nothing doubled
+    }
+  }
+  var keys;
+  try{keys=await existingKeys();}catch(e){S.log[s.id]={state:"fail",msg:mcpMessage(e,"Google Calendar")};return S.log[s.id];}
+  var key=input.summary+"|"+input.startTime.slice(0,16);
+  if(keys[key]){s.pushed={at:new Date().toISOString(),id:keys[key]===true?"":keys[key]};S.log[s.id]={state:"found"};saveWeek();return S.log[s.id];}
+  for(var att=0;att<3;att++){
+    try{
+      var p=payload(await S.mcp.callTool("Google Calendar","create_event",input,{cache:false}));
+      s.pushed={at:new Date().toISOString(),id:p.id||(p.event&&p.event.id)||""};S.log[s.id]={state:"ok"};saveWeek();return S.log[s.id];
+    }catch(e){
+      if(e&&e.code==="tool_error"){S.log[s.id]={state:"fail",msg:mcpMessage(e,"Google Calendar")};return S.log[s.id];}
+      try{keys=await existingKeys();}catch(_){}   // no answer: it MAY have been made, so look before trying again
+      if(keys[key]){s.pushed={at:new Date().toISOString(),id:keys[key]===true?"":keys[key]};S.log[s.id]={state:"found"};saveWeek();return S.log[s.id];}
+      if(att<2)await sleep(1000);else{S.log[s.id]={state:"fail",msg:mcpMessage(e,"Google Calendar")};return S.log[s.id];}
+    }
+  }
+  return S.log[s.id];
+}
+function sayWhen(s){return who(s).first+", "+DAYS[s.day]+" "+shortDate(dateOf(s))+" at "+t12(s.start);}
+function redrawAfterOne(){renderHdr();renderStats();if(S.view==="design")refreshDesign();else renderList();}
+async function pushSome(list,notify,pre){
+  if(!S.mcp||S.pushing||S.one)return;
+  S.one=true;var res=[];
+  for(var i=0;i<list.length;i++){
+    var s=byId(list[i].id);if(!s)continue;
+    flash((list.length>1?"Sending "+(i+1)+" of "+list.length+" to Google Calendar…":"Sending "+sayWhen(s)+" to Google Calendar…"),"");
+    if(S.view!=="design")renderList();
+    res.push({s:s,r:await pushOne(s,notify)});
+    if(i<list.length-1)await new Promise(function(r){setTimeout(r,300);});
+  }
+  S.one=false;saveWeek();redrawAfterOne();
+  var bad=res.filter(function(x){return x.r.state==="fail";});
+  var noMail=notify&&res.some(function(x){return x.r.state!=="fail"&&x.r.state!=="found"&&!who(x.s).email;});
+  var msg;
+  if(res.length===1){var x=res[0],st=x.r.state;
+    msg=st==="ok"?"Booked: "+sayWhen(x.s)+" is in Google Calendar"+(notify&&who(x.s).email?" and the client was emailed an invitation":"")+".":
+        st==="updated"?"Updated: "+sayWhen(x.s)+" in Google Calendar"+(notify&&who(x.s).email?" and the client was emailed":"")+".":
+        st==="found"?sayWhen(x.s)+" is already up to date in Google Calendar.":
+        "Not sent: "+sayWhen(x.s)+". "+x.r.msg+" It is saved in your plan, so try again in a moment.";
+  }else msg=(res.length-bad.length)+" of "+res.length+" sessions are in Google Calendar."+(bad.length?" Not sent: "+bad.map(function(x){return who(x.s).first+" "+DAYS[x.s.day].slice(0,3);}).join(", ")+". Try them again in a moment.":"");
+  if(noMail)msg+=" A client with no email on file gets no invitation.";
+  flash((pre?pre+" ":"")+msg,bad.length?"bad":(pre?"warn":"ok"));
+}
+async function cancelOne(s,notify){
+  if(!S.mcp||S.pushing||S.one)return;
+  S.one=true;var when=sayWhen(s);
+  flash("Cancelling "+when+"…","");
+  try{await S.mcp.callTool("Google Calendar","delete_event",{calendarId:CAL_ID,eventId:s.pushed.id,notificationLevel:notify?"ALL":"NONE"},{cache:false});}
+  catch(e){S.one=false;flash("Nothing was cancelled. "+mcpMessage(e,"Google Calendar"),"bad");return;}
+  try{await ptpRpc("pt-cancel",{id:s.id});}catch(e){}   // the client's app shows it as cancelled
+  S.sessions=S.sessions.filter(function(x){return x.id!==s.id;});delete S.log[s.id];S.one=false;touch();redrawAfterOne();
+  flash("Cancelled: "+when+". It is off Google Calendar and shows as cancelled in the client's app"+(notify&&who(s).email?", and the client was emailed":"")+".","ok");
 }
 async function switchWeek(iso){
   if(S.pushing)return;
@@ -40779,12 +40880,12 @@ function autoPlan(){
   flash("Auto-planned "+S.sessions.length+" sessions from your recent weeks (trends updated "+shortDate(String(P.generatedAt||"").slice(0,10))+")."+(n?" "+n+" sit on a day and time that was cancelled before; they are marked with a red dot.":""),n?"warn":"ok");
   renderDesign();
 }
-function ask(title,text,yes,fn){S.confirm={title:title,text:text,yes:yes,fn:fn};renderModal();}
+function ask(title,text,yes,fn,no){S.confirm={title:title,text:text,yes:yes,fn:fn,no:no||"Cancel"};renderModal();}
 function payload(r){var p=r&&r.payload;if(typeof p==="string"){try{p=JSON.parse(p);}catch(e){p={};}}return (p&&typeof p==="object")?p:{};}
 function mcpMessage(e,server){
   var c=e&&e.code,name=server||(e&&e.server)||"the connector";
-  if(c==="needs_reauth")return "Reconnect "+name+" in claude.ai Settings, Connectors, then try again.";
-  if(c==="server_not_connected"||c==="selection_required"||c==="server_not_found")return "Add or choose "+name+" in claude.ai Settings, Connectors, then try again.";
+  if(c==="needs_reauth")return "Your portal sign-in has expired. Sign in to the portal again, then try again.";
+  if(c==="server_not_connected"||c==="selection_required"||c==="server_not_found")return name+" is not linked. Use Connect Google in the Tasks card on the admin dashboard, then try again.";
   if(c==="not_in_manifest"||c==="approval_required"||c==="consent_required")return "This page has not been allowed to use "+name+". Allow it when Claude asks, then try again.";
   if(c==="blocked_by_policy")return "Your organisation's policy blocks this "+name+" action.";
   if(c==="not_granted"||c==="capability_disabled"||c==="capability_removed")return name+" is not available in this view. Open the page in Claude.";
@@ -40837,7 +40938,7 @@ async function existingKeys(){
   return keys;
 }
 async function pushAll(){
-  if(S.pushing||!S.checked||!S.mcp)return;
+  if(S.pushing||S.one||!S.checked||!S.mcp)return;
   S.pushing=true;S.pushSummary="Reading the calendar for this week…";S.pushKind="";S.log={};renderList();
   var keys;
   try{keys=await existingKeys();}
@@ -40852,8 +40953,9 @@ async function pushAll(){
     if(s.pushed&&s.pushed.id&&s.pushed.stale){
       S.log[s.id]={state:"working"};S.pushSummary="Updating "+(i+1)+" of "+todo.length+"…";renderList();
       try{
-        await S.mcp.callTool("Google Calendar","update_event",Object.assign({eventId:s.pushed.id},input),{cache:false});
-        delete s.pushed.stale;s.pushed.at=new Date().toISOString();S.log[s.id]={state:"ok"};updated++;saveWeek();await sleep(300);continue;
+        var up=Object.assign({eventId:s.pushed.id},input);if(s.pushed.guest)up.attendees=input.attendees||[];else delete up.attendees;   // guest replaced only when the client changed
+        await S.mcp.callTool("Google Calendar","update_event",up,{cache:false});
+        delete s.pushed.stale;delete s.pushed.guest;s.pushed.at=new Date().toISOString();S.log[s.id]={state:"updated"};updated++;saveWeek();await sleep(300);continue;
       }catch(e){
         if(e&&e.code==="tool_error"&&/404|not.?found/i.test((e.message||"")+"")){delete s.pushed;}   // event gone → recreate below
         else{S.log[s.id]={state:"fail",msg:mcpMessage(e,"Google Calendar")};failed++;await sleep(300);continue;}   // ambiguous/failed UPDATE of an EXISTING event: no dup risk, leave it stale for the next push, never stop the whole run
@@ -40916,8 +41018,21 @@ document.addEventListener("click",function(ev){
       var nx=opts[(cur+1)%opts.length];ls.lk=nx[0];ls.loc=nx[1];edited(ls);touch();refreshDesign();}
   }
   else if(act==="ed-cancel"){S.ed=null;renderModal();}
-  else if(act==="ed-save")saveEditor();
-  else if(act==="ed-delete"){S.sessions=S.sessions.filter(function(x){return x.id!==S.ed.id;});S.ed=null;renderModal();touch();refreshDesign();}
+  else if(act==="ed-save")saveEditor(false);
+  else if(act==="ed-push")saveEditor(true);
+  else if(act==="book-new"){
+    var bd=S.brush.dur,bs=Math.max(DAY_START,Math.min(DAY_END-bd,9*60));
+    S.ed={isNew:true,cid:S.armed||"",day:S.mday||0,start:bs,dur:bd,lk:S.brush.lk,loc:S.brush.lk==="X"?S.brush.custom:""};renderModal();
+  }
+  else if(act==="row-push"){var rs=byId(t.dataset.id);if(rs)pushSome([rs],S.invites);}
+  else if(act==="ed-delete"){
+    var ds=byId(S.ed.id),dn=!!($("ed-notify")&&$("ed-notify").checked);
+    if(ds&&ds.pushed&&ds.pushed.id&&S.mcp){   // in the calendar → cancel it there too (and in the client's app)
+      if(S.pushing||S.one){$("ed-err").textContent="Wait for the calendar to finish the last change.";return;}
+      S.ed=null;
+      ask("Cancel "+who(ds).first+"'s session?",DAYS[ds.day]+" "+shortDate(dateOf(ds))+" at "+t12(ds.start)+". It is removed from Google Calendar and shows as cancelled in the client's app."+(dn&&who(ds).email?" The client is emailed.":""),"Cancel session",function(){cancelOne(ds,dn);},"Keep it");
+    }else{S.sessions=S.sessions.filter(function(x){return x.id!==S.ed.id;});S.ed=null;renderModal();touch();refreshDesign();}
+  }
   else if(act==="ed-delete-all"){
     var dc=S.ed.cid,dn=countFor(dc),dw=who(S.ed).first,dp=S.sessions.filter(function(x){return x.cid===dc&&x.pushed;}).length;S.ed=null;
     ask("Remove all of "+dw+"'s sessions?","This removes "+dn+" sessions for "+dw+" from this week's plan."+(dp?" "+dp+" of them are already in Google Calendar and will stay there until you remove them in Google Calendar.":""),"Remove all "+dn,function(){
