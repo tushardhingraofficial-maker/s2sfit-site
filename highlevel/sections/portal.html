@@ -9127,7 +9127,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05al';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05am';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -14334,10 +14334,11 @@ function gwDemoRpc(fn,a){const st=gwDemoStore();
   if(fn==='dp_rw_board'){const today=todayISO(),wk=weekMonday(today);const ws=weekMonday(/^\d{4}-\d{2}-\d{2}$/.test(a.p_month||'')?a.p_month:today),pws=addDaysISO(ws,-7);
     const sc=rec=>{if(!rec||!Array.isArray(rec.p))return 0;let x=0;for(let i=0;i<5;i++)x+=Math.min(1,(+rec.p[i]||0)/Math.max(1,+((rec.t||[])[i])||1));return Math.round(x*1000)/1000;};
     const rows=[];const mine=row(me);
-    if(!(mine.prefs&&mine.prefs.hideBoard))rows.push({key:'me',name:'You',t:gwN(mine.weeks[ws]),tprev:gwN(mine.weeks[pws]),last:gwN(mine.weeks[pws]),score:sc(mine.weeks[ws]),fives:0,fived:false,me:true});
+    const ownOf=rec=>{if(!rec||!Array.isArray(rec.p))return 0;let n=0;[0,1,2,4].forEach(i=>{if((+rec.p[i]||0)>=Math.max(1,+((rec.t||[])[i])||1))n++;});return n;};
+    if(!(mine.prefs&&mine.prefs.hideBoard))rows.push({key:'me',name:'You',own:ownOf(mine.weeks[ws]),t:gwN(mine.weeks[ws]),tprev:gwN(mine.weeks[pws]),last:gwN(mine.weeks[pws]),score:sc(mine.weeks[ws]),fives:0,fived:false,me:true});
     const cur=ws===wk;const dn=Math.min(7,gwDays(ws,today)+1);const part=x=>cur?Math.max(0,Math.round(x*Math.min(1,dn/5))):x;
     [['Sample A.',5,4,3],['Sample B.',5,5,1],['Sample C.',4,4,0],['Sample D.',4,2,6],['Sample E.',4,3,2],['Sample G.',3,3,0],['Sample H.',3,1,4],['Sample K.',2,2,1]].forEach((q,i)=>{const k='d'+i;const t=part(q[1]);
-      if(!t)return;rows.push({key:k,id:'demo-'+i,name:q[0],t:t,tprev:q[2],last:q[2],score:t+(8-i)/10,fives:q[3]+(st.fives.some(f=>f.m===ws&&f.k===k)?1:0),fived:st.fives.some(f=>f.m===ws&&f.k===k),me:false});});
+      rows.push({key:k,id:'demo-'+i,name:q[0],own:t,t:t,tprev:q[2],last:q[2],score:t+(8-i)/10,fives:q[3]+(st.fives.some(f=>f.m===ws&&f.k===k)?1:0),fived:st.fives.some(f=>f.m===ws&&f.k===k),me:false});});
     return {mode:'week',month:ws,week:ws,prevWeek:pws,today:today,weekStart:wk,rows:rows};}
   return null;}
 /* ── dates ── */
@@ -14453,13 +14454,15 @@ function gwTicksHTML(){const rec=GW.curProg?{p:GW.curProg.p,t:GW.curProg.t}:(GW.
   const ex=!!(GW.rw.coach.excused||{})[GW.thisWs];
   const hint=ex&&n<4?'Your coach marked this week <b>excused</b>, so it counts as a good week.':n>=5?'All five. That’s a <b>great week</b>.':n===4?'That’s a <b>good week</b>. One more makes it great.':(4-n)+' more tick'+((4-n)===1?'':'s')+' makes this a <b>good week</b>.';
   return '<div class="gw-card"><div class="gw-row gw-sb"><h2 class="gw-h2">This week</h2><span class="gw-sm gw-muted">'+n+' of 5</span></div>'+rows+'<div class="gw-hint">'+hint+'</div><div class="gw-xs gw-muted">These fill in by themselves from what you log in the app. Tap one to go there. The week locks Sunday 9 pm.</div></div>';}
-function gwBoardRank(b){const rows=((b&&b.rows)||[]).slice();rows.sort((x,y)=>(y.t-x.t)||((+y.score||0)-(+x.score||0))||((x.me?1:0)-(y.me?1:0))||String(x.name).localeCompare(String(y.name)));
+function gwBoardRank(b){const all=((b&&b.rows)||[]).slice();const act=r=>r.own==null?(+r.t||0)>0:(+r.own||0)>0;
+  const idle=all.filter(r=>!act(r)).sort((x,y)=>((y.me?1:0)-(x.me?1:0))||String(x.name).localeCompare(String(y.name)));
+  const rows=all.filter(act);rows.sort((x,y)=>(y.t-x.t)||((+y.score||0)-(+x.score||0))||((x.me?1:0)-(y.me?1:0))||String(x.name).localeCompare(String(y.name)));
   const prev=rows.slice().sort((x,y)=>(y.tprev-x.tprev)||((x.me?1:0)-(y.me?1:0))||String(x.name).localeCompare(String(y.name)));const pr={};prev.forEach((r,i)=>pr[r.key]=i+1);
-  const wk=!!(b&&b.mode==='week');rows.forEach((r,i)=>{r.rank=i+1;r.move=wk?0:(pr[r.key]||r.rank)-r.rank;});const meI=rows.findIndex(r=>r.me);return {rows:rows,me:meI>=0?rows[meI]:null,rank:meI+1};}
+  const wk=!!(b&&b.mode==='week');rows.forEach((r,i)=>{r.rank=i+1;r.move=wk?0:(pr[r.key]||r.rank)-r.rank;});const meI=rows.findIndex(r=>r.me);return {rows:rows,idle:idle,meIdle:idle.find(r=>r.me)||null,me:meI>=0?rows[meI]:null,rank:meI+1};}
 function gwBoardRowHTML(){const g=GW.g;if(!g.leaderboard)return '';if(GW.rw.prefs.hideBoard)return '<button type="button" class="gw-card gw-rowbtn" onclick="gwGo(\'board\')"><span class="gw-rank">–</span><span class="gw-fl"><b>Leaderboard</b> · you’re hidden</span><span>›</span></button>';
   const R=gwBoardRank(GW.board);if(!GW.board)return '<div class="gw-card gw-rowbtn" id="gw-lbrow"><span class="gw-rank">#…</span><span class="gw-fl"><b>Leaderboard</b> · loading</span></div>';
   const me=R.me;const ahead=me&&R.rank>1?R.rows[R.rank-2]:null;const gap=ahead?ahead.t-me.t+1:0;
-  return '<button type="button" class="gw-card gw-rowbtn" onclick="gwGo(\'board\')"><span class="gw-rank">#'+(R.rank||'–')+'</span><span class="gw-fl"><b>Leaderboard</b>'+(me?(ahead?' · '+gap+' tick'+(gap===1?'':'s')+' to pass #'+(R.rank-1):' · you’re top'):'')+'</span><span>›</span></button>';}
+  return '<button type="button" class="gw-card gw-rowbtn" onclick="gwGo(\'board\')"><span class="gw-rank">#'+(R.rank||'–')+'</span><span class="gw-fl"><b>Leaderboard</b>'+(R.meIdle?' · log something to get ranked':'')+(me?(ahead?' · '+gap+' tick'+(gap===1?'':'s')+' to pass #'+(R.rank-1):' · you’re top'):'')+'</span><span>›</span></button>';}
 /* points → money, from the coach's "Value per point" setting (rewards_config.perPoint; 0.01 = 1 cent a point) */
 function gwPtsMoney(pts,cfg){cfg=cfg||(GW&&GW.cfg)||RW_DEFAULT;const per=+cfg.perPoint||0;if(!(per>0))return null;const cents=Math.round((+pts||0)*per*100);
   const cur=cfg.currency||'$';return {dollars:cur+(cents/100).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}),cents:cents.toLocaleString()+' cent'+(cents===1?'':'s')};}
@@ -14490,16 +14493,16 @@ function gwBoardHTML(){const g=GW.g;const lastWk=GW.lbWeek==='last';const b=last
   let list='';
   if(!b)list='<div class="gw-sm gw-muted" style="padding:14px 0">Loading…</div>';
   else if(GW.lbTab==='ticks'){
-    list=R.rows.slice(3,12).map(p=>{const mv=p.move>0?'<span style="color:#1E7A3C">▲'+p.move+'</span>':p.move<0?'<span style="color:#B8120A">▼'+(-p.move)+'</span>':'';
+    list=R.rows.slice(3).map(p=>{const mv=p.move>0?'<span style="color:#1E7A3C">▲'+p.move+'</span>':p.move<0?'<span style="color:#B8120A">▼'+(-p.move)+'</span>':'';
       if(p.me){const ahead=R.rows[p.rank-2];const gap=ahead?ahead.t-p.t+1:0;
         return '<div class="gw-mine"><div class="gw-lbg"><b>'+p.rank+'</b><b>You</b><b>'+p.t+'</b><span style="text-align:right;font-size:13px;color:#7EE2A0">'+(p.move>0?'▲'+p.move:p.move<0?'▼'+(-p.move):'')+'</span></div>'+(ahead?'<div class="gw-mbar"><i style="width:'+Math.round(p.t/Math.max(1,p.t+gap)*100)+'%"></i></div><div class="gw-mtx">'+gap+' tick'+(gap===1?'':'s')+' to pass '+esc(ahead.name)+'</div>':'')+'</div>';}
       return '<div class="gw-lbrow"><span class="gw-muted">'+p.rank+'</span><span>'+esc(p.name)+'</span><span>'+p.t+'</span><span style="text-align:right;font-size:13px">'+mv+'</span></div>';}).join('');
     if(R.me&&R.rank<=3&&R.me.t>0)list='<div class="gw-hint" style="margin:10px 0">'+(lastWk?'You finished in the top 3. +'+g.prizeTop+' points are on the way.':'You’re in the top 3 right now. Hold it to '+esc(endTxt)+' for +'+g.prizeTop+' points.')+'</div>'+list;
-    else if(R.me&&R.rank>12)list+='<div class="gw-mine"><div class="gw-lbg"><b>'+R.rank+'</b><b>You</b><b>'+R.me.t+'</b><span></span></div></div>';
-    if(!R.rows.length)list='<div class="gw-sm" style="padding:14px 0;display:flex;flex-direction:column;gap:6px"><b>No one on the board yet.</b><span class="gw-muted">'+(lastWk?'Nobody ticked anything off that week.':'The board starts fresh every Monday. Names appear as soon as someone ticks something off, so log your workout, food, steps or weight and you could be first.')+'</span></div>';
+    if(R.idle.length)list+='<div class="gw-sm gw-muted gw-lbh" style="margin-top:8px">Nothing logged yet '+(lastWk?'that':'this')+' week · '+R.idle.length+'</div>'+R.idle.map(p=>p.me?'<div class="gw-mine"><div class="gw-lbg"><b>–</b><b>You</b><b></b><span></span></div><div class="gw-mtx">Log a workout, food, steps or a weigh-in to get ranked.</div></div>':'<div class="gw-lbrow"><span class="gw-muted">–</span><span class="gw-muted">'+esc(p.name)+'</span><span></span><span></span></div>').join('');
+    if(!R.rows.length&&!R.idle.length)list='<div class="gw-sm" style="padding:14px 0;display:flex;flex-direction:column;gap:6px"><b>No one on the board yet.</b><span class="gw-muted">'+(lastWk?'Nobody ticked anything off that week.':'The board starts fresh every Monday. Names appear as soon as someone ticks something off, so log your workout, food, steps or weight and you could be first.')+'</span></div>';
   }else{
-    const up=R.rows.map(p=>Object.assign({},p,{d:p.t-(+p.last||0)})).filter(p=>p.d>0).sort((x,y)=>(y.d-x.d)||((+y.score||0)-(+x.score||0))||((x.me?1:0)-(y.me?1:0)));const meUp=R.me&&!up.some(p=>p.me)?R.me:null;
-    list='<div class="gw-sm gw-muted gw-lbh">Extra ticks compared with the week before</div>'+(up.length?up.slice(0,10).map((p,j)=>p.me?'<div class="gw-mine"><div class="gw-lbg3"><b>'+(j+1)+'</b><b>You</b><b>'+(p.d>0?'+':'')+p.d+'</b></div></div>':'<div class="gw-lbrow3"><b style="color:#E8170D">'+(j+1)+'</b><b>'+esc(p.name)+'</b><span>+'+p.d+'</span></div>').join(''):'<div class="gw-sm gw-muted" style="padding:12px 0">Nobody has beaten last week’s ticks yet.</div>')+
+    const up=R.rows.map(p=>Object.assign({},p,{d:p.t-(+p.last||0)})).filter(p=>p.d>0).sort((x,y)=>(y.d-x.d)||((+y.score||0)-(+x.score||0))||((x.me?1:0)-(y.me?1:0)));const meUp=R.me&&!up.some(p=>p.me)?R.me:(R.meIdle||null);
+    list='<div class="gw-sm gw-muted gw-lbh">Extra ticks compared with the week before</div>'+(up.length?up.map((p,j)=>p.me?'<div class="gw-mine"><div class="gw-lbg3"><b>'+(j+1)+'</b><b>You</b><b>'+(p.d>0?'+':'')+p.d+'</b></div></div>':'<div class="gw-lbrow3"><b style="color:#E8170D">'+(j+1)+'</b><b>'+esc(p.name)+'</b><span>+'+p.d+'</span></div>').join(''):'<div class="gw-sm gw-muted" style="padding:12px 0">Nobody has beaten last week’s ticks yet.</div>')+
       (meUp?'<div class="gw-sm gw-muted" style="padding:10px 0 2px">You: '+meUp.t+' tick'+(meUp.t===1?'':'s')+(lastWk?'':' so far')+', last week '+(+meUp.last||0)+'. Beat it to get on this list.</div>':'');}
   const mover=lastWk?null:R.rows.filter(p=>!p.me&&p.t>0&&p.t-(+p.last||0)>0).map(p=>Object.assign({},p,{move:p.t-(+p.last||0)})).sort((x,y)=>y.move-x.move)[0];
   const five=mover?'<div class="gw-row" style="padding:0 4px"><div class="gw-fl gw-14"><b>'+esc(mover.name)+'</b> has '+mover.move+' more tick'+(mover.move===1?'':'s')+' than last week <span class="gw-muted">· '+(+mover.fives||0)+' high five'+((+mover.fives||0)===1?'':'s')+'</span></div><button class="gw-btn '+(mover.fived?'black':'out')+'" onclick="gwFive(\''+esc(mover.key)+'\')">'+(mover.fived?'Sent':'High five')+'</button></div>':'';
@@ -14509,7 +14512,7 @@ function gwBoardHTML(){const g=GW.g;const lastWk=GW.lbWeek==='last';const b=last
     '<div class="gw-tabs"><button class="'+(GW.lbTab==='ticks'?'on':'')+'" onclick="gwLbTab(\'ticks\')">Most ticks</button><button class="'+(GW.lbTab==='up'?'on':'')+'" onclick="gwLbTab(\'up\')">Most improved</button></div>'+
     (GW.lbTab==='ticks'&&top.length?'<div class="gw-podium">'+pod(top[1],2)+pod(top[0],1,true)+pod(top[2],3)+'</div>':'')+
     '<div class="gw-lb">'+list+'</div>'+five+
-    '<div class="gw-foot"><div><b>Weekly prizes, when the week locks Sunday 9 pm:</b> Top 3 +'+g.prizeTop+gwPrizeVal(g.prizeTop)+' · Most improved +'+g.prizeImproved+gwPrizeVal(g.prizeImproved)+' · '+(g.clubTicks>=5?'5 of 5':g.clubTicks+'+')+' ticks +'+g.prizeClub+gwPrizeVal(g.prizeClub)+'</div><div>Counts ticks, not kilos. You’re on the board once you log something yourself that week (a workout, food, steps or a weigh-in). Ties go to whoever got closest on the rest. First names only; hide yourself in Settings.</div>'+
+    '<div class="gw-foot"><div><b>Weekly prizes, when the week locks Sunday 9 pm:</b> Top 3 +'+g.prizeTop+gwPrizeVal(g.prizeTop)+' · Most improved +'+g.prizeImproved+gwPrizeVal(g.prizeImproved)+' · '+(g.clubTicks>=5?'5 of 5':g.clubTicks+'+')+' ticks +'+g.prizeClub+gwPrizeVal(g.prizeClub)+'</div><div>Counts ticks, not kilos. Everyone is listed; you’re ranked once you log something yourself that week (a workout, food, steps or a weigh-in). Ties go to whoever got closest on the rest. First names only; hide yourself in Settings.</div>'+
     '<label class="gw-sw"><input type="checkbox" '+(GW.rw.prefs.hideBoard?'checked':'')+' onchange="gwSetHide(this.checked)"> Hide me from the leaderboard</label></div></div>';}
 function gwShopHTML(){const g=GW.g;const pts=gwPoints(),avail=Math.max(0,pts-gwPendingShop());
   const reqs=(GW.rw.reqs||[]).filter(r=>r.kind==='shop');
@@ -14640,7 +14643,7 @@ async function gwcLoad(){GWC.loading=true;
 function gwcPending(){const out=[];GWC.rows.forEach(r=>{(r.rw.reqs||[]).forEach(q=>{if(q.status==='pending')out.push({r:r,q:q});});});
   const pz=gwcPrizeList();if(pz&&pz.length&&!GWC.paid[pz.month])out.push({prize:true});return out;}
 function gwcPrizeList(){const b=GWC.prizes,g=GWC.g;if(!b||!Array.isArray(b.rows)||!b.rows.length)return null;
-  const rows=b.rows.filter(r=>r.id&&r.t>0).slice().sort((x,y)=>(y.t-x.t)||((+y.score||0)-(+x.score||0)));if(!rows.length)return null;
+  const rows=b.rows.filter(r=>r.id&&r.t>0&&(r.own==null||+r.own>0)).slice().sort((x,y)=>(y.t-x.t)||((+y.score||0)-(+x.score||0)));if(!rows.length)return null;
   const top=rows.slice(0,3).map(r=>({r:r,why:'Top 3',pts:g.prizeTop}));
   const imp=rows.map(r=>Object.assign({},r,{d:r.t-(+r.last||0)})).filter(r=>r.d>0).sort((x,y)=>y.d-x.d)[0];
   const club=rows.filter(r=>r.t>=g.clubTicks).map(r=>({r:r,why:(g.clubTicks>=5?'5 of 5':g.clubTicks+'+')+' ticks',pts:g.prizeClub}));
@@ -26751,7 +26754,7 @@ const GUIDES=[
   tip:'Week ticks close on Sunday at 9 pm, so log everything before then.'},
  {key:'rewards-board',sec:'rewards',group:'More',icon:'🥇',title:'Leaderboard and points shop',where:'Rewards, then Leaderboard or Points shop.',img:'rewards-board',imgs:['rewards-board','rewards-shop'],
   what:'A weekly leaderboard of ticks, and a shop to spend your S2S Points.',
-  how:['The board starts fresh every Monday. Most ticks ranks everyone by ticks this week (5 at most); ties go to whoever got closest on the rest. Most improved ranks who has more ticks than the week before.','You appear on the board once you log something yourself that week: a workout, food, steps or a weigh-in.','Tap Last week to see how the week before finished.','Under the list, give a high five to whoever has beaten last week by the most ticks.','When the week locks on Sunday at 9 pm, the top 3, the most improved and everyone with 5 of 5 ticks get bonus points.','Points shop: tap Get it when you have enough points. Your coach confirms it, then the points come off.','Want to stay off the leaderboard? Tick Hide me from the leaderboard at the bottom, or use Leaderboard in Settings.'],
+  how:['The board starts fresh every Monday. Most ticks ranks everyone by ticks this week (5 at most); ties go to whoever got closest on the rest. Most improved ranks who has more ticks than the week before.','Every member is listed. You are ranked once you log something yourself that week: a workout, food, steps or a weigh-in.','Tap Last week to see how the week before finished.','Under the list, give a high five to whoever has beaten last week by the most ticks.','When the week locks on Sunday at 9 pm, the top 3, the most improved and everyone with 5 of 5 ticks get bonus points.','Points shop: tap Get it when you have enough points. Your coach confirms it, then the points come off.','Want to stay off the leaderboard? Tick Hide me from the leaderboard at the bottom, or use Leaderboard in Settings.'],
   tip:'Only your first name and the first letter of your last name are shown.'},
  {key:'settings',sec:'settings',group:'Settings',icon:'⚙️',title:'Settings',where:'More, then Settings.',img:'settings',
   what:'Your details, and everything about your account and the app.',
