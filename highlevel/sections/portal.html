@@ -6571,6 +6571,9 @@ button.gw-card{cursor:pointer;font:inherit}
 .gw-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;background:#E2E6EB;border-radius:12px;padding:4px}
 .gw-tabs button{height:40px;border-radius:9px;border:0;background:transparent;color:#4A5159;font:600 14px Barlow,sans-serif;cursor:pointer}
 .gw-tabs button.on{background:#fff;color:#161A1E;font-weight:700}
+.gw-tabs.gw-wk{display:flex;background:transparent;padding:0;gap:8px}
+.gw-tabs.gw-wk button{height:34px;padding:0 16px;border-radius:999px;border:1.5px solid #161A1E;background:#fff;color:#161A1E;font-size:13px}
+.gw-tabs.gw-wk button.on{background:#161A1E;color:#fff}
 .gw-podium{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:end;padding:4px 0}
 .gw-pod{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;text-align:center}.gw-pod.big{padding-bottom:14px}
 .gw-av{width:52px;height:52px;border-radius:50%;background:#fff;border:2px solid #C9CED4;display:flex;align-items:center;justify-content:center;font-weight:800}
@@ -9124,7 +9127,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05aj';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05ak';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -14297,7 +14300,7 @@ const GW_DEFAULT={on:true,launch:'2026-12-07',
   newLadder:[{min:14,amt:200},{min:12,amt:150},{min:8,amt:75}],
   loyalLadder:[{min:14,amt:250},{min:12,amt:200},{min:8,amt:100}],
   shop:[{id:'s1',name:'S2S shaker',price:2500},{id:'s2',name:'Extra form-check call',price:4000},{id:'s3',name:'S2S training tee',price:6000},{id:'s4',name:'Extra PT session',price:8000},{id:'s5',name:'S2S hoodie',price:15000}],
-  prizeTop:500,prizeImproved:300,prizeClub:100,clubTicks:16,oldRuleEnd:'2027-03-31',leaderboard:true,stripe:false,thanksPer16:500};
+  prizeTop:500,prizeImproved:300,prizeClub:100,clubTicks:5,oldRuleEnd:'2027-03-31',leaderboard:true,stripe:false,thanksPer16:500};
 const GW_TICKS=[{k:'train',label:'Trained as planned',go:"setSection('training')"},{k:'food',label:'Logged food',go:"setSection('nutrition');setTimeout(function(){try{setNutri('log')}catch(e){}},40)"},
   {k:'steps',label:'Hit steps',go:"setSection('cardio')"},{k:'checkin',label:'Check-in booked',go:"setSection('checkins')"},
   {k:'weigh',label:'Weighed in',go:"setSection('goals');setTimeout(function(){try{gmBranch('weight')}catch(e){}},60)"}];
@@ -14306,6 +14309,7 @@ function gwCfg(cfg){cfg=cfg||RW_CFG||{};const raw=(cfg.gw&&typeof cfg.gw==='obje
   g.targets=Object.assign({},GW_DEFAULT.targets,raw.targets||{});
   ['newLadder','loyalLadder'].forEach(k=>{g[k]=(Array.isArray(g[k])&&g[k].length?g[k]:GW_DEFAULT[k]).map(s=>({min:+s.min||0,amt:Math.max(0,+s.amt||0)})).sort((a,b)=>b.min-a.min);});
   g.shop=(Array.isArray(g.shop)?g.shop:GW_DEFAULT.shop).filter(it=>it&&it.name).map(it=>({id:it.id||uid(),name:String(it.name),price:Math.max(0,Math.round(+it.price||0))}));
+  g.clubTicks=Math.min(5,Math.max(1,Math.round(+g.clubTicks||5)));
   return g;}
 function gwOn(cfg){const g=gwCfg(cfg);return g.on!==false&&todayISO()>=String(g.launch||'');}
 /* ── server calls (dp_rw_*). Demo mode keeps everything in this browser. ── */
@@ -14326,16 +14330,15 @@ function gwDemoRpc(fn,a){const st=gwDemoStore();
   if(fn==='dp_rw_request'){const r=row(me);const q=a.p_req||{};if(q.kind==='grad'){const ex=r.reqs.find(x=>x.kind==='grad'&&+x.block===+q.block);if(ex)return ex;}
     const x=Object.assign({},q,{id:uid(),status:'pending',at:now});r.reqs.push(x);gwDemoStore(st);return x;}
   if(fn==='dp_rw_admin'){const r=row(a.p_client);if(a.p_coach)Object.assign(r.coach,a.p_coach);if(a.p_req_id)r.reqs=r.reqs.map(x=>x.id===a.p_req_id?Object.assign({},x,a.p_req_patch||{},{decidedAt:now}):x);gwDemoStore(st);return r;}
-  if(fn==='dp_rw_five'){const mo=todayISO().slice(0,7);const i=st.fives.findIndex(f=>f.m===mo&&f.k===a.p_key);if(i>=0)st.fives.splice(i,1);else st.fives.push({m:mo,k:a.p_key});gwDemoStore(st);return i<0;}
-  if(fn==='dp_rw_board'){const today=todayISO(),mo=(a.p_month||today.slice(0,7)),wk=weekMonday(today);const m1=mo+'-01';const pm=addDaysISO(m1,-1).slice(0,7);
-    const sum=(weeks,lo,hi,cut)=>Object.keys(weeks||{}).filter(k=>k>=lo&&k<hi&&(!cut||k<cut)).reduce((s,k)=>s+(+weeks[k].n||0),0);
-    const nextM=(()=>{const d=new Date(m1+'T00:00:00');d.setMonth(d.getMonth()+1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-01';})();
+  if(fn==='dp_rw_five'){const mo=weekMonday(todayISO());const i=st.fives.findIndex(f=>f.m===mo&&f.k===a.p_key);if(i>=0)st.fives.splice(i,1);else st.fives.push({m:mo,k:a.p_key});gwDemoStore(st);return i<0;}
+  if(fn==='dp_rw_board'){const today=todayISO(),wk=weekMonday(today);const ws=weekMonday(/^\d{4}-\d{2}-\d{2}$/.test(a.p_month||'')?a.p_month:today),pws=addDaysISO(ws,-7);
+    const sc=rec=>{if(!rec||!Array.isArray(rec.p))return 0;let x=0;for(let i=0;i<5;i++)x+=Math.min(1,(+rec.p[i]||0)/Math.max(1,+((rec.t||[])[i])||1));return Math.round(x*1000)/1000;};
     const rows=[];const mine=row(me);
-    if(!(mine.prefs&&mine.prefs.hideBoard))rows.push({key:'me',name:'You',t:sum(mine.weeks,m1,nextM),tprev:sum(mine.weeks,m1,nextM,wk),last:sum(mine.weeks,pm+'-01',m1),fives:0,fived:false,me:true});
-    const day=+today.slice(8,10);const sc=x=>Math.max(0,Math.round(x*Math.min(1,day/30)));
-    [['Sample A.',22,20,3],['Sample B.',21,19,1],['Sample C.',19,18,0],['Sample D.',18,13,6],['Sample E.',16,15,2],['Sample G.',14,14,0],['Sample H.',12,3,4],['Sample K.',9,8,1]].forEach((s,i)=>{const k='d'+i;
-      rows.push({key:k,id:'demo-'+i,name:s[0],t:sc(s[1]),tprev:Math.max(0,sc(s[1])-(i%3)-1),last:s[2],fives:s[3]+(st.fives.some(f=>f.m===mo&&f.k===k)?1:0),fived:st.fives.some(f=>f.m===mo&&f.k===k),me:false});});
-    return {month:mo,today:today,weekStart:wk,rows:rows};}
+    if(!(mine.prefs&&mine.prefs.hideBoard))rows.push({key:'me',name:'You',t:gwN(mine.weeks[ws]),tprev:gwN(mine.weeks[pws]),last:gwN(mine.weeks[pws]),score:sc(mine.weeks[ws]),fives:0,fived:false,me:true});
+    const cur=ws===wk;const dn=Math.min(7,gwDays(ws,today)+1);const part=x=>cur?Math.max(0,Math.round(x*Math.min(1,dn/5))):x;
+    [['Sample A.',5,4,3],['Sample B.',5,5,1],['Sample C.',4,4,0],['Sample D.',4,2,6],['Sample E.',4,3,2],['Sample G.',3,3,0],['Sample H.',3,1,4],['Sample K.',2,2,1]].forEach((q,i)=>{const k='d'+i;const t=part(q[1]);
+      if(!t&&!q[2])return;rows.push({key:k,id:'demo-'+i,name:q[0],t:t,tprev:q[2],last:q[2],score:t+(8-i)/10,fives:q[3]+(st.fives.some(f=>f.m===ws&&f.k===k)?1:0),fived:st.fives.some(f=>f.m===ws&&f.k===k),me:false});});
+    return {mode:'week',month:ws,week:ws,prevWeek:pws,today:today,weekStart:wk,rows:rows};}
   return null;}
 /* ── dates ── */
 function gwDays(a,b){return Math.round((new Date(b+'T00:00:00')-new Date(a+'T00:00:00'))/86400000);}
@@ -14347,8 +14350,8 @@ function gwMoney(n){return '$'+Math.round(+n||0).toLocaleString();}
 /* ── one client's activity for the ticks (own data, client side) ── */
 async function gwLoadActivity(from,to){
   const id=SESSION.id;
-  const [wl,logs,jr,ci]=await Promise.all([DB.listWorkoutLogs(id).catch(()=>[]),DB.listLogs(id,from,to).catch(()=>[]),DB.listJournal(id).catch(()=>[]),DB.listCheckins(id,from,to).catch(()=>[])]);
-  return {wl:wl||[],logs:logs||[],jr:jr||[],ci:ci||[]};}
+  const [wl,logs,jr,ci,calls]=await Promise.all([DB.listWorkoutLogs(id).catch(()=>[]),DB.listLogs(id,from,to).catch(()=>[]),DB.listJournal(id).catch(()=>[]),DB.listCheckins(id,from,to).catch(()=>[]),(typeof ciMyCalls==='function'?ciMyCalls():Promise.resolve([])).catch(()=>[])]);
+  return {wl:wl||[],logs:logs||[],jr:jr||[],ci:ci||[],calls:calls||[]};}
 function gwIsCardioLog(l){try{return !!(l&&l.day_id&&cxIsId(l.day_id));}catch(e){return false;}}
 function gwStepDays(ws,plan){const g=gwCfg();let logs=[],sn=null,showT=0,n=0;
   try{const cm=(plan&&plan.milestones&&plan.milestones.cardio)||{};logs=(cm.fatloss&&Array.isArray(cm.fatloss.logs))?cm.fatloss.logs:[];}catch(e){}
@@ -14368,13 +14371,13 @@ function gwWeekProg(ws,A,plan){plan=plan||PLAN;const g=gwCfg();const we=addDaysI
   const fd={};(A.logs||[]).forEach(l=>{if(l&&inW(l.log_date)&&(l.items||[]).length)fd[String(l.log_date).slice(0,10)]=1;});(A.jr||[]).forEach(e=>{if(e&&inW(e.date))fd[String(e.date).slice(0,10)]=1;});
   const sd=gwStepDays(ws,plan);
   const ms=plan.milestones||{};const rr=ms.rewards||{};const led=[].concat(Array.isArray(rr.ledger)?rr.ledger:[],Array.isArray(ms.rewardsEarned)?ms.rewardsEarned:[]);
-  const booked=(A.ci||[]).some(x=>x&&x.kind==='booking'&&weekMonday(String(x.date||'').slice(0,10))===ws)||led.some(x=>x&&(x.kind==='checkin_call'||x.kind==='checkin_auto')&&x.week===ws);
+  const booked=(A.ci||[]).some(x=>x&&x.kind==='booking'&&weekMonday(String(x.date||'').slice(0,10))===ws)||led.some(x=>x&&(x.kind==='checkin_call'||x.kind==='checkin_auto')&&x.week===ws)||(A.calls||[]).some(x=>x&&inW(x.date));
   const wd={};(Array.isArray(ms.weightLog)?ms.weightLog:[]).forEach(e=>{if(e&&inW(e.date))wd[String(e.date).slice(0,10)]=1;});
   return {p:[trained,Object.keys(fd).length,sd.n,booked?1:0,Object.keys(wd).length],t:[Math.max(1,planned),g.targets.food,g.targets.steps,1,g.targets.weigh],planned:planned,stepT:sd.showT};}
 function gwDone(rec,i){return !!(rec&&Array.isArray(rec.p)&&Array.isArray(rec.t)&&(+rec.p[i]||0)>=Math.max(1,+rec.t[i]||1));}
 function gwN(rec){if(!rec)return 0;if(Array.isArray(rec.p)&&Array.isArray(rec.t)){let n=0;for(let i=0;i<5;i++)if(gwDone(rec,i))n++;return n;}return +rec.n||0;}
 function gwProgText(rec,i,extra){const t=Math.max(1,+((rec&&rec.t&&rec.t[i])||1)),n=Math.min(+((rec&&rec.p&&rec.p[i])||0),t);const k=GW_TICKS[i].k;
-  if(k==='checkin')return n?'Booked this week':'Not booked yet';
+  if(k==='checkin')return n?'Booked or done this week':'Not booked yet';
   if(k==='train')return n+' of '+t+' planned workout'+(t===1?'':'s')+((extra&&extra.planned===0)?' (none planned, so 1 counts)':'');
   if(k==='food')return n+' of '+t+' days logged';
   if(k==='steps')return n+' of '+t+' days on target'+((extra&&extra.stepT)?' ('+Number(extra.stepT).toLocaleString()+')':'');
@@ -14450,7 +14453,7 @@ function gwTicksHTML(){const rec=GW.curProg?{p:GW.curProg.p,t:GW.curProg.t}:(GW.
   const ex=!!(GW.rw.coach.excused||{})[GW.thisWs];
   const hint=ex&&n<4?'Your coach marked this week <b>excused</b>, so it counts as a good week.':n>=5?'All five. That’s a <b>great week</b>.':n===4?'That’s a <b>good week</b>. One more makes it great.':(4-n)+' more tick'+((4-n)===1?'':'s')+' makes this a <b>good week</b>.';
   return '<div class="gw-card"><div class="gw-row gw-sb"><h2 class="gw-h2">This week</h2><span class="gw-sm gw-muted">'+n+' of 5</span></div>'+rows+'<div class="gw-hint">'+hint+'</div><div class="gw-xs gw-muted">These fill in by themselves from what you log in the app. Tap one to go there. The week locks Sunday 9 pm.</div></div>';}
-function gwBoardRank(b){const rows=((b&&b.rows)||[]).slice();rows.sort((x,y)=>(y.t-x.t)||((x.me?1:0)-(y.me?1:0))||String(x.name).localeCompare(String(y.name)));
+function gwBoardRank(b){const rows=((b&&b.rows)||[]).slice();rows.sort((x,y)=>(y.t-x.t)||((+y.score||0)-(+x.score||0))||((x.me?1:0)-(y.me?1:0))||String(x.name).localeCompare(String(y.name)));
   const prev=rows.slice().sort((x,y)=>(y.tprev-x.tprev)||((x.me?1:0)-(y.me?1:0))||String(x.name).localeCompare(String(y.name)));const pr={};prev.forEach((r,i)=>pr[r.key]=i+1);
   rows.forEach((r,i)=>{r.rank=i+1;r.move=(pr[r.key]||r.rank)-r.rank;});const meI=rows.findIndex(r=>r.me);return {rows:rows,me:meI>=0?rows[meI]:null,rank:meI+1};}
 function gwBoardRowHTML(){const g=GW.g;if(!g.leaderboard)return '';if(GW.rw.prefs.hideBoard)return '<button type="button" class="gw-card gw-rowbtn" onclick="gwGo(\'board\')"><span class="gw-rank">–</span><span class="gw-fl"><b>Leaderboard</b> · you’re hidden</span><span>›</span></button>';
@@ -14478,12 +14481,12 @@ function gwMainHTML(){const g=GW.g,c=GW.clock,cfg=GW.cfg;const pts=gwPoints(),av
   const led=rd.ledger.slice().sort((a,b)=>((a.at||'')<(b.at||'')?1:-1));
   if(led.length)h+='<details class="gw-card gw-hist"><summary class="gw-h2" style="cursor:pointer">Points history</summary>'+led.slice(0,60).map(e=>'<div class="gw-hrow"><span class="gw-muted">'+esc(fmtDate(String(e.at||'').slice(0,10)))+'</span><span class="gw-fl">'+esc(e.label||'')+'</span><b>'+((+e.points>0?'+':'')+(+e.points||0))+'</b></div>').join('')+'</details>';
   return h+'</div>';}
-function gwBoardHTML(){const g=GW.g;const b=GW.board;const R=gwBoardRank(b);const top=R.rows.slice(0,3);
-  const mo=b&&b.month?b.month:todayISO().slice(0,7);const md=new Date(mo+'-01T00:00:00');const mName=md.toLocaleDateString(undefined,{month:'long'});
-  const last=new Date(md.getFullYear(),md.getMonth()+1,0);const daysLeft=Math.max(0,Math.round((last-new Date(todayISO()+'T00:00:00'))/86400000));
-  const endTxt=last.getDate()+' '+last.toLocaleDateString(undefined,{month:'short'});
+function gwBoardHTML(){const g=GW.g;const lastWk=GW.lbWeek==='last';const b=lastWk?GW.boardLast:GW.board;const R=gwBoardRank(b);const top=R.rows.slice(0,3);
+  const thisWs=weekMonday(todayISO());const ws=lastWk?addDaysISO(thisWs,-7):thisWs;const sun=addDaysISO(ws,6);
+  const daysLeft=Math.max(0,gwDays(todayISO(),sun));const endTxt=gwFmtDay(sun)+' 9 pm';
+  const sub=lastWk?'Week of '+gwFmtDay(ws).replace(/^\S+\s/,'')+' · final':'This week · ends '+endTxt+(daysLeft?' · '+daysLeft+' day'+(daysLeft===1?'':'s')+' left':'');
   const ini=p=>p.me?'YOU':String(p.name||'?').split(/\s+/).map(w=>w[0]||'').join('').slice(0,2).toUpperCase();
-  const pod=(p,i,big)=>p?'<div class="gw-pod'+(big?' big':'')+'"><span class="gw-av">'+esc(ini(p))+'</span><span class="gw-pn">'+i+' · '+esc(p.me?'You':p.name)+'</span><span class="gw-xs gw-muted">'+p.t+' ticks</span></div>':'<div></div>';
+  const pod=(p,i,big)=>p?'<div class="gw-pod'+(big?' big':'')+'"><span class="gw-av">'+esc(ini(p))+'</span><span class="gw-pn">'+i+' · '+esc(p.me?'You':p.name)+'</span><span class="gw-xs gw-muted">'+p.t+' of 5</span></div>':'<div></div>';
   let list='';
   if(!b)list='<div class="gw-sm gw-muted" style="padding:14px 0">Loading…</div>';
   else if(GW.lbTab==='ticks'){
@@ -14491,20 +14494,21 @@ function gwBoardHTML(){const g=GW.g;const b=GW.board;const R=gwBoardRank(b);cons
       if(p.me){const ahead=R.rows[p.rank-2];const gap=ahead?ahead.t-p.t+1:0;
         return '<div class="gw-mine"><div class="gw-lbg"><b>'+p.rank+'</b><b>You</b><b>'+p.t+'</b><span style="text-align:right;font-size:13px;color:#7EE2A0">'+(p.move>0?'▲'+p.move:p.move<0?'▼'+(-p.move):'–')+'</span></div>'+(ahead?'<div class="gw-mbar"><i style="width:'+Math.round(p.t/Math.max(1,p.t+gap)*100)+'%"></i></div><div class="gw-mtx">'+gap+' tick'+(gap===1?'':'s')+' to pass '+esc(ahead.name)+'</div>':'')+'</div>';}
       return '<div class="gw-lbrow"><span class="gw-muted">'+p.rank+'</span><span>'+esc(p.name)+'</span><span>'+p.t+'</span><span style="text-align:right;font-size:13px">'+mv+'</span></div>';}).join('');
-    if(R.me&&R.rank<=3)list='<div class="gw-hint" style="margin:10px 0">You’re in the top 3 right now. Hold it to '+esc(endTxt)+' for +'+g.prizeTop+' points.</div>'+list;
+    if(R.me&&R.rank<=3&&R.me.t>0)list='<div class="gw-hint" style="margin:10px 0">'+(lastWk?'You finished in the top 3. +'+g.prizeTop+' points are on the way.':'You’re in the top 3 right now. Hold it to '+esc(endTxt)+' for +'+g.prizeTop+' points.')+'</div>'+list;
     else if(R.me&&R.rank>12)list+='<div class="gw-mine"><div class="gw-lbg"><b>'+R.rank+'</b><b>You</b><b>'+R.me.t+'</b><span></span></div></div>';
-    if(!R.rows.length)list='<div class="gw-sm" style="padding:14px 0;display:flex;flex-direction:column;gap:6px"><b>No one on the board yet.</b><span class="gw-muted">Names appear as soon as someone ticks something off this month. Your ticks count each time you open the app, so log your workout, food, steps or weight and you could be first.</span></div>';
+    if(!R.rows.length)list='<div class="gw-sm" style="padding:14px 0;display:flex;flex-direction:column;gap:6px"><b>No one on the board yet.</b><span class="gw-muted">'+(lastWk?'Nobody ticked anything off that week.':'The board starts fresh every Monday. Names appear as soon as someone ticks something off, so log your workout, food, steps or weight and you could be first.')+'</span></div>';
   }else{
     const up=R.rows.map(p=>Object.assign({},p,{d:p.t-(+p.last||0)})).filter(p=>p.d>0||p.me).sort((x,y)=>(y.d-x.d)||((x.me?1:0)-(y.me?1:0)));
-    list='<div class="gw-sm gw-muted gw-lbh">Extra ticks compared with last month</div>'+(up.length?up.slice(0,10).map((p,j)=>p.me?'<div class="gw-mine"><div class="gw-lbg3"><b>'+(j+1)+'</b><b>You</b><b>'+(p.d>0?'+':'')+p.d+'</b></div></div>':'<div class="gw-lbrow3"><b style="color:#E8170D">'+(j+1)+'</b><b>'+esc(p.name)+'</b><span>+'+p.d+'</span></div>').join(''):'<div class="gw-sm gw-muted" style="padding:12px 0">Nobody yet.</div>');}
-  const mover=R.rows.filter(p=>!p.me&&p.move>0).sort((x,y)=>y.move-x.move)[0];
+    list='<div class="gw-sm gw-muted gw-lbh">Extra ticks compared with the week before</div>'+(up.length?up.slice(0,10).map((p,j)=>p.me?'<div class="gw-mine"><div class="gw-lbg3"><b>'+(j+1)+'</b><b>You</b><b>'+(p.d>0?'+':'')+p.d+'</b></div></div>':'<div class="gw-lbrow3"><b style="color:#E8170D">'+(j+1)+'</b><b>'+esc(p.name)+'</b><span>+'+p.d+'</span></div>').join(''):'<div class="gw-sm gw-muted" style="padding:12px 0">Nobody yet.</div>');}
+  const mover=lastWk?null:R.rows.filter(p=>!p.me&&p.move>0).sort((x,y)=>y.move-x.move)[0];
   const five=mover?'<div class="gw-row" style="padding:0 4px"><div class="gw-fl gw-14"><b>'+esc(mover.name)+'</b> jumped '+mover.move+' place'+(mover.move===1?'':'s')+' <span class="gw-muted">· '+(+mover.fives||0)+' high five'+((+mover.fives||0)===1?'':'s')+'</span></div><button class="gw-btn '+(mover.fived?'black':'out')+'" onclick="gwFive(\''+esc(mover.key)+'\')">'+(mover.fived?'Sent':'High five')+'</button></div>':'';
-  return '<div class="gw"><div class="gw-row"><button class="gw-back" aria-label="Back to rewards" onclick="gwGo(\'main\')">'+GWI.back+'</button><div><h1 class="gw-h1" style="font-size:28px">Leaderboard</h1><span class="gw-sm gw-muted">'+esc(mName)+' · '+daysLeft+' day'+(daysLeft===1?'':'s')+' left</span></div></div>'+
+  return '<div class="gw"><div class="gw-row"><button class="gw-back" aria-label="Back to rewards" onclick="gwGo(\'main\')">'+GWI.back+'</button><div><h1 class="gw-h1" style="font-size:28px">Leaderboard</h1><span class="gw-sm gw-muted">'+esc(sub)+'</span></div></div>'+
     (function(){const p=gwPoints(),pm=gwPtsMoney(p);return '<div class="gw-ptsbig" style="flex-direction:row;align-items:center;gap:12px;padding:12px 16px"><div class="gw-ptsn" style="font-size:26px">'+p.toLocaleString()+' <span>your points</span></div>'+(pm?'<div class="gw-ptsv gw-fl" style="text-align:right">Worth <b>'+esc(pm.dollars)+'</b></div>':'')+'</div>';})()+
+    '<div class="gw-tabs gw-wk"><button class="'+(lastWk?'':'on')+'" onclick="gwLbWeek(\'this\')">This week</button><button class="'+(lastWk?'on':'')+'" onclick="gwLbWeek(\'last\')">Last week</button></div>'+
     '<div class="gw-tabs"><button class="'+(GW.lbTab==='ticks'?'on':'')+'" onclick="gwLbTab(\'ticks\')">Most ticks</button><button class="'+(GW.lbTab==='up'?'on':'')+'" onclick="gwLbTab(\'up\')">Most improved</button></div>'+
     (GW.lbTab==='ticks'&&top.length?'<div class="gw-podium">'+pod(top[1],2)+pod(top[0],1,true)+pod(top[2],3)+'</div>':'')+
     '<div class="gw-lb">'+list+'</div>'+five+
-    '<div class="gw-foot"><div><b>Prizes '+esc(endTxt)+':</b> Top 3 +'+g.prizeTop+gwPrizeVal(g.prizeTop)+' · Most improved +'+g.prizeImproved+gwPrizeVal(g.prizeImproved)+' · '+g.clubTicks+'+ ticks +'+g.prizeClub+gwPrizeVal(g.prizeClub)+'</div><div>Counts ticks, not kilos. First names only; hide yourself in Settings.</div>'+
+    '<div class="gw-foot"><div><b>Weekly prizes, when the week locks Sunday 9 pm:</b> Top 3 +'+g.prizeTop+gwPrizeVal(g.prizeTop)+' · Most improved +'+g.prizeImproved+gwPrizeVal(g.prizeImproved)+' · '+(g.clubTicks>=5?'5 of 5':g.clubTicks+'+')+' ticks +'+g.prizeClub+gwPrizeVal(g.prizeClub)+'</div><div>Counts ticks, not kilos. Ties go to whoever got closest on the rest. First names only; hide yourself in Settings.</div>'+
     '<label class="gw-sw"><input type="checkbox" '+(GW.rw.prefs.hideBoard?'checked':'')+' onchange="gwSetHide(this.checked)"> Hide me from the leaderboard</label></div></div>';}
 function gwShopHTML(){const g=GW.g;const pts=gwPoints(),avail=Math.max(0,pts-gwPendingShop());
   const reqs=(GW.rw.reqs||[]).filter(r=>r.kind==='shop');
@@ -14529,11 +14533,14 @@ async function renderRewards(){
   gwPaint();gwLoadBoard();setTimeout(gwMaybePop,500);}
 function gwPaint(){const host=$('rewards-host');if(!host||!GW)return;
   host.innerHTML=GW.screen==='board'?gwBoardHTML():GW.screen==='shop'?gwShopHTML():gwMainHTML();}
-async function gwLoadBoard(){if(!GW||!GW.g.leaderboard)return;try{GW.board=await gwRpc('dp_rw_board',{});}catch(e){GW.board={rows:[]};}
+async function gwLoadBoard(){if(!GW||!GW.g.leaderboard)return;const ws=weekMonday(todayISO());
+  if(GW.lbWeek==='last'){try{GW.boardLast=await gwRpc('dp_rw_board',{p_month:addDaysISO(ws,-7)});}catch(e){GW.boardLast={rows:[]};}}
+  else{try{GW.board=await gwRpc('dp_rw_board',{p_month:ws});}catch(e){GW.board={rows:[]};}}
   if(GW.screen!=='shop')gwPaint();}
-function gwGo(s){if(!GW)return;GW.screen=s;gwPaint();try{window.scrollTo(0,0);}catch(e){}if(s==='board'&&!GW.board)gwLoadBoard();}
+function gwGo(s){if(!GW)return;GW.screen=s;if(s==='main')GW.lbWeek='this';gwPaint();try{window.scrollTo(0,0);}catch(e){}if(s==='board'&&!GW.board)gwLoadBoard();}
 function gwLbTab(t){if(!GW)return;GW.lbTab=t;gwPaint();}
-async function gwFive(key){if(GW&&GW.preview){toast('Preview only');return;}try{await gwRpc('dp_rw_five',{p_key:key});await gwLoadBoard();}catch(e){toast('Couldn’t send that. Try again.',true);}}
+function gwLbWeek(w){if(!GW)return;GW.lbWeek=w==='last'?'last':'this';gwPaint();if(GW.lbWeek==='last'?!GW.boardLast:!GW.board)gwLoadBoard();}
+async function gwFive(key){if(GW&&GW.preview){toast('Preview only');return;}try{await gwRpc('dp_rw_five',{p_key:key});GW.lbWeek='this';await gwLoadBoard();}catch(e){toast('Couldn’t send that. Try again.',true);}}
 async function gwSetHide(on){if(GW&&GW.preview){toast('Preview only: the client changes this in their own app');return;}try{const p=await gwRpc('dp_rw_set_prefs',{p_prefs:{hideBoard:!!on}});if(GW)GW.rw.prefs=p||Object.assign(GW.rw.prefs,{hideBoard:!!on});toast(on?'You’re hidden from the leaderboard':'You’re back on the leaderboard');await gwLoadBoard();}catch(e){toast('Couldn’t save that. Try again.',true);}}
 async function gwToggleHideFromSettings(){if(!GW)await gwLoad(true);if(!GW)return;await gwSetHide(!GW.rw.prefs.hideBoard);try{renderSettings();}catch(e){}}
 async function gwGetItem(id){if(!GW)return;if(GW.preview){toast('Preview only: the client asks for shop items from their own app');return;}const it=GW.g.shop.find(x=>x.id===id);if(!it)return;
@@ -14626,16 +14633,16 @@ async function gwcLoad(){GWC.loading=true;
       const clock=gwClock(p,rw,GWC.g);const rec=rw.weeks[thisWs]||null;
       return {id:p.client_id,name:names[p.client_id],plan:p,rw:rw,clock:clock,rec:rec,n:rec?gwN(rec):null,excused:!!(rw.coach.excused||{})[thisWs]};})
       .sort((a,b)=>(b.clock.wib>=12)-(a.clock.wib>=12)||(a.n==null?9:a.n)-(b.n==null?9:b.n)||String(a.name).localeCompare(String(b.name)));
-    try{const pm=addDaysISO(todayISO().slice(0,7)+'-01',-1).slice(0,7);GWC.prizes=await gwRpc('dp_rw_board',{p_month:pm});}catch(e){GWC.prizes=null;}
+    try{GWC.prizes=await gwRpc('dp_rw_board',{p_month:addDaysISO(thisWs,-7)});if(!GWC.prizes||GWC.prizes.mode!=='week')GWC.prizes=null;}catch(e){GWC.prizes=null;}
   }catch(e){toast('Couldn’t load rewards — '+((e&&e.message)||'error'),true);}
   GWC.loading=false;gwcPaint();}
 function gwcPending(){const out=[];GWC.rows.forEach(r=>{(r.rw.reqs||[]).forEach(q=>{if(q.status==='pending')out.push({r:r,q:q});});});
   const pz=gwcPrizeList();if(pz&&pz.length&&!GWC.paid[pz.month])out.push({prize:true});return out;}
 function gwcPrizeList(){const b=GWC.prizes,g=GWC.g;if(!b||!Array.isArray(b.rows)||!b.rows.length)return null;
-  const rows=b.rows.filter(r=>r.id&&r.t>0).slice().sort((x,y)=>y.t-x.t);if(!rows.length)return null;
+  const rows=b.rows.filter(r=>r.id&&r.t>0).slice().sort((x,y)=>(y.t-x.t)||((+y.score||0)-(+x.score||0)));if(!rows.length)return null;
   const top=rows.slice(0,3).map(r=>({r:r,why:'Top 3',pts:g.prizeTop}));
   const imp=rows.map(r=>Object.assign({},r,{d:r.t-(+r.last||0)})).filter(r=>r.d>0).sort((x,y)=>y.d-x.d)[0];
-  const club=rows.filter(r=>r.t>=g.clubTicks).map(r=>({r:r,why:g.clubTicks+'+ ticks',pts:g.prizeClub}));
+  const club=rows.filter(r=>r.t>=g.clubTicks).map(r=>({r:r,why:(g.clubTicks>=5?'5 of 5':g.clubTicks+'+')+' ticks',pts:g.prizeClub}));
   const list=top.concat(imp?[{r:imp,why:'Most improved (+'+imp.d+')',pts:g.prizeImproved}]:[]).concat(club);list.month=b.month;return list;}
 function gwcOnTrack(r){const g=GWC.g,c=r.clock;if(c.warm)return '—';const earned=gwAmountFor(g,c.loyal,c.good);const t=gwNextTarget(g,c.loyal,c.good,c.weeksLeft);
   if(t)return (earned?gwMoney(earned)+' · ':'')+(t.min-c.good)+' from '+gwMoney(t.amt);return earned?gwMoney(earned):'<span style="color:#B8120A;font-weight:700">Nothing yet</span>';}
@@ -14645,17 +14652,17 @@ function gwcPaint(){const m=document.getElementById('gwc-modal');if(!m)return;co
   body.innerHTML=tabs+(GWC.tab==='appr'?gwcApprHTML(pend):GWC.tab==='set'?gwcSetHTML():gwcBoardHTML());}
 function gwcTab(t){GWC.tab=t;gwcPaint();}
 function gwcBoardHTML(){const rows=GWC.rows,thisWs=weekMonday(todayISO());
-  const goodNow=rows.filter(r=>(r.n||0)>=4||r.excused).length,seen=rows.filter(r=>r.n!=null).length;
+  const goodNow=rows.filter(r=>(r.n||0)>=4||r.excused).length,seen=rows.filter(r=>r.rec&&r.rec.src!=='server').length;
   const onTrack=rows.filter(r=>!r.clock.warm&&(gwAmountFor(GWC.g,r.clock.loyal,r.clock.good)>0||gwNextTarget(GWC.g,r.clock.loyal,r.clock.good,r.clock.weeksLeft))).length;
   const soon=rows.filter(r=>!r.clock.warm&&r.clock.wib>=12).length;
   const tr=rows.map(r=>{const c=r.clock;const miss=r.rec?GW_TICKS.map((t,i)=>gwDone(r.rec,i)?null:t.label.split(' ')[0]+' '+Math.min(+(r.rec.p[i]||0),+(r.rec.t[i]||1))+'/'+(r.rec.t[i]||1)).filter(Boolean).join(' · '):'';
     const act=(!c.warm&&c.wib>=12?'<button class="gw-btn red sm" onclick="gwcRenewal(\''+r.id+'\')">Renewal call</button>':'')+((r.n!=null&&r.n<=3&&!r.excused)||r.n==null?'<button class="gw-btn out sm" onclick="gwcNudge(\''+r.id+'\')">Nudge</button>':'')+
       '<button class="gw-btn '+(r.excused?'black':'out')+' sm" onclick="gwcExcuse(\''+r.id+'\')">'+(r.excused?'Excused ✓':'Mark excused')+'</button><button class="gw-btn out sm" title="16-week start date" onclick="gwcStart(\''+r.id+'\')">Start</button>';
-    return '<tr><td><b>'+esc(r.name)+'</b>'+(c.loyal?'<div class="gw-xs gw-muted">Long-time member</div>':'')+'</td><td>'+(c.warm?'Starts '+esc(gwFmtDay(c.start)):'Week '+Math.min(c.wib,16)+' of 16'+(c.block>1?' · block '+c.block:''))+'</td><td>'+(c.warm?'—':c.good)+'</td><td>'+gwcOnTrack(r)+'</td><td>'+(r.n==null?'<span class="gw-muted">Not opened yet</span>':r.n+' of 5'+(r.excused?' · excused':''))+(miss?'<div class="gw-xs gw-muted">'+esc(miss)+'</div>':'')+'</td><td><div class="gwc-acts">'+act+'</div></td></tr>'+
+    return '<tr><td><b>'+esc(r.name)+'</b>'+(c.loyal?'<div class="gw-xs gw-muted">Long-time member</div>':'')+'</td><td>'+(c.warm?'Starts '+esc(gwFmtDay(c.start)):'Week '+Math.min(c.wib,16)+' of 16'+(c.block>1?' · block '+c.block:''))+'</td><td>'+(c.warm?'—':c.good)+'</td><td>'+gwcOnTrack(r)+'</td><td>'+(r.n==null?'<span class="gw-muted">Not synced yet</span>':r.n+' of 5'+(r.excused?' · excused':''))+(miss?'<div class="gw-xs gw-muted">'+esc(miss)+'</div>':'')+'</td><td><div class="gwc-acts">'+act+'</div></td></tr>'+
       (GWC.open===r.id?'<tr><td colspan="6">'+gwcRenewalHTML(r)+'</td></tr>':'');}).join('');
   return '<div class="gwc-kpis"><div class="gwc-kpi"><div class="gw-sm gw-muted">Good weeks this week (so far)</div><div class="v">'+goodNow+' of '+rows.length+'</div><div class="gw-xs gw-muted">'+seen+' opened the app this week</div></div><div class="gwc-kpi"><div class="gw-sm gw-muted">On track for graduation credit</div><div class="v">'+onTrack+'</div></div><div class="gwc-kpi"><div class="gw-sm gw-muted">In weeks 12–16</div><div class="v">'+soon+'</div><div class="gw-xs" style="color:#B8120A">Renewal calls to book</div></div><div class="gwc-kpi"><div class="gw-sm gw-muted">To approve</div><div class="v">'+gwcPending().length+'</div></div></div>'+
     '<div class="gw-card"><h2 class="gw-h2">Clients this week</h2><div class="gwc-tw"><table class="gwc-t"><thead><tr><th>CLIENT</th><th>WEEK</th><th>GOOD WEEKS</th><th>ON TRACK FOR</th><th>THIS WEEK</th><th></th></tr></thead><tbody>'+(tr||'<tr><td colspan="6" class="gw-muted">No Premium clients yet.</td></tr>')+'</tbody></table></div>'+
-    '<div class="gw-xs gw-muted">Ticks fill in by themselves each time the client opens the app, and the week locks Sunday 9 pm. “Mark excused” counts an illness or travel week as good. Nudge drafts a message for you to check before it sends.</div></div>';}
+    '<div class="gw-xs gw-muted">Ticks fill in by themselves every hour from what the client logs (and straight away when they open the app). The week locks Sunday 9 pm. “Mark excused” counts an illness or travel week as good. Nudge drafts a message for you to check before it sends.</div></div>';}
 function gwcRenewalHTML(r){const g=GWC.g,c=r.clock;const earned=gwAmountFor(g,c.loyal,c.good),t=gwNextTarget(g,c.loyal,c.good,c.weeksLeft);const first=String(r.name||'').split(/\s+/)[0];
   const line='“'+first+', you’ve had '+c.good+' good week'+(c.good===1?'':'s')+' so far.'+(t?(' '+(t.min-c.good)+' more takes your credit '+(earned?'from '+gwMoney(earned)+' ':'')+'to '+gwMoney(t.amt)+' off your next payments.'):(earned?' That’s '+gwMoney(earned)+' off your next payments locked in.':''))+' Here’s what we’d focus on in your next 16 weeks…”';
   return '<div class="gw-card" style="margin:4px 0"><h2 class="gw-h2">Renewal call · '+esc(r.name)+'</h2><div class="gw-sm" style="color:#4A5159;line-height:1.5">'+esc(line)+'</div><div class="gw-xs gw-muted">Week '+Math.min(c.wib,16)+' of 16 · '+c.weeksLeft+' week'+(c.weeksLeft===1?'':'s')+' left · '+(c.loyal?'long-time member rates':'new-client rates')+'</div></div>';}
@@ -14676,8 +14683,8 @@ function gwcNudge(id){const r=GWC.rows.find(x=>x.id===id);if(!r)return;const fir
 async function gwcNudgeSend(id){const t=(($('gwc-nudge')||{}).value||'').trim();if(!t){toast('Write a message first',true);return;}
   try{await DB.sendMessage(id,t);toast('Sent ✓');try{DB.addAudit&&DB.addAudit({client_id:id,actor:'admin',action:'Rewards nudge sent',detail:t.slice(0,120)});}catch(e){}gwcPaint();}catch(e){toast('Couldn’t send — '+((e&&e.message)||'error'),true);}}
 function gwcApprHTML(pend){const g=GWC.g;if(!pend.length)return '<div class="gw-card"><div class="gw-muted">Nothing to approve.</div></div>';
-  return pend.map(x=>{if(x.prize){const pz=gwcPrizeList();const mn=new Date(pz.month+'-01T00:00:00').toLocaleDateString(undefined,{month:'long'});
-      return '<div class="gw-card"><div><b>'+esc(mn)+' leaderboard prizes</b></div>'+pz.map(p=>'<div class="gw-row gw-sb gw-sm"><span>'+esc(p.r.name)+' · '+esc(p.why)+'</span><b>+'+p.pts+' pts</b></div>').join('')+'<div class="gw-row" style="gap:8px"><button class="gw-btn red" onclick="gwcPayPrizes()">Award these points</button></div><div class="gw-xs gw-muted">Points only, never cash. Each client sees them in their points history.</div></div>';}
+  return pend.map(x=>{if(x.prize){const pz=gwcPrizeList();const mn=gwFmtDay(pz.month).replace(/^\S+\s/,'');
+      return '<div class="gw-card"><div><b>Leaderboard prizes · week of '+esc(mn)+'</b></div>'+pz.map(p=>'<div class="gw-row gw-sb gw-sm"><span>'+esc(p.r.name)+' · '+esc(p.why)+'</span><b>+'+p.pts+' pts</b></div>').join('')+'<div class="gw-row" style="gap:8px"><button class="gw-btn red" onclick="gwcPayPrizes()">Award these points</button></div><div class="gw-xs gw-muted">Points only, never cash. Each client sees them in their points history.</div></div>';}
     const r=x.r,q=x.q;
     if(q.kind==='shop')return '<div class="gw-card gwc-ap"><div class="gw-fl" style="min-width:220px"><b>'+esc(r.name)+'</b> wants the '+esc(q.item)+'<div class="gw-sm gw-muted">'+(+q.price||0).toLocaleString()+' points come off when you approve · asked '+esc(q.at?new Date(q.at).toLocaleDateString(undefined,{month:'short',day:'numeric'}):'')+'</div></div><button class="gw-btn red" onclick="gwcShop(\''+r.id+'\',\''+q.id+'\',true)">Approve</button><button class="gw-btn out" onclick="gwcShop(\''+r.id+'\',\''+q.id+'\',false)">Decline</button></div>';
     const amt=+q.amt||0;
@@ -14701,7 +14708,7 @@ async function gwcGrad(cid,qid,ok){const r=GWC.rows.find(x=>x.id===cid);const q=
     gwcPaint();toast(ok?'Approved '+gwMoney(amt)+'. Now add it in Stripe.':'Declined');}catch(e){toast('Couldn’t save — '+((e&&e.message)||'error'),true);}}
 async function gwcPayPrizes(){const pz=gwcPrizeList();if(!pz||GWC.paid[pz.month])return;
   if(!(await uiConfirm('Award '+pz.length+' prize'+(pz.length===1?'':'s')+' ('+pz.reduce((a,p)=>a+p.pts,0).toLocaleString()+' points in all)?',{title:'Leaderboard prizes',ok:'Award',cancel:'Cancel'})))return;
-  const mn=new Date(pz.month+'-01T00:00:00').toLocaleDateString(undefined,{month:'short'});let n=0;
+  const mn='week of '+gwFmtDay(pz.month).replace(/^\S+\s/,'');let n=0;
   for(const p of pz){try{const a=await rwApplyPoints(p.r.id,'Leaderboard '+mn+': '+p.why,p.pts,null,null,true);if(a)n++;}catch(e){}}
   GWC.paid[pz.month]={at:new Date().toISOString(),n:n};try{await DB.setKV('rw_prizes_paid',GWC.paid);}catch(e){}
   try{rwDashInvalidate();}catch(e){}gwcPaint();toast('Awarded '+n+' prize'+(n===1?'':'s')+' ✓');}
@@ -14709,8 +14716,8 @@ function gwcSetHTML(){const g=GWC.g;const num=(path,v,lbl,attr)=>'<label class="
   const lad=(k,title)=>'<div class="gw-card"><h2 class="gw-h2">'+title+'</h2><div class="gwc-fg">'+g[k].map((s,i)=>num(k+'.'+i+'.amt',s.amt,(i===0?s.min+'+':s.min+'–'+(g[k][i-1].min-1))+' good weeks ($)')).join('')+'</div></div>';
   return '<div class="gwc-grid">'+lad('newLadder','Graduation · new clients')+lad('loyalLadder','Graduation · long-time members')+'</div>'+
     '<div class="gw-card"><h2 class="gw-h2">Shop items</h2><div id="gwc-shop">'+g.shop.map((it,i)=>'<div class="gw-row gwc-shoprow"><input type="text" value="'+esc(it.name)+'" data-gws="'+i+'.name" aria-label="Item name"><input type="number" min="0" value="'+it.price+'" data-gws="'+i+'.price" aria-label="Points"><span class="gw-xs gw-muted">pts</span><button class="gw-btn out sm" onclick="gwcShopDel('+i+')">Remove</button></div>').join('')+'</div><button class="gw-btn out sm" onclick="gwcShopAdd()">＋ Add item</button></div>'+
-    '<div class="gwc-grid"><div class="gw-card"><h2 class="gw-h2">Leaderboard</h2><div class="gwc-fg">'+num('prizeTop',g.prizeTop,'Top 3 (pts)')+num('prizeImproved',g.prizeImproved,'Most improved (pts)')+num('prizeClub',g.prizeClub,'Ticks club (pts)')+num('clubTicks',g.clubTicks,'Ticks club needs')+'</div><label class="gw-sw"><input type="checkbox" data-gwb="leaderboard" '+(g.leaderboard?'checked':'')+'> Show the leaderboard to clients</label></div>'+
-    '<div class="gw-card"><h2 class="gw-h2">Weekly ticks</h2><div class="gwc-fg">'+num('targets.food',g.targets.food,'Food: days logged')+num('targets.steps',g.targets.steps,'Steps: days on target')+num('targets.weigh',g.targets.weigh,'Weigh-ins a week')+num('targets.stepsFallback',g.targets.stepsFallback,'Steps if no target set')+'</div><div class="gw-xs gw-muted">Training counts the workouts on the client’s calendar that week (1 if none are planned). Check-in needs a booked call.</div></div></div>'+
+    '<div class="gwc-grid"><div class="gw-card"><h2 class="gw-h2">Leaderboard (weekly)</h2><div class="gwc-fg">'+num('prizeTop',g.prizeTop,'Top 3 (pts)')+num('prizeImproved',g.prizeImproved,'Most improved (pts)')+num('prizeClub',g.prizeClub,'Ticks club (pts)')+num('clubTicks',g.clubTicks,'Ticks club: ticks in the week (1–5)',' max="5"')+'</div><label class="gw-sw"><input type="checkbox" data-gwb="leaderboard" '+(g.leaderboard?'checked':'')+'> Show the leaderboard to clients</label></div>'+
+    '<div class="gw-card"><h2 class="gw-h2">Weekly ticks</h2><div class="gwc-fg">'+num('targets.food',g.targets.food,'Food: days logged')+num('targets.steps',g.targets.steps,'Steps: days on target')+num('targets.weigh',g.targets.weigh,'Weigh-ins a week')+num('targets.stepsFallback',g.targets.stepsFallback,'Steps if no target set')+'</div><div class="gw-xs gw-muted">Training counts the workouts on the client’s calendar that week (1 if none are planned). Check-in counts a booked call, or a check-in call logged as answered.</div></div></div>'+
     '<div class="gwc-grid"><div class="gw-card"><h2 class="gw-h2">Other</h2><label class="gwc-f">Rewards start date (launch)<input type="date" data-gwt="launch" value="'+esc(g.launch)+'"></label><label class="gwc-f">Old 25,000-point rule ends<input type="date" data-gwt="oldRuleEnd" value="'+esc(g.oldRuleEnd)+'"></label>'+num('thanksPer16',g.thanksPer16,'Thank-you points per 16 weeks already done')+
     '<label class="gw-sw"><input type="checkbox" data-gwb="on" '+(g.on!==false?'checked':'')+'> New rewards switched on (off = old points screen)</label></div>'+
     '<div class="gw-card"><h2 class="gw-h2">Stripe</h2><label class="gw-sw" style="opacity:.55"><input type="checkbox" disabled> Add approved credit to Stripe automatically</label><div class="gw-xs gw-muted">Stays off until you create a restricted Stripe key (customer balance write only) and save it in Supabase yourself. Until then, approve here and add the credit in Stripe by hand.</div></div></div>'+
@@ -26742,8 +26749,8 @@ const GUIDES=[
   how:['This week shows your five ticks: Trained as planned, Logged food (5 of 7 days), Hit steps (4 days), Check-in booked and Weighed in (3 times). They tick themselves from what you log. Tap one to go and do it.','4 of 5 ticks is a good week. 5 of 5 is a great week.','The dark card counts your good weeks in your 16 weeks. The more good weeks, the more you get off your next payments when the 16 weeks end. Your coach checks it, then adds it.','After each week ends, Rewards shows you how it went. Weeks your coach excuses (for example when you are sick) do not count against you.'],
   tip:'Week ticks close on Sunday at 9 pm, so log everything before then.'},
  {key:'rewards-board',sec:'rewards',group:'More',icon:'🥇',title:'Leaderboard and points shop',where:'Rewards, then Leaderboard or Points shop.',img:'rewards-board',imgs:['rewards-board','rewards-shop'],
-  what:'A monthly leaderboard of ticks, and a shop to spend your S2S Points.',
-  how:['Most ticks ranks everyone by ticks this month. Most improved ranks who is doing better than last month. The arrows show who moved up or down this week.','Under the list, give a high five to whoever moved up the most this week.','At the end of the month the top 3, the most improved and everyone with 16 or more ticks get bonus points.','Points shop: tap Get it when you have enough points. Your coach confirms it, then the points come off.','Want to stay off the leaderboard? Tick Hide me from the leaderboard at the bottom, or use Leaderboard in Settings.'],
+  what:'A weekly leaderboard of ticks, and a shop to spend your S2S Points.',
+  how:['The board starts fresh every Monday. Most ticks ranks everyone by ticks this week (5 at most); ties go to whoever got closest on the rest. Most improved ranks who has more ticks than the week before. The arrows show who moved up or down since last week.','Tap Last week to see how the week before finished.','Under the list, give a high five to whoever moved up the most.','When the week locks on Sunday at 9 pm, the top 3, the most improved and everyone with 5 of 5 ticks get bonus points.','Points shop: tap Get it when you have enough points. Your coach confirms it, then the points come off.','Want to stay off the leaderboard? Tick Hide me from the leaderboard at the bottom, or use Leaderboard in Settings.'],
   tip:'Only your first name and the first letter of your last name are shown.'},
  {key:'settings',sec:'settings',group:'Settings',icon:'⚙️',title:'Settings',where:'More, then Settings.',img:'settings',
   what:'Your details, and everything about your account and the app.',
