@@ -9130,7 +9130,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05aq';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05ar';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -14041,7 +14041,17 @@ function rwPushEarned(entry){PLAN.milestones=PLAN.milestones||{goals:[]};
   r.ledger.push(entry);r.total=Math.max(0,(+r.total||0)+(+entry.points||0));
   const mir=PLAN.milestones.rewardsEarned=Array.isArray(PLAN.milestones.rewardsEarned)?PLAN.milestones.rewardsEarned:[];mir.push(entry);}
 /* merge a fresh server rewards object with the client's own earned entries not yet reflected there */
+/* a launch "thank-you" bonus for more weeks than S2S has existed (a birthday typed as the start date) is never valid */
+function rwBadThanks(e){if(!e||e.kind!=='rw_thanks')return false;const m=/for (\d+) weeks/.exec(String(e.label||''));const w=m?+m[1]:0;
+  const maxW=Math.floor((Date.now()-Date.parse('2024-01-01T00:00:00Z'))/604800000);return w>maxW||(+e.points||0)>Math.floor(maxW/16)*1000;}
+function rwHealThanks(serverR){let healed=false;try{const ms=PLAN&&PLAN.milestones;if(ms){
+    if(Array.isArray(ms.rewardsEarned)){const n=ms.rewardsEarned.length;ms.rewardsEarned=ms.rewardsEarned.filter(e=>!rwBadThanks(e));if(ms.rewardsEarned.length!==n)healed=true;}
+    const lr=ms.rewards;if(lr&&Array.isArray(lr.ledger)){const bad=lr.ledger.filter(rwBadThanks);if(bad.length){lr.ledger=lr.ledger.filter(e=>!rwBadThanks(e));lr.total=Math.max(0,(+lr.total||0)-bad.reduce((a,e)=>a+(+e.points||0),0));}}}
+  if(serverR&&Array.isArray(serverR.ledger)){const bad=serverR.ledger.filter(rwBadThanks);if(bad.length){serverR.ledger=serverR.ledger.filter(e=>!rwBadThanks(e));serverR.total=Math.max(0,(+serverR.total||0)-bad.reduce((a,e)=>a+(+e.points||0),0));}}
+  if(healed&&!window._rwHealSaved&&typeof SESSION!=='undefined'&&SESSION&&SESSION.id&&!(typeof PREVIEW!=='undefined'&&PREVIEW)&&!(typeof ADMIN_OK!=='undefined'&&ADMIN_OK)){window._rwHealSaved=1;setTimeout(function(){try{DB.saveMilestones(SESSION.id,PLAN.milestones);}catch(e){}},0);}
+}catch(e){}return serverR;}
 function rwUnionEarned(serverR){serverR=(serverR&&typeof serverR==='object')?serverR:{total:0,ledger:[]};
+  serverR=rwHealThanks(serverR);
   const voided={};(Array.isArray(serverR.voided)?serverR.voided:[]).forEach(id=>{if(id)voided[id]=1;});   // admin-deleted entries — never re-add
   const sLedger=(Array.isArray(serverR.ledger)?serverR.ledger:[]).filter(e=>!(e&&e.id&&voided[e.id]));const sIds={};sLedger.forEach(e=>{if(e&&e.id)sIds[e.id]=1;});
   const localR=(PLAN&&PLAN.milestones&&PLAN.milestones.rewards)||{ledger:[]};
@@ -14401,7 +14411,8 @@ function gwProgText(rec,i,extra){const t=Math.max(1,+((rec&&rec.t&&rec.t[i])||1)
 function gwPausedWeek(plan,ws){try{const mid=addDaysISO(ws,3);const ps=(((plan.milestones||{}).membership||{}).pauses)||[];
   return ps.some(p=>p&&p.status==='approved'&&p.start&&p.end&&String(p.start).slice(0,10)<=mid&&mid<String(p.backEarlyAt||p.end).slice(0,10));}catch(e){return false;}}
 function gwClock(plan,rw,g){const today=todayISO(),thisWs=weekMonday(today);const launch=String(g.launch||today).slice(0,10);
-  const sd=String((plan&&plan.profile&&plan.profile.startDate)||'').slice(0,10);
+  let sd=String((plan&&plan.profile&&plan.profile.startDate)||'').slice(0,10);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(sd)||sd<'2024-01-01'||sd>today)sd='';   // a birthday or typo in the start-date box must never count as years with S2S
   const loyal=!!(sd&&sd<launch);const tenure=loyal?Math.max(0,Math.floor(gwDays(sd,launch)/7)):0;
   let start=String((rw&&rw.coach&&rw.coach.start)||'').slice(0,10);
   if(!start){const ss=weekMonday(String(g.seasonStart||'2026-11-30').slice(0,10));start=(sd&&weekMonday(sd)>ss)?weekMonday(sd):ss;}   // aq: everyone already with us counts from Season 1 (week of 1 Dec); people who join later start on their own first week
@@ -14934,7 +14945,7 @@ async function rwConsolidateEarned(cid,plan){
   const r=plan.milestones.rewards=plan.milestones.rewards||{total:0,ledger:[]};r.ledger=Array.isArray(r.ledger)?r.ledger:[];
   const ids={};r.ledger.forEach(e=>{if(e&&e.id)ids[e.id]=1;});
   const voided={};(Array.isArray(r.voided)?r.voided:[]).forEach(id=>{if(id)voided[id]=1;});   // don't re-fold an admin-deleted entry
-  const add=earned.filter(e=>e&&e.id&&!ids[e.id]&&!voided[e.id]);
+  const add=earned.filter(e=>e&&e.id&&!ids[e.id]&&!voided[e.id]&&!rwBadThanks(e));
   add.forEach(e=>{r.ledger.push(e);r.total=Math.max(0,(+r.total||0)+(+e.points||0));});
   plan.milestones.rewardsEarned=[];   // consolidated (or already present) → clear the mirror
   try{await DB.saveMilestones(cid,plan.milestones);}catch(e){}
