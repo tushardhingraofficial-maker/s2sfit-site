@@ -9130,7 +9130,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05at';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05au';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -14361,7 +14361,7 @@ function gwDemoRpc(fn,a){const st=gwDemoStore();
   if(fn==='dp_rw_season_board'){const g=gwCfg();const today=todayISO(),wk=weekMonday(today);const st=weekMonday(g.seasonStart||'2026-11-30');const W=+g.seasonWeeks||16;
     const done=Math.max(0,Math.min(W,Math.floor(gwDays(st,wk)/7)));const upto=addDaysISO(st,done*7);const mine=row(me);
     const ownOf=rec=>{if(!rec||!Array.isArray(rec.p))return 0;let n=0;[0,1,2,4].forEach(i=>{if((+rec.p[i]||0)>=Math.max(1,+((rec.t||[])[i])||1))n++;});return n;};
-    const sum=(lim)=>{let t=0,gd=0;Object.keys(mine.weeks||{}).forEach(k=>{if(k>=st&&k<lim&&ownOf(mine.weeks[k])>0){const n=gwN(mine.weeks[k]);t+=n;if(n>=4)gd++;}});return {t:t,g:gd};};
+    const sum=(lim)=>{let t=0,gd=0;Object.keys(mine.weeks||{}).forEach(k=>{if(k>=st&&k<lim&&ownOf(mine.weeks[k])>0){const n=gwN(mine.weeks[k]);t+=n;if(gwGood(mine.weeks[k]))gd++;}});return {t:t,g:gd};};
     const a=sum(upto),b=sum(addDaysISO(upto,-7));const rows=[];
     if(!(mine.prefs&&mine.prefs.hideBoard))rows.push({key:'me',name:'You',t:a.t,tprev:b.t,good:a.g,own:a.t>0?1:0,me:true});
     [['Sample A.',16,3],['Sample B.',14,3],['Sample C.',13,2],['Sample D.',11,2],['Sample E.',9,1],['Sample G.',7,1],['Sample H.',4,0],['Sample K.',0,0]].forEach((q,i)=>{const t=done?Math.round(q[1]*Math.min(1,done/4)):0;
@@ -14394,17 +14394,25 @@ function gwStepDays(ws,plan){const g=gwCfg();let logs=[],sn=null,showT=0,n=0;
   if(!sn&&!perCal)showT=g.targets.stepsFallback;
   return {n:n,showT:showT};}
 function gwWeekProg(ws,A,plan){plan=plan||PLAN;const g=gwCfg();const we=addDaysISO(ws,6);const inW=d=>{d=String(d||'').slice(0,10);return d>=ws&&d<=we;};
-  let planned=0;try{const tc=t2c();for(let i=0;i<7;i++)planned+=t2cStrIds((tc.calendar||{})[addDaysISO(ws,i)]).length;}catch(e){}
-  const seen={};let trained=0;(A.wl||[]).forEach(l=>{const d=String(l.date||'').slice(0,10);if(!inW(d)||gwIsCardioLog(l))return;let ok=false;try{ok=wkLogDone(l);}catch(e){ok=!!l.done;}if(!ok)return;const k=d+'|'+(l.day_id||'');if(seen[k])return;seen[k]=1;trained++;});
+  let planned=0;try{const tc=t2c();for(let i=0;i<7;i++)planned+=t2cStrIds((tc.calendar||{})[addDaysISO(ws,i)]).filter(id=>!gwNoTarget(id)).length;}catch(e){}
+  const seen={};let trained=0;(A.wl||[]).forEach(l=>{const d=String(l.date||'').slice(0,10);if(!inW(d)||gwIsCardioLog(l)||(l.day_id&&gwNoTarget(l.day_id)))return;let ok=false;try{ok=wkLogDone(l);}catch(e){ok=!!l.done;}if(!ok)return;const k=d+'|'+(l.day_id||'');if(seen[k])return;seen[k]=1;trained++;});
   const fd={};(A.logs||[]).forEach(l=>{if(l&&inW(l.log_date)&&(l.items||[]).length)fd[String(l.log_date).slice(0,10)]=1;});(A.jr||[]).forEach(e=>{if(e&&inW(e.date))fd[String(e.date).slice(0,10)]=1;});
   const sd=gwStepDays(ws,plan);
   const ms=plan.milestones||{};const rr=ms.rewards||{};const led=[].concat(Array.isArray(rr.ledger)?rr.ledger:[],Array.isArray(ms.rewardsEarned)?ms.rewardsEarned:[]);
   const booked=(A.ci||[]).some(x=>x&&x.kind==='booking'&&weekMonday(String(x.date||'').slice(0,10))===ws)||led.some(x=>x&&(x.kind==='checkin_call'||x.kind==='checkin_auto')&&x.week===ws)||(A.calls||[]).some(x=>x&&inW(x.date));
   const wd={};(Array.isArray(ms.weightLog)?ms.weightLog:[]).forEach(e=>{if(e&&inW(e.date)&&e.by!=='coach')wd[String(e.date).slice(0,10)]=1;});
-  return {p:[trained,Object.keys(fd).length,sd.n,booked?1:0,Object.keys(wd).length],t:[Math.max(1,planned),g.targets.food,g.targets.steps,1,g.targets.weigh],planned:planned,stepT:sd.showT};}
-function gwDone(rec,i){return !!(rec&&Array.isArray(rec.p)&&Array.isArray(rec.t)&&(+rec.p[i]||0)>=Math.max(1,+rec.t[i]||1));}
+  const son=gwStepsOn(plan);
+  return {p:[trained,Object.keys(fd).length,son?sd.n:0,booked?1:0,Object.keys(wd).length],t:[Math.max(1,planned),g.targets.food,son?g.targets.steps:0,1,g.targets.weigh],planned:planned,stepT:sd.showT,stepsOff:!son};}
+/* au: a tick that doesn't apply to this client is stored with target 0 (steps when step tracking isn't set up). Good = all but one of the ticks that apply, great = all of them. */
+function gwNA(rec,i){return i===2&&!!(rec&&Array.isArray(rec.t)&&rec.t.length>2&&rec.t[2]!==null&&rec.t[2]!==''&&+rec.t[2]===0);}
+function gwApp(rec){return 5-(gwNA(rec,2)?1:0);}
+function gwGood(rec){return gwN(rec)>=gwApp(rec)-1;}
+function gwGreat(rec){return gwN(rec)>=gwApp(rec);}
+function gwStepsOn(plan){try{const c=(plan&&plan.cardio)||{};return !!(c.fatloss&&c.fatloss.enabled);}catch(e){return false;}}
+function gwNoTarget(id){try{const w=t2cWorkout(id);return !!(w&&w.noTarget);}catch(e){return false;}}
+function gwDone(rec,i){return !gwNA(rec,i)&&!!(rec&&Array.isArray(rec.p)&&Array.isArray(rec.t)&&(+rec.p[i]||0)>=Math.max(1,+rec.t[i]||1));}
 function gwN(rec){if(!rec)return 0;if(Array.isArray(rec.p)&&Array.isArray(rec.t)){let n=0;for(let i=0;i<5;i++)if(gwDone(rec,i))n++;return n;}return +rec.n||0;}
-function gwProgText(rec,i,extra){const t=Math.max(1,+((rec&&rec.t&&rec.t[i])||1)),n=Math.min(+((rec&&rec.p&&rec.p[i])||0),t);const k=GW_TICKS[i].k;
+function gwProgText(rec,i,extra){if(gwNA(rec,i))return 'Not part of your plan, so it doesn’t count';const t=Math.max(1,+((rec&&rec.t&&rec.t[i])||1)),n=Math.min(+((rec&&rec.p&&rec.p[i])||0),t);const k=GW_TICKS[i].k;
   if(k==='checkin')return n?'Booked or done this week':'Not booked yet';
   if(k==='train')return n+' of '+t+' planned workout'+(t===1?'':'s')+((extra&&extra.planned===0)?' (none planned, so 1 counts)':'');
   if(k==='food')return n+' of '+t+' days logged';
@@ -14424,7 +14432,7 @@ function gwClock(plan,rw,g){const today=todayISO(),thisWs=weekMonday(today);cons
   const list=[];let idx=0;
   if(start<=thisWs){for(let w=start,guard=0;w<=thisWs&&guard<600;w=addDaysISO(w,7),guard++){const paused=gwPausedWeek(plan,w);if(!paused)idx++;
     const fin=w<thisWs||(w===thisWs&&gwLockedNow());const rec=weeks[w];const n=gwN(rec);
-    list.push({ws:w,idx:paused?0:idx,paused:paused,fin:fin,rec:rec||null,n:n,excused:!!ex[w],good:!paused&&fin&&(n>=4||!!ex[w]),great:n>=5});}}
+    list.push({ws:w,idx:paused?0:idx,paused:paused,fin:fin,rec:rec||null,n:n,excused:!!ex[w],good:!paused&&fin&&(gwGood(rec)||!!ex[w]),great:!!rec&&gwGreat(rec)});}}
   const cur=list.length?list[list.length-1]:null;
   const curIdx=cur?(cur.idx||idx):0;const block=curIdx?Math.floor((curIdx-1)/16)+1:1;const wib=curIdx?((curIdx-1)%16)+1:0;
   const inBlock=list.filter(w=>w.idx&&Math.floor((w.idx-1)/16)+1===block);
@@ -14476,12 +14484,12 @@ function gwGradCardHTML(){const c=GW.clock,g=GW.g;
   else line='Every good week counts toward your next block.';
   const pct=Math.min(100,Math.round(c.good/Math.max(1,target)*100));
   return '<div class="gw-dark"><span class="gw-kick">WEEK '+Math.min(c.wib,16)+' OF 16 · '+c.weeksLeft+' WEEK'+(c.weeksLeft===1?'':'S')+' LEFT</span><div class="gw-bigt">'+c.good+' of '+target+' good weeks</div><div class="gw-bar"><i style="width:'+pct+'%"></i></div><div class="gw-dsub">'+line+'</div><div class="gw-dsub" style="opacity:.75;font-size:13px">Your 16 weeks started '+esc(gwFmtDay(c.start))+(c.start===weekMonday(String(g.seasonStart||'2026-11-30').slice(0,10))?' with Season 1':'')+'.</div></div>';}
-function gwTicksHTML(){const rec=GW.curProg?{p:GW.curProg.p,t:GW.curProg.t}:(GW.rw.weeks[GW.thisWs]||null);const n=gwN(rec);
-  const rows=GW_TICKS.map((tk,i)=>{const d=gwDone(rec,i),t=Math.max(1,+((rec&&rec.t&&rec.t[i])||1)),pc=Math.round(Math.min(+((rec&&rec.p&&rec.p[i])||0),t)/t*100);
+function gwTicksHTML(){const rec=GW.curProg?{p:GW.curProg.p,t:GW.curProg.t}:(GW.rw.weeks[GW.thisWs]||null);const n=gwN(rec),app=gwApp(rec),need=app-1;
+  const rows=GW_TICKS.map((tk,i)=>{if(gwNA(rec,i))return '<div class="gw-tick gw-na"><span class="gw-box off" style="opacity:.35"></span><span class="gw-tl"><span class="gw-muted">'+tk.label+'</span><span class="gw-xs gw-muted">'+esc(gwProgText(rec,i))+'</span></span><span></span></div>';const d=gwDone(rec,i),t=Math.max(1,+((rec&&rec.t&&rec.t[i])||1)),pc=Math.round(Math.min(+((rec&&rec.p&&rec.p[i])||0),t)/t*100);
     return '<button type="button" class="gw-tick" onclick="'+tk.go+'"><span class="gw-box '+(d?'on':'off')+'">'+(d?GWI.check:'')+'</span><span class="gw-tl"><span>'+tk.label+'</span><span class="gw-xs'+(d?' gw-muted':'')+'">'+esc(gwProgText(rec,i,GW.curProg))+'</span>'+(d||t===1?'':'<span class="gw-bar light" style="height:5px;max-width:180px"><i style="width:'+pc+'%"></i></span>')+'</span><span class="gw-go">›</span></button>';}).join('');
   const ex=!!(GW.rw.coach.excused||{})[GW.thisWs];
-  const hint=ex&&n<4?'Your coach marked this week <b>excused</b>, so it counts as a good week.':n>=5?'All five. That’s a <b>great week</b>.':n===4?'That’s a <b>good week</b>. One more makes it great.':(4-n)+' more tick'+((4-n)===1?'':'s')+' makes this a <b>good week</b>.';
-  return '<div class="gw-card"><div class="gw-row gw-sb"><h2 class="gw-h2">This week</h2><span class="gw-sm gw-muted">'+n+' of 5</span></div>'+rows+'<div class="gw-hint">'+hint+'</div><div class="gw-xs gw-muted">These fill in by themselves from what you log in the app. Tap one to go there. The week locks Sunday 9 pm.</div></div>';}
+  const hint=ex&&n<need?'Your coach marked this week <b>excused</b>, so it counts as a good week.':n>=app?'All '+(app===5?'five':'four')+'. That’s a <b>great week</b>.':n===need?'That’s a <b>good week</b>. One more makes it great.':(need-n)+' more tick'+((need-n)===1?'':'s')+' makes this a <b>good week</b>.';
+  return '<div class="gw-card"><div class="gw-row gw-sb"><h2 class="gw-h2">This week</h2><span class="gw-sm gw-muted">'+n+' of '+app+'</span></div>'+rows+'<div class="gw-hint">'+hint+'</div><div class="gw-xs gw-muted">These fill in by themselves from what you log in the app. Tap one to go there. The week locks Sunday 9 pm.</div></div>';}
 function gwBoardRank(b){const all=((b&&b.rows)||[]).slice();const act=r=>r.own==null?(+r.t||0)>0:(+r.own||0)>0;
   const idle=all.filter(r=>!act(r)).sort((x,y)=>((y.me?1:0)-(x.me?1:0))||String(x.name).localeCompare(String(y.name)));
   const rows=all.filter(act);rows.sort((x,y)=>(y.t-x.t)||((+y.score||0)-(+x.score||0))||((x.me?1:0)-(y.me?1:0))||String(x.name).localeCompare(String(y.name)));
@@ -14510,7 +14518,7 @@ function gwMainHTML(){const g=GW.g,c=GW.clock,cfg=GW.cfg;const pts=gwPoints(),av
     (oldOn?'<div class="gw-xs gw-muted">Until '+esc(gwFmtLong(g.oldRuleEnd))+' you can still reach '+limit.toLocaleString()+' points for '+esc(rwMoney(cfg,limit))+' off, as before.</div>'+
       (pendRedeem?'<div class="gw-xs" style="font-weight:700">Redeem requested. Your coach will be in touch.</div>':(pts>=limit?'<button class="gw-btn black" onclick="rwRequestRedeem()">Redeem '+limit.toLocaleString()+' points for '+esc(rwMoney(cfg,limit))+' off</button>':'')):'')+
     '</div>';
-  h+='<div class="gw-card"><h2 class="gw-h2">How it works</h2><div class="gw-how"><b>1.</b> Tick 4 of 5 in a week and it’s a good week.</div><div class="gw-how"><b>2.</b> Good weeks earn money off your payments after week 16.</div><div class="gw-how"><b>3.</b> Points from everything you log buy treats in the shop.</div></div>';
+  h+='<div class="gw-card"><h2 class="gw-h2">How it works</h2><div class="gw-how"><b>1.</b> Tick 4 of 5 in a week and it’s a good week (3 of 4 if steps aren’t part of your plan).</div><div class="gw-how"><b>2.</b> Good weeks earn money off your payments after week 16.</div><div class="gw-how"><b>3.</b> Points from everything you log buy treats in the shop.</div></div>';
   const led=rd.ledger.slice().sort((a,b)=>((a.at||'')<(b.at||'')?1:-1));
   if(led.length)h+='<details class="gw-card gw-hist"><summary class="gw-h2" style="cursor:pointer">Points history</summary>'+led.slice(0,60).map(e=>'<div class="gw-hrow"><span class="gw-muted">'+esc(fmtDate(String(e.at||'').slice(0,10)))+'</span><span class="gw-fl">'+esc(e.label||'')+'</span><b>'+((+e.points>0?'+':'')+(+e.points||0))+'</b></div>').join('')+'</details>';
   return h+'</div>';}
@@ -14631,19 +14639,19 @@ async function gwGradDone(block,good,amt,choice){gwPopClose();
   toast(choice==='talk'?'Your coach will be in touch':(amt?'Next 16 weeks started. Your credit waits for your coach to confirm.':'Next 16 weeks started'));
   try{GW.at=0;renderRewards();}catch(e){}}
 function gwWrapHTML(ws){const rec=GW.rw.weeks[ws]||{};const n=gwN(rec);const c=GW.clock;const g=GW.g;
-  const w=c.list.find(x=>x.ws===ws)||null;const warm=!w;const ex=!!(w&&w.excused);const good=n>=4||ex,great=n>=5;
+  const w=c.list.find(x=>x.ws===ws)||null;const warm=!w;const ex=!!(w&&w.excused);const app=gwApp(rec);const good=gwGood(rec)||ex,great=gwGreat(rec);
   const title=warm?'Practice week done':great?'Great week':good?'Good week':'Not this week';
-  const sub=warm?('You ticked '+n+' of 5. Your 16 weeks start '+gwFmtDay(c.start)+'.'):(ex&&n<4)?'Your coach marked this week excused, so it counts.':'You ticked '+n+' of 5.';
+  const sub=warm?('You ticked '+n+' of '+app+'. Your 16 weeks start '+gwFmtDay(c.start)+'.'):(ex&&!gwGood(rec))?'Your coach marked this week excused, so it counts.':'You ticked '+n+' of '+app+'.';
   const pts=((PLAN.milestones&&PLAN.milestones.rewards&&PLAN.milestones.rewards.ledger)||[]).concat((PLAN.milestones&&PLAN.milestones.rewardsEarned)||[]);
   const seen={};let wp=0;const loc=t=>{const d=new Date(t);return isNaN(d)?'':d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
   pts.forEach(e=>{if(!e||!e.id||seen[e.id]||e.kind==='rw_thanks')return;seen[e.id]=1;const d=loc(e.at||'');if(d>=ws&&d<=addDaysISO(ws,6)&&(+e.points||0)>0)wp+=+e.points;});
   let barHTML='';if(!warm){const t=gwNextTarget(g,c.loyal,c.good,c.weeksLeft),earned=gwAmountFor(g,c.loyal,c.good);const target=t?t.min:Math.max(c.good,1);
     barHTML='<div class="gw-dcard"><div class="gw-bigt" style="font-size:24px">'+c.good+' of '+target+' good weeks</div><div class="gw-bar"><i style="width:'+Math.min(100,Math.round(c.good/target*100))+'%"></i></div><div class="gw-dsub" style="font-size:15px">'+(t?(t.min-c.good)+' more for <b>'+gwMoney(t.amt)+' off your next payments.</b> '+c.weeksLeft+' week'+(c.weeksLeft===1?'':'s')+' left.':earned?'<b>'+gwMoney(earned)+'</b> locked in.':'Keep going: every good week counts.')+'</div></div>';}
-  const missed=GW_TICKS.map((tk,i)=>gwDone(rec,i)?null:tk.label.toLowerCase()+' ('+gwProgText(rec,i).toLowerCase()+')').filter(Boolean);
-  const icon=(good||warm)?GWI.big:'<span class="gw-bigt" style="font-size:34px">'+n+'/5</span>';
+  const missed=GW_TICKS.map((tk,i)=>(gwDone(rec,i)||gwNA(rec,i))?null:tk.label.toLowerCase()+' ('+gwProgText(rec,i).toLowerCase()+')').filter(Boolean);
+  const icon=(good||warm)?GWI.big:'<span class="gw-bigt" style="font-size:34px">'+n+'/'+app+'</span>';
   return '<div class="gw-ovb dark"><div style="display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center"><span class="gw-kick">YOUR WEEK</span>'+
     '<div class="gw-circ'+((good||warm)?' red':'')+'">'+icon+'</div><h1 class="gw-h1" style="font-size:36px">'+title+'</h1><p style="margin:0;font-size:16px;color:#C4CAD1">'+esc(sub)+'</p></div>'+barHTML+
-    '<div class="gw-two">'+(wp>0?'<div class="gw-dcard"><span class="gw-bigt" style="font-size:28px">+'+wp.toLocaleString()+'</span><span class="gw-sm" style="color:#C4CAD1">points this week</span></div>':'<div class="gw-dcard"><span class="gw-bigt" style="font-size:28px">'+n+' of 5</span><span class="gw-sm" style="color:#C4CAD1">ticks last week</span></div>')+
+    '<div class="gw-two">'+(wp>0?'<div class="gw-dcard"><span class="gw-bigt" style="font-size:28px">+'+wp.toLocaleString()+'</span><span class="gw-sm" style="color:#C4CAD1">points this week</span></div>':'<div class="gw-dcard"><span class="gw-bigt" style="font-size:28px">'+n+' of '+app+'</span><span class="gw-sm" style="color:#C4CAD1">ticks last week</span></div>')+
     (warm?'<div class="gw-dcard"><span class="gw-bigt" style="font-size:28px">'+(c.startsInWeeks?c.startsInWeeks+' wk'+(c.startsInWeeks===1?'':'s'):'Now')+'</span><span class="gw-sm" style="color:#C4CAD1">until your 16 weeks start</span></div>':'<div class="gw-dcard"><span class="gw-bigt" style="font-size:28px">'+c.streak+' in a row</span><span class="gw-sm" style="color:#C4CAD1">good weeks</span></div>')+'</div>'+
     (missed.length&&!great?'<div class="gw-dcard" style="font-size:15px;color:#E4E7EB"><b style="color:#fff">Missed:</b> '+esc(missed.join(', '))+'.</div>':'')+
     '<div style="flex:1"></div><button class="gw-btn red wide" style="height:50px;font-size:16px" onclick="gwWrapDone(\''+ws+'\')">Nice, start next week</button></div>';}
@@ -14652,9 +14660,9 @@ async function gwWrapDone(ws){gwPopClose();await gwSetPrefs({wrapSeen:ws});}
 async function gwHomeCard(){const el=$('dash-rw');if(!el)return;
   try{if(!sectionLive('rewards')||isMomentumMember()||!gwOn(await rewardsCfg())){el.innerHTML='';return;}
     await gwLoad(false);if(!GW){el.innerHTML='';return;}
-    const rec=GW.curProg||GW.rw.weeks[GW.thisWs];const n=gwN(rec),c=GW.clock;
+    const rec=GW.curProg||GW.rw.weeks[GW.thisWs];const n=gwN(rec),app=gwApp(rec),c=GW.clock;
     const sub=c.warm?'Your 16 weeks start '+gwFmtDay(c.start):(c.good+' good week'+(c.good===1?'':'s')+' so far · week '+Math.min(c.wib,16)+' of 16 · started '+gwFmtDay(c.start));
-    el.innerHTML='<button type="button" class="gw-card gw-home" onclick="navGo(\'rewards\')"><div class="gw-row gw-sb"><h2 class="gw-h2">This week</h2><span class="gw-sm gw-muted">'+n+' of 5 ticks</span></div><div class="gw-bar light"><i style="width:'+(n*20)+'%"></i></div><div class="gw-sm">'+esc(sub)+'</div>'+(function(){const p=gwPoints(),pm=gwPtsMoney(p);return '<div class="gw-sm"><b>'+p.toLocaleString()+' points</b>'+(pm?' · worth <b>'+esc(pm.dollars)+'</b>':'')+'</div>';})()+'<div class="gw-sm" style="color:#E8170D;font-weight:700">Open Rewards ›</div></button>';
+    el.innerHTML='<button type="button" class="gw-card gw-home" onclick="navGo(\'rewards\')"><div class="gw-row gw-sb"><h2 class="gw-h2">This week</h2><span class="gw-sm gw-muted">'+n+' of '+app+' ticks</span></div><div class="gw-bar light"><i style="width:'+Math.round(n/app*100)+'%"></i></div><div class="gw-sm">'+esc(sub)+'</div>'+(function(){const p=gwPoints(),pm=gwPtsMoney(p);return '<div class="gw-sm"><b>'+p.toLocaleString()+' points</b>'+(pm?' · worth <b>'+esc(pm.dollars)+'</b>':'')+'</div>';})()+'<div class="gw-sm" style="color:#E8170D;font-weight:700">Open Rewards ›</div></button>';
     setTimeout(gwMaybePop,1500);
   }catch(e){el.innerHTML='';}}
 
@@ -14715,10 +14723,10 @@ function gwcBoardHTML(){const rows=GWC.rows,thisWs=weekMonday(todayISO());
   const goodNow=rows.filter(r=>(r.n||0)>=4||r.excused).length,seen=rows.filter(r=>r.rec&&r.rec.src!=='server').length;
   const onTrack=rows.filter(r=>!r.clock.warm&&(gwAmountFor(GWC.g,r.clock.loyal,r.clock.good)>0||gwNextTarget(GWC.g,r.clock.loyal,r.clock.good,r.clock.weeksLeft))).length;
   const soon=rows.filter(r=>!r.clock.warm&&r.clock.wib>=12).length;
-  const tr=rows.map(r=>{const c=r.clock;const miss=r.rec?GW_TICKS.map((t,i)=>gwDone(r.rec,i)?null:t.label.split(' ')[0]+' '+Math.min(+(r.rec.p[i]||0),+(r.rec.t[i]||1))+'/'+(r.rec.t[i]||1)).filter(Boolean).join(' · '):'';
-    const act=(!c.warm&&c.wib>=12?'<button class="gw-btn red sm" onclick="gwcRenewal(\''+r.id+'\')">Renewal call</button>':'')+((r.n!=null&&r.n<=3&&!r.excused)||r.n==null?'<button class="gw-btn out sm" onclick="gwcNudge(\''+r.id+'\')">Nudge</button>':'')+
+  const tr=rows.map(r=>{const c=r.clock;const miss=r.rec?GW_TICKS.map((t,i)=>(gwDone(r.rec,i)||gwNA(r.rec,i))?null:t.label.split(' ')[0]+' '+Math.min(+(r.rec.p[i]||0),+(r.rec.t[i]||1))+'/'+(r.rec.t[i]||1)).filter(Boolean).join(' · '):'';
+    const act=(!c.warm&&c.wib>=12?'<button class="gw-btn red sm" onclick="gwcRenewal(\''+r.id+'\')">Renewal call</button>':'')+((r.n!=null&&!gwGood(r.rec)&&!r.excused)||r.n==null?'<button class="gw-btn out sm" onclick="gwcNudge(\''+r.id+'\')">Nudge</button>':'')+
       '<button class="gw-btn '+(r.excused?'black':'out')+' sm" onclick="gwcExcuse(\''+r.id+'\')">'+(r.excused?'Excused ✓':'Mark excused')+'</button><button class="gw-btn out sm" title="16-week start date" onclick="gwcStart(\''+r.id+'\')">Start</button>';
-    return '<tr><td><b>'+esc(r.name)+'</b>'+(c.loyal?'<div class="gw-xs gw-muted">Long-time member</div>':'')+'</td><td>'+(c.warm?'Starts '+esc(gwFmtDay(c.start)):'Week '+Math.min(c.wib,16)+' of 16'+(c.block>1?' · block '+c.block:''))+'</td><td>'+(c.warm?'—':c.good)+'</td><td>'+gwcOnTrack(r)+'</td><td>'+(r.n==null?'<span class="gw-muted">Not synced yet</span>':r.n+' of 5'+(r.excused?' · excused':''))+(miss?'<div class="gw-xs gw-muted">'+esc(miss)+'</div>':'')+'</td><td><div class="gwc-acts">'+act+'</div></td></tr>'+
+    return '<tr><td><b>'+esc(r.name)+'</b>'+(c.loyal?'<div class="gw-xs gw-muted">Long-time member</div>':'')+'</td><td>'+(c.warm?'Starts '+esc(gwFmtDay(c.start)):'Week '+Math.min(c.wib,16)+' of 16'+(c.block>1?' · block '+c.block:''))+'</td><td>'+(c.warm?'—':c.good)+'</td><td>'+gwcOnTrack(r)+'</td><td>'+(r.n==null?'<span class="gw-muted">Not synced yet</span>':r.n+' of '+gwApp(r.rec)+(r.excused?' · excused':''))+(miss?'<div class="gw-xs gw-muted">'+esc(miss)+'</div>':'')+'</td><td><div class="gwc-acts">'+act+'</div></td></tr>'+
       (GWC.open===r.id?'<tr><td colspan="6">'+gwcRenewalHTML(r)+'</td></tr>':'');}).join('');
   return '<div class="gwc-kpis"><div class="gwc-kpi"><div class="gw-sm gw-muted">Good weeks this week (so far)</div><div class="v">'+goodNow+' of '+rows.length+'</div><div class="gw-xs gw-muted">'+seen+' opened the app this week</div></div><div class="gwc-kpi"><div class="gw-sm gw-muted">On track for graduation credit</div><div class="v">'+onTrack+'</div></div><div class="gwc-kpi"><div class="gw-sm gw-muted">In weeks 12–16</div><div class="v">'+soon+'</div><div class="gw-xs" style="color:#B8120A">Renewal calls to book</div></div><div class="gwc-kpi"><div class="gw-sm gw-muted">To approve</div><div class="v">'+gwcPending().length+'</div></div></div>'+
     '<div class="gw-card"><h2 class="gw-h2">Clients this week</h2><div class="gwc-tw"><table class="gwc-t"><thead><tr><th>CLIENT</th><th>WEEK</th><th>GOOD WEEKS</th><th>ON TRACK FOR</th><th>THIS WEEK</th><th></th></tr></thead><tbody>'+(tr||'<tr><td colspan="6" class="gw-muted">No Premium clients yet.</td></tr>')+'</tbody></table></div>'+
@@ -14736,8 +14744,8 @@ async function gwcStart(id){const r=GWC.rows.find(x=>x.id===id);if(!r)return;
   try{const row=await gwRpc('dp_rw_admin',{p_client:id,p_coach:{start:s?weekMonday(s):''}});r.rw.coach=(row&&row.coach)||r.rw.coach;r.clock=gwClock(r.plan,r.rw,GWC.g);gwcPaint();toast('Start date saved');}
   catch(e){toast('Couldn’t save — '+((e&&e.message)||'error'),true);}}
 function gwcNudge(id){const r=GWC.rows.find(x=>x.id===id);if(!r)return;const first=String(r.name||'').split(/\s+/)[0];
-  const miss=r.rec?GW_TICKS.map((t,i)=>gwDone(r.rec,i)?null:t.label.toLowerCase()).filter(Boolean):[];
-  const n=r.n||0;const txt='Hey '+first+', quick one: you’re on '+n+' of 5 ticks this week. '+(miss.length?'Still to go: '+miss.join(', ')+'. ':'')+'Get to 4 by Sunday 9 pm and it’s a good week. You’ve got this!';
+  const miss=r.rec?GW_TICKS.map((t,i)=>(gwDone(r.rec,i)||gwNA(r.rec,i))?null:t.label.toLowerCase()).filter(Boolean):[];
+  const n=r.n||0,app=r.rec?gwApp(r.rec):5;const txt='Hey '+first+', quick one: you’re on '+n+' of '+app+' ticks this week. '+(miss.length?'Still to go: '+miss.join(', ')+'. ':'')+'Get to '+(app-1)+' by Sunday 9 pm and it’s a good week. You’ve got this!';
   const m=document.getElementById('gwc-modal');const body=m&&m.querySelector('.annb-body');if(!body)return;
   body.innerHTML='<div class="gw-card"><h2 class="gw-h2">Nudge '+esc(r.name)+'</h2><div class="gw-xs gw-muted">Check the message, change anything you like, then send it to their Messages.</div><textarea id="gwc-nudge" rows="5" style="width:100%;font:inherit;padding:10px;border:1px solid #C9CED4;border-radius:10px">'+esc(txt)+'</textarea><div class="gw-row" style="justify-content:flex-end;gap:8px"><button class="gw-btn out" onclick="gwcPaint()">Cancel</button><button class="gw-btn red" onclick="gwcNudgeSend(\''+id+'\')">Send message</button></div></div>';}
 async function gwcNudgeSend(id){const t=(($('gwc-nudge')||{}).value||'').trim();if(!t){toast('Write a message first',true);return;}
@@ -14894,6 +14902,11 @@ async function rwSave(){
 async function rwTogglePublish(on){SECTION_LIVE.rewards=!!on;const l=$('rw-publish-lbl');if(l)l.textContent=on?'Live':'Draft';try{await DB.saveConfig(SECTION_LIVE);toast('Rewards '+(on?'is now live for clients':'set to draft'));if(typeof renderSectionsToggles==='function')renderSectionsToggles();}catch(e){toast('Could not update',true);}}
 /* ---- admin: all-clients S2S Points dashboard ---- */
 let RW_DASH_ROWS=null;
+/* au: the balance a client sees = official total + phone-earned entries (rewardsEarned) not yet in the ledger and not deleted by a coach. Pure, read-only. */
+function rwPlanTotal(plan){const ms=(plan&&plan.milestones)||{};const r=ms.rewards||{};const voided={};(Array.isArray(r.voided)?r.voided:[]).forEach(id=>{if(id)voided[id]=1;});
+  const ids={};(Array.isArray(r.ledger)?r.ledger:[]).forEach(e=>{if(e&&e.id)ids[e.id]=1;});let extra=0;const seen={};
+  (Array.isArray(ms.rewardsEarned)?ms.rewardsEarned:[]).forEach(e=>{if(!e||!e.id||ids[e.id]||seen[e.id]||voided[e.id])return;try{if(rwBadThanks(e))return;}catch(_){}seen[e.id]=1;extra+=(+e.points||0);});
+  return Math.max(0,Math.round((+r.total||0)+extra));}
 async function rwLoadDashRows(force){
   if(RW_DASH_ROWS&&!force)return RW_DASH_ROWS;
   let cs=(RW_ALL_CLIENTS&&RW_ALL_CLIENTS.length)?RW_ALL_CLIENTS:[];
@@ -14901,7 +14914,7 @@ async function rwLoadDashRows(force){
   const rows=await Promise.all((cs||[]).map(async c=>{
     let plan=null;try{plan=await DB.getPlan(c.id);}catch(e){}
     const r=((plan&&plan.milestones)||{}).rewards||{};
-    return {id:c.id,name:c.name||c.email||'—',email:c.email||'',total:+r.total||0,
+    return {id:c.id,name:c.name||c.email||'—',email:c.email||'',total:rwPlanTotal(plan),
       pending:(Array.isArray(r.claims)?r.claims.filter(x=>x&&x.status==='pending').length:0),
       redeemReq:!!(r.request&&r.request.at)};
   }));
@@ -26839,7 +26852,7 @@ const GUIDES=[
   how:['Tap Upload report / document and add its date, type and notes.','Compare an old report with a new one side by side.']},
  {key:'rewards',sec:'rewards',group:'More',icon:'🏆',title:'Rewards: good weeks',where:'More, then Rewards & S2S Points. Or tap This week on Home.',img:'rewards',
   what:'Five simple ticks each week. Good weeks add up to money off your plan.',
-  how:['This week shows your five ticks: Trained as planned, Logged food (5 of 7 days), Hit steps (4 days), Check-in booked and Weighed in (3 times). They tick themselves from what you log. Tap one to go and do it.','4 of 5 ticks is a good week. 5 of 5 is a great week.','The dark card counts your good weeks in your 16 weeks. The more good weeks, the more you get off your next payments when the 16 weeks end. Your coach checks it, then adds it.','After each week ends, Rewards shows you how it went. Weeks your coach excuses (for example when you are sick) do not count against you.'],
+  how:['This week shows your five ticks: Trained as planned, Logged food (5 of 7 days), Hit steps (4 days), Check-in booked and Weighed in (3 times). They tick themselves from what you log. Tap one to go and do it.','4 of 5 ticks is a good week. 5 of 5 is a great week. If steps aren’t part of your plan, that tick is greyed out: 3 of 4 is good, 4 of 4 is great.','The dark card counts your good weeks in your 16 weeks. The more good weeks, the more you get off your next payments when the 16 weeks end. Your coach checks it, then adds it.','After each week ends, Rewards shows you how it went. Weeks your coach excuses (for example when you are sick) do not count against you.'],
   tip:'Week ticks close on Sunday at 9 pm, so log everything before then.'},
  {key:'rewards-board',sec:'rewards',group:'More',icon:'🥇',title:'Leaderboard and points shop',where:'Rewards, then Leaderboard or Points shop.',img:'rewards-board',imgs:['rewards-board','rewards-shop'],
   what:'A season leaderboard (16 weeks), a weekly one, and a shop to spend your S2S Points.',
@@ -37871,6 +37884,7 @@ function wdRenderDesigner(host){
   h+='<div class="wd-top" style="display:flex;align-items:center;gap:6px"><button class="btn-xxs" onclick="wdBackToList()">‹ All workouts</button><span style="flex:1"></span><button class="btn-xxs" onclick="setTplOpen()" title="Create reusable set schemes (rep / RIR / rest / weight-selection ranges) to apply to exercises with one tap">'+eicon('settings')+' Set templates</button></div>';
   h+='<div class="field"><label class="lab">Workout name</label><input value="'+esc(w.name||'')+'" oninput="wdWSet(\'name\',this.value)"></div>';
   h+='<div class="field"><label class="lab">Focus / tag (optional)</label><input value="'+esc(w.focus||'')+'" placeholder="e.g. Push, Lower, Full body" oninput="wdWSet(\'focus\',this.value)"></div>';
+  h+='<label class="field" style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" style="width:auto;margin-top:3px" '+(w.noTarget?'':'checked')+' onchange="wdWSet(\'noTarget\',!this.checked)"><span><b>Counts toward the weekly training target</b><span class="small" style="display:block;color:var(--muted)">Untick for short mobility or activation sessions. They still show on the calendar, but the Rewards “Trained as planned” tick won’t wait for them.</span></span></label>';
   h+=ovlWorkoutFieldHTML(w);
   (w.sections||[]).forEach(s=>{h+=wdSectionHTML(s);});
   h+='<button class="btn-sm" style="width:100%;margin-top:6px" onclick="wdAddSection()">＋ Add section</button>';
