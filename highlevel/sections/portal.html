@@ -9303,7 +9303,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05bd';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05be';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -42725,7 +42725,7 @@ async function trkShift(op){var st=TRK.st||{};var body={op:op};
 var CACT={day:null,data:null,heat:null,ros:null,who:'all',area:'all',hm:'week',timer:null,loadedAt:0,busy:false};
 function cactOpen(){var m=$('coach-act-modal');if(!m)return;m.classList.add('open');CACT.day=trkAdlDay();CACT.who='all';CACT.area='all';
   var h=$('cact-host');if(h&&!CACT.data)h.innerHTML='<div class="empty" style="padding:30px">Loading coach activity…</div>';
-  cactLoad(true);if(CACT.timer)clearInterval(CACT.timer);CACT.timer=setInterval(function(){if(!$('coach-act-modal').classList.contains('open')){clearInterval(CACT.timer);CACT.timer=null;return;}cactLoad(Date.now()-CACT.loadedAt>300000);},30000);
+  cactLoad(true);if(CACT.timer)clearInterval(CACT.timer);CACT.timer=setInterval(function(){if(!$('coach-act-modal').classList.contains('open')){clearInterval(CACT.timer);CACT.timer=null;return;}var a=document.activeElement,hh=$('cact-host');if(a&&hh&&hh.contains(a)&&/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName))return;cactLoad(Date.now()-CACT.loadedAt>300000);},30000);
   if(!CACT.agoT)CACT.agoT=setInterval(cactAgo,1000);}
 function cactClose(){var m=$('coach-act-modal');if(m)m.classList.remove('open');if(CACT.timer){clearInterval(CACT.timer);CACT.timer=null;}}
 function cactAgo(){var e=$('cact-ago');if(!e||!CACT.loadedAt)return;var s=Math.round((Date.now()-CACT.loadedAt)/1000);e.textContent=s<5?'updated just now':s<60?('updated '+s+' s ago'):('updated '+Math.round(s/60)+' min ago');}
@@ -42762,7 +42762,14 @@ function cactShiftLine(id){var d=CACT.data,day=d.day,tz=trkViewTz(),bm=(d.settin
       var u=trkBreakUsed(sh);p.push(u>bm?'<b class="cact-bad">break '+u+' of '+bm+' min</b>':'break '+u+' of '+bm+' min');
       if(sh.status==='done')p.push('finished '+esc(trkT(sh.end_at||re,tz))+(sh.auto_closed?' (closed automatically)':''));}}
   return p.join(' · ');}
-function cactRender(){var h=$('cact-host');if(!h||!CACT.data)return;var d=CACT.data,me=d.me||{},own=me.role==='owner',st=d.settings||{};
+var CACT_KEEP='#cact-host input[data-ros],#cact-off-sid,#cact-off-day,#cact-off-kind,#cact-off-note';
+function cactKeepKey(i){return i.id||(i.getAttribute('data-ros')+'|'+i.getAttribute('data-wd'));}
+function cactRender(){var keep={},foc=null,h0=$('cact-host');
+  if(h0&&CACT.dirty){h0.querySelectorAll(CACT_KEEP).forEach(function(i){if(i.getAttribute('data-dirty'))keep[cactKeepKey(i)]=i.value;});var a=document.activeElement;if(a&&h0.contains(a)&&a.matches&&a.matches(CACT_KEEP))foc={k:cactKeepKey(a),s:a.selectionStart,e:a.selectionEnd};}
+  cactRender0();var h=$('cact-host');if(!h||!CACT.dirty)return;
+  h.querySelectorAll(CACT_KEEP).forEach(function(i){var k=cactKeepKey(i);if(k in keep){i.value=keep[k];i.setAttribute('data-dirty','1');if(i.matches('input[data-ros]'))i.classList.toggle('off',/^\s*off\s*$/i.test(i.value)||!i.value.trim());}
+    if(foc&&foc.k===k){try{i.focus();if(foc.s!=null)i.setSelectionRange(foc.s,foc.e);}catch(e){}}});}
+function cactRender0(){var h=$('cact-host');if(!h||!CACT.data)return;var d=CACT.data,me=d.me||{},own=me.role==='owner',st=d.settings||{};
   var staff=cactStaff();if(CACT.who!=='all'&&!staff.some(function(s){return s.id===CACT.who;}))CACT.who='all';
   var tz=trkViewTz(),today=trkAdlDay();
   var out='<div class="cact">';
@@ -42899,9 +42906,9 @@ async function cactAct(el){var x=el.getAttribute('data-cx');
       if(b<=a||a<0||b>1440){bad=bad||(i.getAttribute('aria-label')+' must start and finish on the same Adelaide day');return;}rows[sid].push({weekday:wd,start_min:a,end_min:b});});
     if(bad){toast('Check '+bad,true);return;}
     for(var sid in rows){var r2=await trkApi('roster.save',{staff_id:sid,days:rows[sid]});if(!r2.ok){toast(r2.error,true);return;}}
-    toast('Roster saved');CACT.ros=null;cactLoad(false);return;}
+    toast('Roster saved');cactClearDirty('input[data-ros]');CACT.ros=null;cactLoad(false);return;}
   if(x==='addoff'){var sid2=$('cact-off-sid').value,day=$('cact-off-day').value;if(!day){toast('Pick a date',true);return;}
-    var r3=await trkApi('dayoff.add',{staff_id:sid2,day:day,kind:$('cact-off-kind').value,note:$('cact-off-note').value});if(!r3.ok){toast(r3.error,true);return;}toast('Day off added');CACT.ros=null;cactLoad(false);return;}
+    var r3=await trkApi('dayoff.add',{staff_id:sid2,day:day,kind:$('cact-off-kind').value,note:$('cact-off-note').value});if(!r3.ok){toast(r3.error,true);return;}toast('Day off added');cactClearDirty('#cact-off-sid,#cact-off-day,#cact-off-kind,#cact-off-note');CACT.ros=null;cactLoad(false);return;}
   if(x==='deloff'){if(!(await uiConfirm('Remove this day off?',{ok:'Remove',cancel:'Keep'})))return;var r4=await trkApi('dayoff.del',{staff_id:el.getAttribute('data-sid'),day:el.getAttribute('data-day')});if(!r4.ok){toast(r4.error,true);return;}CACT.ros=null;cactLoad(false);return;}
   if(x==='seen'||x==='note'){var id=el.getAttribute('data-id'),ex=(CACT.data.extras||[]).filter(function(e){return e.id===id;})[0]||{};var note=ex.owner_note||'';
     if(x==='note'){var n=await uiPrompt({title:'Note on this extra time',value:note,placeholder:'e.g. Paid as overtime / thanks, not needed again',ok:'Save note'});if(n==null)return;note=n;}
@@ -42913,6 +42920,9 @@ document.addEventListener('click',function(e){var host=e.target.closest&&e.targe
   var cd=e.target.closest('[data-cday]');if(cd){var n=+cd.getAttribute('data-cday');if(!n)return;var nd=trkDayAdd(CACT.day,n);if(nd>trkAdlDay())return;CACT.day=nd;cactLoad(true);return;}
   var cw=e.target.closest('[data-cw]');if(cw&&!e.target.closest('input,select,button.cact-btn')){var id=cw.getAttribute('data-cw');CACT.who=(id===CACT.who&&cw.classList.contains('cact-coach'))?'all':id;cactRender();}});
 document.addEventListener('mouseover',function(e){var c=e.target.closest&&e.target.closest('#cact-hm [data-tip]');if(c){var t=$('cact-hmtip');if(t)t.textContent=c.getAttribute('data-tip');}});
+function cactClearDirty(sel){var h=$('cact-host');if(h)h.querySelectorAll(sel).forEach(function(i){i.removeAttribute('data-dirty');});CACT.dirty=!!(h&&h.querySelector('[data-dirty]'));}
+function cactMarkDirty(e){var i=e.target;if(i&&i.matches&&i.matches(CACT_KEEP)){i.setAttribute('data-dirty','1');CACT.dirty=true;}}
+document.addEventListener('input',cactMarkDirty);document.addEventListener('change',cactMarkDirty);
 document.addEventListener('input',function(e){var i=e.target;if(i&&i.matches&&i.matches('#cact-host input[data-ros]'))i.classList.toggle('off',/^\s*off\s*$/i.test(i.value)||!i.value.trim());});
 
 /* ── sample data for the local demo (never used on the live site) ── */
