@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light" data-version="2026-12-07a">
+<html lang="en" data-theme="light" data-version="2026-12-08a">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -301,9 +301,19 @@ h3 svg.ic,h3 svg.ic-emo{width:18px;height:18px;vertical-align:-3px;margin-right:
 .ovl-wr span{flex:1;min-width:0;font-weight:600;overflow-wrap:anywhere}
 .ovl-wr select{width:auto;max-width:52%;padding:7px 9px;font-size:14px}
 .ovl-bd-r{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--border)}
+#cm-trk{position:relative;z-index:6;background:#161A1E;color:#fff;padding:10px 14px calc(10px);padding-top:calc(10px + env(safe-area-inset-top,0px))}
+.cmt-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.cmt-w{flex:1;min-width:0}
+.cmt-k{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#AEB4BB}.cmt-k b{color:#fff;text-transform:none;letter-spacing:0;font-size:12.5px}.cmt-k b.over{color:#FF8A80}
+.cmt-v{font-weight:800;font-size:15px;line-height:1.25}.cmt-v small{display:block;font-weight:600;color:#C9CED3;font-size:12px}
+.cmt-st{display:inline-flex;align-items:center;gap:6px;font-weight:800;font-size:12.5px;padding:4px 10px;border-radius:999px;background:#2A2F35;white-space:nowrap}
+.cmt-st i{width:8px;height:8px;border-radius:50%;background:#B9C0C8;display:inline-block}.cmt-st i.on{background:#3DDC84}.cmt-st i.brk{background:#F5B83D}
+.cmt-b{flex:1;border-radius:999px;font-weight:800;font-size:14px;padding:9px 12px;border:1.5px solid transparent;cursor:pointer}
+.cmt-b.rd{background:#E8170D;color:#fff}.cmt-b.wh{background:#fff;color:#161A1E}.cmt-b.ol{background:transparent;border-color:#fff;color:#fff}
+.cmt-n{font-size:11.5px;color:#AEB4BB;font-weight:600;margin-top:6px}
 </style>
 </head>
 <body>
+<div id="cm-trk" style="display:none"></div>
 <div id="app"><div class="empty"><span class="spin"></span></div></div>
 <script>
 /* ==== emoji→SVG icon system (self-contained, defined first) ==== */
@@ -486,6 +496,7 @@ function cmWhoAmI(){
 
 /* ========================= CLIENTS LIST ========================= */
 function loadClients(){
+  try{setTimeout(function(){try{cmtBoot();}catch(e){}},800);}catch(e){}
   app('<div class="cm-top"><div class="cm-logo">S2S</div><div><div class="cm-title">Coach panel</div><div class="cm-sub">loading…</div></div></div><div class="empty"><span class="spin"></span></div>');
   Promise.all([api('listClients'), overview()]).then(function(r){
     if(CM_AUTH_LOST)return;
@@ -3002,6 +3013,83 @@ function cmUpdCheck(){
 
 /* ========================= boot ========================= */
 (function(){ if(TOKEN){ loadClients(); cmWhoAmI(); } else { renderLogin(); } })();
+/* ========================= SHIFT BAR + ACTIVITY (2026-12-08a) =========================
+   Same server as the portal (edge fn s2s-staff-track). Only for coaches, only when the owner has switched tracking on.
+   Records screens, client opened, button names, saves/sends and per-minute active/idle. Never mouse positions,
+   typed text or screenshots. Rosters are in Adelaide time; the bar shows India time first. */
+var CMT_URL=API_URL.replace(/\/[^\/]+$/,'/s2s-staff-track');
+var CMT={st:null,on:false,booted:false,lis:false,lastInput:0,userAt:0,q:[],mins:[],cur:null,scr:'',timer:null,lastSync:0,syncing:false,reminded:'',dd:{}};
+var CMT_ADL='Australia/Adelaide',CMT_IND='Asia/Kolkata';
+function cmtApi(action,body){
+  if(!TOKEN)return Promise.resolve({ok:false,error:'Not signed in'});
+  return fetch(CMT_URL,{method:'POST',headers:{'Content-Type':'application/json','apikey':ANON,'Authorization':'Bearer '+ANON},body:JSON.stringify(Object.assign({action:action,token:TOKEN},body||{}))})
+    .then(function(r){return r.json().catch(function(){return {};}).then(function(j){if(r.ok&&j&&j.data)return {ok:true,data:j.data};return {ok:false,status:r.status,error:(j&&j.error)||'Could not reach the server'};});})
+    .catch(function(){return {ok:false,status:0,error:'Could not reach the server. Check your connection.'};});}
+function cmtOff(tz,d){var p={};new Intl.DateTimeFormat('en-US',{timeZone:tz,hourCycle:'h23',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric'}).formatToParts(d).forEach(function(x){p[x.type]=x.value;});
+  return Math.round((Date.UTC(+p.year,+p.month-1,+p.day,(+p.hour)%24,+p.minute)-Math.floor(d.getTime()/60000)*60000)/60000);}
+function cmtAdlDate(day,min){var a=String(day).split('-').map(Number);var t=Date.UTC(a[0],a[1]-1,a[2])+min*60000;var o=cmtOff(CMT_ADL,new Date(t-570*60000));var u=t-o*60000;var o2=cmtOff(CMT_ADL,new Date(u));if(o2!==o)u=t-o2*60000;return new Date(u);}
+function cmtT(d,tz){return new Date(d).toLocaleTimeString('en-AU',{timeZone:tz,hour:'numeric',minute:'2-digit'}).replace(/\s+/g,' ').toLowerCase();}
+function cmtHM(min){min=Math.max(0,Math.round(min||0));var h=Math.floor(min/60),m=min%60;return h?(h+'h '+String(m).padStart(2,'0')+'m'):(m+'m');}
+function cmtIsCoach(){try{var m=JSON.parse(localStorage.getItem('s2s_coach_me')||'null');return !!(m&&m.id&&m.role&&m.role!=='owner');}catch(e){return false;}}
+function cmtScreen(){if(!TOKEN)return 'away';if(CUR)return 'app:client:'+(CTAB||'overview');return 'app:clients';}
+function cmtArea(s){s=String(s||'');if(/chat|messages/.test(s))return 'messages';if(/calls|checkin/.test(s))return 'calls';if(/tasks|assign/.test(s))return 'tasks';if(/progress|weight|goals/.test(s))return 'progress';if(s==='app:clients')return 'clients';if(s.indexOf('app:client:')===0)return 'plans';return 'other';}
+function cmtScreenName(s){if(s==='app:clients')return 'the client list (coach app)';if(s.indexOf('app:client:')===0)return s.slice(11)+' in the coach app';return s;}
+function cmtCid(){return (CUR&&CUR.id)?String(CUR.id):null;}
+function cmtPush(ev){if(!CMT.on)return;ev.at=new Date().toISOString();CMT.q.push(ev);if(CMT.q.length>400)CMT.q.splice(0,CMT.q.length-400);}
+var CMT_DO={sendMessage:['messages','Sent a message'],addComment:['messages','Commented on a log'],saveWorkoutLog:['plans','Edited a workout log'],saveProgress:['progress','Saved weekly progress'],
+  savePlanRow:['plans','Saved plan changes'],saveMilestones:['progress','Updated goals / progress'],saveExercises:['plans','Edited the exercise library'],saveCallLog:['calls','Logged a call'],
+  saveAssignment:['tasks','Assigned a task'],toggleAssignment:['tasks','Ticked an assigned task'],setKV:['other','Changed a setting']};
+if(typeof api==='function'&&!api.__cmt){(function(){var a0=api;api=function(action,payload){try{var sp=CMT_DO[action];if(sp&&CMT.on&&Date.now()-CMT.userAt<8000){var p=payload||{};var cid=p.clientId||p.client_id||(p.log&&p.log.client_id)||(p.plan&&p.plan.client_id)||cmtCid();
+  var k=action+'|'+(cid||''),n=Date.now();if(action==='sendMessage'||!CMT.dd[k]||n-CMT.dd[k]>20000){CMT.dd[k]=n;cmtPush({kind:'do',area:sp[0],action:sp[1],client_id:cid?String(cid).slice(0,40):null,screen:cmtScreen()});}}}catch(e){}return a0.apply(this,arguments);};api.__cmt=1;})();}
+function cmtClick(e){if(!CMT.on)return;try{var el=e.target&&e.target.closest&&e.target.closest('button,a,[onclick],[role=button]');if(!el||el.closest('#cm-trk'))return;
+  var lab=(el.getAttribute('aria-label')||el.innerText||el.title||'').replace(/\s+/g,' ').trim().slice(0,60);if(!lab)return;var s=cmtScreen();cmtPush({kind:'click',area:cmtArea(s),action:'Clicked “'+lab+'”',client_id:cmtCid(),screen:s});}catch(x){}}
+function cmtTick(){try{if(!CMT.booted)return;if(!TOKEN){cmtStop();return;}var now=Date.now();
+  if(CMT.on){var s=cmtScreen();if(s!==CMT.scr){CMT.scr=s;if(s!=='away')cmtPush({kind:'view',area:cmtArea(s),action:'Opened '+cmtScreenName(s),client_id:cmtCid(),screen:s});}
+    var act=(now-CMT.lastInput)<(((CMT.st&&CMT.st.idleMin)||5)*60000),mk=Math.floor(now/60000)*60000;
+    if(!CMT.cur||CMT.cur.k!==mk){if(CMT.cur)CMT.mins.push({m:new Date(CMT.cur.k).toISOString(),s:CMT.cur.s,screen:CMT.cur.screen});CMT.cur={k:mk,s:act?'active':'idle',screen:s};}
+    else if(act&&CMT.cur.s!=='active'){CMT.cur.s='active';CMT.cur.screen=s;}}
+  var due=CMT.on?((CMT.mins.length&&now-CMT.lastSync>55000)||CMT.q.length>=25||(CMT.q.length&&now-CMT.lastSync>20000)||now-CMT.lastSync>120000):(now-CMT.lastSync>300000);
+  if(due)cmtSync();cmtBar();cmtRemind();}catch(e){}}
+function cmtSync(final){if(CMT.syncing&&!final)return;var ev=CMT.q.splice(0,200),mn=CMT.mins.splice(0,240);
+  if(final&&CMT.cur){mn.push({m:new Date(CMT.cur.k).toISOString(),s:CMT.cur.s,screen:CMT.cur.screen});CMT.cur=null;}
+  var body={events:ev,minutes:mn,device:'coach app'};
+  if(final){if((ev.length||mn.length)&&TOKEN){try{fetch(CMT_URL,{method:'POST',keepalive:true,headers:{'Content-Type':'application/json','apikey':ANON,'Authorization':'Bearer '+ANON},body:JSON.stringify(Object.assign({action:'beat',token:TOKEN},body))});}catch(e){}}return;}
+  CMT.syncing=true;CMT.lastSync=Date.now();
+  cmtApi('beat',body).then(function(r){CMT.syncing=false;if(r.ok)cmtAdopt(r.data);else{CMT.q=ev.concat(CMT.q).slice(-400);CMT.mins=mn.concat(CMT.mins).slice(-600);}});}
+function cmtAdopt(st){if(!st)return;CMT.st=st;var was=CMT.on;CMT.on=!!(st.on&&st.tracked);if(!was&&CMT.on){CMT.lastInput=Date.now();CMT.scr='';}if(was&&!CMT.on){CMT.q=[];CMT.mins=[];CMT.cur=null;}cmtBar();}
+function cmtBoot(){try{if(!TOKEN||!cmtIsCoach())return;
+  if(!CMT.lis){CMT.lis=true;['pointerdown','keydown','touchstart'].forEach(function(n){document.addEventListener(n,function(){CMT.lastInput=CMT.userAt=Date.now();},{capture:true,passive:true});});
+    ['wheel','scroll'].forEach(function(n){document.addEventListener(n,function(){CMT.lastInput=Date.now();},{capture:true,passive:true});});
+    document.addEventListener('click',cmtClick,true);
+    document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'&&CMT.on)cmtSync(true);if(document.visibilityState==='visible'&&CMT.booted){CMT.lastSync=0;cmtTick();}});
+    window.addEventListener('pagehide',function(){if(CMT.on)cmtSync(true);});}
+  if(CMT.booted)return;CMT.booted=true;CMT.lastInput=Date.now();CMT.lastSync=0;cmtSync();if(CMT.timer)clearInterval(CMT.timer);CMT.timer=setInterval(cmtTick,15000);
+  try{if('serviceWorker' in navigator)navigator.serviceWorker.getRegistration().then(function(reg){return reg&&reg.pushManager&&reg.pushManager.getSubscription();}).then(function(sub){if(sub&&sub.endpoint)cmtApi('pushLink',{endpoint:sub.endpoint});}).catch(function(){});}catch(e){}
+}catch(e){}}
+function cmtStop(){if(CMT.timer)clearInterval(CMT.timer);CMT.timer=null;CMT.booted=false;CMT.on=false;CMT.st=null;CMT.cur=null;var b=$('cm-trk');if(b)b.style.display='none';}
+if(typeof logout==='function'&&!logout.__cmt){(function(){var lo=logout;logout=function(){try{if(CMT.on)cmtSync(true);}catch(e){}cmtStop();return lo.apply(this,arguments);};logout.__cmt=1;})();}
+function cmtTimes(st){var sh=st.shift,ro=(st.roster||[]).filter(function(r){return r.weekday===st.weekday;})[0];
+  if(sh&&!sh.extra&&sh.roster_start)return {rs:new Date(sh.roster_start),re:new Date(sh.roster_end)};if(ro&&!st.dayOff)return {rs:cmtAdlDate(st.day,ro.start_min),re:cmtAdlDate(st.day,ro.end_min)};return null;}
+function cmtBreak(sh){if(!sh)return 0;var t=0;(sh.breaks||[]).forEach(function(b){if(b&&b.s)t+=Math.max(0,((b.e?Date.parse(b.e):Date.now())-Date.parse(b.s))/60000);});return Math.round(t);}
+function cmtBar(){var b=$('cm-trk');if(!b)return;var st=CMT.st;if(!CMT.on||!st||!TOKEN){b.style.display='none';return;}b.style.display='';
+  var sh=st.shift,t=cmtTimes(st),bm=st.breakMax||60,status=sh?sh.status:'none',open=status==='on'||status==='break';
+  var when=t?(esc(cmtT(t.rs,CMT_IND)+' – '+cmtT(t.re,CMT_IND))+' India<small>'+esc(cmtT(t.rs,CMT_ADL)+' – '+cmtT(t.re,CMT_ADL))+' Adelaide</small>'):(st.dayOff?'Day off today':'No shift today');
+  if(sh&&sh.extra&&open)when='Extra time<small>outside your roster</small>';
+  var el=open&&sh.start_at?(Date.now()-Date.parse(sh.start_at))/60000:0,used=cmtBreak(sh);
+  var lab={on:'On shift',break:'On a break',scheduled:'Not started',done:'Finished',missed:'Missed',none:st.dayOff?'Day off':'Off shift'}[status]||'Off shift';
+  var btn=status==='on'?'<button class="cmt-b wh" onclick="cmtShift(\'break\')">Take a break</button><button class="cmt-b ol" onclick="cmtShift(\'finish\')">Finish</button>':
+    status==='break'?'<button class="cmt-b rd" onclick="cmtShift(\'endbreak\')">End break</button><button class="cmt-b ol" onclick="cmtShift(\'finish\')">Finish</button>':
+    status==='scheduled'?'<button class="cmt-b rd" onclick="cmtShift(\'start\')">Start shift</button>':'<button class="cmt-b ol" onclick="cmtShift(\'start\')">Start extra time</button>';
+  b.innerHTML='<div class="cmt-row"><div class="cmt-w"><div class="cmt-k">Today’s shift</div><div class="cmt-v">'+when+'</div></div><span class="cmt-st"><i class="'+(status==='on'?'on':status==='break'?'brk':'')+'"></i>'+lab+(open?' · '+cmtHM(el):'')+'</span></div>'+
+    ((open||used)?'<div class="cmt-k" style="margin-top:6px">Break used <b class="'+(used>bm?'over':'')+'">'+used+' of '+bm+' min</b></div>':'')+
+    '<div class="cmt-row" style="margin-top:8px">'+btn+'</div><div class="cmt-n">'+(open&&sh.auto_started?'Started automatically at '+esc(cmtT(sh.start_at,CMT_IND))+' India. ':'')+'Your activity in the coach app is recorded.</div>';}
+function cmtRemind(){try{var st=CMT.st;if(!CMT.on||!st)return;var sh=st.shift;if(sh&&sh.status!=='scheduled')return;var t=cmtTimes(st);if(!t)return;var m=(t.rs.getTime()-Date.now())/60000;
+  if(m<=0||m>10.5||CMT.reminded===st.day)return;CMT.reminded=st.day;toast('Your shift starts in '+Math.max(1,Math.round(m))+' minutes ('+cmtT(t.rs,CMT_IND)+' India).');}catch(e){}}
+function cmtShift(op){var st=CMT.st||{},body={op:op};
+  if(op==='start'){var sh=st.shift;if(!(sh&&sh.status==='scheduled'&&!sh.extra)){var r=prompt('This is outside your roster. What do you need to do?');if(r==null)return;r=String(r).trim();if(!r){toast('Add a short reason first',true);return;}body.reason=r;}}
+  if(op==='finish'&&!confirm('Finish your shift now?'))return;
+  cmtApi('shift',body).then(function(res){if(!res.ok){toast(res.error||'Could not update your shift',true);return;}cmtAdopt(res.data);toast({start:'Shift started',break:'Break started',endbreak:'Welcome back',finish:'Shift finished'}[op]||'Done');});}
+
 </script>
 </body>
 </html>
