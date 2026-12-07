@@ -9303,7 +9303,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05be';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05bf';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -42963,6 +42963,131 @@ function cactDemoApi(action,b){var today=trkAdlDay(),S=cactDemoStaff();
     waiting:S.me.role==='owner'?{n:2,oldest:new Date(Date.now()-26*3600000).toISOString()}:undefined,roster:cactDemoRoster().filter(function(r){return ids.indexOf(r.staff_id)>=0;}),daysOff:[],
     extras:S.me.role==='owner'?[{id:'dx1',staff_id:'d_sm',day:trkDayAdd(today,-2),extra:true,reason:'Client call that could not wait',start_at:trkAdlDate(trkDayAdd(today,-2),700).toISOString(),end_at:trkAdlDate(trkDayAdd(today,-2),780).toISOString(),status:'done',break_min:0,seen_by_owner:false},{id:'dx2',staff_id:'d_gk',day:trkDayAdd(today,-4),extra:true,reason:'Finished a meal plan',start_at:trkAdlDate(trkDayAdd(today,-4),1020).toISOString(),end_at:trkAdlDate(trkDayAdd(today,-4),1045).toISOString(),status:'done',break_min:0,seen_by_owner:true,owner_note:'Thanks'}]:[],
     heat:b.heat?{week:week,coach:coach,area:area,clients:CL,client:client}:null,now:new Date().toISOString()});}
+
+</script>
+<script>
+/* ─── Owner-only dark theme (bf) ───────────────────────────────────────────────
+   Shown and applied ONLY when the signed-in staff account is the owner (staffOwner()) AND the coaching panel is open
+   AND the owner picked dark on this device. Coaches and clients always get the white theme; "Preview as client"
+   (coaching panel closed) stays white too, so it still shows what clients see.
+   The base :root tokens are the dark palette; screens built after the white lock use hard-coded light colours, so
+   while dark is on this builds dark twins of those rules from every loaded stylesheet (scoped to
+   :where(:root[data-theme="dark"]) so specificity is unchanged) and remaps literal inline colours. White theme untouched. */
+var OD={on:false,key:'',css:null,mo:null,ho:null,t:null};
+function odWant(){try{return localStorage.getItem('s2s_owner_dark')==='1';}catch(e){return false;}}
+function odIsOwner(){try{return typeof staffOwner==='function'&&!!staffOwner();}catch(e){return false;}}
+function odAdminOpen(){var a=document.getElementById('admin');return !!(a&&a.classList.contains('open'));}
+function odSync(){
+  odBtn();
+  var want=odIsOwner()&&odWant()&&odAdminOpen(),de=document.documentElement;
+  if(want===OD.on&&de.getAttribute('data-theme')===(want?'dark':'light'))return;
+  OD.on=want;de.setAttribute('data-theme',want?'dark':'light');
+  try{var mm=document.querySelector('meta[name="theme-color"]');if(mm)mm.setAttribute('content',want?'#111111':'#F4F6F9');}catch(e){}
+  if(want){odBuild(true);odInline(document.body);odWatch(true);}else{odWatch(false);odInlineRestore();}
+}
+function odToggle(){try{localStorage.setItem('s2s_owner_dark',odWant()?'0':'1');}catch(e){}odSync();
+  try{toast(odWant()?'Dark theme on (only you see this)':'White theme on');}catch(e){}}
+function odBtn(){
+  var side=document.querySelector('#admin aside.adash-side');var b=document.getElementById('od-btn');
+  if(!side){return;}
+  if(!b){b=document.createElement('button');b.type='button';b.className='adash-navbtn';b.id='od-btn';b.onclick=odToggle;
+    var after=document.getElementById('adm-custbtn');if(after&&after.parentNode===side)side.insertBefore(b,after.nextSibling);else side.appendChild(b);}
+  var own=odIsOwner();b.style.display=own?'':'none';if(!own)return;
+  var dk=odWant();var lbl=dk?'White theme':'Dark theme';
+  if(b.getAttribute('data-lbl')!==lbl){b.setAttribute('data-lbl',lbl);
+    b.title=(dk?'Switch the coaching panel back to the white theme.':'Switch the coaching panel to a dark theme.')+' Only the owner account has this; coaches and clients always see white.';
+    b.innerHTML='<svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+
+      (dk?'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>':'<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>')+'</svg> '+lbl;}
+}
+/* colour maths */
+function odParse(s){s=String(s).trim().toLowerCase();var m;
+  if((m=s.match(/^rgba?\(([^)]+)\)$/))){var p=m[1].split(/[\s,\/]+/).filter(Boolean);var a=p.length>3?(/%$/.test(p[3])?parseFloat(p[3])/100:+p[3]):1;return {r:+p[0],g:+p[1],b:+p[2],a:a};}
+  if((m=s.match(/^#([0-9a-f]{3,8})$/))){var h=m[1];if(h.length<6)h=h.split('').map(function(c){return c+c;}).join('');return {r:parseInt(h.slice(0,2),16),g:parseInt(h.slice(2,4),16),b:parseInt(h.slice(4,6),16),a:h.length>=8?parseInt(h.slice(6,8),16)/255:1};}
+  if(s==='white')return {r:255,g:255,b:255,a:1};if(s==='black')return {r:0,g:0,b:0,a:1};return null;}
+function odLum(c){function f(v){v/=255;return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4);}return 0.2126*f(c.r)+0.7152*f(c.g)+0.0722*f(c.b);}
+function odHsl(c){var r=c.r/255,g=c.g/255,b=c.b/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)/2,h=0,s=0;
+  if(mx!==mn){var d=mx-mn;s=l>0.5?d/(2-mx-mn):d/(mx+mn);h=mx===r?((g-b)/d+(g<b?6:0)):mx===g?((b-r)/d+2):((r-g)/d+4);h*=60;}return {h:h,s:s,l:l};}
+function odOut(hex,a){if(a>=0.999)return hex;var c=odParse(hex);return 'rgba('+c.r+','+c.g+','+c.b+','+(+a.toFixed(3))+')';}
+function odHslOut(h,s,l,a){return 'hsla('+Math.round(h)+','+Math.round(s*100)+'%,'+Math.round(l*100)+'%,'+(+a.toFixed(3))+')';}
+function odMap(str,kind){var c=odParse(str);if(!c)return null;var L=odLum(c),H=odHsl(c),neutral=H.s<0.14||(Math.max(c.r,c.g,c.b)-Math.min(c.r,c.g,c.b))<18;
+  if(kind==='bg'){if(c.a<0.3)return null;
+    if(neutral){if(L>=0.97)return odOut('#222222',c.a);if(L>=0.88)return odOut('#1A1A1A',c.a);if(L>=0.7)return odOut('#2A2A2A',c.a);if(L>=0.45)return odOut('#3B3B3A',c.a);return null;}
+    if(L>=0.55)return odHslOut(H.h,Math.min(H.s,0.5),0.16,c.a);return null;}
+  if(kind==='bd'){if(c.a<0.25)return null;
+    if(neutral){if(L>=0.6)return odOut('#2E2E2E',c.a);if(L>=0.4)return odOut('#3B3B3A',c.a);return null;}
+    if(L>=0.6)return odHslOut(H.h,Math.min(H.s,0.55),0.28,c.a);return null;}
+  /* text */
+  if(neutral){if(L<0.07)return odOut('#F2EFEA',c.a);if(L<0.26)return odOut('#ABA79F',c.a);return null;}
+  if(L<0.2){if(H.h<16||H.h>340)return odOut('#FF5A4F',c.a);return odHslOut(H.h,Math.max(0.45,Math.min(H.s,0.75)),0.66,c.a);}
+  return null;}
+var OD_RE=/rgba?\([^)]*\)|#[0-9a-fA-F]{3,8}\b|\bwhite\b|\bblack\b/g;
+var OD_PROPS=[['background-color','bg'],['background-image','bg'],['color','fg'],['border-top-color','bd'],['border-right-color','bd'],['border-bottom-color','bd'],['border-left-color','bd'],['outline-color','bd']];
+/* shorthands are only read when they hold var(): then the longhands come back empty from the CSSOM */
+var OD_SHORT=[['background','bg'],['border','bd'],['border-color','bd'],['border-top','bd'],['border-right','bd'],['border-bottom','bd'],['border-left','bd']];
+/* custom properties declared anywhere (stylesheets, plus style="--x:" written by the page's code); var(--x,fallback)
+   of a name declared nowhere always paints its fallback, so that fallback colour gets the dark twin */
+function odDeclared(){if(OD.decl)return OD.decl;var d={};
+  try{(document.documentElement.innerHTML.match(/--[\w-]+(?=\s*:)/g)||[]).forEach(function(n){d[n]=1;});}catch(e){}
+  [].forEach.call(document.styleSheets,function(sh){var rl;try{rl=sh.cssRules;}catch(e){return;}(function walk(l){[].forEach.call(l,function(r){if(r.style)for(var i=0;i<r.style.length;i++){if(r.style[i].indexOf('--')===0)d[r.style[i]]=1;}if(r.cssRules)walk(r.cssRules);});})(rl);});
+  delete d['--bg'];delete d['--goodbg'];delete d['--amber'];   /* used by screens with light fallbacks, never set by the portal itself */
+  OD.decl=d;return d;}
+function odFix(v,kind){if(!v||/url\(/.test(v))return null;var ch=false;
+  function rep(s){return s.replace(OD_RE,function(m){var r=odMap(m,kind);if(r){ch=true;return r;}return m;});}
+  if(/var\(/.test(v)){
+    if(kind==='fg'&&/^\s*var\(--faint\b/.test(v))return '#8F8B84';    /* --faint is a border shade; as text it vanishes on dark */
+    var dec=odDeclared();
+    var nv=v.replace(/var\(\s*(--[\w-]+)\s*,\s*([^()]*(?:\([^()]*\)[^()]*)*)\)/g,function(all,n,fb){if(dec[n])return all;var before=ch;var r=rep(fb);return ch&&!before?r:all;});
+    return ch?nv:null;}
+  var nv2=rep(v);return ch?nv2:null;}
+function odDecls(st){var out=[];
+  OD_PROPS.forEach(function(p){var v=st.getPropertyValue(p[0]);var nv=odFix(v,p[1]);if(nv)out.push([p[0],nv,st.getPropertyPriority(p[0])]);});
+  OD_SHORT.forEach(function(p){var v=st.getPropertyValue(p[0]);if(!v||!/var\(/.test(v))return;var nv=odFix(v,p[1]);if(nv)out.push([p[0],nv,st.getPropertyPriority(p[0])]);});
+  return out;}
+function odSplitSel(s){var out=[],d=0,cur='';for(var i=0;i<s.length;i++){var ch=s[i];if(ch==='('||ch==='[')d++;else if(ch===')'||ch===']')d--;if(ch===','&&d===0){out.push(cur);cur='';}else cur+=ch;}out.push(cur);return out;}
+function odScope(sel){return odSplitSel(sel).map(function(s){s=s.trim();
+  if(/^:root/.test(s))return ':where(:root[data-theme="dark"])'+s.slice(5);
+  if(/^html\b/.test(s))return ':where(html[data-theme="dark"])'+s.slice(4);
+  return ':where(:root[data-theme="dark"]) '+s;}).join(',');}
+function odRules(list,wrap,acc){
+  for(var i=0;i<list.length;i++){var r=list[i];
+    if(r.type===1){var sel=r.selectorText||'';if(!sel||/data-theme/.test(sel)||/^\s*(@|from|to|\d)/.test(sel))continue;
+      var ds=odDecls(r.style);if(!ds.length)continue;
+      var body=ds.map(function(d){return d[0]+':'+d[1]+(d[2]?' !important':'');}).join(';');
+      var txt=odScope(sel)+'{'+body+'}';for(var w=wrap.length-1;w>=0;w--)txt=wrap[w]+'{'+txt+'}';acc.push(txt);}
+    else if((r.type===4||r.type===12)&&r.cssRules){odRules(r.cssRules,wrap.concat([(r.type===4?'@media ':'@supports ')+r.conditionText]),acc);}
+  }}
+function odBuild(force){
+  var sheets=[].slice.call(document.styleSheets),n=0,key='';
+  sheets.forEach(function(sh){if(sh.ownerNode&&sh.ownerNode.id==='od-css')return;try{n+=sh.cssRules.length;key+=sh.cssRules.length+',';}catch(e){}});
+  if(!force&&key===OD.key&&OD.css)return;OD.key=key;
+  var acc=[];sheets.forEach(function(sh){if(sh.ownerNode&&sh.ownerNode.id==='od-css')return;var rl;try{rl=sh.cssRules;}catch(e){return;}if(rl)odRules(rl,[],acc);});
+  /* hand-tuned extras on top of the generated ones */
+  acc.push(':where(:root[data-theme="dark"]) #od-btn{border-color:var(--border)}');
+  var el=document.getElementById('od-css');if(!el){el=document.createElement('style');el.id='od-css';}
+  el.textContent=acc.join('\n');document.body.appendChild(el);OD.css=el;   /* last in the page, so it follows every screen's own <style> */
+}
+/* literal colours in style="" attributes (rendered HTML) */
+var OD_IPROPS=[['background-color','bg'],['background-image','bg'],['color','fg'],['border-top-color','bd'],['border-right-color','bd'],['border-bottom-color','bd'],['border-left-color','bd']];
+function odInlineEl(el){if(!el.getAttribute)return;var st=el.getAttribute('style');if(!st||el.hasAttribute('data-od-s'))return;
+  if(!/#[0-9a-f]{3}|rgb|white|black/i.test(st))return;var ds=odDecls(el.style);if(!ds.length)return;
+  el.setAttribute('data-od-s',st);ds.forEach(function(d){el.style.setProperty(d[0],d[1],d[2]);});}
+function odInline(root){if(!root)return;if(root.nodeType===1){odInlineEl(root);root.querySelectorAll('[style]').forEach(odInlineEl);}}
+function odInlineRestore(){document.querySelectorAll('[data-od-s]').forEach(function(el){el.setAttribute('style',el.getAttribute('data-od-s'));el.removeAttribute('data-od-s');});}
+function odWatch(on){
+  if(!on){if(OD.mo){OD.mo.disconnect();OD.mo=null;}if(OD.ho){OD.ho.disconnect();OD.ho=null;}return;}
+  if(!OD.mo){OD.mo=new MutationObserver(function(ms){if(!OD.on)return;var css=false;ms.forEach(function(m){m.addedNodes&&m.addedNodes.forEach(function(nd){if(nd.nodeType!==1||nd.id==='od-css')return;if(nd.tagName==='STYLE'||nd.tagName==='LINK'||(nd.querySelector&&nd.querySelector('style')))css=true;odInline(nd);});});
+      if(css){clearTimeout(OD.t);OD.t=setTimeout(function(){odBuild(true);},250);}});
+    OD.mo.observe(document.body,{childList:true,subtree:true});}
+  if(!OD.ho){OD.ho=new MutationObserver(function(ms){if(!OD.on)return;var hit=ms.some(function(m){return [].some.call(m.addedNodes||[],function(nd){return nd.id!=='od-css'&&(nd.tagName==='STYLE'||nd.tagName==='LINK');});});
+      if(hit){clearTimeout(OD.t);OD.t=setTimeout(function(){odBuild(false);},250);}});
+    OD.ho.observe(document.head,{childList:true});}
+}
+(function(){
+  var a=document.getElementById('admin');if(a)new MutationObserver(function(){odSync();}).observe(a,{attributes:true,attributeFilter:['class']});
+  if(typeof openAdmin==='function'){var _oa=openAdmin;openAdmin=async function(){var r=await _oa.apply(this,arguments);try{odSync();setTimeout(odSync,1500);}catch(e){}return r;};}
+  if(typeof applyTheme==='function'){var _at=applyTheme;applyTheme=function(){_at.apply(this,arguments);if(OD.on){OD.on=false;odSync();}};}
+  setInterval(function(){if(odAdminOpen())odSync();},5000);
+})();
 
 </script>
 </body>
