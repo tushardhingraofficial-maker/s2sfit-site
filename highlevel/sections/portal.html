@@ -9130,7 +9130,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05as';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05at';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -18555,7 +18555,7 @@ function wkoDraftLogOf(w,startT,endT){
   try{exs=(w.entries||[]).map(function(en){const es=wkoEntryStats(en);return {name:en.name,brand:en.brand||'',equipment:en.equipment||'',est1rm:Math.round(wkoEntryBest1RM(en)),vol:es.vol,sets:es.sets,reps:es.reps,aerobic:es.aerobic};}).filter(function(x){return x.est1rm>0||x.vol>0||x.aerobic;});}catch(e){exs=[];}
   return {id:wkoSid(w),client_id:SESSION.id,date:w.date,day_id:w.day_id||'',day_name:w.day_name||'Workout',entries:w.entries,
     summary:{draft:true,at:new Date(t1).toISOString(),totalSets:sets,totalReps:reps,volume:Math.round(vol),exercises:exs},
-    completion:comp,duration_sec:Math.max(0,Math.min(21600,Math.floor((t1-t0)/1000))),done:false,created_at:new Date(t0).toISOString()};
+    completion:comp,duration_sec:wkoDurCap((t1-t0)/1000),done:false,created_at:new Date(t0).toISOString()};
 }
 /* quiet background save (no "saving" pill); keepalive lets it finish while the app is being closed */
 function wkoDraftSend(log){
@@ -18879,6 +18879,37 @@ function uiChoice(o){o=o||{};return new Promise(function(resolve){
 });}
 /* branded replacement for window.confirm — resolves true (red button) or false */
 function uiConfirm(msg,o){o=o||{};return uiChoice({title:o.title||'Are you sure?',msg:msg,a:o.ok||'OK',b:o.cancel||'Cancel'}).then(function(r){return r==='a';});}
+/* ═══ Data-entry sanity checks (2026-08-05at) — catch typos (445 kg leg curl, inches typed as cm, 6 kg weigh-in jumps)
+   before they feed graphs, 1RM, body-fat and "kg lost". They only ask; the person can always save what they typed. ═══ */
+const WKO_MAX_SEC=10800;   // a workout is never stored as longer than 3 h (timer left running)
+function wkoDurCap(s){s=Math.floor(+s||0);return s>0?Math.min(WKO_MAX_SEC,s):0;}
+function wtRefNear(arr,date){let best=null,bd=1e9;const t0=Date.parse(date||todayISO());(arr||[]).forEach(function(e){const v=+(e&&e.value);if(!(v>0)||!e.date)return;const d=Math.abs((Date.parse(e.date)-t0)/864e5);if(d<bd){bd=d;best={v:v,d:d,date:e.date};}});return best;}
+async function wtJumpOk(v,arr,date,fallback){
+  const r=wtRefNear(arr,date)||((parseFloat(fallback)>0)?{v:parseFloat(fallback),d:0,date:''}:null);if(!r)return true;
+  const diff=Math.round(Math.abs(v-r.v)*10)/10;const allow=3+Math.min(10,(r.d||0)/7);   // 3 kg, +1 kg per week between the two weigh-ins
+  if(diff<=allow)return true;
+  return uiConfirm((r.date?'The closest weigh-in ('+fmtDate(r.date)+') is ':'The starting weight is ')+r.v+' kg.\n'+v+' kg is '+diff+' kg '+(v>r.v?'more':'less')+'. Is that right?',{title:'Check this weight',ok:'Yes, save it',cancel:'Fix it'});
+}
+const MEAS_INCH_MIN={waist:50,waistMin:50,waistWide:50,hips:60,chest:55,shoulders:70,thighL:30,thighR:30,armL:18,armR:18};   // anything under these (cm) is almost surely inches
+async function measInchOk(vals){
+  const ks=Object.keys(MEAS_INCH_MIN).filter(function(k){return vals[k]>0&&vals[k]<MEAS_INCH_MIN[k];});if(!ks.length)return true;
+  const lab=function(k){const f=(typeof MEAS_FIELDS!=='undefined'?MEAS_FIELDS:[]).find(function(x){return x[0]===k;});return f?f[1]:k;};
+  const r=await uiChoice({title:'Were these in inches?',msg:'The app saves centimetres. These look like inches:\n'+ks.map(function(k){return lab(k)+' '+vals[k]+' in → '+(Math.round(vals[k]*2.54*10)/10)+' cm';}).join('\n'),a:'Convert to cm',b:'They are cm'});
+  if(r===null)return false;if(r==='a')ks.forEach(function(k){vals[k]=Math.round(vals[k]*2.54*10)/10;});return true;
+}
+function wkoUsualW(en,si){
+  const ws=[];(en.sets||[]).forEach(function(s,i){if(i!==si&&s&&s.done){const w=ovlNum(s.weight);if(w>0)ws.push(w);}});
+  const before=(WKO&&WKO.date)||todayISO();let n=0;
+  const logs=((typeof WKO_HISTORY!=='undefined'&&WKO_HISTORY)||[]).filter(function(l){return l&&String(l.date||'').slice(0,10)<before;}).sort(function(a,b){return String(b.date||'').localeCompare(String(a.date||''));});
+  for(const l of logs){if(n>=3)break;let hit=false;(l.entries||[]).forEach(function(e){if(!e||!((en.exId&&e.exId===en.exId)||((e.name||'')===(en.name||''))))return;(e.sets||[]).forEach(function(s){if(s&&s.done){const w=ovlNum(s.weight);if(w>0){ws.push(w);hit=true;}}});});if(hit)n++;}
+  if(!ws.length)return 0;ws.sort(function(a,b){return a-b;});return ws[Math.floor(ws.length/2)];
+}
+async function wkoSetSane(en,s,si){
+  const w=ovlNum(s.weight)||0,r=ovlNum(s.reps)||0,u=wkoUsualW(en,si);let msg='';
+  if(u>0&&w>=3*u&&w-u>=20){const g=Math.round(w/10*10)/10;msg=w+' kg is far more than you usually lift on '+(en.name||'this exercise')+' (about '+ovlFmt(u)+' kg).'+((g>=u/2&&g<=u*2)?' Did you mean '+ovlFmt(g)+' kg?':'');}
+  else if((w>0&&r>=100)||r>=300)msg=r+' reps in one set is a lot. Is that right?';
+  if(!msg)return true;return uiConfirm(msg,{title:'Check this set',ok:'Yes, it’s right',cancel:'Fix it'});
+}
 /* ═══════════════ REP COACH — auto rep counter + tempo pacer (client runner) ═══════════════
    Default = Pace (audio-led, phone in hand/pocket); Auto = propped camera (beta, on-device pose).
    Counts reps so the client keeps rhythm; writes the count into the set on End. Mirrors the coach app. */
@@ -19958,7 +19989,9 @@ function wkoSwTick(){if(!WKO_SW)return;WKO_SW.elapsed=Date.now()-WKO_SW.start;co
 function wkoSwStop(){if(WKO_SW&&WKO_SW.timer){clearInterval(WKO_SW.timer);WKO_SW.timer=null;}const b=$('wko-sw-toggle');if(b)b.textContent='Start';}
 function wkoSwReset(){wkoSwStop();WKO_SW={elapsed:0,timer:null};const el=$('wko-sw-num');if(el)el.textContent='00:00.00';const b=$('wko-sw-toggle');if(b)b.textContent='Start';}
 function wkoSkip(ei){WKO.entries[ei].skipped=!WKO.entries[ei].skipped;renderWorkout();}
-function wkoToggleDone(ei,si){const en=WKO.entries[ei];const s=en.sets[si];s.done=!s.done;wkoFillTarget(en,s);if(s.done)wkoStartRest(ei,si);else WKO._finishPrompted=false;
+async function wkoToggleDone(ei,si){const en=WKO.entries[ei];const s=en.sets[si];
+  if(!s.done&&!(await wkoSetSane(en,s,si))){toast('Fix the number, then tick the set');return;}   // typo check before the set counts
+  s.done=!s.done;wkoFillTarget(en,s);if(s.done)wkoStartRest(ei,si);else WKO._finishPrompted=false;
   /* superset: after a set, move to the partner exercise that still has sets to do */
   if(s.done){const gr=wkoGroupRange(ei);if(gr[1]>gr[0]){const len=gr[1]-gr[0]+1;for(let k=1;k<len;k++){const j=gr[0]+((ei-gr[0]+k)%len);const e2=WKO.entries[j];if(e2&&!e2.skipped&&(e2.sets||[]).some(x=>!x.done)){WKO_IDX=j;break;}}}}
   renderWorkout();
@@ -20140,7 +20173,7 @@ async function wkoFinishRun(){
   if(!WKO)return;
   const t=wkoTotals();
   const summary={totalSets:t.sets,totalReps:t.reps,volume:t.vol,exercises:WKO.entries.map(en=>{const es=wkoEntryStats(en);return {name:en.name,brand:en.brand||'',equipment:en.equipment||'',est1rm:Math.round(wkoEntryBest1RM(en)),vol:es.vol,sets:es.sets,reps:es.reps,aerobic:es.aerobic};}).filter(x=>x.est1rm>0||x.vol>0||x.aerobic)};
-  const durationSec=WKO_START?Math.floor((Date.now()-WKO_START)/1000):0;
+  const durationSec=WKO_START?wkoDurCap((Date.now()-WKO_START)/1000):0;
   const editing=!!WKO.editId&&!WKO.folded;
   /* editing a saved session: sets added now lift the saved completion (it used to stay at the old figure) */
   const comp=WKO.completionManual?(editing?Math.max(+WKO.completion||0,wkoAutoCompletion()):(+WKO.completion||0)):wkoAutoCompletion();
@@ -26267,7 +26300,7 @@ function wkoAdoptSaved(wk,fin){
   if(Array.isArray(fin.entries)&&fin.entries.length)wkoMergeSaved(wk,fin);
   wk.completion=+fin.completion||0;wk.completionManual=true;       // an update never lowers the share already logged
   if(s.mode==='description'){wk.completion=0;wk.completionManual=false;}   // marked done with a note only: the sets logged now set the share
-  return Math.max(0,+fin.duration_sec||0);
+  return wkoDurCap(fin.duration_sec);
 }
 /* used where a session is started: is this workout already saved for that day? */
 function wkoOpenSavedIfAny(wk,logs){
@@ -26381,7 +26414,7 @@ function wd2Finish(){ if(!WD2)return; wd2StopRest();
   let totalSets=0,totalReps=0,volume=0;const exs=[];
   WD2.entries.forEach(en=>{let best=0;en.sets.forEach(s=>{const any=en.track.some(v=>String(s[v]||'').trim()!=='');if(s.done||any){totalSets++;const reps=+s.reps||0,w=+s.weight||0;totalReps+=reps;volume+=reps*w;if(w&&reps)best=Math.max(best,est1RM(w,reps));}});exs.push({name:en.name,est1rm:best||0});});
   const totalAll=WD2.entries.reduce((a,e)=>a+e.sets.length,0),totalDone=WD2.entries.reduce((a,e)=>a+e.sets.filter(s=>s.done).length,0),completion=totalAll?Math.round(totalDone/totalAll*100):0;
-  const log={id:WD2.logId||uid(),client_id:SESSION.id,date:WD2.date,day_id:WD2.workoutId,day_name:WD2.name,entries:WD2.entries,summary:{totalSets,totalReps,volume:Math.round(volume),exercises:exs},completion,duration_sec:Math.round((Date.now()-WD2.started)/1000),done:(completion>=100||totalSets>0)};
+  const log={id:WD2.logId||uid(),client_id:SESSION.id,date:WD2.date,day_id:WD2.workoutId,day_name:WD2.name,entries:WD2.entries,summary:{totalSets,totalReps,volume:Math.round(volume),exercises:exs},completion,duration_sec:wkoDurCap((Date.now()-WD2.started)/1000),done:(completion>=100||totalSets>0)};
   WD2.logId=log.id;
   DB.saveWorkoutLog(log).then(()=>{try{DB.addAudit({client_id:SESSION.id,actor:'client',action:'Completed workout',detail:WD2.name});}catch(e){}toast('Workout saved ✓');wd2Close();WD2_DONE=null;try{renderTraining();}catch(e){}}).catch(e=>toast('Could not save — '+((e&&e.message)||'error'),true));
 }
@@ -26650,7 +26683,7 @@ function wkCompStats(from,to){
   const perWeek=wkPlannedDows().length;const expected=perWeek?Math.round(perWeek*dayCount/7):0;
   const pct=expected?Math.min(100,Math.round(doneN/expected*100)):(doneN?100:0);
   const totVol=inRange.reduce((a,w)=>a+((w.summary&&w.summary.volume)||0),0);
-  const totMin=inRange.reduce((a,w)=>a+Math.round((w.duration_sec||0)/60),0);
+  const totMin=inRange.reduce((a,w)=>a+Math.round(wkoDurCap(w.duration_sec)/60),0);
   return {inRange,doneN,expected,pct,totVol,totMin,dayCount};
 }
 function wkCompColor(pct){return pct>=80?'var(--good)':pct>=50?'var(--gold,#f5c842)':'var(--red)';}
@@ -26695,7 +26728,7 @@ function wkSessionStats(w){
     if(wkoIsAerobic(en)){cardioEx++;const t=wkoCardioTotals(en.sets);cDur+=t.dur;cDist+=t.dist;cCal+=t.cal;if(t.hr){hrSum+=t.hr;hrN++;}}
     else{strEx++;let b=0;(en.sets||[]).forEach(s=>{const r=+s.reps||0,wv=+s.weight||0,rr=(s.rir===''||s.rir==null)?null:+s.rir;if(r>0){sets++;reps+=r;vol+=r*wv;}const e1=wkoE1RM(wv,r,rr);if(e1>b)b=e1;if(rr!=null&&!isNaN(rr)){rirSum+=rr;rirN++;}});if(b>best1)best1=b;}
   });
-  return {sets,reps,vol:Math.round(vol),dur:w.duration_sec||0,avgRir:rirN?Math.round(rirSum/rirN*10)/10:null,best1:Math.round(best1),cDur:Math.round(cDur*10)/10,cDist:Math.round(cDist*100)/100,cCal:Math.round(cCal),avgHr:hrN?Math.round(hrSum/hrN):0,cardioEx,strEx};
+  return {sets,reps,vol:Math.round(vol),dur:wkoDurCap(w.duration_sec),avgRir:rirN?Math.round(rirSum/rirN*10)/10:null,best1:Math.round(best1),cDur:Math.round(cDur*10)/10,cDist:Math.round(cDist*100)/100,cCal:Math.round(cCal),avgHr:hrN?Math.round(hrSum/hrN):0,cardioEx,strEx};
 }
 function wkOpenSession(logId){const w=(WK_LOGS||[]).find(x=>x.id===logId);if(!w)return;const t=(PLAN&&PLAN.training)||{};const day=(t.days||[]).find(d=>d.id===w.day_id);if(day)wkoOpenDayDetail(w.day_id,w.date);else wkoEditLog(logId);}
 function wkPerfRender(){
@@ -30568,6 +30601,7 @@ async function weightLogSave(){
   const time=($('wt-time')||{}).value||nowHM();
   const note=(($('wt-note')||{}).value||'').trim();
   const arr=weightLogArr();
+  if(!(await wtJumpOk(v,arr.filter(e=>!(e&&e.date===date&&(e.time||'')===time)),date,PLAN&&PLAN.profile&&PLAN.profile.startWeight)))return;
   const ex=arr.find(e=>e.date===date&&(e.time||'')===time);
   if(ex){ex.value=v;ex.unit='kg';ex.note=note;ex.by='client';ex.at=new Date().toISOString();}
   else arr.push({id:uid(),date,time,value:v,unit:'kg',note,by:'client',at:new Date().toISOString()});
@@ -30867,6 +30901,7 @@ async function measSave(){
   const date=($('meas-date')||{}).value||todayISO();const vals={};let any=false;
   MEAS_FIELDS.forEach(function(f){const v=parseFloat(($('meas-'+f[0])||{}).value);if(!isNaN(v)&&v>0){vals[f[0]]=v;any=true;}});
   if(!any){toast('Enter at least one measurement',true);return;}
+  if(!(await measInchOk(vals)))return;
   measData().logs.push({id:uid(),date,unit:'cm',values:vals,at:new Date().toISOString()});
   PLAN.milestones.measLatest=Object.assign({},PLAN.milestones.measLatest,vals,{date,unit:'cm'});   // canonical latest — the 7-levels assessment reads these when active
   try{await DB.saveMilestones(SESSION.id,PLAN.milestones);}catch(e){toast('Could not save',true);return;}
@@ -38049,6 +38084,7 @@ async function edWeightAdd(){
   let date=($('ed-wt-date')||{}).value||todayISO();if(date>todayISO())date=todayISO();
   const time=($('ed-wt-time')||{}).value||nowHM();
   const note=(($('ed-wt-note')||{}).value||'').trim();
+  try{const wl=((edPlan&&edPlan.milestones&&edPlan.milestones.weightLog)||[]).filter(e=>!(e&&e.date===date&&(e.time||'')===time));if(!(await wtJumpOk(v,wl,date,edPlan&&edPlan.profile&&edPlan.profile.startWeight)))return;}catch(_){}
   const entry={id:uid(),date,time,value:v,unit:'kg',note,by:'coach',at:new Date().toISOString()};
   await edMergeMilestone(m=>{if(!Array.isArray(m.weightLog))m.weightLog=[];const ex=m.weightLog.find(e=>e.date===date&&(e.time||'')===time);if(ex){ex.value=v;ex.unit='kg';ex.note=note;ex.by='coach';ex.at=entry.at;}else m.weightLog.push(entry);},true);
   edWeightSyncToForm();
@@ -38215,6 +38251,7 @@ async function edMeasAdd(){
   const date=($('ed-meas-date')||{}).value||todayISO();const vals={};let any=false;
   MEAS_FIELDS.forEach(function(f){const v=parseFloat(($('ed-meas-'+f[0])||{}).value);if(!isNaN(v)&&v>0){vals[f[0]]=v;any=true;}});
   if(!any){toast('Enter at least one measurement',true);return;}
+  if(!(await measInchOk(vals)))return;
   const entry={id:uid(),date,unit:'cm',values:vals,at:new Date().toISOString(),by:'coach'};
   await edMergeMilestone(function(m){m.measurements=m.measurements||{logs:[]};if(!Array.isArray(m.measurements.logs))m.measurements.logs=[];m.measurements.logs.push(entry);m.measLatest=Object.assign({},m.measLatest,vals,{date,unit:'cm'});},true);
   toast('Measurements added ✓');edRenderMeasAdmin();
@@ -40196,6 +40233,7 @@ async function pckAddMeas(){
   const date=(document.getElementById('pe-ms-date')||{}).value||'';if(!pckDateOk(date))return;const vals={};let any=false;
   MEAS_FIELDS.forEach(function(f){const v=parseFloat((document.getElementById('pe-ms-'+f[0])||{}).value);if(!isNaN(v)&&v>0){vals[f[0]]=v;any=true;}});
   if(!any){toast('Enter at least one measurement',true);return;}
+  if(!(await measInchOk(vals)))return;
   await pckMsMerge(function(m){m.measurements=m.measurements||{logs:[]};if(!Array.isArray(m.measurements.logs))m.measurements.logs=[];
     const ex=m.measurements.logs.find(function(l){return l&&l.date===date;});
     if(ex){ex.values=Object.assign({},ex.values||{},vals);ex.by='coach';ex.at=new Date().toISOString();}else m.measurements.logs.push({id:uid(),date:date,unit:'cm',values:vals,at:new Date().toISOString(),by:'coach'});
