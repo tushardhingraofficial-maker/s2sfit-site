@@ -9130,7 +9130,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05ar';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05as';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -14041,6 +14041,8 @@ function rwPushEarned(entry){PLAN.milestones=PLAN.milestones||{goals:[]};
   r.ledger.push(entry);r.total=Math.max(0,(+r.total||0)+(+entry.points||0));
   const mir=PLAN.milestones.rewardsEarned=Array.isArray(PLAN.milestones.rewardsEarned)?PLAN.milestones.rewardsEarned:[];mir.push(entry);}
 /* merge a fresh server rewards object with the client's own earned entries not yet reflected there */
+/* every points entry this client already has: the official ledger PLUS the phone's own earned list (a fresh plan from the server lacks the latter) — use for all once-only checks */
+function rwSeen(r,ms){ms=ms||(PLAN&&PLAN.milestones)||{};const out=[],ids={};[].concat(Array.isArray(r&&r.ledger)?r.ledger:[],Array.isArray(ms.rewardsEarned)?ms.rewardsEarned:[]).forEach(e=>{if(!e)return;if(e.id){if(ids[e.id])return;ids[e.id]=1;}out.push(e);});return out;}
 /* a launch "thank-you" bonus for more weeks than S2S has existed (a birthday typed as the start date) is never valid */
 function rwBadThanks(e){if(!e||e.kind!=='rw_thanks')return false;const m=/for (\d+) weeks/.exec(String(e.label||''));const w=m?+m[1]:0;
   const maxW=Math.floor((Date.now()-Date.parse('2024-01-01T00:00:00Z'))/604800000);return w>maxW||(+e.points||0)>Math.floor(maxW/16)*1000;}
@@ -14066,8 +14068,9 @@ async function rwAutoAward(kind,label,points,opts){
   if(!(points>0)||!sectionLive('rewards'))return 0;
   PLAN.milestones=PLAN.milestones||{goals:[]};const r=PLAN.milestones.rewards=PLAN.milestones.rewards||{total:0,ledger:[]};
   r.ledger=Array.isArray(r.ledger)?r.ledger:[];
-  if(opts.period&&r.ledger.some(x=>x&&x.kind===kind&&x.period===opts.period))return 0;
-  if(opts.minDays){const now=Date.now();const last=r.ledger.filter(x=>x&&x.kind===kind).reduce((m,x)=>{const t=Date.parse(x.at||'')||0;return t>m?t:m;},0);if(last&&(now-last)<opts.minDays*86400000)return 0;}
+  const seen=rwSeen(r);
+  if(opts.period&&seen.some(x=>x&&x.kind===kind&&x.period===opts.period))return 0;
+  if(opts.minDays){const now=Date.now();const last=seen.filter(x=>x&&x.kind===kind).reduce((m,x)=>{const t=Date.parse(x.at||'')||0;return t>m?t:m;},0);if(last&&(now-last)<opts.minDays*86400000)return 0;}
   rwPushEarned({id:uid(),label:label,points:points,kind:kind,period:(opts.period||null),at:new Date().toISOString()});
   try{await DB.saveMilestones(SESSION.id,PLAN.milestones);}catch(e){return 0;}
   try{DB.addAudit&&DB.addAudit({client_id:SESSION.id,actor:'client',action:'Earned reward points',detail:'+'+points+' S2S Points · '+(label||kind)});}catch(e){}
@@ -14132,7 +14135,7 @@ async function rwSyncFoodReward(triggerSource){
   const lPot=c.lCount*per;   // Food Tracking: 5 pts for each ALLOCATED meal, once — naturally capped by the # of allocated meals
   const target=Math.max(jPot,lPot);const winner=(jPot>=lPot)?'journal':'logc';
   PLAN.milestones=PLAN.milestones||{goals:[]};const r=PLAN.milestones.rewards=PLAN.milestones.rewards||{total:0,ledger:[]};r.ledger=Array.isArray(r.ledger)?r.ledger:[];
-  const credited=r.ledger.filter(x=>x&&x.kind==='food_auto'&&x.period===today).reduce((a,x)=>a+(+x.points||0),0);
+  const credited=rwSeen(r).filter(x=>x&&x.kind==='food_auto'&&x.period===today).reduce((a,x)=>a+(+x.points||0),0);
   const delta=target-credited;
   if(delta>0){
     rwPushEarned({id:uid(),label:'Food tracking ('+(winner==='journal'?'food journal':'meal log')+')',points:delta,kind:'food_auto',period:today,source:winner,at:new Date().toISOString()});
@@ -15051,7 +15054,7 @@ async function rwApproveClaim(clientId,claimId){
     const c=claims.find(x=>x&&x.id===claimId&&x.status==='pending');if(!c){toast('Request not found',true);return;}
     r.ledger=Array.isArray(r.ledger)?r.ledger:[];
     const ciWk=(c.kind==='checkin_call'&&c.week)?String(c.week):'';   // a check-in call request: one award per week, never twice
-    const ciDup=!!ciWk&&r.ledger.some(x=>x&&(x.kind==='checkin_call'||x.kind==='checkin_auto')&&x.week===ciWk);
+    const ciDup=!!ciWk&&rwSeen(r,raw.milestones).some(x=>x&&(x.kind==='checkin_call'||x.kind==='checkin_auto')&&x.week===ciWk);
     const pts=ciDup?0:Math.round(+c.points||0);
     r.total=Math.max(0,(+r.total||0)+pts);r.ledger=Array.isArray(r.ledger)?r.ledger:[];
     if(!ciDup)r.ledger.push(Object.assign({id:uid(),label:ciWk?(c.itemName||'Check-in call booked'):((c.itemName||'Points request')+(c.catName?' \u00b7 '+c.catName:'')),points:pts,at:new Date().toISOString()},ciWk?{kind:'checkin_call',week:ciWk,period:ciWk}:{}));
@@ -27557,7 +27560,7 @@ async function ciAwardBooking(){
   const wk=weekMonday(todayISO());
   PLAN.milestones=PLAN.milestones||{goals:[]};const r=PLAN.milestones.rewards=PLAN.milestones.rewards||{total:0,ledger:[]};
   r.ledger=Array.isArray(r.ledger)?r.ledger:[];
-  if(r.ledger.some(x=>x&&(x.kind==='checkin_call'||x.kind==='checkin_auto')&&x.week===wk))return 0;   // already earned this week
+  if(rwSeen(r).some(x=>x&&(x.kind==='checkin_call'||x.kind==='checkin_auto')&&x.week===wk))return 0;   // already earned this week
   rwPushEarned({id:uid(),label:'Check-in call booked (week of '+fmtDate(wk)+')',points:pts,week:wk,period:wk,kind:'checkin_call',at:new Date().toISOString()});
   try{const rr=PLAN.milestones.rewards;if(rr&&Array.isArray(rr.claims))rr.claims=rr.claims.filter(c=>!(c&&c.kind==='checkin_call'&&c.week===wk&&c.status==='pending'));}catch(e){}   // a request waiting for the coach is no longer needed
   try{await DB.saveMilestones(SESSION.id,PLAN.milestones);}catch(e){return 0;}
@@ -27575,7 +27578,7 @@ async function ciRequestBookingPoints(){
   const wk=weekMonday(todayISO());
   PLAN.milestones=PLAN.milestones||{goals:[]};const r=PLAN.milestones.rewards=PLAN.milestones.rewards||{total:0,ledger:[]};
   r.ledger=Array.isArray(r.ledger)?r.ledger:[];r.claims=Array.isArray(r.claims)?r.claims:[];
-  if(r.ledger.some(x=>x&&(x.kind==='checkin_call'||x.kind==='checkin_auto')&&x.week===wk))return 'earned';
+  if(rwSeen(r).some(x=>x&&(x.kind==='checkin_call'||x.kind==='checkin_auto')&&x.week===wk))return 'earned';
   const old=r.claims.find(c=>c&&c.kind==='checkin_call'&&c.week===wk);
   if(old)return String(old.status||'pending');
   const claim={id:uid(),at:new Date().toISOString(),catName:'Weekly check-in',itemName:'Check-in call booked (week of '+fmtDate(wk)+')',points:pts,details:'Used the I\u2019ve booked my call button. Check your booking calendar before approving.',status:'pending',kind:'checkin_call',week:wk};
@@ -27652,7 +27655,7 @@ async function ciRenderBookReward(){
   if(!pts||!sectionLive('rewards')||isMomentumMember()){host.innerHTML='';return;}
   const wk=weekMonday(todayISO());
   const r=(PLAN&&PLAN.milestones&&PLAN.milestones.rewards)||{};
-  const earned=Array.isArray(r.ledger)&&r.ledger.some(x=>x&&(x.kind==='checkin_call'||x.kind==='checkin_auto')&&x.week===wk);
+  const earned=rwSeen(r).some(x=>x&&(x.kind==='checkin_call'||x.kind==='checkin_auto')&&x.week===wk);
   const ciClaim=Array.isArray(r.claims)?r.claims.find(c=>c&&c.kind==='checkin_call'&&c.week===wk):null;
   host.innerHTML=earned
     ? '<div class="ci-reward-box ok" style="display:flex;align-items:center;gap:10px"><span style="font-size:22px;flex:0 0 auto;line-height:1">'+eicon('check')+'</span><div><b>+'+pts+' S2S Points earned</b> for this week’s check-in call. Redeem them in Rewards.</div></div>'
@@ -30733,7 +30736,7 @@ async function wtRenderRewardHint(){
   const pts=rwWeightPts(cfg||{});
   if(!pts||!sectionLive('rewards')||isMomentumMember()){el.innerHTML='';return;}
   const r=(PLAN&&PLAN.milestones&&PLAN.milestones.rewards)||{};const today=todayISO();
-  const doneToday=Array.isArray(r.ledger)&&r.ledger.some(x=>x&&x.kind==='weight_auto'&&x.period===today);
+  const doneToday=rwSeen(r).some(x=>x&&x.kind==='weight_auto'&&x.period===today);
   el.innerHTML=doneToday
     ? '<div class="ci-reward-box ok" style="margin:10px 0 0;padding:9px 11px">'+eicon('check')+' <b>+'+pts+' S2S Points</b> earned for logging today — come back tomorrow for more!</div>'
     : '<div class="ci-reward-box" style="margin:10px 0 0;padding:9px 11px;border-color:var(--gold,#f5c842)">'+eicon('gift')+' <b>Earn +'+pts+' S2S Points</b> every day you log your weight — added automatically.</div>';
