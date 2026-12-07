@@ -4847,6 +4847,7 @@ body.chat-thread-open #chat-thread-view .chat-thread-head{padding-top:calc(12px 
 .chat-av2{position:absolute;left:0;bottom:20px;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:12px;z-index:1}
 .chat-sender{color:var(--muted);font-weight:700}
 .chat-msg.them.grpm .chat-sender{margin-left:0}
+.chat-msg.me .chat-sender.by{margin:0 6px 3px 0;text-align:right;color:var(--muted);font-weight:700}
 /* reaction chip → Everfit white pill overlapping the bubble */
 .chat-rxs{margin:-7px 2px 2px}
 .chat-rx{background:var(--card);border:1px solid var(--border);box-shadow:0 2px 6px rgba(0,0,0,.1);border-radius:14px;padding:1px 8px 1px 6px;font-size:12px}
@@ -9188,7 +9189,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05ba';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05bb';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -29918,6 +29919,12 @@ function chatMsgTime(at){try{const s=String(at);return s.length>=16?s.slice(11,1
 function chatReceipt(m,mine){if(!mine||m.group_id)return '';const read=(m.sender==='admin')?!!m.read_by_client:!!m.read_by_admin;return '<span class="chat-rcpt'+(read?' read':'')+'" title="'+(read?'Read':'Sent')+'">'+(read?'✓✓':'✓')+'</span>';}
 /* never show an email as someone's name — a nameless member's sender_name can be their email (server falls back name||email); show a neutral label instead */
 function chatSafeName(n,fb){n=String(n==null?'':n).trim();return (!n||n.indexOf('@')>=0)?(fb||'Member'):n;}
+/* bb: who sent a coach message, for the coach-side thread — "You" for the signed-in coach, otherwise the coach's name */
+function chatCoachSentBy(m){const c=(m&&m.media&&m.media._coach)||null;const nm=(c&&c.name)||((m&&m.sender_name&&m.sender_name!=='Coach')?m.sender_name:'');
+  let me=null;try{me=(typeof COACH!=='undefined'&&COACH)?COACH:((typeof OWNER_COACH!=='undefined')?OWNER_COACH:null);}catch(e){}
+  if(me&&c&&c.id&&me.id&&String(c.id)===String(me.id))return 'You';
+  if(me&&nm&&me.name&&nm===me.name)return 'You';
+  return nm||'Coach (name not saved)';}
 function chatBubble(m,mine,showSender,cont,endRun){
   const body=(m.text?chatLinkify(m.text):'')+mediaHTML(m.media);
   const coachNm=(m.media&&m.media._coach&&m.media._coach.name)?m.media._coach.name:'';
@@ -29925,7 +29932,8 @@ function chatBubble(m,mine,showSender,cont,endRun){
   let senderLbl='';
   if(showSender&&!mine&&!cont){senderLbl=nameOf;}
   else if(!mine&&!cont&&m.sender==='admin'&&coachNm){senderLbl=coachNm;}   // show which coach even in a 1:1 chat
-  const sender=senderLbl?'<div class="chat-sender">'+esc(senderLbl)+'</div>':'';
+  else if(mine&&!cont&&m.sender==='admin'){senderLbl=chatCoachSentBy(m);}   /* bb: coach side — every coach message is "ours", so say which coach sent it */
+  const sender=senderLbl?'<div class="chat-sender'+(mine?' by':'')+'">'+esc(senderLbl)+'</div>':'';
   // Everfit-style avatar beside the LAST bubble of a non-me run in a group
   let av='';
   if(showSender&&!mine&&endRun){av='<span class="chat-av2" style="background:'+chatAvColor(nameOf)+'">'+esc(chatAvInit(nameOf))+'</span>';}
@@ -30375,7 +30383,7 @@ function chatDayLabel(day){const t=todayISO();if(day===t)return 'Today';if(day==
 function chatThreadHTML(msgs,grp,mineFn){
   if(!msgs.length)return '<div class="chat-empty"><span class="ce-ic">'+svgIcon(grp?'people':'chat')+'</span>'+(grp?'No messages in this group yet.<br>Be the first to say something!':'Say hi to your coach — they’re here to help you win.')+'</div>';
   let html='',lastDay='',lastKey='';
-  const keyOf=function(m,mine){const _cn=(m.media&&m.media._coach&&m.media._coach.name)||'';return mine?'me':((m.sender==='admin')?('admin:'+_cn):((m.sender_id||m.sender_name||m.sender||'them')+''));};
+  const keyOf=function(m,mine){const _cn=(m.media&&m.media._coach&&m.media._coach.name)||'';return mine?('me'+(m.sender==='admin'?':'+_cn:'')):((m.sender==='admin')?('admin:'+_cn):((m.sender_id||m.sender_name||m.sender||'them')+''));};
   msgs.forEach(function(m,i){
     const day=String(m.created_at||'').slice(0,10);
     if(day&&day!==lastDay){html+='<div class="chat-day">'+esc(chatDayLabel(day))+'</div>';lastDay=day;lastKey='';}
@@ -30575,7 +30583,7 @@ async function chatAdmSend(){const inp=$('chat-adm-text');const t=(inp.value||''
 /* ═══════════════ Premium chat: reactions · quote-reply · message threads · create-task/pin · smooth render ═══════════════ */
 let CHAT_REPLY=null, CHAT_RX={}, CHAT_TH={}, CHAT_PIN=null, CHAT_MSGS={};
 const CHAT_RX_EMOJIS=['❤️','👍','😂','🔥','🎉','✅'];
-function chatGroupKey(m,mine){const cn=(m.media&&m.media._coach&&m.media._coach.name)||'';return mine?'me':((m.sender==='admin')?('admin:'+cn):((m.sender_id||m.sender||'them')+''));}
+function chatGroupKey(m,mine){const cn=(m.media&&m.media._coach&&m.media._coach.name)||'';return mine?('me'+(m.sender==='admin'?':'+cn:'')):((m.sender==='admin')?('admin:'+cn):((m.sender_id||m.sender||'them')+''));}
 function chatCtx(){
   const adm=(typeof ADMIN_OK!=='undefined'&&ADMIN_OK&&(CHAT_ADM_CLIENT||CHAT_ADM_GROUP));
   if(adm)return {admin:true,grp:!!CHAT_ADM_GROUP,cid:(CHAT_ADM_GROUP?null:CHAT_ADM_CLIENT),threadKey:(CHAT_ADM_GROUP||CHAT_ADM_CLIENT||''),body:'chat-adm-body',textEl:'chat-adm-text',replyBar:'chat-adm-reply-bar',render:renderChatAdmBody};

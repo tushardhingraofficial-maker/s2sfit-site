@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light" data-version="2026-12-06d">
+<html lang="en" data-theme="light" data-version="2026-12-07a">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -126,6 +126,7 @@ input:focus,select,textarea:focus{outline:none;border-color:var(--red)}
 .cm-msg.them{align-self:flex-start;background:var(--card2);border:1px solid var(--border);border-bottom-left-radius:5px}
 .cm-msg.me{align-self:flex-end;background:var(--red);color:#fff;border-bottom-right-radius:5px}
 .cm-msg .t{font-size:10px;opacity:.7;margin-top:3px}
+.cm-by{align-self:flex-end;font-size:11px;font-weight:700;color:var(--muted);margin:6px 6px -2px 0}
 .cm-composer{position:sticky;bottom:0;display:flex;gap:8px;padding:10px 0 calc(10px + env(safe-area-inset-bottom));background:var(--surface);border-top:1px solid var(--border)}
 .cm-composer input{flex:1;border-radius:22px;padding:11px 16px}
 .cm-composer button{border:0;border-radius:22px;background:var(--red);color:#fff;font-weight:800;padding:0 18px;flex:none}
@@ -393,7 +394,7 @@ var CACHE={};                  // per-client loaded bundles
 var STAFF_URL=API_URL.replace(/\/[^\/]+$/,'/s2s-staff-auth');
 var CM_STAFF={roster:null,secure:false,asked:false};
 var CM_LOGIN={who:'',pw:'',np:'',np2:'',needNew:false};
-try{var _me=JSON.parse(localStorage.getItem('s2s_coach_me')||'null');if(_me&&_me.name)ME.name=String(_me.name);}catch(e){}
+try{var _me=JSON.parse(localStorage.getItem('s2s_coach_me')||'null');if(_me&&_me.name){ME.name=String(_me.name);if(_me.id)ME.id=String(_me.id);}}catch(e){}
 function staffApi(action,body){
   return fetch(STAFF_URL,{method:'POST',headers:{'Content-Type':'application/json','apikey':ANON,'Authorization':'Bearer '+ANON},body:JSON.stringify(Object.assign({action:action},body||{}))})
     .then(function(r){return r.json().catch(function(){return {};}).then(function(j){
@@ -401,7 +402,7 @@ function staffApi(action,body){
       return Object.assign({},j||{},{ok:false,status:r.status,error:(j&&j.error)||'Could not reach the sign-in service. Try again.'});});})
     .catch(function(){return {ok:false,status:0,error:'Could not reach the sign-in service. Check your connection and try again.'};});
 }
-function cmSetMe(staff){if(!staff||!staff.name)return;ME.name=String(staff.name);try{localStorage.setItem('s2s_coach_me',JSON.stringify({id:staff.id,name:staff.name,role:staff.role}));}catch(e){}}
+function cmSetMe(staff){if(!staff||!staff.name)return;ME.name=String(staff.name);ME.id=staff.id?String(staff.id):null;try{localStorage.setItem('s2s_coach_me',JSON.stringify({id:staff.id,name:staff.name,role:staff.role}));}catch(e){}}
 function cmLoadRoster(){
   if(CM_STAFF.asked)return;CM_STAFF.asked=true;
   staffApi('roster').then(function(r){
@@ -2737,10 +2738,15 @@ function cmMediaHTML(md){
   if(md.type==='file'&&web)return '<a href="'+esc(src)+'" target="_blank" rel="noopener" style="display:inline-block;font-size:13px;margin-top:4px;color:inherit;text-decoration:underline">📎 '+esc(md.name||'Document')+sz+'</a>';
   return '';
 }
+/* 2026-12-07: say which coach sent each run of coach messages ("You" for yourself) */
+function cmSentBy(m){var c=(m&&m.media&&m.media._coach)||null;var nm=(c&&c.name)||((m&&m.sender_name&&m.sender_name!=='Coach')?m.sender_name:'');
+  if(nm&&ME&&ME.name&&ME.name!=='Coach'&&nm===ME.name)return 'You';if(c&&c.id&&ME&&ME.id&&String(c.id)===String(ME.id))return 'You';return nm||'Coach (name not saved)';}
 function cmMsgsHTML(msgs){
+  var lastBy='';
   return '<div class="cm-msgs">'+(msgs.length?msgs.map(function(m){
     var mine=(m.sender==='admin');
-    return '<div class="cm-msg '+(mine?'me':'them')+'">'+(!mine?'<b style="font-size:11px;opacity:.75">'+esc(safeName(m.sender_name)||CUR.name||'Member')+'</b><br>':'')+esc(m.text||'')+cmMediaHTML(m.media)+'<div class="t">'+ago(m.created_at)+'</div></div>';
+    var by=mine?cmSentBy(m):'';var lbl=(mine&&by!==lastBy)?'<div class="cm-by">'+esc(by)+'</div>':'';lastBy=mine?by:'';
+    return lbl+'<div class="cm-msg '+(mine?'me':'them')+'">'+(!mine?'<b style="font-size:11px;opacity:.75">'+esc(safeName(m.sender_name)||CUR.name||'Member')+'</b><br>':'')+esc(m.text||'')+cmMediaHTML(m.media)+'<div class="t">'+ago(m.created_at)+'</div></div>';
   }).join(''):'<div class="empty">No messages yet — say hello</div>')+'</div>';
 }
 function renderChat(msgs){
@@ -2755,7 +2761,7 @@ function renderChat(msgs){
 }
 function sendChat(){
   var el=$('chat-in');var txt=((el&&el.value)||'').trim();if(!txt)return;el.value='';
-  api('sendMessage',{clientId:CUR.id,text:txt,media:null}).then(function(){
+  api('sendMessage',{clientId:CUR.id,text:txt,media:((ME&&ME.name&&ME.name!=='Coach')?{_coach:{id:ME.id||null,name:ME.name}}:null)}).then(function(){
     api('listMessages',{clientId:CUR.id}).then(function(m){renderChat(m||[]);});
   }).catch(function(e){toast((e&&e.message)||'Could not send',true);if(el)el.value=txt;});
 }
