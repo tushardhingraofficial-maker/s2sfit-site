@@ -4848,6 +4848,9 @@ body.chat-thread-open #chat-thread-view .chat-thread-head{padding-top:calc(12px 
 .chat-sender{color:var(--muted);font-weight:700}
 .chat-msg.them.grpm .chat-sender{margin-left:0}
 .chat-msg.me .chat-sender.by{margin:0 6px 3px 0;text-align:right;color:var(--muted);font-weight:700}
+.rd-ask{flex-wrap:wrap;gap:6px}
+.rd-askbtn{min-height:36px;padding:6px 12px;border-radius:999px;border:1.5px solid var(--red);background:#fff;color:var(--red);font-weight:800;font-size:13px;cursor:pointer}
+.rd-ask .rd-push-lab{flex-basis:100%}
 /* reaction chip → Everfit white pill overlapping the bubble */
 .chat-rxs{margin:-7px 2px 2px}
 .chat-rx{background:var(--card);border:1px solid var(--border);box-shadow:0 2px 6px rgba(0,0,0,.1);border-radius:14px;padding:1px 8px 1px 6px;font-size:12px}
@@ -9189,7 +9192,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05bb';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05bc';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -14661,10 +14664,18 @@ async function gwGetItem(id){if(!GW)return;if(GW.preview){toast('Preview only: t
 /* ── pop-ups: launch (existing clients), graduation (week 16), Sunday wrap ── */
 function gwPopOpen(html){let m=document.getElementById('gw-pop');if(!m){m=document.createElement('div');m.id='gw-pop';document.body.appendChild(m);}m.className='gw-pop';m.innerHTML=html;m.classList.add('open');try{m.scrollTop=0;}catch(e){}}
 function gwPopClose(){const m=document.getElementById('gw-pop');if(m)m.classList.remove('open');}
-function gwPopBusy(){return !!document.querySelector('#gw-pop.open,.annpop.open,.ann-pop.open,#ann-pop.open,.mr-pop.open,#onb-wiz.open');}
+function gwPopBusy(){return !!document.querySelector('#gw-pop.open,.annpop.open,.ann-pop.open,#ann-pop.open,.mr-pop.open,#onb-wiz.open')||popScreenBusy();}
+/* bc: is anything already on top of the screen (a pop-up, sheet, the workout runner or its summary, or typing)? Pop-ups wait for the next open instead of stacking. */
+function popScreenBusy(){try{
+  if(document.querySelector('.overlay.open,.modal.open,#gw-pop.open,#wb-modal.open,#mr-modal.open,#annpop-ov,#onb-wiz.open,#wko-summary,#wko-finprompt,#wk2-sheet.open,.uip-ov,.wkc-overlay.open,#ig-ov,#ign-ov,#ptchg-ov,#push-modal,.annb-ov.open'))return true;
+  if(document.body.classList.contains('as-open'))return true;
+  const sh=document.getElementById('addsheet');if(sh&&!sh.classList.contains('hidden')&&sh.offsetParent)return true;
+  const ae=document.activeElement;if(ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName||'')&&!/^(checkbox|radio|button|submit|range)$/.test(ae.type||''))return true;
+}catch(e){}return false;}
 async function gwMaybePop(){try{
   if(!SESSION||!PLAN||isMomentumMember()||!sectionLive('rewards'))return;if(!gwOn())return;
   if(!GW)await gwLoad(false);if(!GW||!GW.ok||GW.preview||gwPopBusy())return;
+  if(typeof CUR_SECTION!=='undefined'&&CUR_SECTION!=='home'&&CUR_SECTION!=='rewards')return;   /* bc: never over a workout or another screen */
   const c=GW.clock,pr=GW.rw.prefs||{};
   if(c.loyal&&!pr.launchSeen){gwPopOpen(gwLaunchHTML());return;}
   const todo=c.doneBlocks.filter(b=>b.block>(+pr.gradSeen||0));
@@ -17376,10 +17387,11 @@ function mrDueCls(x){return (x.state==='overdue')?'over':((x.state==='due'||!x.l
 function mrLog(id){const m=mrMetaById(id);mrCloseModal();try{setSection('goals');setTimeout(function(){try{gmBranch(m?m.branch:'overview');}catch(e){}},70);}catch(e){}}
 function mrCloseModal(){const m=$('mr-modal');if(m)m.classList.remove('open');}
 function mrLater(){mrCloseModal();try{localStorage.setItem('s2s_mr_snooze_'+((SESSION&&SESSION.id)||'x'),todayISO());}catch(e){}}
+function mrIc(ic){const m={'⚖️':'weight','📏':'ruler','🔬':'chartbar','📸':'camera','🩺':'heart'};const nm=m[ic];const sv=nm?eicon(nm):'';return sv||emoIc(ic);}
 function mrPopupHTML(due){
   return '<div class="rm-top"><div class="rm-kick">Your check-in</div><div class="rm-title">Time to update your metrics</div></div>'+
     '<div class="rm-body"><div class="small" style="color:var(--muted);margin-bottom:10px">Your coach asks you to keep these up to date — quick to log:</div>'+
-    due.map(x=>'<div class="rm-row"><div class="rm-ic">'+x.ic+'</div><div class="rm-main"><div class="rm-nm">'+esc(x.name)+'</div><div class="rm-due '+mrDueCls(x)+'">'+esc(mrDueLabel(x))+'</div></div><button class="rm-log" onclick="mrLog(\''+x.id+'\')">Log →</button></div>').join('')+
+    due.map(x=>'<div class="rm-row"><div class="rm-ic">'+mrIc(x.ic)+'</div><div class="rm-main"><div class="rm-nm">'+esc(x.name)+'</div><div class="rm-due '+mrDueCls(x)+'">'+esc(mrDueLabel(x))+'</div></div><button class="rm-log" onclick="mrLog(\''+x.id+'\')">Log →</button></div>').join('')+
     '<div class="rm-foot"><button class="btn-sm" style="flex:1" onclick="mrLater()">Remind me later</button></div></div>';
 }
 function mrShowPopup(){const due=mrDueList();if(!due.length){toast('All your metrics are up to date ✓');return;}const host=$('mr-host');const m=$('mr-modal');if(!host||!m)return;host.innerHTML=mrPopupHTML(due);m.classList.add('open');}
@@ -17637,12 +17649,27 @@ async function rmNotifAct(cid,kind,arg){
   if(!ok){toast('Nothing to change',true);return;}
   toast(rmActToast(kind,arg));try{renderNotifications();}catch(e){}
 }
-/* client "Need more time?" — extends the current block; every later block moves with it */
+/* bc: a client asks their coach for more time (a message to the coach); the roadmap only moves when the coach extends it */
+function rmAskKey(b){return 's2s_rm_ask_'+((SESSION&&SESSION.id)||'x')+'_'+((b&&b.id)||'cur');}
+function rmAskBtnsHTML(b){let asked=null;try{asked=JSON.parse(localStorage.getItem(rmAskKey(b))||'null');}catch(e){}
+  if(asked&&asked.at&&rmDayDiff(asked.at,todayISO())<=7)return '<div class="rd-push rd-ask"><span class="rd-push-lab">You asked your coach for '+(+asked.w||1)+' more week'+((+asked.w||1)===1?'':'s')+' on '+esc(rmDay(asked.at))+'. They’ll reply in Messages.</span></div>';
+  return '<div class="rd-push rd-ask"><span class="rd-push-lab">Need more time? Ask your coach for</span>'+[1,2,4].map(function(w){return '<button class="rd-askbtn" onclick="event.stopPropagation();rmClientAsk('+w+')">+'+w+' week'+(w===1?'':'s')+'</button>';}).join('')+'</div>';}
+async function rmClientAsk(weeks){
+  weeks=+weeks||0;if(!weeks||(typeof ADMIN_OK!=='undefined'&&ADMIN_OK))return;
+  const r=rmData();if(!r||!Array.isArray(r.blocks)||!r.blocks.length)return;
+  rmLayout(r);const idx=rmCurrentIdx(r.blocks);if(idx<0)return;const b=r.blocks[idx];const nm=(b&&b.name)||'this block';const wl=weeks+' more week'+(weeks===1?'':'s');
+  if(!(await uiConfirm('Your coach gets a message asking for '+wl+' on “'+nm+'”. Your plan stays the same until they agree.',{title:'Ask for more time?',ok:'Send to my coach',cancel:'Cancel'})))return;
+  try{await DB.sendMessage(SESSION.id,'Could I have '+wl+' on my “'+nm+'” block? (sent from my roadmap)');}catch(e){toast('Couldn’t send that. Try again.',true);return;}
+  try{localStorage.setItem(rmAskKey(b),JSON.stringify({w:weeks,at:todayISO()}));}catch(e){}
+  try{await DB.addAudit({client_id:SESSION.id,actor:(SESSION&&SESSION.email)||'client',action:'Asked for more time on roadmap',detail:'+'+weeks+'w on '+nm});}catch(e){}
+  toast('Sent to your coach. They’ll reply in Messages.');renderRoadmap();
+}
+/* old self-extend: no longer shown to clients (kept for the coach preview only) */
 async function rmClientPush(weeks){
   weeks=+weeks||0;if(!weeks||(typeof ADMIN_OK!=='undefined'&&ADMIN_OK))return;
   const r=rmData();if(!r||!Array.isArray(r.blocks)||!r.blocks.length)return;
   rmLayout(r);const idx=rmCurrentIdx(r.blocks);if(idx<0)return;const b=r.blocks[idx];
-  if(!confirm('Give “'+((b&&b.name)||'this block')+'” '+weeks+' more week'+(weeks===1?'':'s')+'?\n\nEvery block after it moves back too.'))return;
+  if(!(await uiConfirm('Every block after it moves back too.',{title:'Give “'+((b&&b.name)||'this block')+'” '+weeks+' more week'+(weeks===1?'':'s')+'?',ok:'Add time',cancel:'Cancel'})))return;
   rmExtendCur(r,weeks*7);
   try{await DB.saveMilestones(SESSION.id,PLAN.milestones);}catch(e){toast('Could not save — try again',true);return;}
   try{await DB.addAudit({client_id:SESSION.id,actor:(SESSION&&SESSION.email)||'client',action:'Pushed roadmap deadline',detail:'+'+weeks+'w on '+((b&&b.name)||'block')});}catch(e){}
@@ -17717,7 +17744,7 @@ function renderRoadmap(){
        '<div class="rd-scard" onclick="rmToggleOpen(\''+b.id+'\')">'+
        '<div class="rd-shead"><div style="flex:1"><div class="rd-sname">'+esc(b.name||'Block '+(i+1))+'</div>'+(rmBlockDatesText(b)?'<div class="rd-sdate">'+esc(rmBlockDatesText(b))+'</div>':'')+'</div>'+
        (b.phase?'<span class="rd-phase '+rmPhaseCls(b.phase)+'">'+esc(b.phase)+'</span>':'')+badge+'</div>';
-    if(active&&(b.start||b.end)){h+='<div class="rd-count" onclick="event.stopPropagation()"><span class="rd-count-t">⏳ '+esc(rmCountdownText(b)||'In progress')+'</span>'+rmPushBtnsHTML('rmClientPush','Need more time?')+'</div>';}
+    if(active&&(b.start||b.end)){h+='<div class="rd-count" onclick="event.stopPropagation()"><span class="rd-count-t">⏳ '+esc(rmCountdownText(b)||'In progress')+'</span>'+((typeof ADMIN_OK!=='undefined'&&ADMIN_OK)?rmPushBtnsHTML('rmClientPush','Need more time?'):rmAskBtnsHTML(b))+'</div>';}
     if(open){
       if(b.focus)h+='<div class="rd-focus"><b>Focus of this block</b>'+esc(b.focus)+'</div>';
       h+=rmWatchHTML(b.phase,'rd-watch');
@@ -17934,7 +17961,7 @@ function rmFmtK(n){return n>=1000?(Math.floor(n/100)/10)+'k':String(n);}
 /* → {ok, txt} | null (no rule) ; ok=null while the data is still loading */
 function rmMicroAuto(mi,S){const r=rmMicroRule(mi);if(!r||!S)return null;
   const need=(r.k==='train'||r.k==='food'||r.k==='protein');if(need&&!S.loaded)return {ok:null,txt:'Checking your logs…',rule:r};
-  if(r.k==='train'){const aim=r.n==='planned'?S.planned:r.n;return {ok:aim>0?S.trained>=aim:false,txt:S.trained+(r.n==='planned'?(' of '+S.planned+' planned'):(' of '+aim))+' sessions in the last 7 days',rule:r};}
+  if(r.k==='train'){const aim=r.n==='planned'?S.planned:r.n;return {ok:aim>0?S.trained>=aim:false,txt:(r.n==='planned'?(S.trained+' of '+S.planned+' planned sessions in the last 7 days'):(S.trained+' session'+(S.trained===1?'':'s')+' in the last 7 days (aim '+aim+'+)')),rule:r};}
   if(r.k==='food')return {ok:S.foodDays>=r.n,txt:S.foodDays+' of 7 days logged',rule:r};
   if(r.k==='protein'){if(!S.protT)return {ok:false,txt:'No protein target in the meal plan yet',rule:r};return {ok:S.protDays>=r.n,txt:'Protein hit '+S.protDays+' of 7 days (aim '+r.n+')',rule:r};}
   if(r.k==='steps'){if(!S.stepsOn&&!S.stepDays)return {ok:false,txt:'Step tracking isn’t set up yet',rule:r};return {ok:S.stepAvg!=null&&S.stepAvg>=r.n,txt:S.stepAvg!=null?('Average '+rmFmtK(S.stepAvg)+' a day ('+S.stepDays+' day'+(S.stepDays===1?'':'s')+' logged)'):'No steps logged in the last 7 days',rule:r};}
@@ -18018,7 +18045,8 @@ function wbPopupCheck(){try{
   if(wbThisWeek(PLAN))return;
   let sn='';try{sn=localStorage.getItem('s2s_wb_snooze_'+((SESSION&&SESSION.id)||'x'))||'';}catch(e){}
   if(sn===todayISO())return;
-  if(document.querySelector('.overlay.open'))return;   // never stack on top of another pop-up
+  if(document.querySelector('.overlay.open')||popScreenBusy())return;   // never stack on top of another pop-up (bc: incl. the rewards pop-up, workout runner and sheets)
+  if(typeof CUR_SECTION!=='undefined'&&CUR_SECTION!=='home')return;
   wbOpen();
 }catch(e){}}
 
@@ -27288,6 +27316,10 @@ const GUIDES=[
   what:'Your numbers over time: weight, body composition, photos, performance, measurements and health markers.',
   how:['The top shows your current phase and which way each number should move in that phase. Tap one to learn why.','Tap Weight, Body composition, Photos, Performance, Measurements or Health to open it.','Inside each one you can add a new entry and see your graph.'],
   tip:'Weigh in at the same time of day so the trend is fair.'},
+ {key:'roadmap',sec:'goals',group:'Progress',icon:'🗺',title:'Your roadmap',where:'Progress, then Your roadmap.',img:'roadmap',
+  what:'Your plan with your coach, block by block: where you are now, what this block is for and the goals for it.',
+  how:['The top shows your long-term goal and how far through the plan you are.','The block marked On now is the one you are in. It shows how long is left and what it focuses on.','The checklist ticks itself from your logs: food days, protein, steps, workouts and weigh-ins. You don’t need to tick it.','Need more time? Tap +1, +2 or +4 weeks to ask your coach. Your plan only changes when they agree.','Once a week the app asks three quick 1 to 5 questions (hunger, energy, recovery), and it reminds you when your measurements are due. Both help your coach tune the plan.'],
+  tip:'Log food and weigh in as usual. The roadmap keeps itself up to date.'},
  {key:'sleep',sec:'sleep',group:'Progress',icon:'😴',title:'Sleep',where:'Progress, then Sleep.',img:'sleep',
   what:'Log last night’s sleep and see your trends.',
   how:['Enter when you went to bed, fell asleep and woke up, your energy on waking and how refreshed you feel. Tap Log.','Sleep trends chart your hours and your energy over the last 30 days.','Tonight’s practices lists the wind-down habits you are working on.']},
@@ -29001,7 +29033,7 @@ function ciHistoryHTML(forms,allowDelete){
     if(f&&f.source==='call')return ciCallCardHTML(f);
     const photos=(f.photos||[]).map((p,pi)=>'<img src="'+p+'" onclick="ciOpenCompare(\''+f.id+'\')" style="width:70px;height:70px;object-fit:cover;border-radius:8px;border:1px solid var(--border);cursor:pointer">').join('');
     const kv=(k,v)=>v?('<div style="min-width:120px"><div class="funit">'+esc(k)+'</div><div style="font-weight:700">'+esc(v)+'</div></div>'):'';
-    return '<div class="issue" style="border-left-color:var(--prot)"><div class="top"><span class="who">'+esc(fmtDate(String(f.date||'').slice(0,10)))+'</span>'+
+    return '<div class="issue" style="border-left-color:var(--border)"><div class="top"><span class="who">'+esc(fmtDate(String(f.date||'').slice(0,10)))+'</span>'+
       ((+f.low_weight>0||+f.high_weight>0)?'<span class="pill">'+((+f.low_weight>0&&+f.high_weight>0&&round(f.low_weight,1)!==round(f.high_weight,1))?(round(f.low_weight,1)+'–'+round(f.high_weight,1)):round(Math.max(+f.low_weight||0,+f.high_weight||0),1))+' kg</span>':'')+
       '<div style="flex:1"></div>'+((typeof ADMIN_OK!=='undefined'&&ADMIN_OK)?'<button class="btn-sm" onclick="ciEditCheckin(\''+f.id+'\')">Edit</button> ':'')+(allowDelete?'<button class="btn-sm btn-danger" onclick="ciDelete(\''+f.id+'\')">Delete</button>':'')+'</div>'+
       '<div style="display:flex;flex-wrap:wrap;gap:12px;margin:8px 0">'+
