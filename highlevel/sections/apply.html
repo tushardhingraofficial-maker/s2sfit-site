@@ -565,14 +565,17 @@ IC.back='<path d="M15 18l-6-6 6-6"/>';
 function RM(){try{return window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;}catch(_){return false;}}
 
 /* ---- sound: made in the browser (no files), OFF until the person turns it on ---- */
-var SND={on:false,ctx:null,out:null,rev:null};
-try{SND.on=localStorage.getItem('s2s_apply_snd')==='1';}catch(_){}
+var SND={on:true,ctx:null,out:null,rev:null};   // ON by default (soft); a visitor who mutes it stays muted
+try{SND.on=localStorage.getItem('s2s_apply_snd')!=='0';}catch(_){}
+/* browsers only allow sound after a tap: wake the audio on the very first tap anywhere */
+(function(){var ev=['pointerdown','touchend','click','keydown'];function wake(){try{audio();}catch(_){}if(!SND.on||(SND.ctx&&SND.ctx.state==='running'))ev.forEach(function(n){document.removeEventListener(n,wake,true);});}
+  ev.forEach(function(n){document.addEventListener(n,wake,true);});})();
 function audio(){
   if(!SND.on)return null;var C=window.AudioContext||window.webkitAudioContext;if(!C)return null;
-  if(!SND.ctx){var c=SND.ctx=new C(),m=c.createGain(),lp=c.createBiquadFilter();m.gain.value=.9;lp.type='lowpass';lp.frequency.value=5200;m.connect(lp);lp.connect(c.destination);
+  if(!SND.ctx){var c=SND.ctx=new C(),m=c.createGain(),lp=c.createBiquadFilter();m.gain.value=.32;lp.type='lowpass';lp.frequency.value=5200;m.connect(lp);lp.connect(c.destination);
     var cv=c.createConvolver(),len=Math.floor(c.sampleRate*1.4),b=c.createBuffer(2,len,c.sampleRate);
     for(var ch=0;ch<2;ch++){var d=b.getChannelData(ch);for(var i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,3);}
-    cv.buffer=b;var wet=c.createGain();wet.gain.value=.22;cv.connect(wet);wet.connect(lp);SND.out=m;SND.rev=cv;}
+    cv.buffer=b;var wet=c.createGain();wet.gain.value=.14;cv.connect(wet);wet.connect(lp);SND.out=m;SND.rev=cv;}
   if(SND.ctx.state==='suspended')SND.ctx.resume();return SND.ctx;
 }
 function note(f,at,dur,vol,type){var c=audio();if(!c)return;var t=c.currentTime+(at||0),D=dur||.5;
