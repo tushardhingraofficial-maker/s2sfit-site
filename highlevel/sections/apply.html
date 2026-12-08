@@ -329,6 +329,14 @@ button{font-family:inherit}
   body.fit4 .screen.cform .field{padding:10px 13px;margin-bottom:7px;font-size:16px}
   body.fit4 .screen.cform .cta{padding:13px 16px;font-size:15px}
 }
+
+/* booking: reassurance that details are pre-filled */
+.calnote{display:flex;align-items:center;gap:8px;margin:14px 2px 0;font-size:13.5px;font-weight:600;color:var(--ink,#121317)}
+.calnote svg{flex:none;color:#fff;background:var(--brand,#e8170d);border-radius:50%;padding:3px;width:20px;height:20px}
+/* heatmap viewer (portal iframe, ?heat=<screen>) */
+#heatBlock{position:fixed;inset:0;z-index:9998;cursor:default}
+#heatCv{position:absolute;left:0;top:0;z-index:9999;pointer-events:none}
+.heatmode .demo-tag,.heatmode #sndTip{display:none!important}
 </style>
 </head>
 <body>
@@ -358,7 +366,7 @@ button{font-family:inherit}
       <aside class="bp" id="bpWide" aria-label="Your blueprint"></aside>
     </div>
   </div>
-  <div class="foot">© Sedentary to Splendid · Your details are kept private and never shared.</div>
+  <div class="foot">© Sedentary to Splendid · Your details are kept private and never shared. We count anonymous taps to improve this page.</div>
 </div>
 <input class="hp" id="hp" tabindex="-1" autocomplete="off" aria-hidden="true" placeholder="Leave blank">
 
@@ -536,10 +544,15 @@ function submitLead(){
 
 
 
+/* pre-fill the GHL booking form with the details they already gave (GHL reads first_name/last_name/email/phone from the link) */
+function calSrc(u){try{var c=answers._contact||{},nm=String(c.name||'').trim().split(/\s+/).filter(Boolean),q=[],e=encodeURIComponent;
+  if(nm[0])q.push('first_name='+e(nm[0]));if(nm.length>1)q.push('last_name='+e(nm.slice(1).join(' ')));
+  if(c.email)q.push('email='+e(c.email));if(c.phone)q.push('phone='+e(c.phone));
+  return q.length?u+(u.indexOf('?')<0?'?':'&')+q.join('&'):u;}catch(_){return u;}}
 function mountCalendar(){
   if(calLoaded) return; var cal=FORM.calendar||{}; var host=document.getElementById('calwrap'); if(!host||!cal.embed) return;
   if(DEMO){host.innerHTML='<div class="caldemo"><b>Your booking calendar appears here</b><br>(live page only — the demo never books or saves anything)</div>';calLoaded=true;return;}
-  var ifr=document.createElement('iframe'); ifr.src=cal.embed; ifr.id='ghlcal_'+Date.now(); ifr.setAttribute('scrolling','no'); ifr.setAttribute('allow','payment');
+  var ifr=document.createElement('iframe'); ifr.src=calSrc(cal.embed); ifr.id='ghlcal_'+Date.now(); ifr.setAttribute('scrolling','no'); ifr.setAttribute('allow','payment');
   host.appendChild(ifr);
   if(cal.script){ var sc=document.createElement('script'); sc.src=cal.script; sc.async=true; document.body.appendChild(sc); }
   calLoaded=true;
@@ -723,7 +736,7 @@ function render(){
   } else if(s.type==='contact'){
     h='<div class="screen cform'+dir+'"><div class="hero contact-hero st" style="--d:0">'+heroHTML(s)+'</div><div class="qnum st" style="--d:60">Last step · your details</div><h2 class="q">'+words(s.q,120,40)+'</h2>'+
       '<p class="qsub st" style="--d:'+after+'">'+esc(s.sub||'')+'</p>'+
-      '<input class="field st'+(nameLive?' ok':'')+'" style="--d:'+(after+60)+'" id="f_name" placeholder="First name" autocomplete="given-name" oninput="nameType(this.value)" value="'+esc(nameLive)+'">'+
+      '<input class="field st'+(nameLive?' ok':'')+'" style="--d:'+(after+60)+'" id="f_name" placeholder="Full name" autocomplete="name" oninput="nameType(this.value)" value="'+esc(nameLive)+'">'+
       '<input class="field st" style="--d:'+(after+120)+'" id="f_phone" type="tel" placeholder="Mobile number" autocomplete="tel" oninput="fieldOk(this)">'+
       '<input class="field st" style="--d:'+(after+180)+'" id="f_email" type="email" placeholder="Email" autocomplete="email" oninput="fieldOk(this)">'+
       '<select class="field st" style="--d:'+(after+240)+'" id="f_time" onchange="fieldOk(this)"><option value="">Best time to call…</option><option>Morning</option><option>Afternoon</option><option>Evening</option></select>'+
@@ -736,6 +749,7 @@ function render(){
       '<p class="qsub st" style="--d:800">Last thing: lock in a time below for your free 1:1 and your voucher is applied on the spot.</p></div>'+
       '<div class="ticketwrap"><div class="ticket" id="ticket"><div class="holo"></div><div class="shine"></div><div class="tk">'+esc((FORM.voucher&&FORM.voucher.heading)||'Your $500 S2S Fit voucher')+'</div><div class="amt"><span>$</span><b id="vAmt">0</b></div><div class="tsub">Applied the moment you book your free 1:1 below.</div>'+
         '<div class="tsplit"><span>Free 1:1 strategy session</span><span>Sedentary → Splendid</span></div></div></div>'+
+      '<div class="calnote st" style="--d:1050">'+svg('check',14)+'<span>Your name, mobile &amp; email are already filled in — just pick a time and tap Book.</span></div>'+
       '<div class="calwrap st" style="--d:1100" id="calwrap"></div>'+
       '<div class="contfoot st" style="--d:1200"><a class="cta" id="vslBtn" href="'+esc(FORM.vsl||'#')+'">After booking, continue →</a></div>'+
       '<div class="calfine st" style="--d:1300">Already saved — even if you don\'t book now, we can still reach you. Pick a time and your $500 voucher is yours.</div></div>';
@@ -811,6 +825,114 @@ document.addEventListener('pointerout',function(e){var tk=e.target&&e.target.clo
 /* first visit: a small hint that sound is available */
 setTimeout(function(){sndPaint();var seen=false;try{seen=localStorage.getItem('s2s_apply_sndtip')==='1';}catch(_){}
   if(!SND.on&&!seen){setTimeout(function(){sndTip(true);},1400);setTimeout(function(){sndTip(false);},5600);try{localStorage.setItem('s2s_apply_sndtip','1');}catch(_){}}},0);
+
+/* ================= form analytics (first-party) + heatmap viewer =================
+   Records anonymous usage so the coach portal can show the funnel, drop-off, timings and a tap heatmap.
+   NEVER records what people type: contact fields only log "filled" (name/phone/email/time), not the value.
+   ?heat=<screenId> turns the page into a read-only heatmap viewer for the portal (no tracking, no booking). */
+var HEAT=null;try{HEAT=new URLSearchParams(location.search).get('heat');}catch(_){}
+var TRK={sid:'',q:[],t0:0,cur:null,lead:null,taps:0,last:[],fields:{},timer:null,started:false,off:!!HEAT};
+(function(){
+  try{TRK.sid=sessionStorage.getItem('s2s_apply_sid')||'';}catch(_){}
+  if(!TRK.sid){var a='';try{var b=new Uint8Array(12);crypto.getRandomValues(b);for(var i=0;i<b.length;i++)a+=('0'+b[i].toString(16)).slice(-2);}catch(_){a=String(Math.random()).slice(2)+Date.now();}
+    TRK.sid='s'+a.slice(0,22);try{sessionStorage.setItem('s2s_apply_sid',TRK.sid);}catch(_){}}
+})();
+function trkDev(){var w=window.innerWidth||0;return w<600?'phone':(w<1024?'tablet':'desktop');}
+function trkSrc(){try{var p=new URLSearchParams(location.search);
+  if(p.get('utm_source'))return p.get('utm_source');if(p.get('fbclid'))return 'facebook';if(p.get('gclid'))return 'google';if(p.get('ref'))return p.get('ref');
+  var r=document.referrer?new URL(document.referrer).hostname.replace(/^www\./,''):'';if(r&&r!==location.hostname)return r;}catch(_){}return 'direct';}
+TRK.dev=trkDev();TRK.src=String(trkSrc()).toLowerCase().slice(0,40);
+function trkCur(){try{var s=sById(path[path.length-1]);return s?s.id:null;}catch(_){return null;}}
+function trk(ev,o){if(TRK.off)return;o=o||{};var e={ev:ev,t:Date.now()};if(o.screen!==undefined)e.screen=o.screen;else e.screen=TRK.cur;
+  ['val','ms','x','y','meta'].forEach(function(k){if(o[k]!=null)e[k]=o[k];});TRK.q.push(e);
+  if(TRK.q.length>=40)trkFlush();else{clearTimeout(TRK.timer);TRK.timer=setTimeout(trkFlush,4000);}}
+function trkFlush(){if(TRK.off||!TRK.q.length)return;clearTimeout(TRK.timer);var batch=TRK.q.splice(0,60);
+  var body={action:'track',sid:TRK.sid,dev:TRK.dev,src:TRK.src,lead:TRK.lead||undefined,events:batch};
+  if(DEMO){(window.__TRK_SENT=window.__TRK_SENT||[]).push(body);if(TRK.q.length)trkFlush();return;}
+  try{fetch(FN,{method:'POST',body:JSON.stringify(body),keepalive:true}).catch(function(){});}catch(_){}   // no custom headers → no CORS pre-flight, survives page close
+  if(TRK.q.length)trkFlush();}
+function trkSince(){return TRK.t0?Date.now()-TRK.t0:null;}
+
+/* ---- hooks: wrap the form's own functions (they are globals) ---- */
+(function(){
+  var _render=render;
+  render=function(){var prev=TRK.cur;_render.apply(this,arguments);var id=trkCur();
+    if(!TRK.started){TRK.started=true;trk('start',{screen:id,meta:{w:window.innerWidth,h:window.innerHeight}});}
+    if(id&&id!==prev){
+      if(prev==='contact'&&id==='end'){if(leadId)TRK.lead=String(leadId);trk('submit',{screen:'contact',ms:trkSince()});}
+      TRK.cur=id;TRK.t0=Date.now();trk('view',{screen:id,meta:{i:path.length}});
+      if(id==='contact')trkFields();trkFlush();}};
+  var _pick=pick;
+  pick=function(id,i,e){var box=document.getElementById('opts'),was=!box||box.classList.contains('picked')||SWAP;_pick.apply(this,arguments);
+    var s=sById(id),l=s&&s.options&&s.options[i]?s.options[i].label:null;if(!was&&l!=null&&answers[id]===l)trk('answer',{screen:id,val:l,ms:trkSince()});};
+  var _multiNext=multiNext;
+  multiNext=function(id){var s=sById(id),sel=(multiSel[id]||[]).slice(),ms=trkSince();
+    if(s){if(sel.length)sel.forEach(function(k){if(s.options[k])trk('answer',{screen:id,val:s.options[k].label,ms:ms,meta:{multi:1}});});else trk('answer',{screen:id,val:'Skipped',ms:ms,meta:{multi:1}});}
+    return _multiNext.apply(this,arguments);};
+  var _back=lrBack;
+  lrBack=function(){if(path.length>1&&!SWAP)trk('back',{screen:TRK.cur,ms:trkSince()});return _back.apply(this,arguments);};
+  var _setErr=setErr;
+  setErr=function(m){if(m)trk('error',{val:String(m).slice(0,120)});return _setErr.apply(this,arguments);};
+  var _mount=mountCalendar;
+  mountCalendar=function(){
+    if(HEAT){var host=document.getElementById('calwrap');if(host)host.innerHTML='<div class="caldemo"><b>Booking calendar</b><br>(shown live on the real page)</div>';calLoaded=true;return;}
+    var was=calLoaded;_mount.apply(this,arguments);if(!was&&calLoaded)trk('cal_view',{screen:'end'});};
+  var _booked=markBooked;
+  markBooked=function(){if(!booked){trk('booked',{screen:'end',ms:trkSince()});trkFlush();}return _booked.apply(this,arguments);};
+  if(HEAT){confetti=function(){};sfx=function(){};hap=function(){};SND.on=false;
+    var _start=start;start=function(){_start();var id=HEAT;if(id&&sById(id)&&id!==path[0]){path=[id];render();}heatReady();};}
+})();
+/* contact screen: note WHICH fields got filled (never the values) */
+function trkFields(){['f_name','f_phone','f_email','f_time'].forEach(function(fid){var el=document.getElementById(fid);if(!el||el.__trk)return;el.__trk=1;
+  var k=fid.slice(2),fn=function(){if(String(el.value||'').trim()&&!TRK.fields[k]){TRK.fields[k]=1;trk('field',{screen:'contact',val:k,ms:trkSince()});}};
+  el.addEventListener('change',fn);el.addEventListener('blur',fn);});}
+/* a field filled by autofill and then submitted straight away still counts */
+(function(){var _sub=submitLead;submitLead=function(){['f_name','f_phone','f_email','f_time'].forEach(function(fid){var el=document.getElementById(fid),k=fid.slice(2);
+  if(el&&String(el.value||'').trim()&&!TRK.fields[k]){TRK.fields[k]=1;trk('field',{screen:'contact',val:k,ms:trkSince()});}});return _sub.apply(this,arguments);};})();
+
+/* taps: position relative to the question card (x = 0..1 across, y = measured in card-widths from its top) + what was tapped */
+function trkKey(el){if(!el)return null;if(el.id)return '#'+el.id;
+  var t=String(el.innerText||el.value||el.getAttribute('aria-label')||'').replace(/^\s*\d\s*/,'').replace(/\s+/g,' ').trim();
+  if(el.classList&&el.classList.contains('opt'))return 'answer: '+t.slice(0,60);return (t||el.tagName.toLowerCase()).slice(0,60);}
+function trkDeadKey(t){var n=t,guard=0;while(n&&n.nodeType===1&&guard++<6){if(n.className&&typeof n.className==='string'&&n.className.trim()){var c=n.className.trim().split(/\s+/).filter(function(x){return !/^(st|w|on|sel|picked)$/.test(x);})[0];if(c)return 'non-clickable: '+n.tagName.toLowerCase()+'.'+c;}n=n.parentNode;}return 'non-clickable: page';}
+document.addEventListener('pointerdown',function(e){if(TRK.off||TRK.taps>=80)return;try{
+  var card=document.querySelector('.card');if(!card)return;var r=card.getBoundingClientRect();if(!r.width)return;
+  var x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.width;
+  var el=e.target&&e.target.closest?e.target.closest('button,a,input,select,textarea,label,.opt,[onclick]'):null;
+  var now=Date.now();TRK.last=TRK.last.filter(function(p){return now-p.t<800;});
+  var near=TRK.last.filter(function(p){return Math.abs(p.cx-e.clientX)<40&&Math.abs(p.cy-e.clientY)<40;}).length;TRK.last.push({t:now,cx:e.clientX,cy:e.clientY});
+  var meta={};if(!el)meta.dead=1;if(near>=2)meta.rage=1;
+  TRK.taps++;trk('tap',{val:el?trkKey(el):trkDeadKey(e.target),x:+x.toFixed(4),y:+y.toFixed(4),meta:meta});
+  if(near===2)trk('rage',{val:el?trkKey(el):trkDeadKey(e.target)});
+  if(el&&el.id==='vslBtn'){trk('vsl',{screen:'end'});trkFlush();}
+}catch(_){}},true);
+/* leaving: say where they were and for how long */
+function trkLeave(){if(TRK.off||!TRK.started||TRK.left)return;TRK.left=1;trk('leave',{ms:trkSince()});trkFlush();}
+window.addEventListener('pagehide',trkLeave);
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')trkLeave();else{TRK.left=0;}});
+
+/* ---------------- heatmap viewer (portal iframe) ---------------- */
+var HEAT_PTS=null;
+function heatReady(){
+  document.body.classList.add('heatmode');
+  var blk=document.createElement('div');blk.id='heatBlock';document.body.appendChild(blk);
+  var c=document.createElement('canvas');c.id='heatCv';document.body.appendChild(c);
+  try{parent.postMessage({type:'s2s-heat-ready',screen:HEAT},'*');}catch(_){}
+  setTimeout(heatDraw,2600);window.addEventListener('resize',function(){setTimeout(heatDraw,300);});}
+window.addEventListener('message',function(e){var d=e.data;if(!HEAT||!d||d.type!=='s2s-heat'||!Array.isArray(d.pts))return;HEAT_PTS=d.pts.slice(0,5000);heatDraw();});
+function heatDraw(){var c=document.getElementById('heatCv'),card=document.querySelector('.card');if(!c||!card||!HEAT_PTS)return;
+  var W=document.documentElement.scrollWidth,H=Math.max(document.documentElement.scrollHeight,window.innerHeight),r=card.getBoundingClientRect(),ox=r.left+scrollX,oy=r.top+scrollY;
+  c.width=W;c.height=H;c.style.width=W+'px';c.style.height=H+'px';var x=c.getContext('2d');x.clearRect(0,0,W,H);
+  var rad=Math.max(18,Math.min(34,r.width*.06)),a=Math.max(.05,Math.min(.35,6/Math.sqrt(HEAT_PTS.length+1)));
+  HEAT_PTS.forEach(function(p){if(p.x==null||p.y==null)return;var px=ox+p.x*r.width,py=oy+p.y*r.width,g=x.createRadialGradient(px,py,0,px,py,rad);
+    g.addColorStop(0,'rgba(0,0,0,'+a+')');g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(px-rad,py-rad,rad*2,rad*2);});
+  var img=x.getImageData(0,0,W,H),d=img.data;
+  for(var i=0;i<d.length;i+=4){var v=d[i+3]/255;if(v<.02){d[i+3]=0;continue;}   // alpha → colour: blue → cyan → yellow → red
+    var R,G,B;if(v<.33){R=0;G=Math.round(255*v/.33);B=255;}else if(v<.66){R=Math.round(255*(v-.33)/.33);G=255;B=Math.round(255*(1-(v-.33)/.33));}else{R=255;G=Math.round(255*(1-(v-.66)/.34));B=0;}
+    d[i]=R;d[i+1]=G;d[i+2]=B;d[i+3]=Math.round(Math.min(1,v*1.6+.25)*200);}
+  x.putImageData(img,0,0);
+  HEAT_PTS.forEach(function(p){if(!p.r||p.x==null)return;var px=ox+p.x*r.width,py=oy+p.y*r.width;x.beginPath();x.arc(px,py,9,0,Math.PI*2);x.lineWidth=2.5;x.strokeStyle='#e8170d';x.stroke();});
+  try{parent.postMessage({type:'s2s-heat-drawn',n:HEAT_PTS.length,h:H},'*');}catch(_){}}
 
 /* best-effort: when the GHL widget signals a booking, mark the lead booked then send them to the VSL */
 window.addEventListener('message',function(e){
