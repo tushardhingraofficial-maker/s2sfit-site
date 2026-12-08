@@ -9398,7 +9398,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05bi';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05bj';   // bump this each time you re-paste, to confirm the live site updated
 /* ── Google Maps key for the Gym Buddy gym/location search ──
    Paste your browser Google Maps JavaScript API key below (enable "Maps JavaScript API" + "Places API",
    and restrict the key to your website's domain under "HTTP referrers"). Leave '' to fall back to a
@@ -12929,7 +12929,7 @@ document.addEventListener('visibilitychange',function(){try{if(document.visibili
 window.addEventListener('focus',function(){try{if($('agr-gate')&&$('agr-gate').classList.contains('open'))agrCheck(true);}catch(e){}});
 /* ═══════════ Stripe invoice reminder (read-only edge fn s2s-billing): bar on top of every screen + pop-up at start ═══════════ */
 const INV_URL=API_URL?API_URL.replace(/\/[^\/]+$/,'/s2s-billing'):'';
-let INV={d:null,at:0,busy:false,went:false,had:false};
+let INV={d:null,at:0,busy:false,went:false,had:false,cid:null};
 async function invApi(){
   if(DB.mode==='demo'){await new Promise(r=>setTimeout(r,300));return window.__INV_DEMO||{invoices:[],total:0};}
   if(!INV_URL||!DB.token)return {invoices:[],total:0};
@@ -12944,12 +12944,16 @@ function invDate(x){try{return new Date(x).toLocaleDateString('en-AU',{day:'nume
 function invLink(x){const u=String((x&&x.link)||'');return /^https:\/\//.test(u)?u:'';}
 function invCardIc(){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M6.5 15h4"/></svg>';}
 function invList(){const d=INV.d;return (d&&Array.isArray(d.invoices))?d.invoices.filter(invLink):[];}
-function invOn(){return !ADMIN_OK&&!PREVIEW&&!!SESSION&&invList().length>0;}
+function invOn(){return !ADMIN_OK&&!PREVIEW&&!!SESSION&&!!INV.cid&&INV.cid===SESSION.id&&invList().length>0;}   // strict: only the invoices fetched for THIS signed-in client
 async function invCheck(popup){
   if(ADMIN_OK||PREVIEW||!SESSION||INV.busy)return;INV.busy=true;
-  try{INV.d=await invApi();INV.at=Date.now();}catch(e){}finally{INV.busy=false;}
+  const sid=SESSION.id;let d=null;
+  try{d=await invApi();}catch(e){}finally{INV.busy=false;}
+  if(!SESSION||SESSION.id!==sid||ADMIN_OK||PREVIEW)return;   // account changed while checking → throw the answer away
+  if(INV.cid!==sid){INV.had=false;INV.went=false;}
+  if(d){INV.d=d;INV.cid=sid;INV.at=Date.now();}
   const on=invOn();
-  if(INV.had&&!on&&INV.went){try{toast('Payment received. Thank you!');}catch(e){}}
+  if(INV.had&&!on&&INV.went){try{toast('Payment received. Thank you!');}catch(e){}invLog('paid',{src:'auto'});}
   INV.had=on;if(!on)INV.went=false;
   invRenderBar();
   if(popup&&on)invPopWhenFree(0);
@@ -12958,33 +12962,103 @@ function invRenderBar(){
   const bar=$('inv-bar');if(!bar)return;
   if(!invOn()){document.body.classList.remove('inv-on');bar.innerHTML='';invPopClose();return;}
   const d=INV.d,list=invList(),n=list.length,failed=list.some(function(x){return x.failed;});
-  bar.innerHTML='<div class="inv-ic">'+invCardIc()+'</div><div class="inv-tx" onclick="invPopOpen()"><b>'+esc(invMoney(d.total,d.currency))+(n>1?' due · '+n+' invoices':' invoice due')+'</b>'+(failed?'Your card didn’t go through. Tap to pay.':'Pay securely with Stripe.')+'</div><a class="btn btn-primary" href="'+esc(invLink(list[0]))+'" target="_blank" rel="noopener" onclick="invWent()">Pay now</a>';
+  bar.innerHTML='<div class="inv-ic">'+invCardIc()+'</div><div class="inv-tx" onclick="invPopOpen(\'bar\')"><b>'+esc(invMoney(d.total,d.currency))+(n>1?' due · '+n+' invoices':' invoice due')+'</b>'+(failed?'Your card didn’t go through. Tap to pay.':'Pay securely with Stripe.')+'</div><a class="btn btn-primary" href="'+esc(invLink(list[0]))+'" target="_blank" rel="noopener" onclick="invWent(\''+esc(list[0].id)+'\',\'bar\')">Pay now</a>';
   document.body.classList.add('inv-on');
   const fit=function(){try{document.documentElement.style.setProperty('--invh',bar.offsetHeight+'px');}catch(e){}};fit();requestAnimationFrame(fit);
 }
-function invWent(){INV.went=true;setTimeout(function(){try{invPopClose();}catch(e){}},300);}
+function invLog(ev,extra){try{
+  if(DB.mode==='demo'){(window.__INV_LOG=window.__INV_LOG||[]).push(Object.assign({event:ev},extra||{}));return;}
+  if(!INV_URL||!DB.token||ADMIN_OK||PREVIEW)return;
+  const list=invList(),d=INV.d||{};
+  const headers={'Content-Type':'application/json'};if(SUPABASE_ANON_KEY){headers['apikey']=SUPABASE_ANON_KEY;headers['Authorization']='Bearer '+SUPABASE_ANON_KEY;}
+  fetch(INV_URL,{method:'POST',headers:headers,keepalive:true,body:JSON.stringify(Object.assign({action:'log',token:DB.token,event:ev,total:d.total||0,currency:d.currency||'AUD',app:APP_VERSION,
+    invoices:list.map(function(x){return {id:x.id,number:x.number,amount:x.amount};})},extra||{}))}).catch(function(){});
+}catch(e){}}
+function invWent(id,src){INV.went=true;invLog('pay',{invoice:id||'',src:src||''});setTimeout(function(){try{invPopClose();}catch(e){}},300);}
+function invLater(){invLog('later',{src:'popup'});invPopClose();}
 function invPopWhenFree(tries){
   const busy=($('agr-gate')&&$('agr-gate').classList.contains('open'))||($('onb-wizard')&&$('onb-wizard').classList.contains('open'));
   if(busy){if(tries<200)setTimeout(function(){invPopWhenFree(tries+1);},3000);return;}
-  invPopOpen();
+  invPopOpen('start');
 }
-function invPopOpen(){
+function invPopOpen(src){
   if(!invOn())return;const p=$('inv-pop');if(!p)return;
+  invLog('popup',{src:src||'start'});
   const d=INV.d,list=invList(),n=list.length,first=list[0];
   const rows=list.slice(0,3).map(function(x){
     const st=x.failed?'Card didn’t go through':(x.due?'Due '+invDate(x.due):'Due now');
-    return '<div class="inv-row"><div><b>'+esc(x.what||('Invoice '+(x.number||'')))+'</b><small>'+(x.number?'#'+esc(x.number)+' · ':'')+esc(invMoney(x.amount,x.currency))+' · '+esc(invDate(x.created))+'</small></div>'+(n>1?'<a href="'+esc(invLink(x))+'" target="_blank" rel="noopener" onclick="invWent()">Pay</a>':'<span class="inv-st">'+esc(st)+'</span>')+'</div>';
+    return '<div class="inv-row"><div><b>'+esc(x.what||('Invoice '+(x.number||'')))+'</b><small>'+(x.number?'#'+esc(x.number)+' · ':'')+esc(invMoney(x.amount,x.currency))+' · '+esc(invDate(x.created))+'</small></div>'+(n>1?'<a href="'+esc(invLink(x))+'" target="_blank" rel="noopener" onclick="invWent(\''+esc(x.id)+'\',\'popup-row\')">Pay</a>':'<span class="inv-st">'+esc(st)+'</span>')+'</div>';
   }).join('');
   p.innerHTML='<div class="inv-card"><div class="agr-top"><div class="agr-logo"><div class="brand-logo admin-logo" role="img" aria-label="S2S Fit"></div></div><div><div class="agr-kick">Payment due</div><div class="agr-title" id="inv-title">'+(n>1?'Please pay your invoices':'Please pay your invoice')+'</div></div></div>'+
     '<div class="inv-body"><div class="inv-amt"><small>Amount due</small><b>'+esc(invMoney(d.total,d.currency))+'</b><span>'+esc(d.currency||'AUD')+' · S2S Fit</span></div>'+
     '<div style="margin-bottom:12px">'+rows+'</div>'+
     '<p class="agr-msg muted">Tap <b>Pay now</b> to pay on Stripe’s secure page. You can use a different card there. Your portal stays open either way.</p></div>'+
-    '<div class="agr-foot"><a class="btn btn-primary" href="'+esc(invLink(first))+'" target="_blank" rel="noopener" onclick="invWent()">Pay now · '+esc(invMoney(n>1?first.amount:d.total,d.currency))+'</a><button class="btn btn-ghost" onclick="invPopClose()">Remind me later</button>'+
+    '<div class="agr-foot"><a class="btn btn-primary" href="'+esc(invLink(first))+'" target="_blank" rel="noopener" onclick="invWent(\''+esc(first.id)+'\',\'popup\')">Pay now · '+esc(invMoney(n>1?first.amount:d.total,d.currency))+'</a><button class="btn btn-ghost" onclick="invLater()">Remind me later</button>'+
     '<div class="inv-safe"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg> Secure payment by Stripe</div></div></div>';
   p.classList.add('open');document.body.classList.add('inv-pop-open');
 }
+
+/* ═══════════ OWNER: Payment reminders log — who saw which invoice pop-up, what they tapped, problems ═══════════ */
+const PB_IC='<svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M6.5 15h4"/></svg>';
+let PB={rows:null,tab:'all',days:30,err:'',meta:null,open:null};
+function pbNavBtn(){try{
+  const nav=document.querySelector('.adash-nav');if(!nav)return;let b=$('pb-navbtn');
+  if(!b){b=document.createElement('button');b.id='pb-navbtn';b.className='adash-navbtn master-only';b.type='button';
+    b.title='Payment reminders — which client saw the unpaid-invoice pop-up, what it showed, and what they tapped (owner only)';
+    b.onclick=function(){pbOpen();};const fc=$('fc-navbtn');if(fc&&fc.nextSibling)nav.insertBefore(b,fc.nextSibling);else nav.appendChild(b);}
+  b.innerHTML=PB_IC+' Payment reminders';
+}catch(e){}}
+async function pbApi(action,extra){
+  if(DB.mode==='demo'){await new Promise(r=>setTimeout(r,200));return window.__PB_DEMO||{rows:[],ready:true,since:'2026-12-06T13:30:00Z',testAccounts:[]};}
+  const headers={'Content-Type':'application/json'};if(SUPABASE_ANON_KEY){headers['apikey']=SUPABASE_ANON_KEY;headers['Authorization']='Bearer '+SUPABASE_ANON_KEY;}
+  const res=await fetch(INV_URL,{method:'POST',headers:headers,body:JSON.stringify(Object.assign({action:action,token:DB.token},extra||{}))});
+  let j={};try{j=await res.json();}catch(e){}
+  if(!res.ok||j.error)throw new Error(j.error||('HTTP '+res.status));
+  return j.data||{};
+}
+function pbOpen(){let m=$('pb-board');
+  if(!m){m=document.createElement('div');m.className='overlay';m.id='pb-board';
+    m.innerHTML='<div class="modal" style="max-width:860px"><div class="modal-head"><div class="brand-logo admin-logo" role="img" aria-label="S2S Fit"></div><h2>Payment reminders</h2><span class="sync pb-sub"><span class="small">who saw which invoice pop-up</span></span><style>@media(max-width:600px){.pb-sub{display:none!important}}</style><span class="sp"></span><button class="btn-sm" style="flex:none;margin-right:8px" onclick="pbLoad()">Refresh</button><button class="icon-x" onclick="pbClose()">×</button></div><div class="modal-body" id="pb-host"></div></div>';
+    document.body.appendChild(m);m.addEventListener('click',function(e){if(e.target===m)pbClose();});}
+  m.classList.add('open');pbRender();pbLoad();}
+function pbClose(){const m=$('pb-board');if(m)m.classList.remove('open');}
+async function pbLoad(){PB.err='';pbRender(true);
+  try{const d=await pbApi('log_list',{days:PB.days});PB.rows=d.rows||[];PB.meta=d;}catch(e){PB.err=String(e.message||e);}
+  pbRender();}
+const PB_EV={found:{ic:'🔎',t:'Unpaid invoice found',c:''},popup:{ic:'👁',t:'Saw the pop-up',c:''},pay:{ic:'💳',t:'Tapped Pay now',c:'good'},later:{ic:'⏰',t:'Tapped Remind me later',c:''},paid:{ic:'✅',t:'Paid · bar cleared',c:'good'},error:{ic:'⚠️',t:'Error',c:'bad'},ambiguous:{ic:'⚠️',t:'Email shared by 2+ accounts · nothing shown',c:'bad'}};
+function pbTabRows(){const r=PB.rows||[];
+  if(PB.tab==='seen')return r.filter(x=>x.event==='popup');
+  if(PB.tab==='pay')return r.filter(x=>x.event==='pay'||x.event==='paid');
+  if(PB.tab==='bad')return r.filter(x=>x.event==='error'||x.event==='ambiguous');
+  return r;}
+function pbRender(loading){const h=$('pb-host');if(!h)return;
+  const r=PB.rows||[],meta=PB.meta||{};
+  const cnt=function(f){return r.filter(f).length;};
+  const bad=cnt(x=>x.event==='error'||x.event==='ambiguous');
+  const tabs=[['all','Everything',r.length],['seen','Saw the pop-up',cnt(x=>x.event==='popup')],['pay','Pay now / paid',cnt(x=>x.event==='pay'||x.event==='paid')],['bad','Problems',bad]];
+  let out='<div class="small" style="margin:0 0 10px;color:var(--muted)">'+(meta.ready===false?'<b style="color:var(--red)">Stripe key missing</b> · ':'Stripe connected · ')+'counting invoices created from '+esc(meta.since?new Date(meta.since).toLocaleDateString('en-AU',{timeZone:'Australia/Adelaide',day:'numeric',month:'short',year:'numeric'}):'7 Dec 2026')+(meta.testAccounts&&meta.testAccounts.length?' · test account (older invoices too): '+esc(meta.testAccounts.join(', ')):'')+' · last '+PB.days+' days. Each client only ever sees their own invoices.</div>';
+  out+='<div class="fcb-tabs">'+tabs.map(function(t){return '<button type="button" class="'+(PB.tab===t[0]?'on':'')+'" onclick="PB.tab=\''+t[0]+'\';pbRender()">'+t[1]+' · '+t[2]+'</button>';}).join('')+'</div>';
+  if(PB.err)out+='<div class="empty" style="color:var(--red)">Couldn’t load the log: '+esc(PB.err)+'</div>';
+  else if(loading&&!PB.rows)out+='<div class="empty">Loading…</div>';
+  else{const rows=pbTabRows();
+    if(!rows.length)out+='<div class="empty">'+(PB.tab==='bad'?'✓ No problems logged.':'Nothing logged yet. Rows appear when a client with an unpaid invoice opens the app.')+'</div>';
+    else out+=rows.map(function(x){const m=PB_EV[x.event]||{ic:'•',t:x.event,c:''};const det=x.detail||{};const inv=Array.isArray(x.invoices)?x.invoices:[];
+      const nums=inv.map(i=>i.number?('#'+i.number):'').filter(Boolean);
+      let sub=[];
+      if(x.total)sub.push(invMoney(x.total,x.currency));
+      if(inv.length)sub.push(inv.length+' invoice'+(inv.length>1?'s':''));
+      if(det.src)sub.push({start:'when the app opened',bar:'from the top bar',popup:'from the pop-up','popup-row':'from the pop-up list',auto:'detected on return'}[det.src]||det.src);
+      if(det.invoice){const one=inv.find(i=>i.id===det.invoice);sub.push('invoice '+(one&&one.number?'#'+one.number:det.invoice));}
+      if(det.message)sub.push(det.message);if(det.note)sub.push(det.note);
+      if(det.app)sub.push('app '+det.app);
+      const key=String(x.id),open=PB.open===key;
+      return '<div class="fcb-row'+(m.c==='bad'?' needs':'')+'"><div class="fcb-top"><span class="ovl-av">'+esc(ovlInitials(x.name||'?'))+'</span>'+
+        '<div class="fcb-m"><div class="fcb-n">'+esc(x.name||'(no client)')+' · '+m.ic+' '+esc(m.t)+'</div><div class="fcb-s">'+esc(fcWhen(x.at))+(sub.length?' · '+esc(sub.join(' · ')):'')+'</div></div>'+
+        (nums.length?'<button class="btn-sm" onclick="PB.open=(PB.open===\''+key+'\'?null:\''+key+'\');pbRender()">'+(open?'Hide':'Invoices')+'</button>':'')+'</div>'+
+        (open?'<div class="small" style="margin-top:6px">'+inv.map(i=>esc((i.number?'#'+i.number:i.id)+' · '+invMoney(i.amount,x.currency))).join('<br>')+'</div>':'')+'</div>';}).join('');}
+  h.innerHTML=out;}
 function invPopClose(){const p=$('inv-pop');if(p)p.classList.remove('open');document.body.classList.remove('inv-pop-open');}
-function invReset(){INV={d:null,at:0,busy:false,went:false,had:false};invRenderBar();}
+function invReset(){INV={d:null,at:0,busy:false,went:false,had:false,cid:null};invRenderBar();}
 document.addEventListener('visibilitychange',function(){try{if(document.visibilityState==='visible'&&SESSION&&!ADMIN_OK&&(INV.went||Date.now()-INV.at>5*60*1000))invCheck(false);}catch(e){}});
 window.addEventListener('resize',function(){try{if(document.body.classList.contains('inv-on'))document.documentElement.style.setProperty('--invh',$('inv-bar').offsetHeight+'px');}catch(e){}});
 
@@ -34248,7 +34322,7 @@ async function notifDismissSusp(cid,kind){
   toast('Dismissed ✓');renderNotifications();
 }
 function notifIcon(t){return t==='claim'?'🙋':t==='redeem'?'🎁':t==='msg'?'💬':t==='comment'?'💬':t==='suspend'?'⏸':t==='retain'?'🎉':t==='strategy'?'📞':t==='onboard'?'⏰':t==='prog'?'📈':t==='roadmap'?'🧭':'🔔';}
-function renderNotifications(){try{ovlNavBtn();}catch(e){}try{fcNavBtn();}catch(e){}
+function renderNotifications(){try{ovlNavBtn();}catch(e){}try{fcNavBtn();}catch(e){}try{pbNavBtn();}catch(e){}
   const card=$('notif-card'),host=$('notif-host'),badge=$('notif-count');if(!card||!host)return;
   try{caDeskBtns();}catch(e){}
   const items=notifBuild().filter(n=>!NOTIF_DISMISSED[n.key]);
