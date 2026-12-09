@@ -9380,7 +9380,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05bu';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05bv';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Portal" app only ever shows the client side. Coaches keep full
@@ -9526,7 +9526,7 @@ function errRender(){
       (e.detail?'<div class="err-meta small" style="color:var(--muted)">'+esc(e.detail)+'</div>':'')+
     '</div>').join('');
 }
-function errWhen(at){try{const d=new Date(at),now=new Date(),s=Math.round((now-d)/1000);if(s<60)return'just now';if(s<3600)return Math.floor(s/60)+'m ago';if(s<86400)return Math.floor(s/3600)+'h ago';return fmtDate(String(at).slice(0,10))+' '+String(at).slice(11,16);}catch(e){return String(at).slice(0,16).replace('T',' ');}}
+function errWhen(at){try{const d=new Date(at),now=new Date(),s=Math.round((now-d)/1000);if(s<60)return'just now';if(s<3600)return Math.floor(s/60)+'m ago';if(s<86400)return Math.floor(s/3600)+'h ago';return fmtDate(chatLocalDay(at))+' '+chatMsgTime(at);}catch(e){return String(at).slice(0,16).replace('T',' ');}}
 /* capture uncaught JS errors + rejected promises + boot */
 (function(){
   try{errLoad();}catch(e){}
@@ -29921,7 +29921,10 @@ function chatFileCardHTML(m){
     '<span class="chat-file-meta"><span class="chat-file-name">'+name+'</span><span class="chat-file-sub">'+esc(kind)+sz+'</span></span>'+
     '<span class="chat-file-dl">'+svgIcon('download')+'</span></a>';}
 function chatLinkify(t){return esc(t).replace(/\n/g,'<br>').replace(/(https?:\/\/[^\s<]+)/g,function(u){return '<a href="'+u+'" target="_blank" rel="noopener" class="chat-link">'+u+'</a>';});}
-function chatMsgTime(at){try{const s=String(at);return s.length>=16?s.slice(11,16):esc(fmtDT(at));}catch(e){return '';}}
+function chatParseTs(at){return new Date(String(at||'').replace(' ','T').replace(/([+-]\d\d)$/,'$1:00'));}
+function chatMsgTime(at){try{const d=chatParseTs(at);if(isNaN(d))return '';return d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});}catch(e){return '';}}
+/* 2026-12-09: message timestamps are stored in UTC; group and label them by the viewer's local day/time */
+function chatLocalDay(at){try{const d=chatParseTs(at);if(isNaN(d))return String(at||'').slice(0,10);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}catch(e){return String(at||'').slice(0,10);}}
 function chatReceipt(m,mine){if(!mine||m.group_id)return '';const read=(m.sender==='admin')?!!m.read_by_client:!!m.read_by_admin;return '<span class="chat-rcpt'+(read?' read':'')+'" title="'+(read?'Read':'Sent')+'">'+(read?'✓✓':'✓')+'</span>';}
 /* never show an email as someone's name — a nameless member's sender_name can be their email (server falls back name||email); show a neutral label instead */
 function chatSafeName(n,fb){n=String(n==null?'':n).trim();return (!n||n.indexOf('@')>=0)?(fb||'Member'):n;}
@@ -30331,7 +30334,7 @@ async function renderClientChat(){if(!SESSION)return;CHAT_OPEN=true;
   chatClientBadge();}
 function chatShowListView(){const l=$('chat-list-view'),t=$('chat-thread-view');if(l)l.classList.remove('hidden');if(t)t.classList.add('hidden');document.body.classList.remove('chat-thread-open');}
 function chatShowThreadView(){const l=$('chat-list-view'),t=$('chat-thread-view');if(l)l.classList.add('hidden');if(t)t.classList.remove('hidden');document.body.classList.add('chat-thread-open');}   /* full-screen: hides bottom nav, pins composer */
-function chatWhen(at){try{const d=new Date(at),now=new Date();const s=Math.round((now-d)/1000);if(s<60)return'now';if(s<3600)return Math.floor(s/60)+'m';if(s<86400&&d.getDate()===now.getDate())return String(at).slice(11,16);if(s<172800)return'Yesterday';return fmtDate(String(at).slice(0,10));}catch(e){return'';}}
+function chatWhen(at){try{const d=new Date(at),now=new Date();const s=Math.round((now-d)/1000);if(s<60)return'now';if(s<3600)return Math.floor(s/60)+'m';if(s<86400&&d.getDate()===now.getDate())return chatMsgTime(at);if(s<172800)return'Yesterday';return fmtDate(chatLocalDay(at));}catch(e){return'';}}
 const CHAT_AV_COLORS=['#E8170D','#f2994a','#2d9cdb','#6c75f0','#27ae60','#eb5757','#9b51e0','#00b8a9','#2d9c6a','#d98324'];
 function chatAvColor(s){s=String(s||'?');let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;return CHAT_AV_COLORS[h%CHAT_AV_COLORS.length];}
 function chatAvInit(s){s=String(s||'?').trim().replace(/^Coach\s+/i,'').replace(/\s*[-—].*$/,'');const p=s.split(/\s+/).filter(Boolean);return ((p[0]||'?')[0]+(p[1]?p[1][0]:'')).toUpperCase();}
@@ -30391,13 +30394,13 @@ function chatThreadHTML(msgs,grp,mineFn){
   let html='',lastDay='',lastKey='';
   const keyOf=function(m,mine){const _cn=(m.media&&m.media._coach&&m.media._coach.name)||'';return mine?('me'+(m.sender==='admin'?':'+_cn:'')):((m.sender==='admin')?('admin:'+_cn):((m.sender_id||m.sender_name||m.sender||'them')+''));};
   msgs.forEach(function(m,i){
-    const day=String(m.created_at||'').slice(0,10);
+    const day=chatLocalDay(m.created_at);
     if(day&&day!==lastDay){html+='<div class="chat-day">'+esc(chatDayLabel(day))+'</div>';lastDay=day;lastKey='';}
     const mine=mineFn(m);const key=keyOf(m,mine);
     const prev=msgs[i-1];let cont=false;
     if(prev&&key===lastKey){const dt=(new Date(m.created_at)-new Date(prev.created_at));if(dt>=0&&dt<4*60000)cont=true;}
     const next=msgs[i+1];let endRun=true;
-    if(next){const nmine=mineFn(next);const nday=String(next.created_at||'').slice(0,10);const ndt=(new Date(next.created_at)-new Date(m.created_at));if(keyOf(next,nmine)===key&&nday===day&&ndt>=0&&ndt<4*60000)endRun=false;}
+    if(next){const nmine=mineFn(next);const nday=chatLocalDay(next.created_at);const ndt=(new Date(next.created_at)-new Date(m.created_at));if(keyOf(next,nmine)===key&&nday===day&&ndt>=0&&ndt<4*60000)endRun=false;}
     html+=chatBubble(m,mine,grp,cont,endRun);lastKey=key;
   });
   return html;
@@ -30630,12 +30633,12 @@ function chatRenderSmart(bodyId,msgs,grp,mineFn){
   const append=prevIds.length&&newIds.length>prevIds.length&&b.querySelector('.chat-msg')&&b.dataset.rxsig===rxsig&&prevIds.every(function(id,i){return newIds[i]===id;});
   if(append){
     let add='',lastDay=b._lastDay||'',lastKey=b._lastKey||'';
-    for(let i=prevIds.length;i<msgs.length;i++){const m=msgs[i];const day=String(m.created_at||'').slice(0,10);if(day&&day!==lastDay){add+='<div class="chat-day">'+esc(chatDayLabel(day))+'</div>';lastDay=day;lastKey='';}const mine=mineFn(m);const key=chatGroupKey(m,mine);const prev=msgs[i-1];let cont=false;if(prev&&key===lastKey){const dt=(new Date(m.created_at)-new Date(prev.created_at));if(dt>=0&&dt<4*60000)cont=true;}const next=msgs[i+1];let endRun=true;if(next){const nmine=mineFn(next);const nday=String(next.created_at||'').slice(0,10);const ndt=(new Date(next.created_at)-new Date(m.created_at));if(chatGroupKey(next,nmine)===key&&nday===day&&ndt>=0&&ndt<4*60000)endRun=false;}add+=chatBubble(m,mine,grp,cont,endRun);lastKey=key;}
+    for(let i=prevIds.length;i<msgs.length;i++){const m=msgs[i];const day=chatLocalDay(m.created_at);if(day&&day!==lastDay){add+='<div class="chat-day">'+esc(chatDayLabel(day))+'</div>';lastDay=day;lastKey='';}const mine=mineFn(m);const key=chatGroupKey(m,mine);const prev=msgs[i-1];let cont=false;if(prev&&key===lastKey){const dt=(new Date(m.created_at)-new Date(prev.created_at));if(dt>=0&&dt<4*60000)cont=true;}const next=msgs[i+1];let endRun=true;if(next){const nmine=mineFn(next);const nday=chatLocalDay(next.created_at);const ndt=(new Date(next.created_at)-new Date(m.created_at));if(chatGroupKey(next,nmine)===key&&nday===day&&ndt>=0&&ndt<4*60000)endRun=false;}add+=chatBubble(m,mine,grp,cont,endRun);lastKey=key;}
     const tmp=document.createElement('div');tmp.innerHTML=add;const frag=document.createDocumentFragment();while(tmp.firstChild){const n=tmp.firstChild;if(n.nodeType===1&&n.classList&&n.classList.contains('chat-msg'))n.classList.add('fresh');frag.appendChild(n);}b.appendChild(frag);
     b._lastDay=lastDay;b._lastKey=lastKey;
   } else {
     b.innerHTML=chatPinBarHTML()+chatThreadHTML(msgs,grp,mineFn);
-    if(msgs.length){const lm=msgs[msgs.length-1];b._lastDay=String(lm.created_at||'').slice(0,10);b._lastKey=chatGroupKey(lm,mineFn(lm));}
+    if(msgs.length){const lm=msgs[msgs.length-1];b._lastDay=chatLocalDay(lm.created_at);b._lastKey=chatGroupKey(lm,mineFn(lm));}
   }
   b._mids=newIds;b.dataset.sig=sig;b.dataset.rxsig=rxsig;
   if(nearBottom){b.scrollTop=b.scrollHeight;if(bodyId==='chat-body'){const sd=$('chat-scrolldown');if(sd)sd.classList.add('hidden');}}
