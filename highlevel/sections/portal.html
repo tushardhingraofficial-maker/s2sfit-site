@@ -6268,6 +6268,29 @@ select.wk2-in.ovl-sg.empty{color:var(--text)}
 #tk-client-host .card{margin-bottom:12px}
 #task-settings .card{margin:8px 0 0}
 </style>
+<style id="tut-css">
+/* bp · tutorial videos */
+.tut-wrap{display:flex;justify-content:center;background:#0E1114;border-radius:12px;overflow:hidden}
+.tut-vid{display:block;height:min(58vh,600px);max-width:100%;aspect-ratio:9/16;background:#0E1114}
+.tut-card .tut-vid{height:min(46vh,460px)}
+.tut-bar{height:6px;border-radius:3px;background:#E2E6EB;margin:10px 0 6px;overflow:hidden}
+.tut-bar i{display:block;height:100%;width:0;background:#E8170D;border-radius:3px;transition:width .3s}
+.tut-meta{font-size:12.5px;color:var(--muted);min-height:18px}
+.tut-meta b{color:var(--good)}
+.tut-card{border:2px solid #E8170D}
+.tut-card .card-body{padding:14px}
+.tut-h{display:flex;align-items:flex-start;gap:10px;margin-bottom:10px}
+.tut-h b{display:block;font-size:16px;line-height:1.25}
+.tut-h span{display:block;font-size:13px;color:var(--muted);margin-top:3px;line-height:1.4}
+.tut-h .tut-tag{display:inline-block;flex:none;background:#E8170D;color:#fff;font:800 11px Barlow,sans-serif;letter-spacing:.06em;text-transform:uppercase;border-radius:6px;padding:4px 7px;margin-top:2px;line-height:1.2}
+.tut-err{margin-top:10px;padding:10px 12px;border-radius:10px;background:#fff4e0;color:#8a4b00;font-size:13px;line-height:1.45}
+.tut-err .btn-sm{margin:8px 8px 0 0}
+.ed-tut-row{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:4px 14px;align-items:center;padding:10px 0;border-bottom:1px solid var(--border)}
+.ed-tut-row:last-child{border-bottom:0}
+.ed-tut-row .tut-bar{margin:0}
+.ed-tut-st{font-size:12.5px;color:var(--muted);grid-column:1/-1}
+.ed-tut-st b.ok{color:var(--good)}.ed-tut-st b.part{color:#b45309}
+</style>
 </head>
 <body>
 <style>.hd-ic{width:20px;height:20px;flex:none;display:inline-block;vertical-align:-3px;margin-right:4px;color:inherit}
@@ -8744,7 +8767,7 @@ textarea.annb-in{min-height:58px;resize:vertical}
     <div class="onb-wiz-foot">
       <button class="btn-sm" id="onb-wiz-back" onclick="onbWizBack()">← Back</button>
       <span style="flex:1"></span>
-      <button class="btn-sm" onclick="onbWizSkip()" title="You can fill this in later from your profile">Skip</button>
+      <button class="btn-sm" id="onb-wiz-skip" onclick="onbWizSkip()" title="You can fill this in later from your profile">Skip</button>
       <button class="btn btn-primary" id="onb-wiz-next" onclick="onbWizNext()">Next</button>
     </div>
   </div>
@@ -9227,7 +9250,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05bo';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05bp';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Portal" app only ever shows the client side. Coaches keep full
@@ -13201,6 +13224,105 @@ const PARQ_QS=[
 ];
 function onbParqSet(i,v){ONB_WIZ.parq=ONB_WIZ.parq||[];ONB_WIZ.parq[i]=v;const wrap=document.querySelectorAll('#onb-wiz-body .parq-q')[i];if(wrap){const y=wrap.querySelector('.parq-btn.yes'),n=wrap.querySelector('.parq-btn.no');if(y)y.classList.toggle('on',v==='yes');if(n)n.classList.toggle('on',v==='no');}const w=$('onb-parq-warn');if(w)w.style.display=(ONB_WIZ.parq||[]).some(x=>x==='yes')?'':'none';}
 function pfNum(v){if(v==null)return '';const m=String(v).match(/[\d.]+/);return m?m[0]:'';}
+/* ═══ bp · Tutorial videos ═══
+   welcome  = shown first in the new-client set-up; must be watched to the end (no skipping ahead) before the form.
+   progress = card at the top of Progress until watched; then it goes away. Both replay in Settings → How to use.
+   Watch data: plan.milestones.videos[key] = {seen:'0101…' (2-second blocks), max, dur, pct, done, doneAt, firstAt, lastAt}. */
+const TUT_BASE='https://s2sfit-sections.netlify.app/sections/videos/';
+const TUT_VIDS={
+  welcome:{t:'Welcome set-up & tracking your progress',s:'Watch this first. It shows you how to fill in your set-up and how to track every number in the app.',src:TUT_BASE+'welcome-guide-v1.mp4',poster:TUT_BASE+'welcome-guide-v1.jpg',dur:402},
+  progress:{t:'How to track your progress',s:'Weight, measurements, body composition, photos, performance and health: how to log each one.',src:TUT_BASE+'progress-guide-v1.mp4',poster:TUT_BASE+'progress-guide-v1.jpg',dur:331}};
+const TUT_LIVE={};
+function tutMs(){return (typeof PLAN!=='undefined'&&PLAN&&PLAN.milestones)||{};}
+function tutState(k,ms){return ((ms||tutMs()).videos||{})[k]||{};}
+function tutDone(k,ms){return !!tutState(k,ms).done;}
+function tutCanSave(){return typeof SESSION!=='undefined'&&SESSION&&SESSION.id&&!(typeof PREVIEW!=='undefined'&&PREVIEW)&&!(typeof ADMIN_OK!=='undefined'&&ADMIN_OK);}
+function tutLocalKey(k){return 's2s_tut_'+((typeof SESSION!=='undefined'&&SESSION&&SESSION.id)||'')+'_'+k;}
+function tutPctOf(seen){if(!seen||!seen.length)return 0;let c=0;for(let i=0;i<seen.length;i++)if(seen[i]==='1'||seen[i]===1)c++;return Math.round(c*100/seen.length);}
+function tutFmtMin(s){s=Math.round(s||0);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
+function tutPauseAll(except){try{document.querySelectorAll('video.tut-vid').forEach(v=>{if(v!==except&&!v.paused)v.pause();});}catch(e){}}
+function tutPlayerHTML(k,id){const V=TUT_VIDS[k];
+  return '<div class="tut-wrap"><video id="'+id+'" class="tut-vid" playsinline preload="metadata" controls controlsList="nodownload" disablepictureinpicture poster="'+V.poster+'" src="'+V.src+'"></video></div><div class="tut-bar"><i id="'+id+'-bar"></i></div><div class="tut-meta" id="'+id+'-meta"></div><div id="'+id+'-err"></div>';}
+async function tutSave(k,force){const L=TUT_LIVE[k];if(!L)return;
+  const v0=tutState(k);const v=Object.assign({},v0);const now=new Date().toISOString();
+  v.seen=L.seen.join('');v.max=Math.round(L.max);v.dur=Math.round(L.dur);v.pct=L.done?100:tutPctOf(L.seen);if(L.done&&!v.done){v.done=true;v.doneAt=now;}
+  if(!v.firstAt)v.firstAt=now;v.lastAt=now;
+  try{localStorage.setItem(tutLocalKey(k),JSON.stringify(v));}catch(e){}
+  if(!tutCanSave())return;
+  const changed=force||v.pct!==v0.pct||!!v.done!==!!v0.done||!v0.firstAt;if(!changed)return;
+  try{PLAN.milestones=PLAN.milestones||{goals:[]};PLAN.milestones.videos=PLAN.milestones.videos||{};PLAN.milestones.videos[k]=v;await DB.saveMilestones(SESSION.id,PLAN.milestones);}catch(e){}}
+/* gate:true = no skipping ahead past the furthest point watched (the welcome video) */
+function tutBind(id,k,opt){opt=opt||{};const el=$(id);if(!el||el._tut)return;el._tut=1;
+  const sv=tutState(k);let loc={};try{loc=JSON.parse(localStorage.getItem(tutLocalKey(k))||'{}')||{};}catch(e){}
+  const best=(String(loc.seen||'').split('').filter(x=>x==='1').length>String(sv.seen||'').split('').filter(x=>x==='1').length)?loc:sv;
+  const mk=(dur)=>{const nb=Math.max(1,Math.ceil(dur/2));const s=String(best.seen||'').split('').slice(0,nb);while(s.length<nb)s.push('0');return s;};
+  const L=TUT_LIVE[k]={dur:best.dur||sv.dur||TUT_VIDS[k].dur,max:Math.max(sv.max||0,loc.max||0),done:!!(sv.done||loc.done),lastT:null};L.seen=mk(L.dur);
+  L.step=Math.floor(tutPctOf(L.seen)/10);
+  const paint=()=>{const p=L.done?100:tutPctOf(L.seen);const b=$(id+'-bar');if(b)b.style.width=p+'%';
+    const m=$(id+'-meta');if(m)m.innerHTML=L.done?'<b>✓ Watched</b>'+(opt.gate?' · tap <b>Continue</b> below':''):
+      (opt.gate?(p?'You’ve watched '+p+'%. Watch to the end to continue.':'Watch to the end to continue ('+tutFmtMin(L.dur)+').'):(p?'You’ve watched '+p+'% · it carries on where you stopped':tutFmtMin(L.dur)+' min'));
+    if(opt.onPaint)opt.onPaint(L);};
+  el.addEventListener('loadedmetadata',()=>{if(el.duration&&isFinite(el.duration)&&Math.abs(el.duration-L.dur)>1){L.dur=el.duration;L.seen=mk(L.dur);}
+    if(!L.done&&L.max>5&&L.max<L.dur-3){try{el.currentTime=L.max;}catch(e){}}L.lastT=el.currentTime;paint();});
+  el.addEventListener('play',()=>{tutPauseAll(el);L.lastT=el.currentTime;});
+  el.addEventListener('timeupdate',()=>{const t=el.currentTime;
+    const lim=1.2+0.5*(el.playbackRate||1);if(!el.seeking&&L.lastT!=null&&t>=L.lastT&&t-L.lastT<lim){for(let b=Math.floor(L.lastT/2);b<=Math.floor(t/2)&&b<L.seen.length;b++)L.seen[b]='1';if(t>L.max&&t<=L.max+lim+1)L.max=t;}
+    L.lastT=t;const p=tutPctOf(L.seen);if(!L.done&&p>=98){L.done=true;tutSave(k,true);if(opt.onDone)opt.onDone(L);}
+    const st=Math.floor(p/10);if(st>L.step){L.step=st;tutSave(k);}paint();});
+  el.addEventListener('seeking',()=>{if(opt.gate&&!L.done&&el.currentTime>L.max+1.5){el.currentTime=L.max;toast('Please watch to the end. Skipping ahead is off for this video.');}});
+  el.addEventListener('seeked',()=>{L.lastT=el.currentTime;});
+  el.addEventListener('ended',()=>{const p=tutPctOf(L.seen);if(!L.done&&(opt.gate||p>=90)){L.done=true;L.max=L.dur;}paint();tutSave(k,true);if(L.done&&opt.onDone)opt.onDone(L);});
+  el.addEventListener('pause',()=>{tutSave(k);});
+  el.addEventListener('error',()=>{const h=$(id+'-err');if(h&&opt.onError)h.innerHTML=opt.onError();});
+  paint();}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){tutPauseAll();Object.keys(TUT_LIVE).forEach(k=>{try{tutSave(k);}catch(e){}});}});
+
+/* ── onboarding: the welcome video comes first ── */
+let ONB_WIZ_VID=false,ONB_VID_ERR=0;
+function onbWizVidRender(){
+  const V=TUT_VIDS.welcome;
+  $('onb-wiz-dots').innerHTML='';
+  $('onb-wiz-body').innerHTML='<div class="onb-wiz-h">'+eicon('play')+' Before you start: watch this</div><p class="small" style="color:var(--muted);margin:0 0 10px">'+esc(V.s)+' Then the set-up form opens.</p>'+tutPlayerHTML('welcome','onb-tut-v');
+  const bk=$('onb-wiz-back');if(bk)bk.style.visibility='hidden';const sk=$('onb-wiz-skip');if(sk)sk.style.display='none';
+  const nx=$('onb-wiz-next');if(nx){nx.textContent='Continue to set-up →';nx.disabled=!tutDone('welcome');}
+  tutBind('onb-tut-v','welcome',{gate:true,onPaint:L=>{const b=$('onb-wiz-next');if(b)b.disabled=!(L.done||ONB_VID_ERR>=2);},
+    onError:()=>{ONB_VID_ERR++;const b=$('onb-wiz-next');if(b&&ONB_VID_ERR>=2)b.disabled=false;
+      return '<div class="tut-err">The video didn’t load. Check your internet and tap <b>Try again</b>.'+(ONB_VID_ERR>=2?' If it still won’t play, tap <b>Continue to set-up</b>. You can watch it later in Settings → How to use.':'')+'<br><button class="btn-sm" onclick="onbWizVidRetry()">Try again</button></div>';}});
+}
+function onbWizVidRetry(){const v=$('onb-tut-v');if(v){try{v.load();}catch(e){}}const h=$('onb-tut-v-err');if(h)h.innerHTML='';}
+function onbWizVidNext(){const L=TUT_LIVE.welcome;if(!(tutDone('welcome')||(L&&L.done)||ONB_VID_ERR>=2)){toast('Please watch the video to the end first');return;}
+  tutPauseAll();ONB_WIZ_VID=false;ONB_WIZ_STEP=0;onbWizRender();}
+
+/* ── Progress: card on top until the progress video is watched ── */
+let TUT_PROG_EL=null;
+function tutProgRender(){const view=$('overview-host');if(!view)return;let h=TUT_PROG_EL;
+  if(tutDone('progress')||(typeof ADMIN_OK!=='undefined'&&ADMIN_OK&&!(typeof PREVIEW!=='undefined'&&PREVIEW))){if(h)h.remove();TUT_PROG_EL=null;return;}
+  if(!h){h=TUT_PROG_EL=document.createElement('div');h.id='tut-prog-host';}
+  if(view.firstChild!==h)view.insertBefore(h,view.firstChild);
+  if(h._bound)return;h._bound=1;const V=TUT_VIDS.progress;
+  h.innerHTML='<div class="card tut-card" style="margin:14px auto"><div class="card-body"><div class="tut-h"><span class="tut-tag">Watch</span><div><b>'+esc(V.t)+'</b><span>'+esc(V.s)+' Once you’ve watched it, this card goes away. It stays in Settings → How to use.</span></div></div>'+tutPlayerHTML('progress','tut-prog-v')+'</div></div>';
+  tutBind('tut-prog-v','progress',{onDone:()=>{const m=$('tut-prog-v-meta');if(m)m.innerHTML='<b>✓ Watched.</b> You can watch it again any time in Settings → How to use.';
+      setTimeout(()=>{if(tutDone('progress')){const x=$('tut-prog-host');if(x)x.remove();TUT_PROG_EL=null;}},6000);},
+    onError:()=>'<div class="tut-err">The video didn’t load. Check your internet and open Progress again.</div>'});}
+
+/* ── Settings → How to use: both videos at the top ── */
+function tutHelpHTML(){return '<div class="help-grp">Video guides</div>'+['welcome','progress'].map(k=>{const V=TUT_VIDS[k];const st=tutState(k);
+  return '<details class="help-item" ontoggle="tutHelpToggle(this,\''+k+'\')"><summary><span class="help-ic">'+eicon('play')+'</span> <b>'+esc(V.t)+'</b>'+(st.done?' <span class="small" style="color:var(--good)">✓ watched</span>':'')+'</summary><div class="tut-help-body" data-k="'+k+'"></div></details>';}).join('');}
+function tutHelpToggle(d,k){const b=d.querySelector('.tut-help-body');if(!b)return;
+  if(!d.open){const v=b.querySelector('video');if(v&&!v.paused)v.pause();return;}
+  if(b._bound)return;b._bound=1;b.innerHTML='<p class="small" style="color:var(--muted);margin:6px 0 10px">'+esc(TUT_VIDS[k].s)+'</p>'+tutPlayerHTML(k,'tut-help-'+k);
+  tutBind('tut-help-'+k,k,{onError:()=>'<div class="tut-err">The video didn’t load. Check your internet and try again.</div>'});}
+
+/* ── coach: client profile card ── */
+function edTutRender(){const anchor=$('ed-onb-stages');if(!anchor)return;const card0=anchor.closest('.card');if(!card0)return;
+  let c=$('ed-tut-card');if(!c){c=document.createElement('div');c.id='ed-tut-card';c.className='card';c.setAttribute('data-edtab','client');card0.parentNode.insertBefore(c,card0.nextSibling);}
+  c.style.display=card0.style.display;
+  const ms=(typeof edPlan!=='undefined'&&edPlan&&edPlan.milestones)||{};
+  const rows=['welcome','progress'].map(k=>{const V=TUT_VIDS[k];const v=tutState(k,ms);const p=v.done?100:(v.pct!=null?v.pct:tutPctOf(v.seen));
+    const st=v.done?'<b class="ok">✓ Finished</b> '+(v.doneAt?fmtDate(String(v.doneAt).slice(0,10)):''):(p?'<b class="part">'+p+'% watched · not finished</b>':'Not started');
+    const last=v.lastAt&&!v.done?' · last watched '+fmtDate(String(v.lastAt).slice(0,10)):'';
+    return '<div class="ed-tut-row"><b style="min-width:0">'+esc(V.t)+'</b><div class="tut-bar"><i style="width:'+p+'%"></i></div><div class="ed-tut-st">'+st+last+(k==='welcome'?' · must be watched before the set-up form':' · shown on top of Progress until watched')+'</div></div>';}).join('');
+  c.innerHTML='<div class="card-head"><span class="step-no">'+eicon('play')+'</span><h2>Tutorial videos</h2><span class="sp"></span><span class="small">how much this client has watched</span></div><div class="card-body" style="padding-top:4px">'+rows+'</div>';}
 function onbWizStart(){
   const o=$('onb-wizard');if(!o||o.classList.contains('open'))return;
   const pf=(PLAN&&PLAN.profile)||{},lp=(PLAN&&PLAN.milestones&&PLAN.milestones.leadProfile)||{};
@@ -13209,17 +13331,19 @@ function onbWizStart(){
     height:pfNum(pf.height),sex:pf.sex||lp.gender||'',age:pf.age||lp.age||'',diet:pf.diet||'',
     level:pf.trainingLevel||lp.experience||'',activity:pf.activity||'',bodyFat:pfNum(pf.bodyFat),bodyType:pf.bodyType||'',waist:'',hips:'',note:'',
     parq:(((PLAN&&PLAN.milestones&&PLAN.milestones.parq&&PLAN.milestones.parq.answers)||[]).slice())};
-  ONB_WIZ_STEP=0;
+  ONB_WIZ_STEP=0;ONB_WIZ_VID=!tutDone('welcome');ONB_VID_ERR=0;
   const fn=((SESSION&&(SESSION.name||''))||'').trim().split(' ')[0]||'there';
   $('onb-wiz-title').textContent='Welcome, '+fn+'! ';
   $('onb-wiz-sub').innerHTML='Your fitness strategy call with Tushar is done <b style="color:var(--good)">✓</b> — let’s set up your profile so your plan fits you.';
   o.classList.add('open');document.body.classList.add('onb-wiz-open');
   onbWizRender();
 }
-function onbWizClose(){const o=$('onb-wizard');if(o)o.classList.remove('open');document.body.classList.remove('onb-wiz-open');if(!ADMIN_OK&&agrNeeded()){agrOpen(function(){try{pushMaybePrompt();}catch(e){}try{maybeFullTour();}catch(e){}});return;}if(!ADMIN_OK){setTimeout(function(){try{pushMaybePrompt();}catch(e){}},600);setTimeout(function(){try{igNudgeMaybe();}catch(e){}},2600);try{maybeFullTour();}catch(e){}}}   // new clients get the reminders nudge + tour offer only AFTER finishing onboarding (not over the wizard)
+function onbWizClose(){tutPauseAll();const o=$('onb-wizard');if(o)o.classList.remove('open');document.body.classList.remove('onb-wiz-open');if(!ADMIN_OK&&agrNeeded()){agrOpen(function(){try{pushMaybePrompt();}catch(e){}try{maybeFullTour();}catch(e){}});return;}if(!ADMIN_OK){setTimeout(function(){try{pushMaybePrompt();}catch(e){}},600);setTimeout(function(){try{igNudgeMaybe();}catch(e){}},2600);try{maybeFullTour();}catch(e){}}}   // new clients get the reminders nudge + tour offer only AFTER finishing onboarding (not over the wizard)
 function onbWizCapture(){const g=id=>{const e=$('onbw-'+id);return e?e.value:undefined;};
   ['goal','goalWeight','weight','height','sex','age','diet','level','activity','bodyFat','bodyType','waist','hips','note'].forEach(k=>{const v=g(k);if(v!==undefined)ONB_WIZ[k]=v;});}
 function onbWizRender(){
+  if(ONB_WIZ_VID){onbWizVidRender();return;}
+  {const sk=$('onb-wiz-skip');if(sk)sk.style.display='';}
   const n=5;if(ONB_WIZ_STEP<0)ONB_WIZ_STEP=0;if(ONB_WIZ_STEP>n-1)ONB_WIZ_STEP=n-1;
   $('onb-wiz-dots').innerHTML=Array.from({length:n}).map((_,i)=>'<span class="onb-dot'+(i===ONB_WIZ_STEP?' on':(i<ONB_WIZ_STEP?' done':''))+'"></span>').join('');
   const opt=(arr,val)=>'<option value="">—</option>'+arr.map(a=>'<option'+(a===val?' selected':'')+'>'+esc(a)+'</option>').join('');
@@ -13258,7 +13382,7 @@ function onbWizRender(){
   const bk=$('onb-wiz-back');if(bk)bk.style.visibility=ONB_WIZ_STEP===0?'hidden':'';
   const nx=$('onb-wiz-next');if(nx){nx.disabled=false;nx.textContent=ONB_WIZ_STEP===n-1?'Finish setup':'Next →';}
 }
-function onbWizNext(){onbWizCapture();if(ONB_WIZ_STEP>=4){onbWizFinish();return;}ONB_WIZ_STEP++;onbWizRender();}
+function onbWizNext(){if(ONB_WIZ_VID){onbWizVidNext();return;}onbWizCapture();if(ONB_WIZ_STEP>=4){onbWizFinish();return;}ONB_WIZ_STEP++;onbWizRender();}
 function onbWizBack(){onbWizCapture();if(ONB_WIZ_STEP>0){ONB_WIZ_STEP--;onbWizRender();}}
 async function onbWizSkip(){try{PLAN.milestones=PLAN.milestones||{goals:[]};PLAN.milestones.onboardDone=true;PLAN.milestones.onboardPending=false;await DB.saveMilestones(SESSION.id,PLAN.milestones);}catch(e){}onbWizClose();try{setSection('home');}catch(e){}}
 async function onbWizFinish(){
@@ -14168,7 +14292,7 @@ function shellSaveSoon(hostId,base){setTimeout(function(){try{shellSave(hostId,b
 /* Paint-on-first-visit + schedule a save of the settled render. Call right after showViewOnly(). */
 function shellEnter(hostId,base){try{if(!SHELL_SEEN.has(base))shellPaint(hostId,base);SHELL_SEEN.add(base);shellMark(hostId,base);shellSaveSoon(hostId,base);}catch(e){}}
 
-function setSection(sec){
+function setSection(sec){try{tutPauseAll();}catch(e){}
   if(sec!=='cardio'){try{CX_FROM=null;}catch(e){}}
   // A section that's turned off for this client is not shown at all — send them to the first live one.
   if(!sectionLive(sec)){sec=firstLiveSection();}
@@ -27150,14 +27274,14 @@ function guideGotIt(){closeGuide();}
 function guideDisableAll(){setGuidesOff(true);closeGuide();toast('Tips turned off. The guide is always in Settings, under How to use.');}
 /* ---- the full guide (More, then Settings, then How to use) ---- */
 function openHelp(){guideCss();renderHelpList();$('help-modal').classList.add('open');}
-function closeHelp(){$('help-modal').classList.remove('open');}
+function closeHelp(){tutPauseAll();$('help-modal').classList.remove('open');}
 function helpReplayAll(){try{localStorage.removeItem('s2s_guides_seen');}catch(e){}setGuidesOff(false);}
 function renderHelpList(){
   const m=$('help-modal');const body=m&&m.querySelector('.modal-body');if(!body)return;
   const h2=m.querySelector('.modal-head h2');if(h2&&!h2.dataset.zf){h2.dataset.zf='1';const t=[...h2.childNodes].find(n=>n.nodeType===3);if(t)t.textContent='How to use the app';}
   const live=GUIDES.filter(guideLive);const groups=[];live.forEach(g=>{if(groups.indexOf(g.group)<0)groups.push(g.group);});
   body.innerHTML='<p class="small" style="margin-bottom:12px;line-height:1.5">Every screen in the app, in the order of the bottom bar. Tap a heading to open it. New here? Start with the 1-minute quick start.</p>'+
-    '<div class="help-top"><button class="btn btn-primary" onclick="closeHelp();qsOpen()">'+eicon('play')+' Quick start (1 minute)</button></div>'+
+    '<div class="help-top"><button class="btn btn-primary" onclick="closeHelp();qsOpen()">'+eicon('play')+' Quick start (1 minute)</button></div>'+tutHelpHTML()+
     groups.map(gr=>'<div class="help-grp">'+esc(gr)+'</div>'+live.filter(g=>g.group===gr).map(g=>
       '<details class="help-item" ontoggle="if(this.open)guideLoadPics(this)"><summary><span class="help-ic">'+emoIc(g.icon)+'</span> <b>'+esc(g.title)+'</b></summary><div>'+guideBodyHTML(g)+
       '<button class="btn-sm solid" style="margin-top:10px" onclick="helpGo(\''+g.key+'\')">Open this screen</button></div></details>').join('')).join('');
@@ -27329,7 +27453,7 @@ function onbStepperHTML(ob,ctx){
         return '<div class="onb-pt'+(done?' done':'')+'"><button type="button" class="onb-pt-chk" onclick="onbTogglePoint(\''+ctx+'\',\''+x.id+'\','+pi+')" aria-label="toggle"><span class="onb-pt-box">'+(done?'✓':'')+'</span><span class="onb-pt-t">'+esc(pt)+'</span></button><button type="button" class="onb-pt-task" onclick="onbPointToTask(\''+x.id+'\','+pi+')" title="Add this to the client’s tasks in their portal">＋ task</button></div>';
       }).join('')+'</div>'):'')+
       '</div>';}).join('')+'</div>';}
-function edRenderOnbStages(){const host=$('ed-onb-stages');if(!host)return;const ob=(edPlan&&edPlan.onboarding)||{};const sm=onbSummary(ob);
+function edRenderOnbStages(){try{edTutRender();}catch(e){}const host=$('ed-onb-stages');if(!host)return;const ob=(edPlan&&edPlan.onboarding)||{};const sm=onbSummary(ob);
   const b=$('ed-onb-badge');
   if(b){b.className='pill '+(sm.complete?'good':'muted');b.style.cssText=sm.complete?'':'background:color-mix(in srgb,var(--gold,#f5c842) 20%,transparent);color:var(--text)';
     b.textContent=sm.complete?'Onboarded ✓':('Stage '+(sm.curIdx+1)+' of '+sm.total+' · '+sm.cur.t);}
@@ -30048,6 +30172,7 @@ let GM_BRANCH='overview';
 function customData(){return (PLAN&&PLAN.milestones&&PLAN.milestones.custom)||{enabled:false,stages:[],challenges:[],logs:[]};}
 function gmFillTabIcons(){try{document.querySelectorAll('#gm-switch .gm-ic[data-gmic]').forEach(function(s){if(!s.firstChild)s.innerHTML=svgIcon(s.dataset.gmic);});}catch(e){}}
 function gmSetup(){
+  try{tutProgRender();}catch(e){}
   const cust=customData();
   const sw=$('gm-switch');
   const hasCustom=!!cust.enabled;
@@ -30147,7 +30272,8 @@ function renderProgressList(host,mcB){
   try{gmSyncHeight();}catch(e){}
   try{DB.listWorkoutLogs(SESSION.id).then(function(logs){const mo=todayISO().slice(0,7);const n=(logs||[]).filter(function(w){return String(w.date||'').slice(0,7)===mo;}).length;const el=$('pg-perf-val');if(el)el.textContent=n?(n+' this month'):'View lifts';}).catch(function(){const el=$('pg-perf-val');if(el)el.textContent='View lifts';});}catch(e){}
 }
-function renderOverviewProgress(){
+function renderOverviewProgress(){try{renderOverviewProgress0();}finally{try{tutProgRender();}catch(e){}}}
+function renderOverviewProgress0(){
   const host=$('overview-host');if(!host)return;
   const mcB=(typeof mcClientBannerHTML==='function')?mcClientBannerHTML():'';   // course + phase banner — shows ONLY here, inside the Progress → Overview panel
   try{renderProgressList(host,mcB);return;}catch(e){}   // engaging metric list (Option 3); falls through to the legacy rich overview on error
