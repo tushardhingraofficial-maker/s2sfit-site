@@ -337,6 +337,13 @@ button{font-family:inherit}
 #heatBlock{position:fixed;inset:0;z-index:9998;cursor:default}
 #heatCv{position:absolute;left:0;top:0;z-index:9999;pointer-events:none}
 .heatmode .demo-tag,.heatmode #sndTip{display:none!important}
+
+/* 9 Dec: Q1 "Future you": a short plain line under each answer, and an odd last tile spans the row */
+.opts.tiles .opt .olab{display:flex;flex-direction:column;gap:3px}
+.opt .ohint{display:block;font-size:12.5px;font-weight:500;line-height:1.25;color:#7b7e85}
+.opts.tiles .opt:last-child:nth-child(odd){grid-column:1/-1;flex-direction:row;align-items:center;min-height:0;gap:12px}
+.opts.tiles .opt:last-child:nth-child(odd) .key{top:50%;margin-top:-13px}
+@media (max-width:600px){body.fit2 .opt .ohint{font-size:12px}body.fit3 .opt .ohint{display:none}}
 </style>
 </head>
 <body>
@@ -384,17 +391,18 @@ var DEFAULT_FORM={
   vsl:'https://s2sfit.com/strategy-call-page',
   voucher:{heading:'Your $500 S2S Fit voucher'},
   screens:[
-    {id:'goal', type:'single', q:"What's your #1 goal right now?", options:[
-      {label:"Lose body fat", next:'fat_amount'},{label:"Build muscle & strength", next:'muscle_block'},
-      {label:"Get fitter & healthier", next:'training_now'},{label:"Train for a sport or event", next:'training_now'}]},
+    {id:'goal', type:'single', q:"16 weeks from now, what would you love to see?", sub:"Pick the one that made you smile.", options:[
+      {label:"Slimmer & lighter", next:'fat_amount'},{label:"Toned & defined", next:'muscle_block'},
+      {label:"Stronger & fitter", next:'muscle_block'},{label:"More energy", next:'training_now'},
+      {label:"Ready for a big day", next:'training_now'}]},
     {id:'fat_amount', type:'single', q:"Roughly how much would you love to lose?", next:'training_now', options:[
-      {label:"Up to 5 kg"},{label:"5–15 kg"},{label:"15 kg or more"},{label:"Not sure — just leaner"}]},
-    {id:'muscle_block', type:'single', q:"What's held your gains back so far?", next:'training_now', options:[
-      {label:"No clear program"},{label:"Nutrition / not eating enough"},{label:"Consistency"},{label:"Plateaued on my own"}]},
-    {id:'training_now', type:'single', q:"Where are you with training today?", options:[
-      {label:"Brand new to it"},{label:"Train on and off"},{label:"Train regularly but stuck"}]},
+      {label:"Up to 5 kg"},{label:"5–15 kg"},{label:"15 kg or more"},{label:"Not sure — I just want to look slimmer"}]},
+    {id:'muscle_block', type:'single', q:"What's stopped you seeing results so far?", next:'training_now', options:[
+      {label:"No proper plan to follow"},{label:"Not eating the right things"},{label:"Hard to stick with it"},{label:"Stopped seeing changes"}]},
+    {id:'training_now', type:'single', q:"How much exercise do you do right now?", options:[
+      {label:"Hardly any — starting fresh"},{label:"On and off"},{label:"Most weeks, but not seeing changes"}]},
     {id:'obstacle', type:'multi', q:"What's getting in the way most?", sub:"Pick all that apply.", options:[
-      {label:"Time"},{label:"Motivation / accountability"},{label:"Don't know what to do"},{label:"Injury or pain"},{label:"Nutrition"}]},
+      {label:"Busy schedule"},{label:"Staying motivated"},{label:"Not sure what to do"},{label:"Sore back, joints or an injury"},{label:"Eating habits"}]},
     {id:'timeline', type:'single', q:"How soon do you want to start?", options:[
       {label:"I'm ready now"},{label:"Within the next month"},{label:"Just exploring for now"}]},
     {id:'contact', type:'contact', q:"Last step — where should your coach reach you?",
@@ -431,30 +439,31 @@ function svg(name,size){return '<svg viewBox="0 0 24 24" width="'+(size||20)+'" 
 /* ---------------- visuals per question (by screen id + answer). Unknown questions get a generic treatment ---------------- */
 var VIS={
   goal:{row:'Goal',ic:'target',tiles:true,opts:{
-    "Lose body fat":{ic:'flame',val:'Lose body fat',fx:'Fat-loss track',react:'Fat loss — locked in.',sub:"It's what we do best. Let's size it up."},
-    "Build muscle & strength":{ic:'dumbbell',val:'Build muscle & strength',fx:'Strength track',react:'Strength track — locked in.',sub:"Let's find what's been holding you back."},
-    "Get fitter & healthier":{ic:'heart',val:'Fitter & healthier',fx:'Health track',react:'Health track — locked in.',sub:'More energy, better health. Let’s build it.'},
-    "Train for a sport or event":{ic:'trophy',val:'Sport or event',fx:'Performance track',react:'Performance track — locked in.',sub:"Game on. We'll build towards your event."}}},
+    "Slimmer & lighter":{ic:'flame',hint:'Lose weight, drop a size',val:'Slimmer & lighter',fx:'Slim-down plan',react:'Slimmer & lighter — locked in.',sub:"It's what we do best. Let's size it up."},
+    "Toned & defined":{ic:'spark',hint:'Firm up, lose the soft bits',val:'Toned & defined',fx:'Tone-up plan',react:'Toned & defined — locked in.',sub:'Lose the fat, keep the shape. Let’s plan it.'},
+    "Stronger & fitter":{ic:'dumbbell',hint:'Lift more, puff less',val:'Stronger & fitter',fx:'Strength plan',react:'Stronger & fitter — locked in.',sub:"Let's find what's been holding you back."},
+    "More energy":{ic:'zap',hint:'Feel healthier every day',val:'More energy',fx:'Energy & health plan',react:'More energy — locked in.',sub:'Better sleep, more get-up-and-go. Let’s build it.'},
+    "Ready for a big day":{ic:'cal',hint:'Wedding, holiday or sport',val:'Big day',fx:'Big-day plan',react:'Big day — locked in.',sub:"We'll count down to it together."}}},
   fat_amount:{row:'Target',ic:'scale',hero:'gauge',opts:{
     "Up to 5 kg":{deg:-55,pace:'about 5–10 weeks',fx:'≈ 5–10 weeks at a steady pace',react:'Up to 5 kg — very doable.'},
     "5–15 kg":{deg:0,pace:'about 10–30 weeks',fx:'≈ 10–30 weeks, in clear phases',react:'5–15 kg — we’ll break it into phases.'},
     "15 kg or more":{deg:55,pace:'30+ weeks, phase by phase',fx:'A phased plan, milestone by milestone',react:'15 kg+ — big goal, step by step.'},
-    "Not sure — just leaner":{deg:-20,pace:'set together on your call',fx:'We’ll set the number together',react:'Leaner it is — we’ll set the number together.'}}},
+    "Not sure — I just want to look slimmer":{deg:-20,pace:'set together on your call',fx:'We’ll set the number together',react:'Leaner it is — we’ll set the number together.'}}},
   muscle_block:{row:'Holding you back',ic:'chart',hero:'plateau',opts:{
-    "No clear program":{fx:'A program written for you, updated as you progress',react:'No more guessing.'},
-    "Nutrition / not eating enough":{fx:'A meal plan that hits your protein and calories',react:'We’ll fuel the gains.'},
-    "Consistency":{fx:'Regular coach check-ins to keep you on track',react:'We’ll keep you showing up.'},
-    "Plateaued on my own":{fx:'Progressive overload tracked set by set in the app',react:'Time to break the plateau.'}}},
+    "No proper plan to follow":{fx:'A plan written for you, updated as you improve',react:'No more guessing.'},
+    "Not eating the right things":{fx:'A simple meal plan that feeds your muscles',react:'We’ll get your eating sorted.'},
+    "Hard to stick with it":{fx:'Regular coach check-ins to keep you on track',react:'We’ll keep you showing up.'},
+    "Stopped seeing changes":{fx:'Your weights go up bit by bit, tracked in the app',react:'Time to get things moving again.'}}},
   training_now:{row:'Starting point',ic:'stairs',hero:'stairs',opts:{
-    "Brand new to it":{step:1,fx:'Day one: the basics first, then build',react:'Day one. Perfect place to start.'},
-    "Train on and off":{step:2,fx:'A routine that finally sticks',react:'Let’s make it stick this time.'},
-    "Train regularly but stuck":{step:3,fx:'Smarter programming to push past the plateau',react:'You’ve got the habit — now the results.'}}},
-  obstacle:{row:'Obstacles → fixes',ic:'shield',hero:'shield',opts:{
-    "Time":{ic:'clock',fx:'Workouts planned around the days you have'},
-    "Motivation / accountability":{ic:'zap',fx:'A coach checking in with you, plus chat'},
-    "Don't know what to do":{ic:'compass',fx:'Step-by-step workouts with demo videos'},
-    "Injury or pain":{ic:'band',fx:'Exercises adapted + video form checks'},
-    "Nutrition":{ic:'apple',fx:'A meal plan built around foods you like'}}},
+    "Hardly any — starting fresh":{step:1,fx:'Day one: the basics first, then build',react:'Day one. Perfect place to start.'},
+    "On and off":{step:2,fx:'A routine that finally sticks',react:'Let’s make it stick this time.'},
+    "Most weeks, but not seeing changes":{step:3,fx:'A smarter plan so changes start showing again',react:'You’ve got the habit — now the results.'}}},
+  obstacle:{row:'What’s in the way → the fix',ic:'shield',hero:'shield',opts:{
+    "Busy schedule":{ic:'clock',fx:'Workouts planned around the days you have'},
+    "Staying motivated":{ic:'zap',fx:'A coach checking in with you, plus chat'},
+    "Not sure what to do":{ic:'compass',fx:'Step-by-step workouts with demo videos'},
+    "Sore back, joints or an injury":{ic:'band',fx:'Exercises adapted + video form checks'},
+    "Eating habits":{ic:'apple',fx:'A meal plan built around foods you like'}}},
   timeline:{row:'Kick-off',ic:'cal',hero:'cal',opts:{
     "I'm ready now":{when:'now',react:'Love the energy.',sub:'Let’s get you going from Monday.'},
     "Within the next month":{when:'month',react:'Perfect timing.',sub:'Plenty of time to plan it properly.'},
@@ -481,11 +490,16 @@ function pathPlan(){var out=[],id=FORM.screens[0].id,guard=0;
     id=nx;}
   return out;}
 function vis(id){return VIS[id]||null;}
-function optVis(id,label){var v=vis(id);return v&&v.opts&&v.opts[label]||null;}
+/* 9 Dec (Q1 "Future you" + plain words): old answer names still work (gym-page links, any cached form) */
+var ALIAS={"lose body fat":"Slimmer & lighter","build muscle & strength":"Toned & defined","get fitter & healthier":"More energy","train for a sport or event":"Ready for a big day",
+  "not sure — just leaner":"Not sure — I just want to look slimmer","no clear program":"No proper plan to follow","nutrition / not eating enough":"Not eating the right things","consistency":"Hard to stick with it","plateaued on my own":"Stopped seeing changes",
+  "brand new to it":"Hardly any — starting fresh","train on and off":"On and off","train regularly but stuck":"Most weeks, but not seeing changes",
+  "time":"Busy schedule","motivation / accountability":"Staying motivated","don't know what to do":"Not sure what to do","injury or pain":"Sore back, joints or an injury","nutrition":"Eating habits"};
+function optVis(id,label){var v=vis(id);if(!v||!v.opts)return null;return v.opts[label]||v.opts[ALIAS[String(label).toLowerCase()]]||null;}
 
 var PRE_GOAL_DONE=false;
 /* ?goal=<option label> (e.g. from the gym landing page) answers question 1 and opens question 2, once per visit. */
-function preGoal(){ if(PRE_GOAL_DONE)return null; PRE_GOAL_DONE=true; try{ var g=(new URLSearchParams(location.search).get('goal')||'').trim().toLowerCase(); if(!g)return null; var s=FORM.screens[0]; if(!s||!s.options)return null; for(var i=0;i<s.options.length;i++){ var o=s.options[i]; if(String(o.label).toLowerCase()===g)return {id:s.id,label:o.label,next:o.next||s.next||'end'}; } }catch(_){} return null; }
+function preGoal(){ if(PRE_GOAL_DONE)return null; PRE_GOAL_DONE=true; try{ var g=(new URLSearchParams(location.search).get('goal')||'').trim().toLowerCase(); if(!g)return null; var s=FORM.screens[0]; if(!s||!s.options)return null; for(var i=0;i<s.options.length;i++){ var o=s.options[i]; if(String(o.label).toLowerCase()===g||String(o.label).toLowerCase()===String(ALIAS[g]||'').toLowerCase())return {id:s.id,label:o.label,next:o.next||s.next||'end'}; } }catch(_){} return null; }
 function start(){ path=[FORM.screens[0].id]; answers={}; multiSel={}; leadId=null; booked=false; calLoaded=false; var pg=preGoal(); if(pg){ answers[pg.id]=pg.label; path.push(pg.next); } render(); }
 
 
@@ -669,10 +683,13 @@ function sparkBurst(x,y){try{if(RM()||!document.body.animate)return;for(var i=0;
   var ang=i/10*Math.PI*2,r=26+Math.random()*16;s.animate([{transform:'translate(0,0) scale(1)',opacity:1},{transform:'translate('+Math.cos(ang)*r+'px,'+Math.sin(ang)*r+'px) scale(.2)',opacity:0}],{duration:520,easing:'cubic-bezier(.2,.8,.2,1)'}).onfinish=(function(el){return function(){el.remove();};})(s);}}catch(_){}}
 
 /* ---------------- hero visuals ---------------- */
+/* goal picture: one icon per answer, spread evenly (works for 4 or 5 answers) */
+function goalIcons(s){var o=(s&&s.options)||[],n=Math.max(1,o.length),gap=Math.min(60,260/Math.max(1,n-1));
+  return o.map(function(op,i){var v=optVis(s.id,op.label)||{};return [v.ic||'spark',Math.round(160+(i-(n-1)/2)*gap)];});}
 function heroHTML(s){
   var v=vis(s.id)||{},kind=v.hero||(s.id==='goal'?'goal':s.type==='contact'?'contact':'generic');
   if(kind==='goal'){return '<svg viewBox="0 0 320 132" width="100%" height="132" id="hgoal">'+
-      [['flame',70],['dumbbell',130],['heart',190],['trophy',250]].map(function(x,i){return '<g class="hg" data-i="'+i+'" transform="translate('+(x[1]-18)+',40)" style="transition:transform .6s cubic-bezier(.34,1.56,.64,1),opacity .4s"><g class="bob" style="animation-delay:'+(i*.35)+'s"><rect width="36" height="36" rx="11" fill="#fff" stroke="#f0d2cf"/><g transform="translate(8,8)" stroke="#e8170d" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><g transform="scale(.83)">'+IC[x[0]]+'</g></g></g></g>';}).join('')+
+      goalIcons(s).map(function(x,i){return '<g class="hg" data-i="'+i+'" transform="translate('+(x[1]-18)+',40)" style="transition:transform .6s cubic-bezier(.34,1.56,.64,1),opacity .4s"><g class="bob" style="animation-delay:'+(i*.35)+'s"><rect width="36" height="36" rx="11" fill="#fff" stroke="#f0d2cf"/><g transform="translate(8,8)" stroke="#e8170d" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><g transform="scale(.83)">'+IC[x[0]]+'</g></g></g></g>';}).join('')+
       '<text x="160" y="112" text-anchor="middle" font-family="Barlow" font-size="13" fill="#8a8d93" id="hgoalT">Pick one — your plan is built around it</text></svg>';}
   if(kind==='gauge'){var ticks='';for(var k=0;k<=10;k++){var an=Math.PI*(1-k/10),x1=160+Math.cos(an)*98,y1=110-Math.sin(an)*98,x2=160+Math.cos(an)*(k%5?92:88),y2=110-Math.sin(an)*(k%5?92:88);ticks+='<line x1="'+x1.toFixed(1)+'" y1="'+y1.toFixed(1)+'" x2="'+x2.toFixed(1)+'" y2="'+y2.toFixed(1)+'" stroke="#cfcac3" stroke-width="'+(k%5?1.5:2.5)+'" stroke-linecap="round"/>';}
     return '<svg viewBox="0 0 320 132" width="100%" height="132"><defs><linearGradient id="gg" x1="0" x2="1"><stop offset="0" stop-color="#ffb199"/><stop offset="1" stop-color="#e8170d"/></linearGradient></defs>'+ticks+
@@ -683,7 +700,7 @@ function heroHTML(s){
   if(kind==='plateau'){return '<svg viewBox="0 0 320 132" width="100%" height="132"><path d="M30 110 L90 70 L140 58 L250 58" fill="none" stroke="#c9c5bf" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" class="draw" style="--len:260"/>'+
       '<path d="M140 58 L190 40 L240 22 L290 10" fill="none" stroke="#e8170d" stroke-width="5" stroke-linecap="round" stroke-dasharray="170" stroke-dashoffset="170" id="pUp" style="transition:stroke-dashoffset 1s cubic-bezier(.2,.8,.2,1)"/>'+
       '<circle cx="290" cy="10" r="0" fill="#e8170d" id="pDot" style="transition:r .4s .8s cubic-bezier(.34,1.56,.64,1)"/>'+
-      '<text x="200" y="80" font-family="Barlow" font-size="12.5" fill="#8a8d93" id="pT">The plateau…</text><text x="30" y="126" font-family="Barlow" font-size="11" fill="#b0b3b8">where most people get stuck</text></svg>';}
+      '<text x="200" y="80" font-family="Barlow" font-size="12.5" fill="#8a8d93" id="pT">Stuck…</text><text x="30" y="126" font-family="Barlow" font-size="11" fill="#b0b3b8">where most people stop seeing changes</text></svg>';}
   if(kind==='stairs'){return '<svg viewBox="0 0 320 132" width="100%" height="132">'+[0,1,2].map(function(i){return '<rect class="stp" data-i="'+(i+1)+'" x="'+(60+i*70)+'" y="'+(92-i*26)+'" width="70" height="'+(30+i*26)+'" rx="6" fill="#ebe8e3" style="transition:fill .5s '+(i*.08)+'s"/>';}).join('')+
       '<rect x="270" y="14" width="36" height="104" rx="6" fill="none" stroke="#e8170d" stroke-dasharray="4 4"/><text x="288" y="70" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-size="11" fill="#e8170d" transform="rotate(-90 288 70)">SPLENDID</text>'+
       '<g id="sMe" style="transition:transform .8s cubic-bezier(.34,1.56,.64,1);transform:translate(20px,76px)"><circle r="11" fill="#e8170d"/><circle r="11" fill="none" stroke="#fff" stroke-width="3"/></g>'+
@@ -705,7 +722,7 @@ function popIn(el){try{if(!el||!el.animate||RM())return;el.style.transformBox='f
 function heroShow(s,label,preview){
   var v=vis(s.id)||{},ov=optVis(s.id,label)||{},kind=v.hero||(s.id==='goal'?'goal':'');
   if(kind==='goal'){var idx=s.options.map(function(o){return o.label;}).indexOf(label);
-    document.querySelectorAll('#hgoal .hg').forEach(function(g,i){var x=[70,130,190,250][i]-18;g.style.transform=i===idx?'translate(134px,18px) scale(1.45)':'translate('+(i<idx||(idx<0)?x-40:x+40)+'px,44px) scale(.7)';g.style.opacity=i===idx?1:0;});
+    document.querySelectorAll('#hgoal .hg').forEach(function(g,i){var x=goalIcons(s)[i][1]-18;g.style.transform=i===idx?'translate(134px,18px) scale(1.45)':'translate('+(i<idx||(idx<0)?x-40:x+40)+'px,44px) scale(.7)';g.style.opacity=i===idx?1:0;});
     var t=document.getElementById('hgoalT');if(t)t.textContent=ov.fx||label;}
   if(kind==='gauge'){var d=ov.deg==null?0:ov.deg;var n=document.getElementById('gNeedle');if(n)n.style.transform='rotate('+d+'deg)';
     var arc=document.getElementById('gArc');if(arc)arc.style.strokeDashoffset=String(252-252*((d+90)/180));
@@ -732,7 +749,7 @@ function render(){
     var tiles=(vis(s.id)||{}).tiles;
     h='<div class="screen'+dir+'"><div class="hero st" style="--d:0">'+heroHTML(s)+'</div><div class="qnum st" style="--d:60">'+qnumHTML(qi,qt)+'</div>'+
       '<h2 class="q">'+words(s.q,120,45)+'</h2>'+(s.sub?'<p class="qsub st" style="--d:'+after+'">'+esc(s.sub)+'</p>':'<div style="height:10px"></div>')+'<div class="opts'+(tiles?' tiles':'')+'" id="opts">'+
-      s.options.map(function(o,i){var ov=optVis(s.id,o.label)||{};return '<button class="opt st" style="--d:'+(after+60+i*65)+'" data-i="'+i+'" onclick="pick(\''+s.id+'\','+i+',event)" onmouseenter="hov(\''+s.id+'\','+i+')"><span class="key">'+(i+1)+'</span>'+(tiles&&ov.ic?'<span class="oic">'+svg(ov.ic,20)+'</span>':'')+'<span>'+esc(o.label)+'</span><span class="chk">'+svg('check',14)+'</span></button>';}).join('')+'</div><div id="react"></div></div>';
+      s.options.map(function(o,i){var ov=optVis(s.id,o.label)||{};return '<button class="opt st" style="--d:'+(after+60+i*65)+'" data-i="'+i+'" onclick="pick(\''+s.id+'\','+i+',event)" onmouseenter="hov(\''+s.id+'\','+i+')"><span class="key">'+(i+1)+'</span>'+(tiles&&ov.ic?'<span class="oic">'+svg(ov.ic,20)+'</span>':'')+'<span class="olab">'+esc(o.label)+(tiles&&ov.hint?'<small class="ohint">'+esc(ov.hint)+'</small>':'')+'</span><span class="chk">'+svg('check',14)+'</span></button>';}).join('')+'</div><div id="react"></div></div>';
   } else if(s.type==='multi'){
     var sel=multiSel[s.id]||[];
     h='<div class="screen'+dir+'"><div class="hero st" id="heroBox" style="--d:0">'+heroHTML(s)+'</div><div class="qnum st" style="--d:60">'+qnumHTML(qi,qt)+'</div>'+
