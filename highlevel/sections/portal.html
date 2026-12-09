@@ -4862,7 +4862,10 @@ body.agr-open{overflow:hidden}
 .agr-foot{display:grid;gap:9px;padding:6px 20px 18px}
 .agr-foot .btn{width:100%;padding:14px 16px;font-size:15px}
 .agr-foot a.btn{text-decoration:none}
-.agr-out{background:none;border:0;color:var(--muted);font-size:12.5px;text-decoration:underline;cursor:pointer;padding:4px;justify-self:center}
+/* cd: check-in booking fallback (white-outline button, big enough to tap) */
+.ci-book-alt{display:flex;align-items:center;justify-content:center;min-height:44px;margin-top:6px;padding:10px 16px;border:2px solid var(--border);border-radius:12px;background:#fff;color:var(--text);font-weight:800;font-size:14px;text-decoration:none}
+.ci-book-alt:active{background:var(--bg2,#f3f4f6)}
+.agr-out{background:none;border:0;color:var(--muted);font-size:13px;text-decoration:underline;cursor:pointer;padding:10px 16px;min-height:40px;justify-self:center}
 .agr-spin{width:34px;height:34px;border-radius:50%;border:3px solid var(--border);border-top-color:var(--red);animation:agrspin .8s linear infinite;margin:8px auto 12px}
 @keyframes agrspin{to{transform:rotate(360deg)}}
 .agr-done{text-align:center;padding:10px 0 4px}
@@ -9427,7 +9430,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05cc';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05cd';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Portal" app only ever shows the client side. Coaches keep full
@@ -12920,7 +12923,7 @@ function invLog(ev,extra){try{
 function invWent(id,src){INV.went=true;invLog('pay',{invoice:id||'',src:src||''});setTimeout(function(){try{invPopClose();}catch(e){}},300);}
 function invLater(){invLog('later',{src:'popup'});invPopClose();}
 function invPopWhenFree(tries){
-  const busy=($('agr-gate')&&$('agr-gate').classList.contains('open'))||($('onb-wizard')&&$('onb-wizard').classList.contains('open'));
+  const busy=($('agr-gate')&&$('agr-gate').classList.contains('open'))||($('onb-wizard')&&$('onb-wizard').classList.contains('open'))||(function(){try{return popScreenBusy();}catch(e){return false;}})();   // cd: never on top of another pop-up (weekly check, rewards…)
   if(busy){if(tries<200)setTimeout(function(){invPopWhenFree(tries+1);},3000);return;}
   invPopOpen('start');
 }
@@ -13408,7 +13411,7 @@ function pfNum(v){if(v==null)return '';const m=String(v).match(/[\d.]+/);return 
    Watch data: plan.milestones.videos[key] = {seen:'0101…' (2-second blocks), max, dur, pct, done, doneAt, firstAt, lastAt}. */
 const TUT_BASE='https://s2sfit-sections.netlify.app/sections/videos/';
 const TUT_VIDS={
-  welcome:{t:'Welcome set-up & tracking your progress',s:'Watch this first. It shows you how to fill in your set-up and how to track every number in the app.',src:TUT_BASE+'welcome-guide-v1.mp4',poster:TUT_BASE+'welcome-guide-v1.jpg',dur:402},
+  welcome:{t:'Welcome: your set-up and how to use the app',s:'Watch this first. It walks you through your set-up and every part of the app, step by step.',src:TUT_BASE+'welcome-guide-v2.mp4',poster:TUT_BASE+'welcome-guide-v2.jpg',dur:843},   // cd: full app guide (14 min) replaces v1
   progress:{t:'How to track your progress',s:'Weight, measurements, body composition, photos, performance and health: how to log each one.',src:TUT_BASE+'progress-guide-v1.mp4',poster:TUT_BASE+'progress-guide-v1.jpg',dur:331}};
 const TUT_LIVE={};
 function tutMs(){return (typeof PLAN!=='undefined'&&PLAN&&PLAN.milestones)||{};}
@@ -13433,8 +13436,9 @@ async function tutSave(k,force){const L=TUT_LIVE[k];if(!L)return;
 function tutBind(id,k,opt){opt=opt||{};const el=$(id);if(!el||el._tut)return;el._tut=1;
   const sv=tutState(k);let loc={};try{loc=JSON.parse(localStorage.getItem(tutLocalKey(k))||'{}')||{};}catch(e){}
   const best=(String(loc.seen||'').split('').filter(x=>x==='1').length>String(sv.seen||'').split('').filter(x=>x==='1').length)?loc:sv;
-  const mk=(dur)=>{const nb=Math.max(1,Math.ceil(dur/2));const s=String(best.seen||'').split('').slice(0,nb);while(s.length<nb)s.push('0');return s;};
-  const L=TUT_LIVE[k]={dur:best.dur||sv.dur||TUT_VIDS[k].dur,max:Math.max(sv.max||0,loc.max||0),done:!!(sv.done||loc.done),lastT:null};L.seen=mk(L.dur);
+  const stale=!!(best.dur&&Math.abs(best.dur-TUT_VIDS[k].dur)>5&&!(sv.done||loc.done));   // cd: the video was replaced and they had not finished the old one: start the new one fresh
+  const mk=(dur)=>{const nb=Math.max(1,Math.ceil(dur/2));const s=String(stale?'':(best.seen||'')).split('').slice(0,nb);while(s.length<nb)s.push('0');return s;};
+  const L=TUT_LIVE[k]={dur:stale?TUT_VIDS[k].dur:(best.dur||sv.dur||TUT_VIDS[k].dur),max:stale?0:Math.max(sv.max||0,loc.max||0),done:!!(sv.done||loc.done),lastT:null};L.seen=mk(L.dur);
   L.step=Math.floor(tutPctOf(L.seen)/10);
   const paint=()=>{const p=L.done?100:tutPctOf(L.seen);const b=$(id+'-bar');if(b)b.style.width=p+'%';
     const m=$(id+'-meta');if(m)m.innerHTML=L.done?'<b>✓ Watched</b>'+(opt.gate?' · tap <b>Continue</b> below':''):
@@ -14308,7 +14312,7 @@ const SVG_ICONS={
   breath:'<path d="M12 4V8"/><path d="M12 8 11.3 9.5"/><path d="M12 8 12.7 9.5"/><path d="M11.3 9.5C11.3 11 10.5 11.3 9.4 11.8 7.8 12.5 7.2 14.3 7.2 16.2 7.2 18.1 7.9 19.4 9.4 19.4 11 19.4 11.3 18 11.3 16.3Z"/><path d="M12.7 9.5C12.7 11 13.5 11.3 14.6 11.8 16.2 12.5 16.8 14.3 16.8 16.2 16.8 18.1 16.1 19.4 14.6 19.4 13 19.4 12.7 18 12.7 16.3Z"/>'
 };
 /* a known emoji → the app's own line icon. For innerHTML only; an unknown one is returned as it is. */
-const EMO_IC={'🏠':'home','🏋️':'training','⏱️':'availability','🚶':'cardio','🎥':'formcheck','📅':'time','🥗':'nutrition','➕':'plus','📖':'journal','📈':'trend','😴':'sleep','🧭':'habits','💬':'chat','📞':'phone','📋':'mytasks','🔥':'livechal','🤝':'buddy','🎓':'knowledge','📄':'reports','⚙️':'settings','⚖️':'weight','🍎':'nutrition','🌱':'habits','🔬':'composition','💪':'training','📏':'goal','🎚️':'history','🏃':'cardio','🩺':'health','🎫':'suspension','✅':'check'};
+const EMO_IC={'🏠':'home','🏋️':'training','⏱️':'availability','🚶':'cardio','🎥':'formcheck','📅':'time','🥗':'nutrition','➕':'plus','📖':'journal','📈':'trend','😴':'sleep','🧭':'habits','💬':'chat','📞':'phone','📋':'mytasks','🔥':'livechal','🤝':'buddy','🎓':'knowledge','📄':'reports','⚙️':'settings','⚖️':'weight','🍎':'nutrition','🌱':'habits','🔬':'composition','💪':'training','📏':'goal','🎚️':'history','🏃':'cardio','🩺':'health','🎫':'suspension','✅':'check','🗺':'climb','🗺️':'climb','🏆':'rewards','🥇':'people'};
 function emoIc(e){const nm=EMO_IC[e];return (nm&&SVG_ICONS[nm])?svgIcon(nm,'emo-ic'):(e||'');}
 function svgIcon(name,cls){const p=SVG_ICONS[name];if(!p)return '';return '<svg class="ic '+(cls||'')+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+p+'</svg>';}
 /* swap the bottom-nav emoji glyphs for the SVG set (once) */
@@ -16063,7 +16067,7 @@ function gwPopClose(){const m=document.getElementById('gw-pop');if(m)m.classList
 function gwPopBusy(){return !!document.querySelector('#gw-pop.open,.annpop.open,.ann-pop.open,#ann-pop.open,.mr-pop.open,#onb-wiz.open')||popScreenBusy();}
 /* bc: is anything already on top of the screen (a pop-up, sheet, the workout runner or its summary, or typing)? Pop-ups wait for the next open instead of stacking. */
 function popScreenBusy(){try{
-  if(document.querySelector('.overlay.open,.modal.open,#gw-pop.open,#wb-modal.open,#mr-modal.open,#annpop-ov,#onb-wiz.open,#wko-summary,#wko-finprompt,#wk2-sheet.open,.uip-ov,.wkc-overlay.open,#ig-ov,#ign-ov,#ptchg-ov,#push-modal,.annb-ov.open'))return true;
+  if(document.querySelector('#inv-pop.open,#agr-gate.open,.overlay.open,.modal.open,#gw-pop.open,#wb-modal.open,#mr-modal.open,#annpop-ov,#onb-wiz.open,#wko-summary,#wko-finprompt,#wk2-sheet.open,.uip-ov,.wkc-overlay.open,#ig-ov,#ign-ov,#ptchg-ov,#push-modal,.annb-ov.open'))return true;
   if(document.body.classList.contains('as-open'))return true;
   const sh=document.getElementById('addsheet');if(sh&&!sh.classList.contains('hidden')&&sh.offsetParent)return true;
   const ae=document.activeElement;if(ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName||'')&&!/^(checkbox|radio|button|submit|range)$/.test(ae.type||''))return true;
@@ -28992,7 +28996,7 @@ function ciInjectCalendar(){
   const host=$('ci-cal-embed');if(!host||host.dataset.loaded)return;host.dataset.loaded='1';
   const id='ci_booking_'+Date.now();
   host.innerHTML='<iframe src="'+CHECKIN_BOOKING_URL+'?embed=true" title="Book your check-in call" allow="payment" style="width:100%;height:760px;min-height:760px;border:none;display:block" scrolling="yes" id="'+id+'"></iframe>'+
-    '<div class="small" style="margin-top:8px">Not loading? <a href="'+CHECKIN_BOOKING_URL+'" target="_blank" rel="noopener" style="color:var(--red);font-weight:700">Open the booking calendar in a new tab ↗</a></div>';
+    '<div class="small" style="margin-top:10px;color:var(--muted)">Calendar not loading?</div><a class="ci-book-alt" href="'+CHECKIN_BOOKING_URL+'" target="_blank" rel="noopener">Open booking calendar ↗</a>';
   if(!document.getElementById('ghl-embed-js')){const s=document.createElement('script');s.id='ghl-embed-js';s.src='https://link.msgsndr.com/js/form_embed.js';document.body.appendChild(s);}
 }
 async function renderCheckins(){
@@ -29075,7 +29079,7 @@ function suspWeeks(){return (SUSP_CFG&&+SUSP_CFG.policyWeeks)||4;}
 function suspInjectCalendar(){const host=$('susp-cal-embed');if(!host||host.dataset.loaded)return;host.dataset.loaded='1';
   const url=suspCalUrl();const id='susp_booking_'+Date.now();
   host.innerHTML='<iframe src="'+url+'?embed=true" title="Book your reflection call" allow="payment" style="width:100%;height:760px;min-height:760px;border:none;display:block" scrolling="yes" id="'+id+'"></iframe>'+
-    '<div class="small" style="margin-top:8px">Not loading? <a href="'+url+'" target="_blank" rel="noopener" style="color:var(--red);font-weight:700">Open the booking calendar in a new tab ↗</a></div>';
+    '<div class="small" style="margin-top:10px;color:var(--muted)">Calendar not loading?</div><a class="ci-book-alt" href="'+url+'" target="_blank" rel="noopener">Open booking calendar ↗</a>';
   if(!document.getElementById('ghl-embed-js')){const s=document.createElement('script');s.id='ghl-embed-js';s.src='https://link.msgsndr.com/js/form_embed.js';document.body.appendChild(s);}
 }
 function suspState(){return (PLAN&&PLAN.milestones&&PLAN.milestones.suspension)||{};}
