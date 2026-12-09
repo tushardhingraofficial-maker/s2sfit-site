@@ -18,5 +18,5 @@ HTML sections for the S2S Fit HighLevel website.
   missing functions, versions, secrets). Netlify runs it too and refuses to publish if it fails.
 - `node tools/smoke.js --compare` - clicks through the portal in offline demo mode (coach panel,
   client profile, client app on desktop + iPhone) and lists screens that look different from live.
-- `node tools/selftest.js` - proves check.js still catches 15 kinds of past breakage.
+- `node tools/selftest.js` - proves the checks still catch 15 kinds of past breakage (`--smoke` adds 3 crashing-screen cases).
 Details and rules: `CLAUDE.md`.

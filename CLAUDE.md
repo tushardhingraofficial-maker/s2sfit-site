@@ -38,7 +38,7 @@ To roll back: `git revert <commit>` and push.
 |---|---|---|
 | `node tools/check.js` | Every page's JavaScript parses; no CSS/JS showing as text; no `<div>`/`<style>`/`<script>` left open; no function called that no longer exists; no function name used twice or re-used as a local variable (the `ei()` crash); file not cut off; versions bumped and in step (APP_VERSION = version.txt = sw.js); version not going backwards (an old copy overwriting newer work); live config intact (API_URL, CORS header); no secret keys. Compared with what is live (`origin/main`). | ~3 s |
 | `node tools/smoke.js --compare` | Runs the real portal through the HighLevel loader in **demo mode, offline, on fake clients** (nothing real is touched). Signs in as coach, opens every coach tool and every client-profile tab, signs in as a client on desktop and iPhone size and opens every section. Fails on any JavaScript error or code on screen. `--compare` does the same for the live version and lists screens whose look changed. Screenshots: `tools/.smoke/live/` vs `tools/.smoke/new/`. | ~2 min |
-| `node tools/selftest.js` | Breaks a temporary copy on purpose in 15 ways (past real bugs) and confirms check.js blocks each one. Run after changing anything in `tools/`. | ~1 min |
+| `node tools/selftest.js` | Breaks a temporary copy on purpose in 15 ways (past real bugs) and confirms check.js blocks each one; `--smoke` adds 3 crashing-screen cases for smoke.js. Run after changing anything in `tools/`. | ~1 min |
 
 - Run `check.js` for every change. Run `smoke.js --compare` for any change to `portal.html` (for `coach-7k9x2m.html`, check.js only).
 - **Never push while a check says BLOCKED or FAILED.** Fix the cause. Never edit `tools/` to make a failing check pass.
