@@ -9430,7 +9430,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05cd';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05ce';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Portal" app only ever shows the client side. Coaches keep full
@@ -36844,7 +36844,7 @@ async function editClient(id){
   if(!edClient){try{ALL_CLIENTS=await DB.listClients();}catch(e){}edClient=(ALL_CLIENTS||[]).find(c=>c.id===id);}
   if(!edClient)return;
   const plan=migratePlan(await DB.getPlan(id))||migratePlan({title:(edClient.name?edClient.name+"'s Plan":'Diet Plan'),dayTypes:[],schedule:{}});
-  edPlan=JSON.parse(JSON.stringify(plan));migratePlan(edPlan);ED_OPENED_AT=new Date().toISOString();
+  edPlan=JSON.parse(JSON.stringify(plan));migratePlan(edPlan);ED_OPENED_AT=new Date().toISOString();ED_MS0=edMsSnap(edPlan.milestones);
   ED_PERF_LOGS=null;ED_PP_UP={front:null,side:null,back:null};ED_PERF_EX='';ED_MEAS_METRIC='waist';ED_FC_OPEN=null;ED_PTSESS=[];   // reset progress/form-check/PT caches for the newly opened client
   fillEditor(plan);
 }
@@ -38594,6 +38594,23 @@ function wdRenderCalendar(host){
 }
 
 /* ═══════════ ADMIN EDITOR · body composition + fitness assessment (merge-saved) ═══════════ */
+/* ce: editor Save must not wipe what the client added while the editor was open (8 Dec: two form-check videos were lost this way). */
+let ED_MS0={};
+function edMsSnap(ms){const o={};Object.keys(ms||{}).forEach(function(k){try{o[k]=JSON.stringify(ms[k]);}catch(e){}});return o;}
+function fcMergeData(a,b){a=a||{};b=b||{};const ta=Array.isArray(a.threads)?a.threads:[],tb=Array.isArray(b.threads)?b.threads:[];
+  const byId={},order=[];
+  tb.concat(ta).forEach(function(t){if(!t||!t.id)return;const o=byId[t.id];
+    if(!o){byId[t.id]=JSON.parse(JSON.stringify(t));order.push(t.id);return;}
+    const ids={};(o.entries||[]).forEach(function(e){if(e&&e.id)ids[e.id]=1;});
+    (t.entries||[]).forEach(function(e){if(e&&e.id&&!ids[e.id]){(o.entries=o.entries||[]).push(e);ids[e.id]=1;}});
+    (o.entries||[]).sort(function(x,y){return String(x.at||'').localeCompare(String(y.at||''));});
+    if(String(t.updatedAt||'')>String(o.updatedAt||'')){o.status=t.status;o.updatedAt=t.updatedAt;}});
+  return Object.assign({},b,a,{threads:order.map(function(id){return byId[id];})});}
+function edMsMerge(mine,srv){mine=mine||{};srv=srv||{};const out=Object.assign({},mine);
+  Object.keys(mine).concat(Object.keys(srv)).forEach(function(k){let mj;try{mj=JSON.stringify(mine[k]);}catch(e){return;}
+    if(mj===ED_MS0[k]){if(k in srv)out[k]=srv[k];else delete out[k];return;}   // not changed here → the server copy (the client may have added to it)
+    if(k==='formChecks'&&srv[k])out[k]=fcMergeData(mine[k],srv[k]);});        // changed on both sides → keep both
+  return out;}
 async function edMergeMilestone(mutator,silent){
   if(!edClient||!edClient.id){if(!silent)toast('Open a client first',true);return;}
   try{
@@ -38612,6 +38629,7 @@ async function edMergeMilestone(mutator,silent){
     if(raw.milestones.progressPhotos!==undefined)edPlan.milestones.progressPhotos=raw.milestones.progressPhotos;
     if(raw.milestones.formChecks!==undefined)edPlan.milestones.formChecks=raw.milestones.formChecks;
     if(raw.milestones.roadmap!==undefined)edPlan.milestones.roadmap=raw.milestones.roadmap;
+    try{Object.keys(raw.milestones).forEach(function(k){const j=JSON.stringify(raw.milestones[k]);if(JSON.stringify(edPlan.milestones[k])===j)ED_MS0[k]=j;});}catch(e){}   // ce
     if(!silent)toast('✓ Saved');
   }catch(e){if(!silent)toast('Could not save — '+((e&&e.message)||'error'),true);}
 }
@@ -39067,6 +39085,9 @@ async function savePlan(){
   // so any older / cached client build still renders the workout even before it updates.
   ((plan.training||{}).days||[]).forEach(d=>{d.exercises=dayAllEx(d);});
   const oldPlan=await DB.getPlan(edClient.id);
+  // ce: the client may have added their own things while this editor was open (form-check videos, weigh-ins, photos, rewards…).
+  // Every part of milestones this editor did not change is taken from the server; form checks are merged both ways.
+  try{if(oldPlan&&oldPlan.milestones){plan.milestones=edMsMerge(plan.milestones,oldPlan.milestones);edPlan.milestones=plan.milestones;}}catch(e){}
   // a daily target changed through the Coach Assistant after this editor was opened is kept (the editor still holds the old numbers)
   try{const am=oldPlan&&oldPlan.nutrition&&oldPlan.nutrition.assistant;
     if(am&&am.at){
@@ -39096,7 +39117,7 @@ async function savePlan(){
     if(oa.nutritionReviewed&&String(oa.nutritionReviewed)>String(na.nutritionReviewed||''))na.nutritionReviewed=oa.nutritionReviewed;
     edPlan.alloc_status=na;}catch(e){}
   try{
-    await DB.saveClient(edClient,passChanged?newPass:'');await DB.savePlanRow(plan);ED_OPENED_AT=new Date().toISOString();try{tkGenSoon();}catch(e){}
+    await DB.saveClient(edClient,passChanged?newPass:'');await DB.savePlanRow(plan);ED_OPENED_AT=new Date().toISOString();ED_MS0=edMsSnap(plan.milestones);try{tkGenSoon();}catch(e){}
     if(isNew){try{ensureAllMembersGroup();}catch(e){}try{ensureCoachGroups();}catch(e){}}   // a brand-new client joins the All-Members chat + gets a 1:1 DM with each coach
     // record training / nutrition version snapshots (of the OLD program) so the coach & client can view past versions
     if(oldPlan&&!isNew){
