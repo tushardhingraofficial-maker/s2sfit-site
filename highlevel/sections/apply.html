@@ -120,7 +120,7 @@ button{font-family:inherit}
 .bpmeter i{display:block;height:100%;background:linear-gradient(90deg,var(--brand),var(--orange));width:0;transition:width .9s var(--spring)}
 .bpfoot{color:var(--bpmuted);font-size:12px;margin-top:8px}
 
-.stage{padding:18px 22px 30px;min-height:440px;perspective:1200px}
+.stage{padding:18px 22px 30px;min-height:440px}
 .screen{transform-origin:50% 0}
 .screen.leave{animation:leave .26s ease-in forwards}
 .screen.leave-back{animation:leaveBack .26s ease-in forwards}
@@ -148,11 +148,11 @@ button{font-family:inherit}
 @keyframes wordIn{to{opacity:1;transform:none;filter:none}}
 .qsub{color:var(--ink2);font-size:15px;margin:0 0 16px}
 .opts{display:flex;flex-direction:column;gap:10px}
-.opts.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;perspective:800px}
+.opts.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .opt{position:relative;display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1px solid var(--line);color:var(--ink);
   background:linear-gradient(180deg,#fff,#fdfcfa);border-radius:16px;padding:15px 15px;cursor:pointer;font-size:16px;font-weight:600;overflow:hidden;
   box-shadow:0 1px 0 #fff inset,0 1px 2px rgba(18,19,23,.04),0 8px 18px -14px rgba(18,19,23,.25);
-  transition:border-color .2s,transform .45s var(--smooth),opacity .35s,box-shadow .35s,filter .35s;--mx:50%;--my:50%;transform-style:preserve-3d}
+  transition:border-color .2s,transform .45s var(--smooth),opacity .35s,box-shadow .35s,filter .35s;--mx:50%;--my:50%}
 .opt::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .3s;
   background:radial-gradient(240px circle at var(--mx) var(--my),rgba(232,23,13,.11),transparent 62%)}
 .opt>*{position:relative}
@@ -191,9 +191,9 @@ button{font-family:inherit}
 .react .cd{position:absolute;left:0;bottom:0;height:2px;background:linear-gradient(90deg,var(--brand),var(--orange));width:100%;transform-origin:0 50%;animation:cd linear forwards}
 @keyframes cd{to{transform:scaleX(0)}}
 /* obstacle → fix pairs */
-.fixes{display:flex;flex-direction:column;gap:8px;margin-top:12px;perspective:600px}
+.fixes{display:flex;flex-direction:column;gap:8px;margin-top:12px}
 .fixrow{display:flex;align-items:center;gap:10px;background:linear-gradient(180deg,#1a1b20,var(--bp));color:var(--bptext);border-radius:12px;padding:10px 12px;font-size:14px;animation:flip .6s var(--spring);transform-origin:50% 0}
-@keyframes flip{from{transform:rotateX(-90deg);opacity:0}to{transform:none;opacity:1}}
+@keyframes flip{from{transform:perspective(600px) rotateX(-90deg);opacity:0}to{transform:none;opacity:1}}
 .fixrow s{color:var(--bpmuted);text-decoration-color:var(--brand);text-decoration-thickness:2px;white-space:nowrap}
 .fixrow .arr{color:var(--brand);font-weight:800}
 .fixrow b{font-weight:600}
@@ -483,7 +483,10 @@ function pathPlan(){var out=[],id=FORM.screens[0].id,guard=0;
 function vis(id){return VIS[id]||null;}
 function optVis(id,label){var v=vis(id);return v&&v.opts&&v.opts[label]||null;}
 
-function start(){ path=[FORM.screens[0].id]; answers={}; multiSel={}; leadId=null; booked=false; calLoaded=false; render(); }
+var PRE_GOAL_DONE=false;
+/* ?goal=<option label> (e.g. from the gym landing page) answers question 1 and opens question 2, once per visit. */
+function preGoal(){ if(PRE_GOAL_DONE)return null; PRE_GOAL_DONE=true; try{ var g=(new URLSearchParams(location.search).get('goal')||'').trim().toLowerCase(); if(!g)return null; var s=FORM.screens[0]; if(!s||!s.options)return null; for(var i=0;i<s.options.length;i++){ var o=s.options[i]; if(String(o.label).toLowerCase()===g)return {id:s.id,label:o.label,next:o.next||s.next||'end'}; } }catch(_){} return null; }
+function start(){ path=[FORM.screens[0].id]; answers={}; multiSel={}; leadId=null; booked=false; calLoaded=false; var pg=preGoal(); if(pg){ answers[pg.id]=pg.label; path.push(pg.next); } render(); }
 
 
 
@@ -818,6 +821,14 @@ function markBooked(){
   document.getElementById('stage').innerHTML='<div class="screen endhd" style="padding:40px 10px"><div class="burst">'+svg('check',36)+'</div><h2 class="q">'+words('You\'re booked! 🎉',200,80)+'</h2><p class="qsub">Taking you to your next steps…</p></div>';
   confetti();sfx('finish');hap([18,50,28]);setTimeout(function(){ window.location.href=vsl; },1800);
 }
+/* tap safety net (9 Dec): if a tap lands inside a button's box but the browser hands it to the card behind it, press that button.
+   Real taps on the button never get here (target is inside it), so nothing fires twice. */
+document.addEventListener('click',function(e){try{if(!e.isTrusted)return;var t=e.target;if(!t||!t.closest||t.closest('button,a,input,select,textarea,label,iframe,[onclick]'))return;
+  var x=e.clientX,y=e.clientY;if(!x&&!y)return;var hit=null;
+  document.querySelectorAll('#stage button:not([disabled]),#stage input,#stage textarea,#stage select').forEach(function(b){if(hit)return;var r=b.getBoundingClientRect();if(r.width&&x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom)hit=b;});
+  if(!hit)return;if(/^(INPUT|TEXTAREA|SELECT)$/.test(hit.tagName)){hit.focus();return;}
+  try{if(typeof trk==='function')trk('error',{val:'Tap rescued: '+String(hit.innerText||hit.className||'button').replace(/\s+/g,' ').trim().slice(0,80)});}catch(_){}
+  hit.click();}catch(_){}},true);
 /* pointer effects (mouse only): spotlight that follows the cursor on answers, 3D tilt + holo shine on the voucher */
 document.addEventListener('pointermove',function(e){if(e.pointerType&&e.pointerType!=='mouse')return;var tg=e.target;if(!tg||!tg.closest)return;
   var o=tg.closest('.opt');if(o){var r=o.getBoundingClientRect();o.style.setProperty('--mx',(e.clientX-r.left)+'px');o.style.setProperty('--my',(e.clientY-r.top)+'px');}
@@ -936,6 +947,12 @@ function heatDraw(){var c=document.getElementById('heatCv'),card=document.queryS
   x.putImageData(img,0,0);
   HEAT_PTS.forEach(function(p){if(!p.r||p.x==null)return;var px=ox+p.x*r.width,py=oy+p.y*r.width;x.beginPath();x.arc(px,py,9,0,Math.PI*2);x.lineWidth=2.5;x.strokeStyle='#e8170d';x.stroke();});
   try{parent.postMessage({type:'s2s-heat-drawn',n:HEAT_PTS.length,h:H},'*');}catch(_){}}
+
+/* 9 Dec: report page errors (message + line only, never form values; max 5 a visit) so a phone-only breakage shows up in Form analytics → errors */
+(function(){var n=0;function rep(m,l){try{m=String(m||'');if(!m||/^Script error\.?$/.test(m)||n>=5)return;n++;
+  trk('error',{val:('Page error: '+m+(l?' @'+l:'')).slice(0,120)});trkFlush();}catch(_){}}
+  window.addEventListener('error',function(e){rep(e&&e.message,e&&e.lineno);});
+  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;rep(r&&r.message||r,'promise');});})();
 
 /* best-effort: when the GHL widget signals a booking, mark the lead booked then send them to the VSL */
 window.addEventListener('message',function(e){
