@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light" data-version="2026-12-10a">
+<html lang="en" data-theme="light" data-version="2026-12-10b">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -340,6 +340,9 @@ h3 svg.ic,h3 svg.ic-emo{width:18px;height:18px;vertical-align:-3px;margin-right:
 /* 12-10a: iPhone zooms in on any text box under 16px and stays zoomed (grey strip on the right, chat button over the ticks). Every box is 16px on iPhone. */
 @supports (-webkit-touch-callout:none){input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{font-size:16px!important}}
 body.cm-typing .cmfab{display:none!important}
+/* 12-10b: on iPhone, things pinned to the bottom follow the part of the screen you can see (--vvb), so they never float mid-screen after the keyboard closes */
+.cmfab{transform:translateY(var(--vvb,0px))}
+.toast{transform:translate(-50%,var(--vvb,0px))}
 .hx-empty{background:#f6f7f9;border-radius:12px;padding:12px 14px;font-size:13px;color:#555;margin-top:10px;line-height:1.4}
 </style>
 </head>
@@ -349,7 +352,18 @@ body.cm-typing .cmfab{display:none!important}
 (function(){try{var ios=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);if(ios){var m=document.querySelector('meta[name=viewport]');if(m&&m.content.indexOf("maximum-scale")<0)m.content+=",maximum-scale=1";}}catch(e){}
 function t(on){try{document.body.classList.toggle("cm-typing",on);}catch(e){}}
 document.addEventListener("focusin",function(e){var x=e.target;if(x&&/^(INPUT|TEXTAREA|SELECT)$/.test(x.tagName)&&!/^(checkbox|radio|button|submit|range)$/.test(x.type||""))t(true);});
-document.addEventListener("focusout",function(){setTimeout(function(){var a=document.activeElement;t(!!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)));},120);});})();</script>
+document.addEventListener("focusout",function(){setTimeout(function(){var a=document.activeElement;t(!!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)));},120);});})();
+/* 12-10b: iPhone keeps the page panned after the keyboard closes, so anything pinned to the bottom (chat button) floats mid-screen and the page sits lower.
+   (1) --vvb = how far the visible screen bottom is from the layout bottom; pinned things move by it, so they always sit at the visible bottom.
+   (2) when the keyboard closes, a 1px scroll nudge makes Safari line the page up again. */
+(function(){try{var ios=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);var vv=window.visualViewport;if(!ios||!vv)return;
+var raf=0,root=document.documentElement;function typing(){var a=document.activeElement;return !!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&!/^(checkbox|radio|button|submit|range)$/.test(a.type||""));}
+function upd(){raf=0;var sh=Math.round(vv.offsetTop+vv.height-window.innerHeight);if(Math.abs(sh)<2||typing())sh=0;root.style.setProperty("--vvb",sh+"px");}
+function q(){if(!raf)raf=requestAnimationFrame(upd);}
+var nt=null;function nudge(d){clearTimeout(nt);nt=setTimeout(function(){try{if(typing())return;var y=window.scrollY||root.scrollTop||0;window.scrollTo(0,y+1);window.scrollTo(0,y);requestAnimationFrame(function(){q();setTimeout(q,250);});}catch(e){}},d==null?150:d);}
+var lastH=vv.height;vv.addEventListener("resize",function(){q();if(vv.height>lastH+40)nudge(180);lastH=vv.height;});vv.addEventListener("scroll",q);window.addEventListener("scroll",q,{passive:true});
+document.addEventListener("focusout",function(){nudge();q();},true);document.addEventListener("focusin",q,true);
+window.addEventListener("orientationchange",function(){nudge(350);});document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")nudge(250);});q();}catch(e){}})();</script>
 <div id="app"><div class="empty"><span class="spin"></span></div></div>
 <script>
 /* ==== emoji→SVG icon system (self-contained, defined first) ==== */
@@ -2404,6 +2418,9 @@ function perfSection(){
 }
 function wkRender(){
   if(!WK)return;
+  /* 12-10b: ticking a set / picking reps re-draws the screen; keep it where it was instead of letting it jump */
+  var _wkKeep=!!document.querySelector('#app .wk-row'),_wkY=window.scrollY||document.documentElement.scrollTop||0;
+  try{var _ae=document.activeElement;if(_wkKeep&&_ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(_ae.tagName))_ae.blur();}catch(e){}
   try{ovlSync();}catch(e){}
   var head='<div class="cm-top"><button class="cm-back" onclick="wkExit()" title="Back — your progress is saved, resume it anytime from the profile">‹</button><div style="flex:1;min-width:0"><div class="cm-title" style="font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(WK.day_name||'Workout')+'</div><div class="cm-sub">'+esc(CUR.name||'Client')+' · '+esc(fmtDate(WK.date))+'</div></div></div>';
   var t=wkTotals();
@@ -2422,6 +2439,7 @@ function wkRender(){
   body+='<button class="btn ghost" style="margin-top:8px" onclick="wkQuickOpen()">✓ Mark done with a note (no set logging)</button>';
   body+='<button class="btn ghost" style="margin-top:8px" onclick="wkCancel()">'+eicon('trash')+' Discard session</button></div>';
   app(head+body);
+  if(_wkKeep){try{window.scrollTo(0,_wkY);requestAnimationFrame(function(){window.scrollTo(0,_wkY);});}catch(e){}}
   wkPersist();   // checkpoint so the coach can close the app and resume from the profile
 }
 /* Quick-complete (coach): mark the session done with just a written description — counts toward
