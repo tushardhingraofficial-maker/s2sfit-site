@@ -7773,6 +7773,7 @@ textarea.annb-in{min-height:58px;resize:vertical}
           <div style="display:flex;align-items:center;gap:8px;margin-top:6px"><select id="ed-feedback-status" style="max-width:170px" onchange="edPlan.feedback_status=this.value"><option value="pending">🟠 Pending</option><option value="completed">✅ Completed</option></select><span class="small" id="ed-feedback-time" style="color:var(--muted)"></span></div></div>
         <div class="ed-tabs" id="ed-tabs">
           <button class="ed-tab active" data-edtabbtn="client" onclick="edTab('client')">Client</button>
+          <button class="ed-tab" data-edtabbtn="membership" onclick="edTab('membership')" title="Tier, pauses, notice, requests from the client and history">Membership</button>
           <button class="ed-tab master-only" data-edtabbtn="payments" onclick="edTab('payments')" title="Stripe subscription, price, next payment, pauses, scheduled changes and payment history (owner only)">Payments</button>
           <button class="ed-tab" data-edtabbtn="nutrition" onclick="edTab('nutrition')">Nutrition</button>
           <button class="ed-tab" data-edtabbtn="training" onclick="edTab('training')">Training</button>
@@ -7811,7 +7812,11 @@ textarea.annb-in{min-height:58px;resize:vertical}
                 <div id="ed-pw-reveal" class="small" style="display:none;margin-top:5px"></div></div>
               <div class="field"><label class="lab">Plan title</label><input id="ed-title" type="text" placeholder="e.g. Cut — Phase 1"></div>
             </div>
-            <div class="row">
+          </div></div>
+
+        <div class="card" data-edtab="membership" style="display:none"><div class="card-body" style="padding-top:14px"><div id="ed-mbr-host"><div class="empty" style="padding:20px">Loading membership…</div></div>
+          <div class="mbr-sec" style="margin-top:14px"><div class="mbr-h">Tier</div>
+            <div class="row" style="margin:0">
               <div class="field"><label class="lab">Membership tier <span class="small" style="text-transform:none;font-weight:400">— controls update cadence</span></label>
                 <select id="ed-membership" onchange="edSetMembership(this.value)">
                   <option value="premium">⭐ Premium — full access, update anytime</option>
@@ -7819,9 +7824,8 @@ textarea.annb-in{min-height:58px;resize:vertical}
                 </select>
                 <div class="small" id="ed-membership-sub" style="color:var(--muted);margin-top:4px"></div></div>
             </div>
-          </div></div>
-
-        <div class="card" data-edtab="client" id="ed-momentum-card" style="display:none"><div class="card-head"><span class="step-no"><svg class="ic ic-emo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3"/></svg></span><h2>Momentum plan — 4-week reviews</h2></div>
+          </div></div></div>
+        <div class="card" data-edtab="membership" id="ed-momentum-card" style="display:none"><div class="card-head"><span class="step-no"><svg class="ic ic-emo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3"/></svg></span><h2>Momentum plan — 4-week reviews</h2></div>
           <div class="card-body"><div id="ed-momentum-host"></div></div></div>
 
         <div class="card" data-edtab="client"><div class="card-head"><span class="step-no">A2</span><h2>Key personal details</h2></div>
@@ -9121,6 +9125,7 @@ textarea.annb-in{min-height:58px;resize:vertical}
   <div class="adr-convo">
     <div id="chat-adm-thread-head" style="padding:8px 12px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;min-height:20px"></div>
     <div id="chat-adm-body" class="chat-body"></div>
+    <div id="chat-adm-ca" class="cca hidden" aria-live="polite"></div>
     <div class="chat-pend" id="pend-adm" style="display:none"></div>
     <div class="chat-reply-bar hidden" id="chat-adm-reply-bar"></div>
     <div class="chat-input" id="chat-adm-input" style="display:none">
@@ -9430,7 +9435,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05ce';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05cf';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Portal" app only ever shows the client side. Coaches keep full
@@ -11161,7 +11166,7 @@ async function caApi(action,body){
   try{
     const headers={'Content-Type':'application/json'};
     if(SUPABASE_ANON_KEY){headers['apikey']=SUPABASE_ANON_KEY;headers['Authorization']='Bearer '+SUPABASE_ANON_KEY;}
-    const r=await fetch(CA_URL,{method:'POST',headers:headers,body:JSON.stringify(Object.assign({action:action,token:DB.token||'',v:9},body||{}))});
+    const r=await fetch(CA_URL,{method:'POST',headers:headers,body:JSON.stringify(Object.assign({action:action,token:DB.token||'',v:10},body||{}))});
     let j={};try{j=await r.json();}catch(e){}
     if(r.ok&&j&&j.data)return {ok:true,status:r.status,data:j.data};
     return Object.assign({},j||{},{ok:false,status:r.status,error:(j&&j.error)||'Could not reach the assistant. Try again.'});
@@ -11549,6 +11554,7 @@ function caDue(iso){try{if(!iso)return 'today';const t=todayISO();if(iso===t)ret
   return new Date(iso+'T00:00:00').toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'});}catch(e){return iso||'';}}
 function caPartsShow(on){['ca-ctx','ca-wait','ca-tbar','ca-compose'].forEach(function(id){const e=$(id);if(e)e.style.display=on?'':'none';});}
 function caRender(){
+  try{ccaRender();}catch(e){}
   const host=$('ca-host');if(!host)return;const st=CA.st;
   caHeadRender();caRailRender();caFabRender();
   if(!st){caPartsShow(false);host.innerHTML='<div class="empty">Loading…</div>';return;}
@@ -11636,7 +11642,7 @@ function caTab(t){
   const h=$('ca-host');if(h&&t!=='ask')h.scrollTop=0;
   caRender();if(t==='record'&&!CA.rec)caRecLoad();if(t==='settings'&&!CA.clients)caSetLoad();if(t==='attn'&&!CA.att)caAttn(false);
 }
-function caCardOf(a){return a.kind==='task'?caTaskCard(a):a.kind==='review'?caReviewCard(a):(a.kind==='training'||a.kind==='diet'?caTrainCard(a):a.kind==='plan'?caPlanCard(a):((a.kind==='taskedit'||a.kind==='notif'||a.kind==='push')?caDeskCard(a):(a.kind==='broadcast'?caCastCard(a):caMsgCard(a))));}
+function caCardOf(a){return a.kind==='task'?caTaskCard(a):a.kind==='review'?caReviewCard(a):(a.kind==='training'||a.kind==='diet'?caTrainCard(a):a.kind==='plan'?caPlanCard(a):((a.kind==='taskedit'||a.kind==='notif'||a.kind==='push'||a.kind==='update')?caDeskCard(a):(a.kind==='broadcast'?caCastCard(a):caMsgCard(a))));}
 /* every card waiting for a tap, wherever it was asked for, plus what was done in this session (each keeps its own Undo) */
 function caApproveHTML(){
   const w=caWaiting();
@@ -11658,6 +11664,240 @@ function caAfter(){try{document.querySelectorAll('#ca-host .ca-prop textarea').f
   if(CA.scrollChat&&CA.tab==='ask'){const c=$('ca-host');if(c)c.scrollTop=c.scrollHeight;CA.scrollChat=false;}
   if(CA.qfill&&CA.tab==='ask'){const q=$('ca-q');if(q&&!q.value)q.value=CA.qfill;}}
 /* cards the assistant has put up (tasks and message drafts), kept by id so every place that shows one stays in step */
+
+/* ===== cf (10 Dec 2026): the Assistant works from the client chat. Tushar: "can we link the assistant to take all the actions
+   directly from the chats". Under the client's latest message the coach sees what the Assistant would do (reply in the coach's
+   own style, program/diet change, task, client update such as logging a weigh-in they mentioned), ticks what they want and taps
+   once. "/..." in the reply box asks the Assistant instead of messaging the client. Every action still needs that tap. ===== */
+var CCA={mid:null,cid:null,key:'',state:'',ids:[],tick:{},show:false,text:'',hide:{},ran:{},err:''};
+const CCA_CSS='@keyframes ccaspin{to{transform:rotate(360deg)}}.cca .spin{display:inline-block;width:14px;height:14px;border:2px solid #C8102E;border-right-color:transparent;border-radius:50%;animation:ccaspin .8s linear infinite;flex:none}.cca{border-top:1px solid var(--border);background:var(--card,#fff);padding:10px 12px;max-height:46vh;overflow:auto}'+
+'.cca.hidden{display:none}.cca-box{border:2px solid #141414;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}'+
+'.cca-h{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.cca-h b{font-size:14px}.cca-h small{color:var(--muted);font-size:12px}'+
+'.cca-row{display:flex;gap:9px;align-items:flex-start;font-size:13.5px;line-height:1.4;cursor:pointer}.cca-row input{width:18px;height:18px;margin:1px 0 0;flex:none;accent-color:#C8102E}'+
+'.cca-row .st{margin-left:auto;font-size:11.5px;font-weight:700;white-space:nowrap}.cca-row .st.ok{color:#0F7B3F}.cca-row .st.no{color:#C8102E}'+
+'.cca-btns{display:flex;gap:8px;flex-wrap:wrap}.cca-btns button{border-radius:8px;padding:8px 13px;font-weight:600;font-size:13px;cursor:pointer;min-height:36px}'+
+'.cca-red{background:#C8102E;color:#fff;border:0}.cca-ol{background:#fff;color:#141414;border:1.5px solid #141414}'+
+'.cca-fine{font-size:12px;color:var(--muted)}.cca-line{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px}'+
+'.cca-cards{display:flex;flex-direction:column;gap:8px}.cca-chips{display:flex;gap:6px;flex-wrap:wrap;padding:6px 12px 0}'+
+'.cca-chip{background:#F4F6F9;border:0;border-radius:99px;padding:5px 10px;font-size:12px;cursor:pointer;color:#141414}';
+(function(){try{const st=document.createElement('style');st.textContent=CCA_CSS;document.head.appendChild(st);}catch(e){}})();
+function ccaReady(){return !!(CA.st&&CA.st.state==='ready'&&CA.st.enabled!==false);}
+/* which client this chat is about: their Private Coaching Group, or a coach's 1:1 chat with them (cdm-<client>-<coach>) */
+function ccaThread(){
+  if(!(typeof ADMIN_OK!=='undefined'&&ADMIN_OK))return null;
+  if(CHAT_ADM_CLIENT&&!CHAT_ADM_GROUP)return {cid:CHAT_ADM_CLIENT,place:'team',key:'c:'+CHAT_ADM_CLIENT};
+  const g=String(CHAT_ADM_GROUP||'');if(g.indexOf('cdm-')===0){const p=g.split('-');if(p[1])return {cid:p[1],place:'dm',key:'g:'+g};}
+  return null;
+}
+function ccaHost(){return $('chat-adm-ca');}
+function ccaChips(){
+  const inp=$('chat-adm-input');if(!inp)return;let row=$('cca-chips');
+  const on=!!ccaThread()&&!!(CA.st&&CA.st.state==='ready');
+  if(!on){if(row)row.remove();return;}
+  if(row)return;row=document.createElement('div');row.id='cca-chips';row.className='cca-chips';
+  [['/reply ','Draft a reply'],['/swap ','Swap an exercise'],['/log weight ','Log a weigh-in'],['/task ','Make a task'],['/points ','Give points'],['/','Ask the Assistant']].forEach(function(c){
+    const b=document.createElement('button');b.type='button';b.className='cca-chip';b.textContent=c[0].trim()||'/';b.title=c[1]+' (starts with / so it goes to the Assistant, not the client)';
+    b.onclick=function(){const t=$('chat-adm-text');if(!t)return;t.value=c[0];try{t.focus();t.setSelectionRange(t.value.length,t.value.length);}catch(e){}};row.appendChild(b);});
+  inp.parentNode.insertBefore(row,inp);
+}
+/* after each render of the chat: when the newest message is from the client, the Assistant looks at it once (unlocked only) */
+function ccaSeen(msgs){
+  const th=ccaThread();const h=ccaHost();ccaChips();
+  if(!th||!h){if(h){h.classList.add('hidden');h.innerHTML='';}CCA.key='';return;}
+  if(CCA.key!==th.key){CCA={mid:null,cid:th.cid,key:th.key,state:'',ids:[],tick:{},show:false,text:'',hide:CCA.hide||{},ran:CCA.ran||{},err:'',place:th.place,msgs:[]};}
+  CCA.msgs=(msgs||[]).slice(-14);CCA.place=th.place;CCA.cid=th.cid;
+  const last=(msgs||[])[msgs.length-1];
+  const fromClient=!!(last&&last.sender!=='admin');
+  const fresh=!!(last&&(Date.now()-new Date(last.created_at).getTime())<3*864e5);
+  if(CCA.state==='busy'||CCA.state==='cmd'){ccaRender();return;}
+  if(!fromClient||!fresh||CCA.hide[last.id]){if(!((CCA.state==='ready'&&CCA.ids.length)||CCA.state==='none'||CCA.state==='err'))CCA.state='';ccaRender();return;}
+  if(CCA.mid===last.id&&CCA.state){ccaRender();return;}
+  CCA.mid=last.id;CCA.ids=[];CCA.tick={};CCA.show=false;CCA.text='';CCA.err='';
+  if(!ccaReady()){CCA.state='locked';ccaRender();if(!CA.st)caLoad().then(function(){if(ccaReady()&&CCA.state==='locked'&&CCA.mid===last.id){CCA.state='';ccaSeen(CCA.msgsAll||msgs);}}).catch(function(){});return;}
+  CCA.msgsAll=msgs;
+  if(CCA.ran[last.id]){CCA.state=CCA.ran[last.id].state;CCA.ids=CCA.ran[last.id].ids;CCA.text=CCA.ran[last.id].text;CCA.ids.forEach(function(i){CCA.tick[i]=true;});ccaRender();return;}
+  ccaRun('');
+}
+function ccaMsgs(){return (CCA.msgs||[]).filter(function(m){return m&&(m.text||m.media);}).map(function(m){
+  return {who:m.sender==='admin'?'coach':'client',text:String(m.text||chatMediaLabel(m.media)||'').slice(0,1200),at:m.created_at};});}
+async function ccaRun(cmd){
+  const th=ccaThread();if(!th)return;
+  if(!ccaReady()){CCA.state='locked';ccaRender();toast('Unlock the Assistant first (right-hand panel).',true);return;}
+  const mid=CCA.mid;CCA.state=cmd?'cmd':'busy';CCA.cmdText=cmd||'';CCA.err='';ccaRender();
+  const q=cmd?('/'+cmd):'Suggest what to do about the latest message in this chat.';
+  const r=await caApi('ask',{question:q,thread:'',chat:{client:th.cid,cmd:!!cmd,place:th.place,msgs:ccaMsgs()},notifs:caNotifList()});
+  if(CCA.key!==th.key)return;
+  if(!r.ok){CCA.state='err';CCA.err=r.error||'The Assistant could not answer.';if(r.status===403||r.status===401)CCA.state='locked';ccaRender();return;}
+  const acts=(r.data.actions||[]).map(caReg).filter(function(a){return a&&a.status==='proposed';});
+  acts.forEach(function(a){if(a.kind==='message'){const pl=caPlaces(a).find(function(p){return p.id===th.place;});if(pl)CA.where[a.id]=th.place;}});
+  CCA.ids=acts.map(function(a){return a.id;});CCA.tick={};CCA.ids.forEach(function(i){CCA.tick[i]=true;});
+  CCA.text=String(r.data.answer||'');CCA.state=CCA.ids.length?'ready':'none';CCA.show=false;
+  if(!cmd&&mid)CCA.ran[mid]={state:CCA.state,ids:CCA.ids.slice(),text:CCA.text};
+  try{caRender();}catch(e){ccaRender();}
+}
+function ccaLine(a){
+  const t=function(x,n){x=String(x||'').replace(/\s+/g,' ').trim();return x.length>n?x.slice(0,n-1)+'…':x;};
+  if(a.kind==='message')return '<b>Reply</b> · '+esc(t(CA.edit[a.id]||a.text,120));
+  if(a.kind==='task')return '<b>Task</b> · '+esc(t(a.title,90))+(a.due?' · '+esc(caDue(a.due)):'');
+  if(a.kind==='training'||a.kind==='diet'){const l=(a.lines||[]);const f=l[0]||{};return '<b>'+(a.kind==='training'?'Training':'Diet plan')+'</b> · '+esc(t((f.what||'')+(f.from||f.to?': '+(f.from||'—')+' → '+(f.to||'—'):''),110))+(l.length>1?' <small>(+'+(l.length-1)+' more)</small>':'');}
+  if(a.kind==='plan')return '<b>Food target</b> · '+esc(t(a.reason||'new daily targets',100));
+  if(a.kind==='update')return '<b>Update</b> · '+esc(t(a.words,120));
+  if(a.kind==='review')return '<b>Training review</b> · '+esc(t(a.rvSummary,100));
+  if(a.kind==='taskedit')return '<b>Task change</b> · '+esc(t(a.title,90));
+  return '<b>'+esc(a.kind)+'</b>';
+}
+function ccaStatus(a){
+  if(a.status==='done'||a.status==='approved'&&a.kind==='task')return '<span class="st ok">Done</span>';
+  if(a.status==='undone'||a.status==='cancelled')return '<span class="st">'+(a.status==='undone'?'Put back':'Cancelled')+'</span>';
+  if(a.status==='failed'||a.error)return '<span class="st no">Check</span>';
+  if(a.status!=='proposed')return '<span class="st">Working…</span>';
+  return '';
+}
+function ccaRender(){
+  const h=ccaHost();if(!h)return;const th=ccaThread();
+  if(!th||!CCA.state){h.classList.add('hidden');h.innerHTML='';h._x='';return;}
+  h.classList.remove('hidden');let x='';
+  if(CCA.state==='locked')x='<div class="cca-line"><span>The Assistant can suggest actions for this message.</span><button class="cca-ol" style="border-radius:8px;padding:6px 12px;font-weight:600;cursor:pointer" onclick="caOpen()">Unlock the Assistant</button><button class="ca-link" onclick="ccaHide()">Not now</button></div>';
+  else if(CCA.state==='busy'||CCA.state==='cmd')x='<div class="cca-line"><span class="spin" aria-hidden="true"></span><span>'+(CCA.state==='cmd'?'The Assistant is working on “/'+esc(String(CCA.cmdText||'').slice(0,80))+'”…':'The Assistant is reading the message…')+'</span></div>';
+  else if(CCA.state==='err')x='<div class="cca-line"><span>'+esc(CCA.err)+'</span><button class="ca-link" onclick="ccaRun(\'\')">Try again</button><button class="ca-link" onclick="ccaHide()">Close</button></div>';
+  else if(CCA.state==='none')x='<div class="cca-line"><span><b>Assistant:</b> '+esc(String(CCA.text||'Nothing to do here.').slice(0,300))+'</span><button class="ca-link" onclick="ccaHide()">Close</button></div>';
+  else{
+    const acts=CCA.ids.map(function(i){return CA.acts[i];}).filter(Boolean);
+    const open=acts.filter(function(a){return a.status==='proposed';});const nT=open.filter(function(a){return CCA.tick[a.id];}).length;
+    x='<div class="cca-box"><div class="cca-h"><b>Assistant found '+acts.length+' thing'+(acts.length===1?'':'s')+' to do</b><small>from this chat · only you see this</small></div>';
+    if(CCA.text&&CCA.text.length<240)x+='<div class="cca-fine">'+esc(CCA.text)+'</div>';
+    x+=acts.map(function(a){const p=a.status==='proposed';return '<label class="cca-row"><input type="checkbox" '+(p&&CCA.tick[a.id]?'checked':'')+(p?'':' disabled')+' onchange="ccaTick('+a.id+',this.checked)"><span>'+ccaLine(a)+(a.warn&&p?'<br><small style="color:#8E0B20">'+esc(a.warn)+'</small>':'')+'</span>'+ccaStatus(a)+'</label>';}).join('');
+    if(open.length)x+='<div class="cca-btns"><button class="cca-red" '+(nT?'':'disabled ')+'onclick="ccaDo()">'+(nT?('Do the '+nT+' ticked'):'Tick one to do it')+'</button><button class="cca-ol" onclick="ccaShow()">'+(CCA.show?'Hide details':'Show me first')+'</button><button class="cca-ol" onclick="ccaHide()">Not now</button></div>';
+    else x+='<div class="cca-btns"><button class="cca-ol" onclick="ccaHide()">Close</button></div>';
+    if(CCA.show)x+='<div class="cca-cards ca-cards">'+acts.map(caCardOf).join('')+'</div>';
+    x+='<div class="cca-fine">Each action can be undone where the portal allows it. Messages cannot be unsent.</div></div>';
+  }
+  if(h._x===x)return;h._x=x;const keep=h.scrollTop;h.innerHTML=x;h.scrollTop=keep;
+  try{h.querySelectorAll('.ca-prop textarea').forEach(caGrow);}catch(e){}
+}
+function ccaTick(id,on){CCA.tick[id]=!!on;ccaRender();}
+function ccaShow(){CCA.show=!CCA.show;ccaRender();}
+function ccaHide(){if(CCA.mid)CCA.hide[CCA.mid]=1;CCA.state='';ccaRender();}
+async function ccaDo(){
+  const ids=CCA.ids.filter(function(i){const a=CA.acts[i];return a&&a.status==='proposed'&&CCA.tick[i];});
+  for(let n=0;n<ids.length;n++){const a=CA.acts[ids[n]];if(!a)continue;
+    try{
+      if(a.kind==='message')await caMsgSend(a.id,true);
+      else if(a.kind==='task')await caTaskApprove(a.id,true);
+      else if(a.kind==='training'||a.kind==='diet')await caTrainApply(a.id);
+      else if(a.kind==='plan')await caPlanApply(a.id);
+      else if(a.kind==='update'||a.kind==='taskedit'||a.kind==='notif'||a.kind==='push')await caDeskGo(a.id);
+    }catch(e){}
+    ccaRender();
+  }
+  if(CCA.mid&&CCA.ran[CCA.mid])CCA.ran[CCA.mid].ids=CCA.ids.slice();
+  try{caRender();}catch(e){}
+  try{await renderChatAdmBody();}catch(e){}
+}
+
+/* cf: client updates the Assistant prepares (action kind "update"). Each writes the same data the portal's own screens write,
+   from a fresh copy of the client's plan, and returns what Undo needs. */
+async function caMsW(cid,fn){
+  const raw=(await DB.getPlan(cid))||null;if(!raw)return {error:'This client has no plan yet.'};
+  raw.milestones=raw.milestones||{};const keys={};
+  const out=fn(raw.milestones,raw,keys);if(out&&out.error)return out;
+  await DB.savePlanRow(raw);
+  try{if(typeof edClient!=='undefined'&&edClient&&edClient.id===cid&&edPlan){edPlan.milestones=edPlan.milestones||{};
+    Object.keys(keys).forEach(function(k){edPlan.milestones[k]=raw.milestones[k];try{ED_MS0[k]=JSON.stringify(raw.milestones[k]);}catch(e){}});}}catch(e){}
+  return out||{};
+}
+function caUpdFc(ms,ex){const fc=ms.formChecks=ms.formChecks||{threads:[]};fc.threads=Array.isArray(fc.threads)?fc.threads:[];
+  const k=String(ex||'').trim().toLowerCase();return {fc:fc,t:fc.threads.find(function(t){return String(t.exName||'').trim().toLowerCase()===k;})||null};}
+function caUpdNow(){const d=new Date();return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);}
+async function caUpdApply(a,undo){
+  const cid=a.clientId;const f=a.ufields||{};const op=a.uop;const sn=a.usnap||a.snap||{};const nowIso=new Date().toISOString();
+  if(!cid)return {error:'No client on this card.'};
+  try{
+  if(op==='log_weight'){
+    if(undo)return await caMsW(cid,function(ms,raw,keys){keys.weightLog=1;ms.weightLog=(Array.isArray(ms.weightLog)?ms.weightLog:[]).filter(function(e){return e&&e.id!==sn.id;});return {};});
+    const id=uid();const r=await caMsW(cid,function(ms,raw,keys){keys.weightLog=1;ms.weightLog=Array.isArray(ms.weightLog)?ms.weightLog:[];
+      ms.weightLog.push({id:id,date:f.date,time:f.date===todayISO()?caUpdNow():'07:00',value:+f.kg,unit:'kg',note:'Logged by the Assistant from the chat',by:'coach',at:nowIso});return {};});
+    return r.error?r:{ref:'w:'+id,snap:{id:id}};
+  }
+  if(op==='log_measurements'){
+    if(undo)return await caMsW(cid,function(ms,raw,keys){keys.measurements=1;keys.measLatest=1;const m=ms.measurements=ms.measurements||{logs:[]};m.logs=(Array.isArray(m.logs)?m.logs:[]).filter(function(e){return e&&e.id!==sn.id;});if(sn.latest!==undefined){if(sn.latest)ms.measLatest=sn.latest;else delete ms.measLatest;}return {};});
+    const id=uid();const vals={};Object.keys(f).forEach(function(k){if(k!=='date'&&isFinite(+f[k]))vals[k]=+f[k];});let latest=null;
+    const r=await caMsW(cid,function(ms,raw,keys){keys.measurements=1;keys.measLatest=1;latest=ms.measLatest?JSON.parse(JSON.stringify(ms.measLatest)):null;
+      const m=ms.measurements=ms.measurements||{logs:[]};m.logs=Array.isArray(m.logs)?m.logs:[];
+      m.logs.push({id:id,date:f.date,unit:'cm',values:vals,at:nowIso,by:'coach'});ms.measLatest=Object.assign({},ms.measLatest||{},vals,{date:f.date,unit:'cm'});return {};});
+    return r.error?r:{ref:'m:'+id,snap:{id:id,latest:latest}};
+  }
+  if(op==='formcheck_reply'||op==='formcheck_approve'||op==='formcheck_request'){
+    if(undo)return await caMsW(cid,function(ms,raw,keys){keys.formChecks=1;const fc=ms.formChecks=ms.formChecks||{threads:[]};fc.threads=Array.isArray(fc.threads)?fc.threads:[];
+      const t=fc.threads.find(function(x){return x.id===sn.tid;});if(!t)return {};
+      t.entries=(t.entries||[]).filter(function(e){return e.id!==sn.eid;});if(sn.created&&!t.entries.length)fc.threads=fc.threads.filter(function(x){return x.id!==sn.tid;});else{t.status=sn.status||t.status;t.updatedAt=nowIso;}return {};});
+    const eid=uid();let snap=null;
+    const r=await caMsW(cid,function(ms,raw,keys){keys.formChecks=1;const x=caUpdFc(ms,f.exercise);let t=x.t,created=false;
+      if(!t){if(op!=='formcheck_request')return {error:'There is no form check for '+f.exercise+' yet.'};t={id:uid(),exName:f.exercise,status:'open',entries:[],createdAt:nowIso,updatedAt:nowIso};x.fc.threads.push(t);created=true;}
+      snap={tid:t.id,eid:eid,status:t.status,created:created};t.entries=Array.isArray(t.entries)?t.entries:[];
+      t.entries.push({id:eid,by:'coach',kind:op==='formcheck_reply'?'note':op==='formcheck_approve'?'approve':'request',text:f.text||'',at:nowIso});
+      if(op==='formcheck_approve')t.status='approved';else if(op==='formcheck_request')t.status='reupload';t.updatedAt=nowIso;return {};});
+    if(r.error)return r;
+    try{const c=(typeof OV_ROWS!=='undefined'&&OV_ROWS||[]).find(function(o){return o&&(o.id===cid||o.client_id===cid);});const nm=String((c&&(c.name||c.client_name))||a.client||'').trim().split(/\s+/)[0]||'';pushFireEvent('formcheck_reviewed',cid,{name:nm});}catch(e){}
+    return {ref:'fc:'+eid,snap:snap};
+  }
+  if(op==='points'){
+    if(undo){const raw=migratePlan(await DB.getPlan(cid));if(!raw)return {error:'No plan for this client.'};raw.milestones=raw.milestones||{};
+      try{await rwConsolidateEarned(cid,raw);}catch(e){}
+      const rw=raw.milestones.rewards=raw.milestones.rewards||{total:0,ledger:[]};rw.ledger=Array.isArray(rw.ledger)?rw.ledger:[];
+      const ent=rw.ledger.find(function(e){return e&&e.id===sn.id;});if(!ent)return {error:'Those points are no longer in the ledger.'};
+      rw.ledger=rw.ledger.filter(function(e){return e&&e.id!==sn.id;});rw.total=Math.max(0,(+rw.total||0)-(+ent.points||0));
+      rw.voided=Array.isArray(rw.voided)?rw.voided:[];if(rw.voided.indexOf(sn.id)<0)rw.voided.push(sn.id);
+      if(Array.isArray(raw.milestones.rewardsEarned))raw.milestones.rewardsEarned=raw.milestones.rewardsEarned.filter(function(e){return e&&e.id!==sn.id;});
+      await DB.saveMilestones(cid,raw.milestones);if(typeof edClient!=='undefined'&&edClient&&edClient.id===cid&&edPlan){edPlan.milestones=raw.milestones;try{ED_MS0=edMsSnap(raw.milestones);}catch(e){}}return {};}
+    const raw=migratePlan(await DB.getPlan(cid));if(!raw)return {error:'No plan for this client.'};raw.milestones=raw.milestones||{goals:[]};
+    const rw=raw.milestones.rewards=raw.milestones.rewards||{total:0,ledger:[]};rw.ledger=Array.isArray(rw.ledger)?rw.ledger:[];
+    const id=uid();const pts=Math.round(+f.points||0);rw.total=Math.max(0,(+rw.total||0)+pts);
+    rw.ledger.push({id:id,label:f.reason||'Points',points:pts,at:nowIso,catId:null});
+    await DB.saveMilestones(cid,raw.milestones);
+    if(typeof edClient!=='undefined'&&edClient&&edClient.id===cid&&edPlan){edPlan.milestones=raw.milestones;try{ED_MS0=edMsSnap(raw.milestones);}catch(e){}}
+    if(pts>0)try{pushFireEvent('reward',cid,{});}catch(e){}
+    try{rwDashInvalidate();}catch(e){}
+    return {ref:'pts:'+id,snap:{id:id}};
+  }
+  if(op==='call_log'){
+    if(undo){await DB.deleteCallLog(sn.id);try{CALLS=(CALLS||[]).filter(function(x){return x.id!==sn.id;});}catch(e){}return {};}
+    const types={checkin:'Coaching check-in',retention:'Follow-up',sales:'Sales',other:'Other'};
+    const me=(typeof coachAuthorName==='function'?(coachAuthorName()||''):'');const meId=(typeof STAFF!=='undefined'&&STAFF.me&&STAFF.me.id)||me;
+    const rec={id:uid(),client_id:cid,client_name:a.client||'',call_at:f.date+'T'+(f.date===todayISO()?caUpdNow():'12:00'),duration:'',medium:'phone',direction:'outbound',call_type:types[f.kind]||'Coaching check-in',handled_by:(typeof mdCoachName==='function'?mdCoachName():'')||me,logged_by:meId,answered:f.answered===false?'no':'yes',answered_custom:'',status:'neutral',purpose:'',outcome:f.outcome||'',actions:'',created_at:nowIso,updated_at:nowIso};
+    await DB.saveCallLog(rec);try{if(Array.isArray(CALLS))CALLS.push(rec);}catch(e){}try{mdLoad(true);}catch(e){}
+    return {ref:'call:'+rec.id,snap:{id:rec.id}};
+  }
+  if(op==='roadmap_weeks'){
+    if(undo){await rmMutateClient(cid,function(r){const by={};(sn.blocks||[]).forEach(function(b){by[b.id]=b;});r.blocks.forEach(function(b){const o=by[b.id];if(o){b.days=o.days;if(o.ack)b.ack=o.ack;else delete b.ack;}});return true;});return {};}
+    let snap=null;const ok=await rmMutateClient(cid,function(r){snap={blocks:r.blocks.map(function(b){return {id:b.id,days:b.days,ack:b.ack||null};})};return rmExtendCur(r,(+f.weeks||0)*7);});
+    if(!ok)return {error:'The program has no current block to change.'};
+    return {ref:'rm:'+f.weeks,snap:snap};
+  }
+  if(op==='metric_reminder'){
+    let had=null;const r=await caMsW(cid,function(ms,raw,keys){keys.metricSchedule=1;const m=ms.metricSchedule=ms.metricSchedule||{};
+      if(undo){if(sn.had)m[f.metric]=sn.v;else delete m[f.metric];return {};}
+      had={had:Object.prototype.hasOwnProperty.call(m,f.metric),v:m[f.metric]};m[f.metric]=+f.every||0;return {};});
+    return r.error?r:(undo?{}:{ref:'mr:'+f.metric,snap:had});
+  }
+  if(op==='onboarding_stage'){
+    const raw=await DB.getPlan(cid);if(!raw)return {error:'No plan for this client.'};
+    const ob=raw.onboarding=raw.onboarding||{};ob.stages=ob.stages||{};let snap=null;
+    if(undo){if(sn.prev)ob.stages[f.stage]=sn.prev;else delete ob.stages[f.stage];}
+    else{snap={prev:ob.stages[f.stage]?JSON.parse(JSON.stringify(ob.stages[f.stage])):null};const v=ob.stages[f.stage]=Object.assign({},ob.stages[f.stage]||{});
+      v.s=f.done?'done':'pending';if(f.done&&(!v.d||v.d>todayISO()))v.d=todayISO();v.at=nowIso;try{v.by=coachAuthorName();}catch(e){}}
+    await DB.saveOnboardingProgress(cid,ob);
+    try{if(typeof edClient!=='undefined'&&edClient&&edClient.id===cid&&edPlan)edPlan.onboarding=ob;if(typeof ONB_PLANS!=='undefined'&&ONB_PLANS[cid])ONB_PLANS[cid].onboarding=ob;onbRerenderAll();}catch(e){}
+    return undo?{}:{ref:'onb:'+f.stage,snap:snap};
+  }
+  return {error:'This portal does not know that change yet. Refresh the page.'};
+  }catch(e){return {error:(e&&e.message)?('Could not do that: '+e.message):'That could not be done. Nothing was changed.'};}
+}
+function caUpdAfter(a){try{if(typeof edClient==='undefined'||!edClient||edClient.id!==a.clientId)return;
+  if(/^formcheck/.test(a.uop))edRenderFormCheck();
+  if(a.uop==='log_weight')try{edRenderWeightAdmin();}catch(e){}if(a.uop==='log_measurements')try{edRenderMeasAdmin();}catch(e){}
+}catch(e){}}
+
 function caReg(a){if(!a||a.id==null)return a;CA.acts[a.id]=Object.assign(CA.acts[a.id]||{},a);return CA.acts[a.id];}
 function caItemSet(key,patch){const it=CA.att&&CA.att.items.find(function(i){return i.key===key;});if(it)Object.assign(it,patch);}
 async function caAttn(refresh){
@@ -12172,7 +12412,7 @@ async function caDeskGo(id){
   const r=await caApi('act',{id:id,op:'approve'});
   if(!r.ok){delete CA.work['d'+id];a.status='proposed';caFail(r);return;}
   caReg(r.data.action);
-  let res;try{res=(a.kind==='push')?await caPushApply(a,false):((a.kind==='notif')?await caNotifApply(a,false):await caTaskApply(a,false));}catch(e){res={error:'That could not be done. Nothing was changed.'};}
+  let res;try{res=(a.kind==='update')?await caUpdApply(a,false):(a.kind==='push')?await caPushApply(a,false):((a.kind==='notif')?await caNotifApply(a,false):await caTaskApply(a,false));}catch(e){res={error:'That could not be done. Nothing was changed.'};}
   if(res.error){
     const c=await caApi('act',{id:id,op:res.gone?'cancel':'failed'});if(c.ok)caReg(c.data.action);else a.status='proposed';
     delete CA.work['d'+id];toast(res.error,true);CA.rec=null;caRender();return;
@@ -12180,23 +12420,24 @@ async function caDeskGo(id){
   let k=await caApi('act',{id:id,op:'ack',ref:res.ref||'',snap:res.snap||null});
   if(!k.ok&&k.status!==409)k=await caApi('act',{id:id,op:'ack',ref:res.ref||'',snap:res.snap||null});
   delete CA.work['d'+id];
-  if(k.ok)caReg(k.data.action);else{a.status='failed';a.error='Done, but it could not be written to the record. Check the '+(a.kind==='push'?'client reminders':(a.kind==='notif'?'Notifications card':'Tasks card'))+'.';}
+  if(k.ok)caReg(k.data.action);else{a.status='failed';a.error='Done, but it could not be written to the record. Check the '+(a.kind==='update'?'client profile':a.kind==='push'?'client reminders':(a.kind==='notif'?'Notifications card':'Tasks card'))+'.';}
   try{tkRefreshPanels();}catch(e){}try{renderNotifications();}catch(e){}
-  CA.rec=null;if(k.ok)toast(a.kind==='push'?'Reminder changed ✓':(a.kind==='notif'?'Done ✓':({done:'Task marked done ✓',reopen:'Task reopened ✓',edit:'Task changed ✓','delete':'Task deleted ✓'}[a.op]||'Done ✓')));caRender();
+  CA.rec=null;try{if(a.kind==='update')caUpdAfter(a);}catch(e){}if(k.ok)toast(a.kind==='update'?'Done ✓':a.kind==='push'?'Reminder changed ✓':(a.kind==='notif'?'Done ✓':({done:'Task marked done ✓',reopen:'Task reopened ✓',edit:'Task changed ✓','delete':'Task deleted ✓'}[a.op]||'Done ✓')));caRender();
 }
 async function caDeskUndo(id){
   const a=CA.acts[id];if(!a||a.status!=='done'||!a.canUndo||CA.work['d'+id])return;CA.work['d'+id]=1;caRender();
-  let res;try{res=(a.kind==='push')?await caPushApply(a,true):((a.kind==='notif')?await caNotifApply(a,true):await caTaskApply(a,true));}catch(e){res={error:'That could not be put back just now. Try again.'};}
+  let res;try{res=(a.kind==='update')?await caUpdApply(a,true):(a.kind==='push')?await caPushApply(a,true):((a.kind==='notif')?await caNotifApply(a,true):await caTaskApply(a,true));}catch(e){res={error:'That could not be put back just now. Try again.'};}
   if(res.error){delete CA.work['d'+id];toast(res.error,true);caRender();return;}
   const r=await caApi('act',{id:id,op:'undo'});delete CA.work['d'+id];
   try{tkRefreshPanels();}catch(e){}try{renderNotifications();}catch(e){}
   if(!r.ok){caFail(r);return;}
-  caReg(r.data.action);CA.rec=null;toast('Put back ✓');caRender();
+  caReg(r.data.action);CA.rec=null;try{if(a.kind==='update')caUpdAfter(a);}catch(e){}toast('Put back ✓');caRender();
 }
 function caDeskDay(iso){return iso?caDue(iso):'no date';}
 function caDeskCard(a){
   const id=Number(a.id);let head='',sub=[],btn='Confirm',dark=false,warn='';
-  if(a.kind==='push'){
+  if(a.kind==='update'){head=a.words||'Update the client';btn=a.btn||'Do it';sub.push('Client update'+(a.client?(' · '+a.client):''));if(a.uwarn)warn=a.uwarn;if(a.unote)sub.push(a.unote);}
+  else if(a.kind==='push'){
     const b=a.before||{},f=a.after||{};const nm=a.pname||'reminder';
     if(a.op==='on'){head='Turn on reminder: '+nm;btn='Turn on';warn='Clients who have reminders on start getting this one.';}
     else if(a.op==='off'){head='Turn off reminder: '+nm;btn='Turn off';dark=true;warn='Clients stop getting this one.';}
@@ -30842,8 +31083,9 @@ async function renderChatAdmBody(){const body=$('chat-adm-body');if(!body)return
   let msgs=[];try{msgs=grp?await DB.listGroupMessages(CHAT_ADM_GROUP):await DB.listMessages(CHAT_ADM_CLIENT);}catch(e){msgs=[];}
   const mineFn=function(m){return m.sender==='admin';};
   try{await chatLoadMeta(msgs,chatCtx(),body);}catch(e){}
-  chatRenderSmart('chat-adm-body',msgs,grp,mineFn);chatBindMenu('chat-adm-body');chatRenderReplyBar(chatCtx());chatStartLive();}
+  chatRenderSmart('chat-adm-body',msgs,grp,mineFn);chatBindMenu('chat-adm-body');chatRenderReplyBar(chatCtx());chatStartLive();try{ccaSeen(msgs);}catch(e){}}
 async function chatAdmSend(){const inp=$('chat-adm-text');const t=(inp.value||'').trim();let media=PEND.adm||null;
+  if(t.charAt(0)==='/'&&t.length>2&&!media&&ccaThread()){inp.value='';ccaRun(t.slice(1).trim());return;}   // "/..." asks the Assistant instead of messaging the client
   if((!t&&!media)||(!CHAT_ADM_CLIENT&&!CHAT_ADM_GROUP))return;if(media&&media.uploading){toast('Still uploading. Tap send when it reaches 100%.',true);return;}inp.value='';PEND.adm=null;renderPendPreview('adm');
   if(CHAT_REPLY){media=Object.assign({},media||{},{reply:CHAT_REPLY});CHAT_REPLY=null;chatRenderReplyBar(chatCtx());}
   try{if(CHAT_ADM_GROUP)await DB.sendGroupMessage(CHAT_ADM_GROUP,t,media,CHAT_ADM_ASCOACH);else{await DB.sendMessage(CHAT_ADM_CLIENT,t,media,CHAT_ADM_ASCOACH);/* push now fired server-side by the dp_messages AFTER INSERT trigger -> s2s-chat-push (covers DMs, cdm threads AND all-members, from every send path) */}await renderChatAdmBody();renderChatThreadsList();}catch(e){toast('Could not send',true);}}
@@ -37890,6 +38132,7 @@ function edTab(name){ED_TAB=name;
   if(name==='calls'){try{edRenderCallsAdmin();}catch(e){}}
   if(name==='wprog'){try{edRenderWeeklyProgress();}catch(e){}}
   if(name==='payments'){try{edRenderPayments(true);}catch(e){}}
+  if(name==='membership'){try{edRenderMembership();}catch(e){}try{mbrRender();}catch(e){}}
   const m=$('admin');if(m){const mb=m.querySelector('.modal-body');if(mb)mb.scrollTop=0;}window.scrollTo(0,0);
 }
 let ED_ACT_TYPE='all', ED_ACT_DAYS=14;
@@ -38611,6 +38854,130 @@ function edMsMerge(mine,srv){mine=mine||{};srv=srv||{};const out=Object.assign({
     if(mj===ED_MS0[k]){if(k in srv)out[k]=srv[k];else delete out[k];return;}   // not changed here → the server copy (the client may have added to it)
     if(k==='formChecks'&&srv[k])out[k]=fcMergeData(mine[k],srv[k]);});        // changed on both sides → keep both
   return out;}
+/* ===== cf (10 Dec 2026): Membership tab on the client profile (admin). Tushar asked for "membership management tab on clients
+   profile in the admin portal" (the Assistant does not change memberships). Approved mockup board 4. One place for: tier, status,
+   pauses (client rule 14 days once a quarter; coaches may go past it), notice, the client's own requests, Momentum reviews, history.
+   Uses the Retention board's own functions so every path writes the same data and sends the same client messages. Billing is
+   changed in Stripe by the owner: tier changes and pauses leave a "Update billing in Stripe" task. ===== */
+var MBR={raw:null,cid:null,form:'',busy:false};
+const MBR_CSS='.mbr-hero{background:#141414;color:#fff;border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:12px}'+
+'.mbr-tier{font-family:"Barlow Condensed",var(--font-head,inherit),sans-serif;text-transform:uppercase;letter-spacing:.04em;font-size:28px;font-weight:700}'+
+'.mbr-chip{background:#C8102E;color:#fff;font-size:12px;font-weight:700;border-radius:99px;padding:4px 10px}.mbr-chip.ok{background:#0F7B3F}.mbr-chip.grey{background:#5B6270}'+
+'.mbr-kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}.mbr-kv small{display:block;color:#B9BEC8;font-size:12px}.mbr-kv b{font-size:15px}'+
+'.mbr-btns{display:flex;gap:8px;flex-wrap:wrap}.mbr-btns button{border-radius:8px;padding:9px 14px;font-weight:600;font-size:13.5px;cursor:pointer;min-height:38px}'+
+'.mbr-red{background:#C8102E;color:#fff;border:0}.mbr-blk{background:#141414;color:#fff;border:0}.mbr-ol{background:#fff;color:#141414;border:1.5px solid #141414}.mbr-olw{background:transparent;color:#fff;border:1.5px solid #fff}'+
+'.mbr-sec{border:1px solid var(--border);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px;margin-top:12px}.mbr-sec.hot{border:2px solid #141414}'+
+'.mbr-h{font-family:"Barlow Condensed",var(--font-head,inherit),sans-serif;text-transform:uppercase;letter-spacing:.04em;font-size:16px;font-weight:700}'+
+'.mbr-req{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}.mbr-req>div:first-child{flex:1 1 260px;min-width:0}.mbr-req small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}'+
+'.mbr-form{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}.mbr-form label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}.mbr-form input,.mbr-form select{min-height:38px}'+
+'.mbr-hist{display:flex;flex-direction:column}.mbr-hist div{display:flex;gap:12px;padding:8px 0;border-bottom:1px solid var(--border);font-size:13.5px}.mbr-hist div:last-child{border-bottom:0}.mbr-hist span:first-child{width:96px;flex:none;color:var(--muted)}'+
+'.mbr-fine{font-size:12.5px;color:var(--muted)}';
+(function(){try{const st=document.createElement('style');st.textContent=MBR_CSS;document.head.appendChild(st);}catch(e){}})();
+function mbrM(raw){raw.milestones=raw.milestones||{};const m=raw.milestones.membership=raw.milestones.membership||{status:'active'};if(!Array.isArray(m.pauses))m.pauses=[];return m;}
+function mbrQuarterCount(m){const t=new Date();const q0=new Date(t.getFullYear(),Math.floor(t.getMonth()/3)*3,1);const iso=mmISO(q0);
+  return (m.pauses||[]).filter(function(p){return p&&p.status!=='declined'&&p.status!=='cancelled'&&String(p.start||'')>=iso;}).length;}
+function mbrProgram(raw){try{const r=raw.milestones&&raw.milestones.roadmap;if(!r||!Array.isArray(r.blocks)||!r.blocks.length)return '';rmLayout(r);
+  const st=r.blocks[0].start||r.start;const days=r.blocks.reduce(function(a,b){return a+(+b.days||0);},0);if(!st||!days)return '';
+  const tot=Math.max(1,Math.round(days/7));const wk=Math.min(tot,Math.max(1,Math.floor(mmDaysBetween(st,todayISO())/7)+1));
+  return todayISO()<st?('Starts '+mmFmt(st)):('Week '+wk+' of '+tot);}catch(e){return '';}}
+async function mbrRender(force){
+  const host=$('ed-mbr-host');if(!host||!edClient)return;const cid=edClient.id;
+  if(force||!MBR.raw||MBR.cid!==cid){try{MBR.raw=migratePlan(await DB.getPlan(cid))||{client_id:cid};MBR.cid=cid;}catch(e){host.innerHTML='<div class="empty">Could not load the membership. Try again.</div>';return;}}
+  if(!edClient||edClient.id!==cid)return;
+  const raw=MBR.raw,m=mbrM(raw);const mom=raw.membership==='momentum';
+  try{edPlan.milestones=edPlan.milestones||{};edPlan.milestones.membership=m;ED_MS0.membership=JSON.stringify(m);edPlan.membership=raw.membership||edPlan.membership;}catch(e){}
+  const nm=String(edClient.name||'The client').trim().split(/\s+/)[0];const cur=mmPauseCur(m);const ph=cur?mmPausePhase(cur):'';
+  let chip='<span class="mbr-chip ok">Active</span>';
+  if(m.status==='notice'&&m.notice)chip='<span class="mbr-chip">Notice given · last day '+esc(mmFmt(m.notice.effectiveDate))+'</span>';
+  else if(ph==='away')chip='<span class="mbr-chip">Paused until '+esc(mmFmt(cur.end))+'</span>';
+  else if(ph==='upcoming')chip='<span class="mbr-chip grey">Pause booked '+esc(mmFmt(cur.start))+' → '+esc(mmFmt(cur.end))+'</span>';
+  else if(ph==='credit')chip='<span class="mbr-chip grey">Training credit until '+esc(mmFmt(mmAddDays(cur.end,cur.days||0)))+'</span>';
+  const startD=(raw.profile&&raw.profile.startDate)||'';const prog=mbrProgram(raw);
+  let h='<div class="mbr-hero"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="mbr-tier">'+(mom?'Momentum':'Premium')+'</span>'+chip+'</div>';
+  h+='<div class="mbr-kv"><div><small>Member since</small><b>'+esc(startD?mmFmt(startD):'Not set')+'</b></div><div><small>Program</small><b>'+esc(prog||'No roadmap')+'</b></div><div><small>Pauses this quarter</small><b>'+mbrQuarterCount(m)+'</b></div><div><small>Requests waiting</small><b>'+mbrWaiting(m).length+'</b></div></div>';
+  h+='<div class="mbr-btns">';
+  if(cur&&(ph==='upcoming'||ph==='away'))h+='<button class="mbr-red" onclick="mbrPause(\''+cur.id+'\',\'cancel\')">Cancel the pause</button>';
+  h+='<button class="mbr-olw" onclick="mbrTier(\''+(mom?'premium':'momentum')+'\')">Move to '+(mom?'Premium':'Momentum')+'</button>';
+  h+=(m.status==='notice'&&m.notice)?'<button class="mbr-olw" onclick="mbrNoticeOff()">Withdraw notice</button>':'<button class="mbr-olw" onclick="mbrForm(\'notice\')">Record notice</button>';
+  if(!(cur&&(ph==='upcoming'||ph==='away'||ph==='pending')))h+='<button class="mbr-olw" onclick="mbrForm(\'pause\')">Add a pause</button>';
+  h+='<button class="mbr-olw" onclick="edCallLog()">Log retention call</button></div></div>';
+  const w=mbrWaiting(m);
+  if(w.length)h+='<div class="mbr-sec hot"><div class="mbr-h">Waiting on a coach · '+w.length+'</div>'+w.map(function(x){return '<div class="mbr-req"><div><b>'+esc(x.t)+'</b><small>'+esc(x.sub)+'</small></div><div class="mbr-btns">'+x.b+'</div></div>';}).join('')+'<div class="mbr-fine">Each choice messages '+esc(nm)+' the same way the Retention board does. Tier changes and pauses also leave an “Update billing in Stripe” task.</div></div>';
+  if(MBR.form==='pause'){const t=todayISO();h+='<div class="mbr-sec"><div class="mbr-h">Add a pause</div><div class="mbr-form"><label>From<input type="date" id="mbr-ps" value="'+t+'"></label><label>Until<input type="date" id="mbr-pe" value="'+mmAddDays(t,7)+'"></label><label style="flex:1 1 180px">Reason<select id="mbr-pr"><option>Travelling</option><option>Injury / illness</option><option>Busy period</option><option>Money</option><option>Other</option></select></label></div>'+
+    '<div class="mbr-fine">Client rule: up to 14 days, once a quarter. You can go past it. Payments continue and '+esc(nm)+' gets the same number of days as training credit afterwards; '+esc(nm)+' is messaged.</div><div class="mbr-btns"><button class="mbr-blk" onclick="mbrPauseAdd()">Save pause</button><button class="mbr-ol" onclick="mbrForm(\'\')">Cancel</button></div></div>';}
+  if(MBR.form==='notice'){h+='<div class="mbr-sec"><div class="mbr-h">Record notice</div><div class="mbr-form"><label>Last day<input type="date" id="mbr-nd" value="'+mmAddDays(todayISO(),28)+'"></label><label style="flex:1 1 180px">Reason<select id="mbr-nr"><option>Money</option><option>Not seeing results</option><option>Too busy</option><option>Moving / travelling</option><option>Injury / health</option><option>Reached my goal</option><option>Other</option></select></label><label style="flex:2 1 240px">Note<input id="mbr-nn" placeholder="What they said (optional)"></label></div>'+
+    '<div class="mbr-fine">The last day shows on the dashboard and the Retention board. Nothing is sent to the client.</div><div class="mbr-btns"><button class="mbr-blk" onclick="mbrNoticeSave()">Save notice</button><button class="mbr-ol" onclick="mbrForm(\'\')">Cancel</button></div></div>';}
+  h+='<div class="mbr-sec"><div class="mbr-h">What '+esc(nm)+' gets</div><div style="font-size:14px;line-height:1.6">Coaching · Training · Nutrition · Progress tracking'+(mom?'':' · Rewards · Form checks · Food journal')+'</div><div class="mbr-fine">'+(mom?'Momentum: check-in call every fortnight, plan reviewed every 4 weeks. Rewards, Form checks and Food journal are locked.':'Momentum would turn off Rewards, Form checks and Food journal.')+'</div></div>';
+  if(typeof caOwner==='function'&&(caOwner()||(typeof MASTER!=='undefined'&&MASTER)))h+='<div class="mbr-sec"><div class="mbr-h">Billing · owner only</div><div class="mbr-fine">Subscription and payments are read from Stripe. Changes are made in Stripe.</div><div class="mbr-btns"><button class="mbr-ol" onclick="edTab(\'payments\')">Open Payments tab</button></div></div>';
+  const hist=mbrHistory(raw,m);
+  h+='<div class="mbr-sec"><div class="mbr-h">History</div>'+(hist.length?'<div class="mbr-hist">'+hist.map(function(x){return '<div><span>'+esc(mmFmt(x.d))+'</span><span>'+esc(x.t)+'</span></div>';}).join('')+'</div>':'<div class="mbr-fine">Nothing yet.</div>')+'</div>';
+  host.innerHTML=h;
+}
+function mbrWaiting(m){const out=[];const cid=MBR.cid;
+  (m.pauses||[]).forEach(function(p){if(p&&p.status==='pending')out.push({t:'Asked to pause '+mmFmt(p.start)+' → '+mmFmt(p.end)+' ('+(p.days||0)+' days)',sub:'From Manage membership'+(p.requestedAt?(' · '+mmFmt(p.requestedAt)):'')+(p.reason?(' · '+p.reason):''),
+    b:'<button class="mbr-blk" onclick="mbrPause(\''+p.id+'\',\'approve\')">Approve</button><button class="mbr-ol" onclick="mbrPause(\''+p.id+'\',\'decline\')">Decline</button>'});});
+  if(m['switch']&&m['switch'].requestedTier)out.push({t:'Asked to switch to '+(m['switch'].requestedTier==='momentum'?'Momentum':'Premium'),sub:'From Manage membership'+(m['switch'].requestedAt?(' · '+mmFmt(m['switch'].requestedAt)):'')+(m.situation?(' · '+m.situation):''),
+    b:'<button class="mbr-blk" onclick="mbrAct(\''+(m['switch'].requestedTier==='momentum'?'applyMom':'applyPrem')+'\')">Switch to '+(m['switch'].requestedTier==='momentum'?'Momentum':'Premium')+'</button><button class="mbr-ol" onclick="mbrAct(\'declineMom\')">Keep as is</button>'});
+  if(m.status==='notice'&&m.notice&&!m.coachHandled)out.push({t:'Gave notice · last day '+mmFmt(m.notice.effectiveDate),sub:(m.notice.reason||'No reason given')+(m.notice.detail?(' · '+String(m.notice.detail).slice(0,140)):''),
+    b:'<button class="mbr-blk" onclick="mbrAct(\'handled\')">Mark handled</button><button class="mbr-ol" onclick="edCallLog()">Log a call</button>'});
+  return out;}
+function mbrHistory(raw,m){const h=[];
+  (m.pauses||[]).forEach(function(p){if(!p)return;h.push({d:p.requestedAt||p.start,t:(p.by==='coach'?'Pause added by '+(p.decidedBy||'a coach'):'Asked to pause')+': '+mmFmt(p.start)+' → '+mmFmt(p.end)+(p.reason?(', '+p.reason):'')});
+    if(p.decidedAt&&p.by!=='coach')h.push({d:p.decidedAt,t:'Pause '+p.status+(p.decidedBy?(' by '+p.decidedBy):'')});
+    if(p.cancelledAt)h.push({d:p.cancelledAt,t:'Pause cancelled'+(p.cancelledBy?(' by '+p.cancelledBy):'')});});
+  if(m.notice&&m.notice.startedAt)h.push({d:m.notice.startedAt,t:'Notice given'+(m.notice.by==='coach'?' (recorded by a coach)':'')+' · last day '+mmFmt(m.notice.effectiveDate)+(m.notice.reason?(' · '+m.notice.reason):'')});
+  if(m.noticeWithdrawnAt)h.push({d:m.noticeWithdrawnAt,t:'Notice withdrawn'});
+  if(m['switch']&&m['switch'].requestedAt)h.push({d:m['switch'].requestedAt,t:'Asked to switch to '+(m['switch'].requestedTier==='momentum'?'Momentum':'Premium')});
+  if(m.switchedAt)h.push({d:m.switchedAt,t:'Tier changed to '+(raw.membership==='momentum'?'Momentum':'Premium')});
+  ((raw.momentum&&raw.momentum.log)||[]).forEach(function(e){if(e&&e.date)h.push({d:e.date,t:'Momentum 4-week review'+(e.by?(' by '+e.by):'')});});
+  const sd=raw.profile&&raw.profile.startDate;if(sd)h.push({d:sd,t:'Started'});
+  return h.filter(function(x){return x.d;}).sort(function(a,b){return String(b.d).localeCompare(String(a.d));}).slice(0,30);}
+function mbrForm(f){MBR.form=f;mbrRender();}
+async function mbrBillingTask(what){try{const cname=(edClient&&(edClient.name||edClient.email))||'';
+  await DB.saveTask({id:uid(),client_id:edClient.id,client_name:cname,title:'Update billing in Stripe: '+cname,details:what+' (from the Membership tab, by '+rtWho()+'). Check the subscription in Stripe matches.',due_date:todayISO(),recurrence:'none',priority:'high',status:'open',created_at:new Date().toISOString()});
+  try{if(typeof renderTasks==='function')renderTasks();}catch(e){}try{if(typeof renderDrawerTasks==='function')renderDrawerTasks();}catch(e){}}catch(e){}}
+async function mbrAfter(){MBR.form='';await mbrRender(true);try{edRenderMembership();}catch(e){}}
+async function mbrAct(action){if(!edClient||MBR.busy)return;MBR.busy=true;const cid=edClient.id;
+  try{await rtAct(cid,action);if(action==='applyMom'||action==='applyPrem'){edPlan.membership=action==='applyMom'?'momentum':'premium';await mbrBillingTask('Tier changed to '+(action==='applyMom'?'Momentum':'Premium'));}}finally{MBR.busy=false;}
+  await mbrAfter();}
+async function mbrPause(pid,act){if(!edClient||MBR.busy)return;MBR.busy=true;const cid=edClient.id;
+  try{await rtPause(cid,pid,act);if(act==='approve')await mbrBillingTask('Pause approved');if(act==='cancel')await mbrBillingTask('Pause cancelled');}finally{MBR.busy=false;}await mbrAfter();}
+async function mbrTier(v){if(!edClient)return;const nm=v==='momentum'?'Momentum':'Premium';
+  if(!(await uiConfirm('Move '+(edClient.name||'this client')+' to '+nm+'?'+(v==='momentum'?' Rewards, Form checks and Food journal lock for them.':' They get full access again.')+' Billing is changed separately in Stripe.',{title:'Change tier',ok:'Move to '+nm})))return;
+  try{edSetMembership(v);const raw=migratePlan(await DB.getPlan(edClient.id));const m=mbrM(raw);m.switchedAt=new Date().toISOString();m['switch']=null;m.updatedAt=m.switchedAt;await DB.saveMilestones(edClient.id,raw.milestones);
+    try{DB.addAudit({client_id:edClient.id,actor:rtWho(),action:'Tier changed',detail:'Now '+nm});}catch(e){}
+    await mbrBillingTask('Tier changed to '+nm);toast('Moved to '+nm+' ✓');}catch(e){toast('Could not change the tier — try again',true);}
+  await mbrAfter();}
+async function mbrPauseAdd(){if(!edClient)return;const cid=edClient.id;const st=($('mbr-ps')||{}).value||'',en=($('mbr-pe')||{}).value||'',why=($('mbr-pr')||{}).value||'';
+  const d=(st&&en)?mmDaysBetween(st,en):0;if(!(d>0)){toast('Check the dates',true);return;}
+  try{const raw=migratePlan(await DB.getPlan(cid))||{client_id:cid};const m=mbrM(raw);const cur=mmPauseCur(m);
+    if(cur&&cur.status!=='declined'){toast('This client already has a pause on their account',true);return;}
+    const now=new Date().toISOString(),who=rtWho();
+    m.pauses.push({id:'p'+Date.now().toString(36),start:st,end:en,days:d,status:'approved',requestedAt:now,decidedAt:now,decidedBy:who,by:'coach',reason:why});m.updatedAt=now;
+    await DB.saveMilestones(cid,raw.milestones);
+    const row=(OV_ROWS||[]).find(function(r){return r.id===cid;});if(row)row.membershipSelf=m;
+    try{await DB.sendMessage(cid,'Your coach has booked a pause for you: '+mmFmt(st)+' to '+mmFmt(en)+' ('+d+' days). Your payments continue as normal while you’re away, and you receive '+d+' days of training credit to use from '+mmFmt(en)+'.');}catch(x){}
+    try{DB.addAudit({client_id:cid,actor:who,action:'Pause added by coach',detail:mmFmt(st)+' to '+mmFmt(en)+' · '+d+' days · '+why});}catch(x){}
+    await mbrBillingTask('Pause added: '+mmFmt(st)+' to '+mmFmt(en));toast('Pause saved — client messaged');try{rtRerender();}catch(x){}
+  }catch(x){toast('Could not save — try again',true);}
+  await mbrAfter();}
+async function mbrNoticeSave(){if(!edClient)return;const cid=edClient.id;const d=($('mbr-nd')||{}).value||'',r=($('mbr-nr')||{}).value||'',n=(($('mbr-nn')||{}).value||'').trim();
+  if(!d){toast('Choose the last day',true);return;}
+  try{const raw=migratePlan(await DB.getPlan(cid))||{client_id:cid};const m=mbrM(raw);const now=new Date().toISOString();
+    m.status='notice';m.notice={startedAt:now,effectiveDate:d,reason:r,detail:n,by:'coach',recordedBy:rtWho()};m.coachHandled=true;m.updatedAt=now;
+    await DB.saveMilestones(cid,raw.milestones);const row=(OV_ROWS||[]).find(function(x){return x.id===cid;});if(row)row.membershipSelf=m;
+    try{DB.addAudit({client_id:cid,actor:rtWho(),action:'Notice recorded',detail:'Last day '+mmFmt(d)+' · '+r});}catch(x){}
+    toast('Notice recorded');try{rtRerender();}catch(x){}}catch(x){toast('Could not save — try again',true);}
+  await mbrAfter();}
+async function mbrNoticeOff(){if(!edClient)return;const cid=edClient.id;
+  if(!(await uiConfirm('Withdraw the notice? Their membership carries on as normal.',{title:'Withdraw notice',ok:'Withdraw'})))return;
+  try{const raw=migratePlan(await DB.getPlan(cid))||{client_id:cid};const m=mbrM(raw);const now=new Date().toISOString();
+    m.status='active';m.notice=null;m.coachHandled=false;m.noticeWithdrawnAt=now;m.updatedAt=now;
+    await DB.saveMilestones(cid,raw.milestones);const row=(OV_ROWS||[]).find(function(x){return x.id===cid;});if(row)row.membershipSelf=m;
+    try{DB.addAudit({client_id:cid,actor:rtWho(),action:'Notice withdrawn',detail:''});}catch(x){}
+    toast('Notice withdrawn');try{rtRerender();}catch(x){}}catch(x){toast('Could not save — try again',true);}
+  await mbrAfter();}
+
 async function edMergeMilestone(mutator,silent){
   if(!edClient||!edClient.id){if(!silent)toast('Open a client first',true);return;}
   try{
