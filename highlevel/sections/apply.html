@@ -344,6 +344,12 @@ button{font-family:inherit}
 .opts.tiles .opt:last-child:nth-child(odd){grid-column:1/-1;flex-direction:row;align-items:center;min-height:0;gap:12px}
 .opts.tiles .opt:last-child:nth-child(odd) .key{top:50%;margin-top:-13px}
 @media (max-width:600px){body.fit2 .opt .ohint{font-size:12px}body.fit3 .opt .ohint{display:none}}
+
+/* 9 Dec: faster entrance so the answers show sooner (every stagger halved, shorter fades) */
+.st{animation-duration:.42s;animation-delay:calc(var(--d,0) * .5ms)}
+.q .w{animation-duration:.45s;animation-delay:calc(var(--d,0) * .5ms)}
+.card{animation-duration:.5s;animation-delay:0s}
+.prehead{animation-duration:.5s}
 </style>
 </head>
 <body>
@@ -990,7 +996,10 @@ document.addEventListener('keydown',function(e){
 try{ var p=new URLSearchParams(location.search); ['utm_source','utm_medium','utm_campaign','utm_content','utm_term','ref','fbclid','gclid'].forEach(function(k){ if(p.get(k))utm[k]=p.get(k).slice(0,120); }); }catch(_){}
 if(DEMO){var tg=document.createElement('div');tg.className='demo-tag';tg.textContent='DEMO · nothing is saved';document.body.appendChild(tg);}
 (function(){
-  post({action:'form.get'}).then(function(def){ if(def&&def.screens&&def.screens.length){ FORM=def; } start(); }).catch(function(){ start(); });
+  /* 9 Dec: draw the built-in questions straight away (no waiting on the network). If the published questions differ, swap them in only while nobody has tapped yet. */
+  function sig(f){try{return JSON.stringify((f.screens||[]).map(function(s){return [s.id,s.type,s.q||'',s.sub||'',s.next||'',(s.options||[]).map(function(o){return [o.label,o.next||''];})];}));}catch(_){return '';}}
+  start();
+  post({action:'form.get'}).then(function(def){ if(!(def&&def.screens&&def.screens.length)||sig(def)===sig(FORM))return; if(path.length<=1&&!Object.keys(answers).length){ FORM=def; start(); } }).catch(function(){});
 })();
 </script>
 </body>
