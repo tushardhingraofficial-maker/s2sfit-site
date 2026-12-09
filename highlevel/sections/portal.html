@@ -2557,6 +2557,7 @@ table.pf-cmp th:first-child,table.pf-cmp td:first-child{text-align:left}
 #admin-list .adash-main.adm-two:has(>#notif-card.hidden)>#tasks-card,#admin-list .adash-main.adm-two:has(>#tasks-card.hidden)>#notif-card{grid-column:1/-1}
 #admin-list .adash-main.adm-two>#notif-card>.card-body,#admin-list .adash-main.adm-two>#tasks-card>.card-body{max-height:min(56vh,480px);overflow:auto;overscroll-behavior:contain}
 #admin-list .adash-main.adm-two>#tasks-card>.card-body:has(#task-form:not(.hidden)){max-height:none}
+#tasks-card{display:none!important}#admin-list .adash-main.adm-two>#notif-card{grid-column:1/-1!important}
 #admin-list #notif-card.nf-narrow .notif-row{flex-wrap:wrap;gap:8px 10px;padding:10px 0}
 #admin-list #notif-card.nf-narrow .notif-ic{width:28px;height:28px;font-size:14px;border-radius:8px}
 #admin-list #notif-card.nf-narrow .notif-acts{flex:1 1 100%;width:auto;margin-left:0;padding-left:38px;box-sizing:border-box}
@@ -6381,6 +6382,17 @@ select.wk2-in.ovl-sg.empty{color:var(--text)}
 }
 #call-form .field:has(.md-pills){max-width:none!important;flex:1 1 100%}
 </style>
+
+/* bt: tasks in My Day */
+.md-h2row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.md-h2row h2{min-width:0}
+.md-later{margin-top:12px;border-top:1px solid var(--md-line);padding-top:10px}
+.md-later>summary{cursor:pointer;font-weight:800;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--md-muted);list-style:none;padding:6px 0}
+.md-later>summary::-webkit-details-marker{display:none}
+.md-later>summary::before{content:'▸ ';}
+.md-later[open]>summary::before{content:'▾ ';}
+.md-later>summary small{text-transform:none;letter-spacing:0;font-weight:600}
+.md-sheet input[type=text],.md-sheet input:not([type]){font:16px Barlow,system-ui,sans-serif;border:1.5px solid var(--md-line);border-radius:10px;padding:8px 10px;background:#fff;color:var(--md-ink);width:100%}
 <style id="tut-css">
 /* bp · tutorial videos */
 .tut-wrap{display:flex;justify-content:center;background:#0E1114;border-radius:12px;overflow:hidden}
@@ -9368,7 +9380,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05bs';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05bt';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Portal" app only ever shows the client side. Coaches keep full
@@ -13566,11 +13578,13 @@ function mdMineCard(d){
   const calls=(d.calls||[]).map(c=>{const hot=c.days==null||c.days>c.target;
     const sub=(c.last?'Last answered call '+c.days+' day'+(c.days===1?'':'s')+' ago':'No answered call on record')+(c.misses?' · '+c.misses+' tr'+(c.misses===1?'y':'ies')+' not answered':'')+(c.cover?' · covering for '+esc(mdFirst(c.primary_name))+(c.cover_until?' until '+esc(mdDate(c.cover_until)):''):'');
     return mdRow({id:c.key,ico:'call',hot,name:c.name,tier:c.tier,title:(c.target===14?'Fortnightly':'Weekly')+' call due',sub,btns:mdBtn('Log call',"mdLogCall('"+mdQ(c.client_id)+"','"+mdQ(c.name)+"')",'red')});});
-  const plan=(d.plan||[]).map(p=>{const so=p.src==='auto'&&(p.code==='W4'||p.code==='N3'||p.code==='N2');
+  const isTk=p=>p.src==='team'||p.src==='manual';
+  const tasks=(d.plan||[]).filter(isTk).map(p=>mdTaskRow(p,d));
+  const plan=(d.plan||[]).filter(p=>!isTk(p)).map(p=>{const so=p.src==='auto'&&(p.code==='W4'||p.code==='N3'||p.code==='N2');
     let btns;
     if(p.src==='team')btns=mdBtn('Open task',"mdOpenTeamTask()",'red');
     else if(so)btns=mdBtn('Open plan',"mdOpenClient('"+mdQ(p.client_id)+"','"+mdTabFor(p.code)+"')")+mdBtn('Sign off',"mdSignoffFromTask('"+mdQ(p.client_id)+"','"+(p.code==='W4'?'program':'nutrition')+"','"+mdQ(p.name)+"')",'red');
-    else btns=mdBtn(p.src==='signoff'?'Open plan':'Open',"mdOpenClient('"+mdQ(p.client_id)+"','"+(p.src==='signoff'?(p.title.indexOf('training')>=0?'training':'nutrition'):mdTabFor(p.code))+"')",'red');
+    else btns=(p.src==='auto'?mdBtn('Done',"mdAutoDone('"+mdQ(String(p.key).slice(5))+"',this)"):'')+mdBtn(p.src==='signoff'?'Open plan':'Open',"mdOpenClient('"+mdQ(p.client_id)+"','"+(p.src==='signoff'?(p.title.indexOf('training')>=0?'training':'nutrition'):mdTabFor(p.code))+"')",'red');
     const sub=(p.src==='team'?'Team task':'')+(p.due?((p.src==='team'?' · ':'')+(p.overdue?'Overdue since '+esc(mdDate(p.due)):'Due '+esc(mdDate(p.due)))):'')+(p.src==='signoff'&&p.details?' · '+esc(p.details):'');
     return mdRow({id:p.key,ico:/^R|ROADMAP/i.test(p.code||'')?'road':'plan',hot:!!p.overdue,name:p.name||(p.src==='team'?'Team task':''),tier:p.tier,title:p.title,sub,btns});});
   const appr=(d.approvals||[]).map(a=>{let btns;
@@ -13580,13 +13594,70 @@ function mdMineCard(d){
     else btns=mdBtn('Review',"mdReviewSignoff('"+mdQ(a.key.slice(3))+"')",'red');
     return mdRow({id:a.key,ico:a.kind==='roadmap'?'road':'ok',hot:a.rag==='r',name:a.name,tier:a.tier,title:a.title,sub:esc(a.sub||''),btns});});
   if(calls.length)G.push('<div class="md-grp">Calls due · '+calls.length+'</div>'+calls.join(''));
+  if(tasks.length)G.push('<div class="md-grp">Tasks · '+tasks.length+'</div>'+tasks.join(''));
   if(plan.length)G.push('<div class="md-grp">Plan work · '+plan.length+'</div>'+plan.join(''));
   if(appr.length)G.push('<div class="md-grp">Approvals · '+appr.length+'</div>'+appr.join(''));
   const T=d.covering||[];
   const cov=T.length?'<div class="md-cov">'+(own?"You're covering ":'Covering ')+T.length+' client'+(T.length>1?'s':'')+': '+T.map(s=>esc(s.name)+' for '+esc(mdFirst(s.from))+' (until '+(s.until&&s.until!==d.today?esc(mdDate(s.until)):'end of today')+')').join(', ')+'.</div>':'';
-  const n=calls.length+plan.length+appr.length;
-  return '<div class="md-card"><h2>My clients <span class="md-c">'+n+'</span> <small>'+(own?"you're":esc(mdFirst(((d.staff||{}).name)||''))+' is')+' the primary coach for these</small></h2>'+cov+(G.join('')||'<div class="md-empty">Nothing due for '+(own?'your':'these')+' clients.</div>')+'</div>';}
+  const n=calls.length+plan.length+appr.length+tasks.length;
+  const L=d.later||[];
+  const later=L.length?'<details class="md-later"><summary>Coming up · '+L.length+' <small>due later, nothing to do yet</small></summary>'+L.map(p=>mdTaskRow(Object.assign({},p,{overdue:false}),d,true)).join('')+'</details>':'';
+  return '<div class="md-card"><div class="md-h2row"><h2>My clients <span class="md-c">'+n+'</span> <small>'+(own?"you're":esc(mdFirst(((d.staff||{}).name)||''))+' is')+' the primary coach for these</small></h2><button type="button" class="md-btn blk" onclick="mdAddTask()">＋ Add task</button></div>'+cov+(G.join('')||'<div class="md-empty">Nothing due for '+(own?'your':'these')+' clients.</div>')+later+'</div>';}
 
+/* bt (9 Dec): tasks live in My Day. The dashboard "Tasks to finish" panel is gone. A team task shows for the person it is assigned to;
+   unassigned client tasks show for the client's current coach (no client -> owner); private ones for their owner. Due later -> "Coming up". */
+function mdTaskRow(p,d,later){const cid=p.client_id;const pr=p.priority==='high'||p.priority==='urgent';const auto=p.src==='auto';
+  const due=p.due?(p.overdue?'Overdue since '+esc(mdDate(p.due)):(p.due===d.today?'Due today':'Due '+esc(mdDate(p.due)))):'No due date';
+  const sub=(p.overdue?'<span class="md-age">'+due+'</span>':due)+(pr?' · <b class="md-urg">High priority</b>':'')+(p.details&&!auto?' · '+esc(String(p.details).split('\n')[0].slice(0,90)):'');
+  const done=auto?mdBtn('Done',"mdAutoDone('"+mdQ(String(p.key).slice(5))+"',this)"):mdBtn('Done',"mdTaskDone('"+mdQ(p.key)+"','"+p.src+"',this)",later?'':'red');
+  const btns=(cid?mdBtn(auto?'Open':'Open client',"mdOpenClient('"+mdQ(cid)+"','"+(auto?mdTabFor(p.code):'client')+"')"):'')+done;
+  return mdRow({id:p.key,ico:'plan',hot:!!p.overdue,name:p.name||(p.src==='manual'?'Task':'Team task'),tier:p.tier,title:p.title,sub,btns});}
+async function mdTaskDone(key,src,btn){if(btn)btn.disabled=true;
+  const r=await mdTaskOp('done',{key,src});
+  if(!r.ok){if(btn)btn.disabled=false;toast(r.error||'Could not tick it off',true);return;}
+  toast('Done ✓');mdLoad(true);}
+async function mdAutoDone(id,btn){if(mdDemo()){const r=await mdDemoApi('task.done',{key:'task:'+id,src:'auto'});if(r.ok){toast('Done ✓');mdLoad(true);}return;}
+  if(btn)btn.disabled=true;try{if(typeof TASKS==='undefined'||!(TASKS||[]).some(x=>x.id===id))TASKS=await DB.listTasks();}catch(e){}
+  try{await tkAutoCheck(id,btn);}catch(e){}if(btn)btn.disabled=false;mdLoad(true);}
+async function mdTaskOp(op,b){
+  if(mdDemo())return mdDemoApi('task.'+op,b);
+  try{
+    if(op==='done'&&b.src==='manual'){await DB.toggleTask(String(b.key).slice(5));return {ok:true};}
+    await teamLoad(true);if(!TEAM_LOADED)return {ok:false,error:'Could not load tasks'};
+    if(op==='done'){const id=String(b.key).replace(/^team:/,'');const ev=(TEAM.events||[]).find(e=>e.id===id);if(!ev)return {ok:false,error:'Task not found. Refresh and try again.'};
+      if((ev.recur||'none')==='none'){ev.status='done';ev.doneAt=new Date().toISOString();ev.doneBy=teamStaffId();}
+      else{const iso=todayISO();ev.doneDates=ev.doneDates||[];if(ev.doneDates.indexOf(iso)<0)ev.doneDates.push(iso);}
+      await teamSave('events');return {ok:true};}
+    if(op==='add'){const me=teamStaffId();const ev={id:uid(),kind:'task',title:b.title,projectId:null,parentId:null,date:b.due||'',start:'',end:'',allDay:true,
+        assignee:b.assignee||'',assignees:b.assignee?[b.assignee]:[],assigneeName:b.assigneeName||'',category:'',priority:b.priority||'medium',deadline:b.due||'',estimate:0,
+        stage:'To do',blockedBy:[],recur:'none',recurDays:[],notes:b.notes||'',status:'todo',private:false,owner:'',clientId:b.client_id||'',createdBy:me,createdAt:new Date().toISOString(),_src:'my-day'};
+      TEAM.events=TEAM.events||[];TEAM.events.push(ev);await teamSave('events');return {ok:true};}
+  }catch(e){return {ok:false,error:(e&&e.message)||'error'};}
+  return {ok:false,error:'Unknown'};}
+async function mdAddTask(){const d=MD.data||{};const view=(d.staff||{}).id;
+  let staff=[];try{staff=mdDemo()?mdDemoStore().staff.map(s=>({id:s.id,name:s.name})):await teamStaffList();}catch(e){}
+  if(!staff.some(s=>s.id===view)&&view)staff.unshift({id:view,name:(d.staff||{}).name||'Me'});
+  const mine=(d.clients||[]).map(c=>({id:c.client_id,name:c.name}));
+  let all=[];try{all=mdDemo()?mdDemoCur().map(c=>({id:c.client_id,name:c.name})):(OV_ROWS||[]).filter(r=>!r.archived).map(r=>({id:r.id,name:r.name||r.email||'Client'}));}catch(e){}
+  all=all.filter(c=>!mine.some(m=>m.id===c.id)).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+  const opt=c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>';
+  MD.sheetCtx={staff};
+  mdSheet('<h3>Add a task</h3><p class="md-note">It shows in the My Day of whoever you give it to, on the day it is due.</p>'+
+    '<div class="md-f"><label for="mdt-title">Task</label><input id="mdt-title" maxlength="200" placeholder="e.g. Call Priya about her knee" oninput="mdTkCheck()"></div>'+
+    '<div class="md-f"><label for="mdt-client">Client</label><select id="mdt-client"><option value="">No client (general task)</option>'+(mine.length?'<optgroup label="My clients">'+mine.map(opt).join('')+'</optgroup>':'')+(all.length?'<optgroup label="All clients">'+all.map(opt).join('')+'</optgroup>':'')+'</select></div>'+
+    '<div class="md-f"><label>Who does it</label><div class="md-pills" data-mdpg="tkto">'+staff.map(s=>'<button type="button" class="md-pill'+(s.id===view?' on':'')+'" data-v="'+esc(s.id)+'" onclick="mdTkPg(this)">'+esc(s.id===mdMe().id?'Me':mdFirst(s.name))+'</button>').join('')+'</div></div>'+
+    '<div class="md-f"><label>Due</label><div class="md-pills" data-mdpg="tkdue"><button type="button" class="md-pill on" data-v="0" onclick="mdTkPg(this)">Today</button><button type="button" class="md-pill" data-v="1" onclick="mdTkPg(this)">Tomorrow</button><button type="button" class="md-pill" data-v="7" onclick="mdTkPg(this)">In a week</button><button type="button" class="md-pill" data-v="date" onclick="mdTkPg(this)">Pick a date</button></div><input id="mdt-date" type="date" hidden style="margin-top:8px" oninput="mdTkCheck()"></div>'+
+    '<div class="md-f"><label>Priority</label><div class="md-pills" data-mdpg="tkpri"><button type="button" class="md-pill" data-v="low" onclick="mdTkPg(this)">Low</button><button type="button" class="md-pill on" data-v="medium" onclick="mdTkPg(this)">Normal</button><button type="button" class="md-pill" data-v="high" onclick="mdTkPg(this)">High</button></div></div>'+
+    '<div class="md-f"><label for="mdt-notes">Notes <small>(optional)</small></label><textarea id="mdt-notes" rows="2" maxlength="600"></textarea></div>'+
+    '<div class="md-foot"><button type="button" class="md-btn" onclick="mdSheetClose()">Cancel</button><button type="button" class="md-btn red" id="mdt-go" disabled onclick="mdAddTaskSave()">Add task</button></div>');
+  const ti=$('mdt-title');if(ti)try{ti.focus();}catch(e){}}
+function mdTkPg(b){const g=b.parentNode;g.querySelectorAll('.md-pill').forEach(p=>p.classList.toggle('on',p===b));if(g.dataset.mdpg==='tkdue'){const f=$('mdt-date');if(f)f.hidden=b.dataset.v!=='date';}mdTkCheck();}
+function mdTkCheck(){const b=$('mdt-go');if(!b)return;const dv=mdPv('tkdue');b.disabled=!((($('mdt-title')||{}).value||'').trim()&&mdPv('tkto')&&(dv!=='date'||($('mdt-date')||{}).value));}
+async function mdAddTaskSave(){const b=$('mdt-go');if(b)b.disabled=true;const dv=mdPv('tkdue');
+  const due=dv==='date'?$('mdt-date').value:addDaysISO(todayISO(),+dv||0);const to=mdPv('tkto');const st=((MD.sheetCtx||{}).staff||[]).find(s=>s.id===to)||{};
+  const r=await mdTaskOp('add',{title:$('mdt-title').value.trim(),client_id:$('mdt-client').value,assignee:to,assigneeName:st.name||'',due,priority:mdPv('tkpri')||'medium',notes:($('mdt-notes').value||'').trim()});
+  if(!r.ok){if(b)b.disabled=false;toast(r.error||'Could not add the task',true);return;}
+  mdSheetClose();toast(to===mdMe().id?'Task added to your My Day':'Task added to '+mdFirst(st.name||'their')+"'s My Day");mdLoad(true);}
 function mdKpi(l,v,p,bad){return '<div class="md-kpi"><span class="l">'+l+'</span><span class="v">'+v+'</span><div class="md-bar'+(bad?' bad':'')+'"><i style="width:'+Math.max(0,Math.min(100,p))+'%"></i></div></div>';}
 function mdPct(x){return x&&x.total?Math.round(x.ok/x.total*100):null;}
 function mdScoreHTML(r,title){if(!r)return '<div class="md-card"><h2>'+(title||'This week')+'</h2><div class="md-empty">Loading…</div></div>';
@@ -13653,7 +13724,7 @@ async function mdOpenShared(key,cid,kind,claim){mdLeaveTeam();
   setTimeout(function(){mdLoad(true);},1500);}
 async function mdOpenClient(cid,tab){if(!cid)return;mdLeaveTeam();try{await editClient(cid);}catch(e){}try{if(tab)edTab(tab);}catch(e){}}
 function mdLogCall(cid,name){mdLeaveTeam();try{openCalls();}catch(e){}setTimeout(function(){try{callOpenForm(cid,name,todayISO());const f=$('cl-answered');if(f){f.value='yes';mdPillSync();}}catch(e){}},400);}
-function mdOpenTeamTask(){mdLeaveTeam();try{admGoDash();}catch(e){}setTimeout(function(){const c=$('tasks-card');if(c)try{c.scrollIntoView({behavior:'smooth',block:'start'});}catch(e){}},200);}
+function mdOpenTeamTask(){try{openTeam('myday');}catch(e){}}
 function mdOpenRoadmap(){mdLeaveTeam();try{openRmTracker();}catch(e){}}
 function mdOpenPck(cid,week){mdLeaveTeam();try{openProgressCheck(week||undefined);}catch(e){}
   let n=0;const t=setInterval(function(){n++;try{if(PCK.rows&&PCK.rows.length&&document.getElementById('pck-body')){clearInterval(t);pckSelect(cid);}}catch(e){}if(n>40)clearInterval(t);},150);}
@@ -13858,9 +13929,14 @@ function mdDemoStore(){if(MD_DEMO)return MD_DEMO;
       {k:'fc:'+id('Marcus L.')+':t1',kind:'form',c:id('Marcus L.'),text:'Form check: Romanian deadlift',h:20,n:1},{k:'fc:'+id('Hannah W.')+':t2',kind:'form',c:id('Hannah W.'),text:'Form check: Bulgarian split squat',h:3,n:1}],
     calls:[[id('Jordan P.'),9,0],[id('Sana M.'),7,2],[id('Leo T.'),19,0],[id('Marcus L.'),8,0],[id('Tom B.'),null,0]],
     plan:[[id('Priya S.'),'N3','Sign off the nutrition plan',ago(4)],[id('Ravi N.'),'W2','Add more weeks to the training calendar',ago(-2)],[id('Hannah W.'),'R3','Plan the next roadmap block',T],[id('Zoe F.'),'W4','Sign off the training program',ago(1)]],
-    team:[{k:'team:t1',title:'Record the new onboarding call script',due:ago(-1),to:S}],
+    team:[{k:'team:t1',title:'Record the new onboarding call script',due:ago(-1),to:S,c:null,pri:'medium'},
+      {k:'team:t2',title:'Check in about the knee pain mentioned on Monday',due:ago(1),to:S,c:id('Daniel R.'),pri:'high'},
+      {k:'team:t3',title:'Send the new grocery list',due:T,to:G,c:id('Hannah W.'),pri:'medium'},
+      {k:'team:t4',title:'Follow-up: update the diet plan',due:ago(-12),to:G,c:id('Ravi N.'),pri:'high'},
+      {k:'team:t5',title:'Review the gym membership form',due:T,to:'owner',c:null,pri:'high'},
+      {k:'team:t6',title:'Follow-up: update the training plan',due:ago(-20),to:S,c:id('Priya S.'),pri:'high'}],
     appr:[[id('Aisha K.'),'pck','Approve & send this week\'s progress check','Progressing · draft ready','g'],[id('Leo T.'),'pck','Approve & send this week\'s progress check','Not enough data · draft ready','r'],[id('Daniel R.'),'onb','Finish onboarding (1 of 7 steps done)','Onboarding is not finished: 1 of 7 steps are ticked.','r'],[id('Tom B.'),'roadmap','Roadmap: Foundation ends Sun, Hypertrophy starts next. Approve or extend','The current block ends in 5 days.','a']],
-    done:{},seenHo:{}};
+    done:{},seenHo:{},tdone:{}};
   return MD_DEMO;}
 function mdDemoCur(){const S=mdDemoStore(),T=mdDemoToday();
   return S.clients.map(c=>{const cv=S.covers.filter(v=>v.client_id===c.client_id&&!v.ended&&v.created<=T&&(v.until||v.created)>=T).slice(-1)[0];
@@ -13882,6 +13958,8 @@ function mdDemoShared(sid,S,by,sn,T){const off=mdDemoOff();
   S.appr.forEach((x,i)=>{const c=by(x[0]);if(!c||x[4]!=='r'||!offOf(c))return;
     out.push(row('appr:'+i+x[0],x[1],c,x[2],30,true,{ref:'',sub:x[3]}));});
   return out;}
+function mdDemoAdd(T,n){const d=new Date(Date.parse(T+'T12:00:00Z')+n*86400000);return d.toISOString().slice(0,10);}
+function mdDemoTeam(S,sid,T,by){return S.team.filter(t=>t.to===sid&&!S.tdone[t.k]).map(t=>{const c=t.c?by(t.c):null;return {key:t.k,src:'team',client_id:t.c,name:c?c.name:null,tier:c?c.tier:null,code:'T',title:t.title,due:t.due,overdue:t.due<T,details:'',priority:t.pri||'medium'};}).sort((a,b)=>String(a.due).localeCompare(String(b.due)));}
 function mdDemoDay(sid){const S=mdDemoStore(),T=mdDemoToday(),cur=mdDemoCur();const by=id=>cur.find(c=>c.client_id===id);const sn=id=>(S.staff.find(s=>s.id===id)||{}).name||'';
   const mine=cur.filter(c=>c.coach_id===sid);const isMine=id=>mine.some(c=>c.client_id===id);
   const st=S.staff.find(s=>s.id===sid)||S.staff[0];
@@ -13890,11 +13968,12 @@ function mdDemoDay(sid){const S=mdDemoStore(),T=mdDemoToday(),cur=mdDemoCur();co
     shared:mdDemoShared(sid,S,by,sn,T),offshift:mdDemoOff().map(id=>({id,name:sn(id)})),
     calls:S.calls.filter(x=>isMine(x[0])).map(x=>{const c=by(x[0]);return {key:'call:'+x[0],client_id:x[0],name:c.name,tier:c.tier,last:x[1]==null?null:new Date(Date.now()-x[1]*86400000).toISOString(),days:x[1],misses:x[2],target:c.tier==='momentum'?14:7,cover:!!c.cover_id&&c.primary_coach!==sid,cover_until:c.cover_until,primary:c.primary_coach,primary_name:sn(c.primary_coach)};})
       .filter(x=>(x.days==null||x.days>=x.target)&&!(x.days!=null&&x.days>=x.target+3)&&!mdDemoCalled(x.client_id,x.target)),
-    plan:S.plan.filter(x=>isMine(x[0])).map((x,i)=>{const c=by(x[0]);return {key:'task:d'+i+x[0],src:'auto',client_id:x[0],name:c.name,tier:c.tier,code:x[1],title:x[2],due:x[3],overdue:x[3]<T,details:''};})
-      .concat(S.team.filter(t=>t.to===sid).map(t=>({key:t.k,src:'team',client_id:null,name:null,tier:null,code:'T',title:t.title,due:t.due,overdue:t.due<T})))
+    plan:S.plan.filter(x=>isMine(x[0])&&!S.tdone['task:d'+S.plan.indexOf(x)+x[0]]).map((x,i)=>{const c=by(x[0]);return {key:'task:d'+i+x[0],src:'auto',client_id:x[0],name:c.name,tier:c.tier,code:x[1],title:x[2],due:x[3],overdue:x[3]<T,details:''};})
+      .concat(mdDemoTeam(S,sid,T,by).filter(t=>t.due<=mdDemoAdd(T,2)))
       .concat(S.signoffs.filter(s=>s.by===sid&&s.status==='sent back').map(s=>{const c=by(s.client_id);return {key:'so:'+s.id,src:'signoff',client_id:s.client_id,name:c.name,tier:c.tier,code:'S',title:'Sign-off sent back: '+(s.kind==='program'?'training program':'nutrition plan'),due:null,overdue:true,details:s.note||''};})),
     approvals:S.appr.filter(x=>isMine(x[0])).map((x,i)=>{const c=by(x[0]);return {key:'appr:'+i+x[0],kind:x[1],client_id:x[0],name:c.name,tier:c.tier,title:x[2],sub:x[3],rag:x[4],ref:''};})
       .concat((st.role==='owner'||st.supervises.length)?S.signoffs.filter(s=>s.status==='waiting'&&s.by!==sid).map(s=>{const c=by(s.client_id);return {key:'so:'+s.id,kind:'signoff',client_id:s.client_id,name:c.name,tier:c.tier,title:'Review '+(s.kind==='program'?'training program':'nutrition plan')+' before it goes live',sub:'Sent by '+sn(s.by),rag:'a',ref:s.kind};}):[]),
+    later:mdDemoTeam(S,sid,T,by).filter(t=>t.due>mdDemoAdd(T,2)).map(t=>Object.assign({},t,{overdue:false})),
     covering:mine.filter(c=>c.cover_id&&c.primary_coach!==sid).map(c=>({client_id:c.client_id,name:c.name,from:sn(c.primary_coach),until:c.cover_until,reason:c.cover_reason,away:c.cover_away})),
     clients:mine.map(c=>({client_id:c.client_id,name:c.name,tier:c.tier,cover:!!c.cover_id&&c.primary_coach!==sid})),
     handover:(S.handovers.filter(x=>x.to===sid&&!x.seen).slice(-1)[0])||null,
@@ -13907,6 +13986,8 @@ function mdDemoApi(action,b){const S=mdDemoStore();const me=mdMe();const T=mdDem
   if(action==='day'){const sid=b.staff_id||me.id;if(!canView(sid))return no('Not allowed',403);
     return ok(Object.assign(mdDemoDay(sid),{me:{id:me.id,role:me.role,boss,name:me.name},coaches:S.staff.filter(s=>canView(s.id)).map(s=>({id:s.id,name:s.name,role:s.role}))}));}
   if(action==='claim'){const c=S.claims[b.key];if(c&&c.staff_id!==me.id&&Date.now()-c.at<1800000)return no(mdFirst(sn(c.staff_id))+' is already on this',409);S.claims[b.key]={staff_id:me.id,at:Date.now()};return ok({ok:true});}
+  if(action==='task.done'){S.tdone[b.key]=true;return ok({ok:true});}
+  if(action==='task.add'){if(!b.title)return no('Give the task a name');S.team.push({k:'team:n'+Date.now(),title:b.title,due:b.due||T,to:b.assignee||me.id,c:b.client_id||null,pri:b.priority||'medium'});return ok({ok:true});}
   if(action==='unclaim'){delete S.claims[b.key];return ok({ok:true});}
   if(/^(alloc|cover|away)\./.test(action)&&!boss)return no('Only Tushar or the supervisor can change who looks after a client',403);
   if(action==='alloc.list'){const cur=mdDemoCur();const stats=coaches.map(c=>{const d=mdDemoDay(c.id);const urg=d.shared.filter(x=>x.kind==='call'&&x.owner===c.id&&!x.moved).length;const open=d.calls.length+d.plan.length+d.approvals.length+urg;
@@ -29704,7 +29785,7 @@ function tkApplyView(){const v=TK_VIEW;document.querySelectorAll('#tk-seg [data-
   const ch=$('tk-client-host');if(ch)ch.style.display=v==='client'?'':'none';
   const dw=$('tasks-done-wrap');if(dw&&v==='client')dw.style.display='none';
   if(v==='client'){const f=$('task-form');if(f)f.classList.add('hidden');}}
-async function openTaskAlloc(){try{if(typeof admGoDash==='function')admGoDash();}catch(e){}tkSetView('client');setTimeout(function(){try{$('tasks-card').scrollIntoView({behavior:'smooth',block:'start'});}catch(e){}},120);}
+async function openTaskAlloc(){try{openTeam('myday');}catch(e){}}
 function closeTaskAlloc(){}
 async function tkLibOpen(){try{TASK_LIB=await DB.getTaskLibrary();}catch(e){TASK_LIB=TASK_LIB||[];}renderTaskLib();}
 /* every coach task row gets an "Assign to…" box (owner) */
