@@ -3392,6 +3392,8 @@ body.dock-resizing{cursor:col-resize;user-select:none}
 .chat-section-card .chat-body{flex:1}
 /* bottom task bar (client nav) */
 #bottom-nav{position:fixed;left:0;right:0;bottom:0;z-index:1190;display:flex;gap:2px;padding:8px 6px calc(8px + env(safe-area-inset-bottom));background:var(--bar);backdrop-filter:blur(10px);border-top:1px solid var(--border)}
+/* cc: iPhone can leave the page panned after the keyboard closes; --vvb (set by the iOS script near iosViewportFix) moves the bottom-pinned bars/buttons to the visible bottom. Uses the separate `translate` property so their own transform animations are untouched. */
+#bottom-nav,#chat-fab,#issue-fab,#more-sheet,#wko-rest,#upd-banner,.iostip,.toast,#ca-fab,#coach-chat-fab{translate:0 var(--vvb,0px)}
 #bottom-nav::-webkit-scrollbar{display:none}
 /* buttons share the full width evenly — no empty space, bigger tap targets */
 .bnav-btn{position:relative;flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:none;color:var(--muted);cursor:pointer;padding:6px 2px;border-radius:12px;font-family:var(--sans)}
@@ -9425,7 +9427,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05cb';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05cc';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Portal" app only ever shows the client side. Coaches keep full
@@ -39642,6 +39644,19 @@ function iosViewportFix(delay){
     window.visualViewport.addEventListener('resize',function(){const hh=window.visualViewport.height;if(hh>lastH+40)iosViewportFix(180);lastH=hh;});}   // grew back = the keyboard closed
   window.addEventListener('orientationchange',function(){iosViewportFix(350);});
   document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')iosViewportFix(250);});
+}catch(e){}})();
+/* cc: keep bottom-pinned things at the VISIBLE bottom. --vvb = how far the visible screen bottom is from the layout bottom (0 while typing). */
+(function(){try{
+  const iOS=/iP(hone|ad|od)/.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  const vv=window.visualViewport;if(!iOS||!vv)return;
+  const root=document.documentElement;let raf=0,last='';
+  function typing(){const a=document.activeElement;return !!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&!a.readOnly&&!/^(checkbox|radio|button|submit|range)$/.test(a.type||''));}
+  function upd(){raf=0;let sh=Math.round(vv.offsetTop+vv.height-window.innerHeight);if(Math.abs(sh)<2||typing())sh=0;const v=sh+'px';if(v!==last){last=v;root.style.setProperty('--vvb',v);}}
+  function q(){if(!raf){raf=requestAnimationFrame(upd);setTimeout(function(){if(raf){try{cancelAnimationFrame(raf);}catch(e){}upd();}},120);}}
+  vv.addEventListener('resize',q);vv.addEventListener('scroll',q);window.addEventListener('scroll',q,{passive:true});
+  document.addEventListener('focusin',q,true);document.addEventListener('focusout',function(){q();setTimeout(q,300);setTimeout(q,700);},true);
+  document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'){q();setTimeout(q,400);}});
+  q();
 }catch(e){}})();
 /* ---- Pull-to-refresh: drag down from the very top to reload & fetch the latest data ---- */
 (function(){
