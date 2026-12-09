@@ -1,0 +1,49 @@
+# Runs on every push to main: the safety check plus the click-through test of the portal
+# (coach panel, client profile, client app on desktop + iPhone) in offline demo mode.
+# If anything fails, GitHub emails the repo owner and the screenshots are attached to the run.
+name: Safety check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 50
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Safety check (syntax, structure, versions, secrets)
+        run: |
+          BASE="${{ github.event.before }}"
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then BASE="HEAD~1"; fi
+          node tools/check.js --base "$BASE" --allow-shrink
+
+      - name: Install the test browser
+        run: |
+          npm install --no-save --no-package-lock playwright@1.49.1
+          npx playwright install --with-deps chromium
+
+      - name: Click-through test (demo mode, offline, no real data)
+        run: |
+          BASE="${{ github.event.before }}"
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then BASE="HEAD~1"; fi
+          node tools/smoke.js --base "$BASE"
+
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: portal-screenshots
+          path: tools/.smoke/
+          retention-days: 14
+          if-no-files-found: ignore

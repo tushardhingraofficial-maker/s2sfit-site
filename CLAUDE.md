@@ -9,7 +9,7 @@ GitHub `main` -> Netlify (s2sfit-sections.netlify.app, publishes the `highlevel/
 | Live file | What it is | HighLevel page |
 |---|---|---|
 | `highlevel/sections/portal.html` | S2S Transformation Portal (full app, single file) | s2sfit.com main portal page + test page transformation-portal-772077 |
-| `highlevel/sections/strategy.html` | Fitness Strategy Call VSL / $500 voucher page (single file; CSS scoped under `#s2sv`). Working copy: `C:Users	aar7DownloadsS2S_Strategy_Call_Page.html`. Version = `data-version` on `<div id="s2sv">` | Strategy Call VSL page (loader `loaders/strategy.html`) |
+| `highlevel/sections/strategy.html` | Fitness Strategy Call VSL / $500 voucher page (single file; CSS scoped under `#s2sv`). Working copy: `C:\Users\taar7\Downloads\S2S_Strategy_Call_Page.html`. Version = `data-version` on `<div id="s2sv">` | Strategy Call VSL page (loader `loaders/strategy.html`) |
 | `highlevel/sections/price-guide.html` | S2S Price Guide / guided close tool (full single-file app; global CSS, dedicated full-page). Working copy: `C:\Users\taar7\Downloads\s2s-price-guide-site\index.html`. Version = `data-version` on `<html>`. Prices/discount/rewards edit live via in-app admin (Supabase `pricing_config`), no deploy. | Price Guide page (loader `loaders/price-guide.html`) |
 | `highlevel/sections/coach-7k9x2m.html` | S2S Coach mobile panel (standalone installable PWA — NOT embedded via a loader; opened directly at its own URL). Working copy: `C:\Users\taar7\Downloads\S2S_Coach_Mobile.html`. Version = `data-version` on `<html>` (shown on the login screen). Unlisted/non-obvious filename on purpose — it unlocks all client data behind the admin password; keep the URL private. | none — direct URL `https://s2sfit-sections.netlify.app/sections/coach-7k9x2m.html`, Add-to-Home-Screen on a phone |
 | `highlevel/sections/landing-page.html` | S2S Fit main landing page (full standalone HTML, not a loader-injected section). Working copy: `C:\Users\taar7\Downloads\s2sfit-landing-v1-updated_3.html`. Version = `data-version` on `<html>`. Deploy script: `deploy-landing-page.ps1`. Auto-watcher: `watch-landing-page.ps1` / `START-AUTO-DEPLOY.bat`. | Standalone page at `https://s2sfit-sections.netlify.app/sections/landing-page.html`; loader `loaders/landing-page.html` for GHL. |
@@ -19,16 +19,56 @@ GitHub `main` -> Netlify (s2sfit-sections.netlify.app, publishes the `highlevel/
 explicitly asks - changing it means the user must re-paste it in HighLevel.
 
 ## Publishing a change (do this after every change the user approves)
-1. `git pull origin main` first (another session may have pushed).
-2. Edit / replace the file in `highlevel/sections/`.
+1. `git pull origin main` first (another session may have pushed). Always edit the file that is in
+   the repo after the pull - never paste over it from a Downloads copy or from an earlier chat.
+2. Edit the file in `highlevel/sections/` (see "Changing code without breaking it" below).
 3. Bump the version string (portal: `APP_VERSION`; strategy page: `data-version` on `#s2sv`; price guide: `data-version` on `<html>`) (e.g. `v2026-08-04pe` -> next letter) so the user can confirm it is live.
    - **PORTAL ONLY: also write the SAME new version into `highlevel/sections/version.txt`** (one line, e.g. `2026-08-04td`) and bump `sw.js` `CACHE`. The portal reads version.txt on boot and auto-clears caches + hard-reloads any client stuck on an older build (self-heal). If version.txt lags APP_VERSION, clients won't be nudged; if it's AHEAD, every client force-reloads once — so keep it exactly equal to APP_VERSION.
-4. Commit with a clear message and `git push origin main`.
-5. Verify: `https://s2sfit-sections.netlify.app/sections/<file>.html` returns 200 and contains the new version string (allow ~30-60s).
-6. Tell the user: "Live - refresh s2sfit.com (Ctrl+Shift+R) and look for version X."
+4. **Run the safety checks - every time, no exceptions** (see "Safety checks" below). Both must say PASSED.
+5. Commit with a clear message and `git push origin main`.
+6. Verify: `https://s2sfit-sections.netlify.app/sections/<file>.html` returns 200 and contains the new version string (allow ~30-60s).
+   If the old version is still live after 2 minutes, Netlify's safety gate probably refused the build - run `node tools/check.js` and fix what it says.
+7. Tell the user: "Live - refresh s2sfit.com (Ctrl+Shift+R) and look for version X." Include what the checks said (below).
 
 Never tell the user to paste code into HighLevel for these pages - that is no longer needed.
 To roll back: `git revert <commit>` and push.
+
+## Safety checks (tools/) - run before EVERY push
+| Command | What it proves | Time |
+|---|---|---|
+| `node tools/check.js` | Every page's JavaScript parses; no CSS/JS showing as text; no `<div>`/`<style>`/`<script>` left open; no function called that no longer exists; no function name used twice or re-used as a local variable (the `ei()` crash); file not cut off; versions bumped and in step (APP_VERSION = version.txt = sw.js); version not going backwards (an old copy overwriting newer work); live config intact (API_URL, CORS header); no secret keys. Compared with what is live (`origin/main`). | ~3 s |
+| `node tools/smoke.js --compare` | Runs the real portal through the HighLevel loader in **demo mode, offline, on fake clients** (nothing real is touched). Signs in as coach, opens every coach tool and every client-profile tab, signs in as a client on desktop and iPhone size and opens every section. Fails on any JavaScript error or code on screen. `--compare` does the same for the live version and lists screens whose look changed. Screenshots: `tools/.smoke/live/` vs `tools/.smoke/new/`. | ~2 min |
+| `node tools/selftest.js` | Breaks a temporary copy on purpose in 15 ways (past real bugs) and confirms check.js blocks each one. Run after changing anything in `tools/`. | ~1 min |
+
+- Run `check.js` for every change. Run `smoke.js --compare` for any change to `portal.html` (for `coach-7k9x2m.html`, check.js only).
+- **Never push while a check says BLOCKED or FAILED.** Fix the cause. Never edit `tools/` to make a failing check pass.
+- `smoke.js --compare` "screens that look different": only the screens the user asked to change should be on that list.
+  Tell the user which screens changed; anything unexpected is a regression - fix it before pushing.
+- `check.js` "CHECK WITH TUSHAR" lines (functions / on-page elements removed, a loader changed): list them to the user and get
+  a yes unless he explicitly asked for that removal.
+- `--allow-shrink` (a file got >15% smaller) and `--accept` (records current leftovers in `tools/baseline.json`) need the
+  user's explicit OK first, every time.
+- Netlify runs `node tools/check.js --netlify` as its build (netlify.toml). If it fails, Netlify does not publish and the
+  current live version stays up. GitHub also runs both checks after each push (`.github/workflows/safety-check.yml`) and
+  emails the owner if anything fails.
+- Known leftover accepted on 2026-12-09: `fcWhen` is defined twice in portal.html (lines ~31835 and ~32090); the second wins.
+
+## Changing code without breaking it
+- **Smallest change that does the job.** Use targeted edits. Never rewrite or re-save the whole file from memory, and never
+  reformat, re-indent, rename or "tidy" code the user did not ask about - that is how working features break silently.
+- **Before changing or removing a function, find every caller** (`grep -n "name(" highlevel/sections/*.html`), including
+  `onclick="..."` strings built inside JavaScript. Change the callers too, or keep the old name working.
+- **New names must be new.** Before adding a function, global variable, element id or CSS class, grep that it does not
+  already exist. A second `function x()` silently replaces the first everywhere.
+- **CSS goes inside a `<style>` block** and new rules are scoped to the new feature's own container
+  (e.g. `#md-root .row{...}`, not `.row{...}`). Never change shared selectors (`.card`, `.btn`, `.modal`, `.overlay`, `body`,
+  `h1`-`h3`, inputs) unless the user asked for a site-wide look change - those restyle every screen.
+- **Stored data stays backwards compatible.** Phones run old app versions for a while, and the coach app
+  (`coach-7k9x2m.html`) reads the same data as the portal. Add new fields; never rename or delete existing fields or
+  change their type. If a change touches data the coach app also uses, check and update the coach app too.
+- **One feature per commit**, with a message saying what the user will notice. Never mix a fix with a redesign.
+- If the same fix fails twice, stop and explain to the user instead of trying a third variation.
+- To undo a bad release: `git revert <commit>` (bump the version again), run the checks, push.
 
 ## Rules
 - The repo is PUBLIC. Never commit secrets (service-role keys, API secret keys, passwords, customer data).

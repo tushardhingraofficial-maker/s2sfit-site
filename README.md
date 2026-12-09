@@ -12,3 +12,11 @@ HTML sections for the S2S Fit HighLevel website.
 - `highlevel/` - published to Netlify (sections + `_headers` for CORS/no-cache)
 - `loaders/` - snippets to paste into HighLevel Custom Code elements (not published)
 - `netlify.toml` - Netlify build settings
+
+## Safety checks (run before every push)
+- `node tools/check.js` - fast check of every live page (syntax, layout tags, code showing as text,
+  missing functions, versions, secrets). Netlify runs it too and refuses to publish if it fails.
+- `node tools/smoke.js --compare` - clicks through the portal in offline demo mode (coach panel,
+  client profile, client app on desktop + iPhone) and lists screens that look different from live.
+- `node tools/selftest.js` - proves check.js still catches 15 kinds of past breakage.
+Details and rules: `CLAUDE.md`.

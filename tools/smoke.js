@@ -1,0 +1,324 @@
+#!/usr/bin/env node
+'use strict';
+/*
+ * S2S portal click-through test - runs the REAL portal file, offline, in its built-in demo mode.
+ *
+ *   node tools/smoke.js                 test the portal in this folder
+ *   node tools/smoke.js --compare       also run the live version (origin/main) and flag screens whose look changed
+ *   node tools/smoke.js --base <ref>    compare against another git commit instead of origin/main
+ *
+ * What it does: loads the portal exactly the way HighLevel does (through loaders/portal.html), with
+ * API_URL blanked so it runs in demo mode on fake clients. No request ever leaves this machine, so
+ * nothing real is read or changed. Then it signs in as the coach, opens every tool in the coach
+ * panel and every tab of a client profile, signs in as a client (desktop + iPhone size) and opens
+ * every section. It fails if any screen throws a JavaScript error or shows code as text.
+ * Screenshots go to tools/.smoke/ (not committed).
+ */
+const fs = require('fs');
+const path = require('path');
+const http = require('http');
+const cp = require('child_process');
+const { chromium, devices } = require('playwright');
+const { codeLikeText } = require('./lib/analyze.js');
+
+const args = process.argv.slice(2);
+const ROOT = args.includes('--root') ? path.resolve(args[args.indexOf('--root') + 1]) : path.resolve(__dirname, '..');
+const OUT = path.join(ROOT, 'tools', '.smoke');
+const opt = f => { const i = args.indexOf(f); return i !== -1 ? args[i + 1] : null; };
+const COMPARE = args.includes('--compare') || !!opt('--base');
+const BASE = opt('--base') || 'origin/main';
+const STEP_WAIT = +(opt('--wait') || 350);
+
+const JS_ERROR = /TypeError|ReferenceError|SyntaxError|RangeError|is not a function|is not defined|Cannot read|Cannot set|undefined is not|null is not/;
+
+function demoCopy(src) {
+  // demo mode = API_URL empty. Everything else stays byte-for-byte the same.
+  const out = src.replace(/const\s+API_URL\s*=\s*'[^']*'/, "const API_URL = ''");
+  if (out === src) throw new Error('Could not find API_URL in portal.html to switch it to demo mode.');
+  return out;
+}
+
+function loaderHost(port) {
+  const loader = fs.readFileSync(path.join(ROOT, 'loaders', 'portal.html'), 'utf8')
+    .replace(/https:\/\/s2sfit-sections\.netlify\.app\/sections\/portal\.html/, `http://127.0.0.1:${port}/portal-under-test.html`);
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HighLevel page (test)</title><style>body{margin:0}</style></head><body>${loader}</body></html>`;
+}
+
+function serve(portalSrc) {
+  return new Promise(resolve => {
+    const server = http.createServer((req, res) => {
+      const u = req.url.split('?')[0];
+      if (u === '/' || u === '/host.html') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(loaderHost(server.address().port)); }
+      if (u === '/portal-under-test.html') { res.writeHead(200, { 'content-type': 'text/html', 'access-control-allow-origin': '*' }); return res.end(portalSrc); }
+      const f = path.join(ROOT, 'highlevel', path.normalize(u).replace(/^([/\\])+/, ''));
+      if (f.startsWith(path.join(ROOT, 'highlevel')) && fs.existsSync(f) && fs.statSync(f).isFile()) { res.writeHead(200); return res.end(fs.readFileSync(f)); }
+      res.writeHead(404); res.end();
+    });
+    server.listen(0, '127.0.0.1', () => resolve(server));
+  });
+}
+
+async function newContext(browser, port, mobile) {
+  const ctx = await browser.newContext({
+    ...(mobile ? devices['iPhone 13'] : { viewport: { width: 1440, height: 900 } }),
+    serviceWorkers: 'block',
+    timezoneId: 'Australia/Adelaide',
+    locale: 'en-AU',
+  });
+  await ctx.route('**/*', route => {
+    const u = route.request().url();
+    if (u.startsWith(`http://127.0.0.1:${port}/`) || u.startsWith('data:') || u.startsWith('blob:')) return route.continue();
+    return route.abort();   // nothing leaves this machine
+  });
+  return ctx;
+}
+
+class Run {
+  constructor(label, shotDir) { this.label = label; this.shotDir = shotDir; this.steps = []; this.errors = []; this.cur = 'start'; fs.mkdirSync(shotDir, { recursive: true }); }
+  attach(page) {
+    page.on('pageerror', e => this.errors.push({ step: this.cur, msg: (e && e.message) || String(e) }));
+    page.on('console', m => { if (m.type() === 'error' && JS_ERROR.test(m.text())) this.errors.push({ step: this.cur, msg: m.text() }); });
+    page.on('dialog', d => d.dismiss().catch(() => {}));
+  }
+}
+
+async function settle(page, ms) { await page.waitForTimeout(ms || STEP_WAIT); }
+
+async function visibleCode(page) {
+  const text = await page.evaluate(() => document.body ? document.body.innerText : '');
+  const lines = text.split('\n');
+  for (const l of lines) { const hit = codeLikeText(l); if (hit) return hit.label + ': "' + hit.sample + '"'; }
+  return null;
+}
+
+async function step(run, page, name, fn, opts = {}) {
+  run.cur = name;
+  const before = run.errors.length;
+  let threw = null;
+  try { await fn(); } catch (e) { threw = e.message.split('\n')[0]; }
+  await settle(page, opts.wait);
+  const code = await visibleCode(page).catch(() => null);
+  const wide = opts.mobile ? await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth).catch(() => 0) : 0;
+  const file = name.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() + '.png';
+  await page.screenshot({ path: path.join(run.shotDir, file) }).catch(() => {});
+  const errors = run.errors.slice(before).map(e => e.msg);
+  // opening the screen threw straight back at us (same as a crash when a person taps it)
+  if (threw && JS_ERROR.test(threw)) { errors.push(threw.replace(/^page\.evaluate:\s*/, '')); threw = null; }
+  const s = { name, file, errors, code, threw, wide: wide > 4 ? wide : 0 };
+  run.steps.push(s);
+  return s;
+}
+
+/* Remember which full-screen layers are showing on the "home" screen, so after each step we can close
+   whatever the step opened (pop-ups, side panels) the way the app itself does: drop "open", press the
+   backdrop's own close handler, or add the app's "hidden" class. */
+async function markHome(page) {
+  await page.evaluate(() => {
+    const big = e => { const s = getComputedStyle(e); if (s.position !== 'fixed' || s.display === 'none' || s.visibility === 'hidden' || +s.opacity < 0.05) return false; const r = e.getBoundingClientRect(); return r.width * r.height > innerWidth * innerHeight * 0.25; };
+    window.__smokeBig = big;
+    window.__smokeHome = new Set([...document.querySelectorAll('body *')].filter(big));
+  }).catch(() => {});
+}
+async function closeOverlays(page) {
+  await page.evaluate(() => {
+    try { if (typeof closeMoreSheet === 'function') closeMoreSheet(); } catch (e) {}
+    const big = window.__smokeBig, home = window.__smokeHome || new Set();
+    if (!big) return;
+    for (let pass = 0; pass < 3; pass++) {
+      const extra = [...document.querySelectorAll('body *')].filter(e => big(e) && !home.has(e) && ![...home].some(h => h.contains(e)));
+      if (!extra.length) return;
+      for (const e of extra) {
+        if (e.classList.contains('open')) { e.classList.remove('open'); continue; }
+        const oc = e.getAttribute('onclick') || '';
+        if (/close|hide/i.test(oc)) { try { e.click(); } catch (x) {} continue; }
+        const x = e.querySelector('.icon-x, [onclick*="close" i]');
+        if (x && pass === 0) { try { x.click(); } catch (er) {} continue; }
+        e.classList.add('hidden');
+        if (pass === 2) e.style.display = 'none';
+      }
+    }
+  }).catch(() => {});
+}
+
+/* ------------- the walkthrough ------------- */
+async function walk(browser, port, label, shotRoot) {
+  const results = [];
+
+  // 1) coach panel + client profile (desktop)
+  {
+    const ctx = await newContext(browser, port, false);
+    const page = await ctx.newPage();
+    const run = new Run(label + ' coach (desktop)', path.join(shotRoot, 'coach'));
+    run.attach(page);
+    await step(run, page, 'boot - sign-in screen', async () => {
+      await page.goto(`http://127.0.0.1:${port}/host.html`);
+      await page.waitForSelector('#login, #admin-login', { state: 'attached', timeout: 30000 });
+      await page.waitForFunction(() => typeof DB !== 'undefined' && typeof seedDemo === 'function', null, { timeout: 30000 });
+    }, { wait: 1500 });
+    await step(run, page, 'coach sign-in', async () => {
+      await page.evaluate(async () => { await seedDemo(); });
+      await page.evaluate(() => showAdminLogin());
+      await page.fill('#admin-login-pass', 'demo-only');
+      await page.evaluate(() => doAdminLogin());
+      await page.waitForFunction(() => { const a = document.getElementById('admin'); return a && (a.classList.contains('open') || getComputedStyle(a).display !== 'none'); }, null, { timeout: 15000 });
+    }, { wait: 1500 });
+
+    await markHome(page);
+    const tools = await page.evaluate(() => {
+      const seen = new Set();
+      return [...document.querySelectorAll('#admin .adash-side button[onclick]')].map(b => ({
+        label: (b.textContent || b.title || '').replace(/\s+/g, ' ').trim().slice(0, 40), onclick: b.getAttribute('onclick') }))
+        .filter(t => !seen.has(t.onclick) && seen.add(t.onclick));
+    });
+    for (const t of tools) {
+      if (/logout|signout|sign out|libAdd|save/i.test(t.onclick)) continue;   // never press save/add buttons - only open screens
+      await step(run, page, 'coach tool - ' + (t.label || t.onclick), async () => {
+        await page.evaluate(oc => { const b = [...document.querySelectorAll('#admin .adash-side button[onclick]')].find(x => x.getAttribute('onclick') === oc); if (b) b.click(); else throw new Error('button gone'); }, t.onclick);
+      });
+      await closeOverlays(page);
+      await page.evaluate(() => { try { admGoDash(); } catch (e) {} }).catch(() => {});
+    }
+
+    const cid = await page.evaluate(async () => { const c = await DB.listClients(); return c[0] && c[0].id; });
+    await step(run, page, 'client profile - open', async () => { await page.evaluate(id => editClient(id), cid); }, { wait: 1200 });
+    const tabs = await page.evaluate(() => [...document.querySelectorAll('[data-edtabbtn]')].map(b => b.getAttribute('data-edtabbtn')));
+    for (const t of tabs) {
+      await step(run, page, 'client profile tab - ' + t, async () => { await page.evaluate(x => edTab(x), t); });
+    }
+    await step(run, page, 'client profile - back to list', async () => { await page.evaluate(() => backToList()); });
+    results.push(run);
+    await ctx.close();
+  }
+
+  // 2) client app, desktop and iPhone
+  for (const mobile of [false, true]) {
+    const ctx = await newContext(browser, port, mobile);
+    const page = await ctx.newPage();
+    const run = new Run(label + ' client (' + (mobile ? 'iPhone' : 'desktop') + ')', path.join(shotRoot, mobile ? 'client-iphone' : 'client-desktop'));
+    run.attach(page);
+    await step(run, page, 'boot - sign-in screen', async () => {
+      await page.goto(`http://127.0.0.1:${port}/host.html`);
+      await page.waitForSelector('#login', { state: 'attached', timeout: 30000 });
+      await page.waitForFunction(() => typeof DB !== 'undefined' && typeof seedDemo === 'function', null, { timeout: 30000 });
+    }, { wait: 1500, mobile });
+    await step(run, page, 'client sign-in', async () => {
+      await page.evaluate(async () => {
+        await seedDemo();
+        try { Object.keys(SECTION_LIVE).forEach(k => { SECTION_LIVE[k] = true; }); } catch (e) {}
+        showLogin();
+      });
+      await page.fill('#login-email', 'alex@s2sfit.com');
+      await page.fill('#login-pass', 'demo');
+      await page.evaluate(() => doLogin());
+      await page.waitForFunction(() => { const p = document.getElementById('portal'); return p && !p.classList.contains('hidden'); }, null, { timeout: 15000 });
+    }, { wait: 2000, mobile });
+    // first-run pop-ups (agreement, welcome guide, what's new) cover the app - close them, then remember the clean screen
+    // some pop-ups (rewards thank-you, announcements) arrive on a timer a few seconds after sign-in,
+    // so keep closing them for a while - otherwise they land on a random later screenshot
+    for (let k = 0; k < 8; k++) {
+      await page.evaluate(() => document.querySelectorAll('.overlay.open, .annb-ov.open').forEach(o => o.classList.remove('open'))).catch(() => {});
+      await page.waitForTimeout(1000);
+    }
+    await page.evaluate(() => { window.__smokeBig = null; });
+    await markHome(page);
+    const secs = await page.evaluate(() => [...document.querySelectorAll('#bottom-nav .bnav-btn[data-sec]')].map(b => b.getAttribute('data-sec')));
+    for (const s of secs) {
+      await step(run, page, 'client section - ' + s, async () => { await page.evaluate(x => navGo(x), s); await page.waitForTimeout(STEP_WAIT); await closeOverlays(page); }, { mobile });
+      await closeOverlays(page);
+    }
+    await step(run, page, 'client - More menu', async () => { await page.evaluate(() => { const b = document.getElementById('more-btn'); if (b) b.click(); }); }, { mobile });
+    await closeOverlays(page);
+    results.push(run);
+    await ctx.close();
+  }
+  return results;
+}
+
+/* ------------- screenshot comparison (no extra packages: the browser does the pixel maths) ------------- */
+async function diffShots(browser, dirA, dirB) {
+  const page = await browser.newPage();
+  const out = [];
+  for (const sub of ['coach', 'client-desktop', 'client-iphone']) {
+    const a = path.join(dirA, sub), b = path.join(dirB, sub);
+    if (!fs.existsSync(a) || !fs.existsSync(b)) continue;
+    for (const f of fs.readdirSync(b)) {
+      if (!fs.existsSync(path.join(a, f))) { out.push({ screen: sub + '/' + f, changed: 'new screen' }); continue; }
+      const pa = 'data:image/png;base64,' + fs.readFileSync(path.join(a, f)).toString('base64');
+      const pb = 'data:image/png;base64,' + fs.readFileSync(path.join(b, f)).toString('base64');
+      const pct = await page.evaluate(async ([x, y]) => {
+        const load = s => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = s; });
+        const [ia, ib] = await Promise.all([load(x), load(y)]);
+        if (ia.width !== ib.width || ia.height !== ib.height) return 100;
+        const c = document.createElement('canvas'); c.width = ia.width; c.height = ia.height;
+        const g = c.getContext('2d');
+        g.drawImage(ia, 0, 0); const da = g.getImageData(0, 0, c.width, c.height).data;
+        g.clearRect(0, 0, c.width, c.height); g.drawImage(ib, 0, 0); const db = g.getImageData(0, 0, c.width, c.height).data;
+        let diff = 0;
+        for (let i = 0; i < da.length; i += 4) if (Math.abs(da[i] - db[i]) + Math.abs(da[i + 1] - db[i + 1]) + Math.abs(da[i + 2] - db[i + 2]) > 60) diff++;
+        return Math.round(diff / (da.length / 4) * 1000) / 10;
+      }, [pa, pb]);
+      if (pct >= 3) out.push({ screen: sub + '/' + f, changed: pct + '% of the screen looks different' });
+    }
+    for (const f of fs.readdirSync(a)) if (!fs.existsSync(path.join(b, f))) out.push({ screen: sub + '/' + f, changed: 'screen no longer reached' });
+  }
+  await page.close();
+  return out;
+}
+
+(async () => {
+  const t0 = Date.now();
+  fs.rmSync(OUT, { recursive: true, force: true });
+  const browser = await chromium.launch();
+  const portal = fs.readFileSync(path.join(ROOT, 'highlevel', 'sections', 'portal.html'), 'utf8');
+  const server = await serve(demoCopy(portal));
+  const runs = await walk(browser, server.address().port, 'this version', path.join(OUT, 'new'));
+  server.close();
+
+  let changes = null;
+  if (COMPARE) {
+    let live = null;
+    try { live = cp.execFileSync('git', ['show', BASE + ':highlevel/sections/portal.html'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }); } catch (e) {}
+    if (live && live !== portal) {
+      const s2 = await serve(demoCopy(live));
+      const liveRuns = await walk(browser, s2.address().port, 'live version', path.join(OUT, 'live'));
+      s2.close();
+      changes = await diffShots(browser, path.join(OUT, 'live'), path.join(OUT, 'new'));
+      // errors that already happen on the live version are not caused by this change
+      const liveErr = new Set(liveRuns.flatMap(r => r.steps.flatMap(s => s.errors.map(e => r.label.replace('live version', '') + '|' + s.name + '|' + e))));
+      for (const r of runs) for (const s of r.steps) s.preexisting = s.errors.filter(e => liveErr.has(r.label.replace('this version', '') + '|' + s.name + '|' + e));
+    } else changes = [];
+  }
+  await browser.close();
+
+  // ---------- report ----------
+  let bad = 0;
+  const lines = [];
+  for (const r of runs) {
+    lines.push(`\n${r.label}: ${r.steps.length} screens`);
+    for (const s of r.steps) {
+      const pre = new Set(s.preexisting || []);
+      const fresh = s.errors.filter(e => !pre.has(e));
+      const probs = [];
+      if (fresh.length) probs.push('JavaScript error: ' + [...new Set(fresh)].slice(0, 3).join(' / '));
+      if (pre.size) probs.push('(already on live: ' + [...pre].slice(0, 2).join(' / ') + ')');
+      if (s.code) probs.push('code visible on screen: ' + s.code);
+      if (s.threw) probs.push('could not open: ' + s.threw);
+      if (s.wide) probs.push(`wider than the phone screen by ${s.wide}px`);
+      const blocking = fresh.length || s.code || (s.threw && /boot|sign-in/.test(s.name));
+      if (blocking) bad++;
+      if (probs.length) lines.push(`  ${blocking ? 'x' : '!'} ${s.name}: ${probs.join('; ')}`);
+    }
+  }
+  console.log('S2S portal click-through (demo mode, offline)' + lines.join('\n'));
+  if (changes) {
+    if (changes.length) {
+      console.log('\nSCREENS THAT LOOK DIFFERENT FROM THE LIVE VERSION (check these are the intended changes):');
+      changes.forEach(c => console.log(`  ! ${c.screen}: ${c.changed}`));
+      console.log(`  Before/after screenshots: tools/.smoke/live/ and tools/.smoke/new/`);
+    } else console.log('\nNo screen looks different from the live version.');
+  }
+  fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify({ runs: runs.map(r => ({ label: r.label, steps: r.steps })), changes }, null, 2));
+  console.log(`\n${bad ? 'FAILED - ' + bad + ' screen(s) broken. Do not publish.' : 'PASSED - every screen opened without errors.'} (${Math.round((Date.now() - t0) / 1000)} s)`);
+  process.exit(bad ? 1 : 0);
+})().catch(e => { console.error('Click-through could not run: ' + (e.stack || e)); process.exit(2); });
