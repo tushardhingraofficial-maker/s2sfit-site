@@ -860,7 +860,9 @@ function trkCur(){try{var s=sById(path[path.length-1]);return s?s.id:null;}catch
 function trk(ev,o){if(TRK.off)return;o=o||{};var e={ev:ev,t:Date.now()};if(o.screen!==undefined)e.screen=o.screen;else e.screen=TRK.cur;
   ['val','ms','x','y','meta'].forEach(function(k){if(o[k]!=null)e[k]=o[k];});TRK.q.push(e);
   if(TRK.q.length>=40)trkFlush();else{clearTimeout(TRK.timer);TRK.timer=setTimeout(trkFlush,4000);}}
-function trkFlush(){if(TRK.off||!TRK.q.length)return;clearTimeout(TRK.timer);var batch=TRK.q.splice(0,60);
+/* 9 Dec: Facebook/Instagram open ad pages in advance (hidden). Nothing is sent until the page is actually on screen, so unopened preloads never count as visits. */
+function trkSeen(){if(!TRK.seen&&document.visibilityState==='visible'){TRK.seen=true;}return !!TRK.seen;}
+function trkFlush(){if(TRK.off||!TRK.q.length||!trkSeen())return;clearTimeout(TRK.timer);var batch=TRK.q.splice(0,60);
   var body={action:'track',sid:TRK.sid,dev:TRK.dev,src:TRK.src,lead:TRK.lead||undefined,events:batch};
   if(DEMO){(window.__TRK_SENT=window.__TRK_SENT||[]).push(body);if(TRK.q.length)trkFlush();return;}
   try{fetch(FN,{method:'POST',body:JSON.stringify(body),keepalive:true}).catch(function(){});}catch(_){}   // no custom headers → no CORS pre-flight, survives page close
@@ -871,7 +873,7 @@ function trkSince(){return TRK.t0?Date.now()-TRK.t0:null;}
 (function(){
   var _render=render;
   render=function(){var prev=TRK.cur;_render.apply(this,arguments);var id=trkCur();
-    if(!TRK.started){TRK.started=true;trk('start',{screen:id,meta:{w:window.innerWidth,h:window.innerHeight}});}
+    if(!TRK.started){TRK.started=true;trk('start',{screen:id,meta:{w:window.innerWidth,h:window.innerHeight,pre:document.visibilityState==='visible'?0:1}});}
     if(id&&id!==prev){
       if(prev==='contact'&&id==='end'){if(leadId)TRK.lead=String(leadId);trk('submit',{screen:'contact',ms:trkSince()});}
       TRK.cur=id;TRK.t0=Date.now();trk('view',{screen:id,meta:{i:path.length}});
@@ -921,9 +923,9 @@ document.addEventListener('pointerdown',function(e){if(TRK.off||TRK.taps>=80)ret
   if(el&&el.id==='vslBtn'){trk('vsl',{screen:'end'});trkFlush();}
 }catch(_){}},true);
 /* leaving: say where they were and for how long */
-function trkLeave(){if(TRK.off||!TRK.started||TRK.left)return;TRK.left=1;trk('leave',{ms:trkSince()});trkFlush();}
+function trkLeave(){if(TRK.off||!TRK.started||TRK.left)return;if(!TRK.seen){TRK.q=[];return;}TRK.left=1;trk('leave',{ms:trkSince()});trkFlush();}
 window.addEventListener('pagehide',trkLeave);
-document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')trkLeave();else{TRK.left=0;}});
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')trkLeave();else{TRK.left=0;if(!TRK.seen&&document.visibilityState==='visible'){TRK.seen=true;TRK.t0=Date.now();trkFlush();}}});
 
 /* ---------------- heatmap viewer (portal iframe) ---------------- */
 var HEAT_PTS=null;
