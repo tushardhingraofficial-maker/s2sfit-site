@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light" data-version="2026-12-08b">
+<html lang="en" data-theme="light" data-version="2026-12-09a">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -53,6 +53,7 @@ input:focus,select,textarea:focus{outline:none;border-color:var(--red)}
 .muted{color:var(--muted)}
 .small{font-size:12.5px}
 .uline{font-family:var(--disp);font-weight:800;text-transform:uppercase;letter-spacing:.05em;font-size:12px;color:var(--muted);margin:14px 2px 8px}
+.cmp-g{display:flex;flex-wrap:wrap;gap:6px}.cmp{border:1.5px solid var(--border);background:var(--card);color:var(--text);border-radius:999px;padding:8px 12px;font:700 14px inherit;min-height:38px;cursor:pointer}.cmp.on{background:#161A1E;border-color:#161A1E;color:#fff}.cm-by{background:var(--card2);border-radius:10px;padding:9px 11px;font-weight:700}
 .pill{display:inline-block;font-size:11px;font-weight:800;border-radius:20px;padding:2px 9px;border:1px solid var(--border);background:var(--card2);color:var(--muted)}
 .pill.good{color:var(--good);background:rgba(21,163,74,.1);border-color:rgba(21,163,74,.3)}
 .pill.crit{color:var(--crit);background:rgba(220,59,47,.1);border-color:rgba(220,59,47,.3)}
@@ -827,20 +828,24 @@ function callsHTML(){
     return '<div class="cm-ev"><div class="cm-ev-h"><b>'+esc(r.call_type||'Call')+'</b><span class="pill">'+callMediumLab(r.medium)+'</span>'+tag+'<span class="cm-ev-t">'+esc(callDT(r.call_at))+'</span></div>'+
       (note?'<div class="small">'+esc(note)+'</div>':'')+(r.handled_by?'<div class="small muted" style="margin-top:2px">by '+esc(r.handled_by)+'</div>':'')+'</div>';}).join('');
 }
+function cmPills(id,opts,val){return '<input type="hidden" id="'+id+'" value="'+esc(val)+'"><div class="cmp-g" role="group">'+opts.map(function(o){var on=o[0]===val;return '<button type="button" class="cmp'+(on?' on':'')+'" aria-pressed="'+on+'" data-for="'+id+'" data-v="'+esc(o[0])+'" onclick="cmPick(this)">'+esc(o[1])+'</button>';}).join('')+'</div>';}
+function cmPick(b){var id=b.getAttribute('data-for');var i=$(id);if(i)i.value=b.getAttribute('data-v');Array.prototype.forEach.call(b.parentNode.querySelectorAll('.cmp'),function(x){var o=x===b;x.classList.toggle('on',o);x.setAttribute('aria-pressed',o?'true':'false');});if(id==='cl-a')clAnsChange();}
 function clAnsChange(){var v=($('cl-a')&&$('cl-a').value);var c=$('cl-ac');if(c)c.style.display=(v==='custom')?'block':'none';}
 function openLogCall(){
   sheet('<h3>'+eicon('phone')+' Log a call / message — '+esc(CUR.name||'client')+'</h3>'+
     '<div class="row"><div class="field"><label>Date</label><input id="cl-d" type="date" value="'+todayISO()+'"></div>'+
     '<div class="field"><label>Time</label><input id="cl-t" type="time" value="'+nowHM()+'"></div></div>'+
-    '<div class="row"><div class="field"><label>Medium</label><select id="cl-m"><option value="phone">📞 Phone</option><option value="meet">🎥 Google Meet</option><option value="message">💬 Message / WhatsApp</option></select></div>'+
-    '<div class="field"><label>Type</label><select id="cl-ty"><option>Coaching check-in</option><option>Coordination</option><option>Onboarding</option><option>Follow-up</option><option>Reminder</option><option>Sales / consult</option><option>Support</option><option>Other</option></select></div></div>'+
-    '<div class="field"><label>Status</label><select id="cl-a" onchange="clAnsChange()"><option value="yes">📞 Picked up</option><option value="replied">💬 Replied</option><option value="voicemail">📩 Left a message</option><option value="callback">🔁 Asked to call back</option><option value="no">📵 No answer / no reply</option><option value="scheduled">🗓 Scheduled (upcoming)</option><option value="custom">✏️ Custom…</option></select><input id="cl-ac" placeholder="Type the status…" style="display:none;margin-top:6px"></div>'+
+    '<div class="field"><label>Medium</label>'+cmPills('cl-m',[['phone','Phone'],['meet','Google Meet'],['message','Message / WhatsApp']],'phone')+'</div>'+
+    '<div class="field"><label>Direction</label>'+cmPills('cl-dir',[['outbound','Outbound'],['inbound','Inbound']],'outbound')+'</div>'+
+    '<div class="field"><label>Type</label>'+cmPills('cl-ty',['Coaching check-in','Coordination','Onboarding','Follow-up','Reminder','Sales / consult','Support','Other'].map(function(x){return [x,x];}),'Coaching check-in')+'</div>'+
+    '<div class="field"><label>Status</label>'+cmPills('cl-a',[['yes','Picked up'],['replied','Replied'],['voicemail','Left a message'],['callback','Asked to call back'],['no','No answer / no reply'],['scheduled','Scheduled (upcoming)'],['custom','Custom…']],'yes')+'<input id="cl-ac" placeholder="Type the status…" style="display:none;margin-top:6px"></div>'+
+    '<div class="field"><label>Handled by</label><div class="cm-by">'+esc(ME.name||'Coach')+'</div></div>'+
     '<div class="field"><label>Outcome / notes</label><textarea id="cl-o" rows="3" placeholder="What was discussed, next steps…"></textarea></div>'+
     '<button class="btn" onclick="saveCall()">Save</button><button class="btn ghost" style="margin-top:8px" onclick="closeSheet()">Cancel</button>');
 }
 function saveCall(){
   var dte=($('cl-d')&&$('cl-d').value)||todayISO();var tm=($('cl-t')&&$('cl-t').value)||nowHM();
-  var log={id:'cl'+Date.now(),client_id:CUR.id,client_name:(CUR.name||''),call_at:dte+'T'+tm+':00',medium:($('cl-m')&&$('cl-m').value)||'phone',call_type:($('cl-ty')&&$('cl-ty').value)||'Coaching check-in',answered:($('cl-a')&&$('cl-a').value)||'yes',answered_custom:(($('cl-ac')&&$('cl-ac').value)||'').trim(),outcome:($('cl-o')&&$('cl-o').value||'').trim(),direction:'outbound',handled_by:(ME.name||'Coach'),status:''};
+  var log={id:'cl'+Date.now(),client_id:CUR.id,client_name:(CUR.name||''),call_at:dte+'T'+tm+':00',medium:($('cl-m')&&$('cl-m').value)||'phone',call_type:($('cl-ty')&&$('cl-ty').value)||'Coaching check-in',answered:($('cl-a')&&$('cl-a').value)||'yes',answered_custom:(($('cl-ac')&&$('cl-ac').value)||'').trim(),outcome:($('cl-o')&&$('cl-o').value||'').trim(),direction:($('cl-dir')&&$('cl-dir').value)||'outbound',handled_by:(ME.name||'Coach'),logged_by:(ME.id||ME.name||'Coach'),status:''};
   closeSheet();toast('Saving…');
   api('saveCallLog',{log:log}).then(function(){var c=cur();c.calls=c.calls||[];c.calls.unshift(log);renderClient();toast('Logged ✓');}).catch(function(e){toast((e&&e.message)||'Save failed',true);});
 }
