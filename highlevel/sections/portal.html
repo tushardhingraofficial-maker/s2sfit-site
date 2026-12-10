@@ -9453,7 +9453,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05cl';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05cm';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Portal" app only ever shows the client side. Coaches keep full
@@ -11958,6 +11958,7 @@ async function caAttn(refresh){
   if(!r.ok){caFail(r);return;}
   (r.data.items||[]).forEach(function(i){i.actId=i.action?caReg(i.action).id:null;});
   CA.att=r.data;CA.fresh={};CA.pick={};if(refresh)toast('Checks run ✓');caRender();
+  try{if(typeof teamLoad==='function'&&CA.att.items.some(function(i){const a=i.actId&&CA.acts[i.actId];return a&&a.kind==='task'&&a.ref;}))teamLoad(true).then(caRender).catch(function(){});}catch(e){}
 }
 /* ===== Stage 4 (zg): morning lists. The server shares the open "needs attention" items out into one list per coach by fixed
    rules (the coach set for the client, then the client's usual contact, then whoever has the least open work). ===== */
@@ -12215,8 +12216,10 @@ function caItemHTML(i){
   const act=i.actId?CA.acts[i.actId]:null;
   if(i.state==='done'){
     const what=act?(act.kind==='message'?'Message sent':(act.kind==='plan'?'Daily target changed':act.kind==='training'?'Training program changed':act.kind==='diet'?'Diet plan changed':('Task created'+(act.assigneeName?' for '+act.assigneeName:'')))):'Dealt with';
-    h+='<div class="ca-acts"><span class="ca-pill good">'+esc(what)+'</span><span class="small">by '+esc(i.mine?'you':(i.by||'a coach'))+'</span>'+
-      ((act&&act.kind==='task'&&act.status==='done'&&i.mine)?'<button class="ca-link" onclick="caTaskUndo('+Number(act.id)+')">Undo</button>':'')+
+    const tev=(act&&act.kind==='task')?caTaskEv(act):null;const tdone=tev&&caEvDone(tev);
+    h+='<div class="ca-acts"><span class="ca-pill good">'+esc(what)+'</span>'+(tev?(tdone?'<span class="ca-pill good">Task done ✓</span>':'<span class="ca-pill">Task still open</span>'):'')+'<span class="small">by '+esc(i.mine?'you':(i.by||'a coach'))+'</span>'+
+      ((tev&&!tdone)?'<button class="ca-btn" data-k="'+k+'" onclick="caTaskTick('+Number(act.id)+',this.dataset.k)">Mark task done</button>':'')+
+      ((act&&act.kind==='task'&&act.status==='done'&&i.mine&&!tdone)?'<button class="ca-link" onclick="caTaskUndo('+Number(act.id)+')">Undo</button>':'')+
       ((act&&act.kind==='plan'&&act.status==='done'&&i.mine&&!CA.fresh[i.key])?'<button class="ca-link" onclick="caPlanUndo('+Number(act.id)+')">Undo</button>':'')+'</div>';
     if(act&&act.kind==='message'&&CA.fresh[i.key])h+=caMsgCard(act);
     if(act&&act.kind==='plan'&&CA.fresh[i.key])h+=caPlanCard(act);
@@ -12241,7 +12244,8 @@ function caItemHTML(i){
   const pBtn=(i.canAct&&(i.rule==='flat'||i.rule==='wrongway'))?'<button class="ca-btn" data-k="'+k+'" onclick="caSugPlan(this.dataset.k)">Suggest a calorie change</button>':'';
   const rBtn=(i.rule==='training'&&i.clientId&&!i.leftOut)?'<button class="ca-btn red" data-n="'+esc(i.client||'')+'" data-k="'+k+'" onclick="caReviewAsk(this.dataset.n,this.dataset.k)">Review training</button>':'';
   h+='<div class="ca-acts">'+(i.canAct?(first==='review'?(rBtn?rBtn+tBtn(''):tBtn(' red'))+mBtn(''):first==='task'?tBtn(' red')+pBtn+mBtn(''):mBtn(' red')+tBtn('')):rBtn)+
-    (i.clientId?'<button class="ca-btn black" data-c="'+esc(i.clientId)+'" onclick="caOpenClient(this.dataset.c)">Open client</button>':'')+'</div>';
+    (i.clientId?'<button class="ca-btn black" data-c="'+esc(i.clientId)+'" onclick="caOpenClient(this.dataset.c)">Open client</button>':'')+
+    '<button class="ca-btn" data-k="'+k+'" onclick="caMarkDone(this.dataset.k)">Mark done ✓</button></div>';
   h+='<div class="ca-links">'+why+
     (i.canAct?'<button class="ca-link" data-k="'+k+'" onclick="CA.pick[this.dataset.k]=true;caRender()">Give the task to someone else</button>':'')+
     caMoveLink(i)+((i.clientId&&!i.leftOut)?'<button class="ca-link" data-n="'+esc(i.client||'')+'" onclick="caAskAbout(this.dataset.n)">Ask about this</button>':'')+
@@ -12249,6 +12253,31 @@ function caItemHTML(i){
   return h+'</div>';
 }
 function caWhy(k){CA.why[k]=!CA.why[k];caRender();}
+/* cl (10 Dec): one "done" everywhere. Mark done here opens the same sheet as My Day; the tick is saved by My Day's server
+   (dp_md_done + a Coach-activity row) and a database trigger marks the Assistant item done. A waiting message ticks the
+   client's messages in My Day; "no contact" saves a call log; anything else is saved as ai:<item key>. */
+function caMarkDone(key){const i=CA.att&&CA.att.items.find(function(x){return x.key===key;});if(!i)return;
+  if(typeof mdSheet!=='function'){toast('Could not open that just now',true);return;}
+  const cid=i.clientId||null,name=i.client||'';let it;
+  if(i.rule==='nocontact'&&cid){it={key:'call:'+cid,kind:'call',client_id:cid,name:name,title:'Check-in call'};mdCallSheet(it);}
+  else if(i.rule==='waiting'&&cid){it={key:'msg:'+cid,kind:'msg',client_id:cid,name:name,text:i.title||''};mdDoneSheet(it);}
+  else{it={key:'ai:'+key,kind:'ai',client_id:cid,name:name,title:i.title||''};mdDoneSheet(it);}
+  if(MD.sheetCtx){MD.sheetCtx.src='assistant';MD.sheetCtx.after=function(){caItemSet(key,{state:'done',by:(CA.st&&CA.st.name)||'',mine:true,actId:null});CA.fresh[key]=true;CA.rec=null;caRender();};}}
+/* a tick made in My Day shows straight away in the open Assistant (the server marks it too) */
+function caSyncFromMd(mkey){if(typeof CA==='undefined'||!CA.att||!mkey)return;const p=String(mkey).split(':'),k=p[0],cid=p[1];let hit=false;
+  CA.att.items.forEach(function(i){if(i.state)return;
+    if((k==='msg'&&i.rule==='waiting'&&i.clientId===cid)||(k==='call'&&i.rule==='nocontact'&&i.clientId===cid)||(k==='ai'&&i.key===String(mkey).slice(3))){
+      Object.assign(i,{state:'done',by:(CA.st&&CA.st.name)||'',mine:true,actId:null});hit=true;}});
+  if(hit||k==='team')caRender();}
+function caTaskEv(a){if(!a||a.kind!=='task'||!a.ref||typeof TEAM==='undefined')return null;return (TEAM.events||[]).find(function(e){return e&&e.id===a.ref;})||null;}
+function caEvDone(ev){if(!ev)return false;if((ev.recur||'none')==='none')return ev.status==='done';return (ev.doneDates||[]).indexOf(todayISO())>=0;}
+async function caTaskTick(actId,key){const a=CA.acts[actId];if(!a||!a.ref||CA.work[key])return;
+  CA.work[key]='Ticking the task off…';caRender();
+  const r=await mdTaskOp('done',{key:'team:'+a.ref,src:'team'});delete CA.work[key];
+  if(!r||!r.ok){toast((r&&r.error)||'Could not tick the task off',true);caRender();return;}
+  const i=(CA.att&&CA.att.items.find(function(x){return x.key===key;}))||{};
+  mdDoneLog({key:'team:'+a.ref,client_id:i.clientId||null,name:i.client||'',title:'Task: '+(i.title||'from the assistant')},{src:'assistant'});
+  toast('Task done ✓');try{mdLoad(true);}catch(e){}caRender();}
 function caOpenClient(id){if(caNarrow()){CA.ui.sheet=false;caLayout();}try{editClient(id);}catch(e){}}   // the docked panel stays open beside the client
 function caReviewAsk(name,key){CA.askItem=key||null;CA.tab='ask';caRender();const q=$('ca-q');if(q){q.value='Review '+name+'’s training: what is going well, what needs attention for their phase, and what should change?';}caAsk(null);}
 function caAskAbout(name){CA.tab='ask';caRender();const q=$('ca-q');if(q){q.value='What is going on with '+name+', and what would you suggest the coach does next?';q.focus();}}
@@ -14443,7 +14472,7 @@ function mdFind(key){const d=MD.data||{};
   return L.find(x=>x&&x.key===key)||null;}
 function mdItemTitle(it){if(!it)return '';if(it.kind==='msg')return 'Message: '+String(it.text||'').slice(0,120);
   if(it.kind==='call'&&!it.title)return (it.target===14?'Fortnightly':'Weekly')+' call';return String(it.title||it.text||'').slice(0,190);}
-function mdDoneLog(it,extra){if(!it||mdDemo())return;   /* task ticks: the task closes itself; this only tells Coach activity */
+function mdDoneLog(it,extra){try{if(it)caSyncFromMd(it.key);}catch(e){}if(!it||mdDemo())return;   /* task ticks: the task closes itself; this only tells Coach activity */
   mdApi('done',Object.assign({key:it.key,client_id:it.client_id||null,name:it.name||'',title:mdItemTitle(it)},extra||{})).catch(function(){});}
 async function mdDone(key,btn){const it=mdFind(key);if(!it){mdLoad(true);return;}
   const k=String(key).split(':')[0];
@@ -14460,7 +14489,7 @@ function mdCallSheet(it){MD.sheetCtx={it};
     '<p class="md-note" id="mdc-hint" hidden></p>'+
     '<div class="md-foot"><button type="button" class="md-btn" onclick="mdSheetClose()">Cancel</button><button type="button" class="md-btn red" id="mdc-go" disabled onclick="mdDoneSave(this)">Save</button></div>');}
 function mdCoCheck(){const v=mdPv('cout'),o=MD_CALL_OUT.find(x=>x[0]===v),h=$('mdc-hint'),b=$('mdc-go');if(b)b.disabled=!o;if(h){h.hidden=!o;h.textContent=o?o[2]:'';}}
-const MD_DONE_TXT={msg:['Mark the messages as handled?','Use this when you answered somewhere else (WhatsApp, a call, in person) or no reply is needed. It comes back when they send a new message.'],
+const MD_DONE_TXT={ai:['Mark as done?','It is ticked off in the Assistant and counts in My Day and Coach activity.'],msg:['Mark the messages as handled?','Use this when you answered somewhere else (WhatsApp, a call, in person) or no reply is needed. It comes back when they send a new message.'],
   form:['Mark the form check as handled?','Use this when you gave the feedback somewhere else. It comes back when they upload a new video.'],
   pck:["Mark this week's progress check as handled?",'Use this when you have already followed it up. It will not come back for this week.'],
   signoff:['Mark as handled?','Use this when the plan has already been fixed and sent again.']};
@@ -14469,11 +14498,11 @@ function mdDoneSheet(it){MD.sheetCtx={it};const k=String(it.key).split(':')[0];
   mdSheet('<h3>'+esc(T[0])+'</h3><p class="md-note"><b>'+esc(it.name||'')+'</b> · '+esc(mdItemTitle(it))+'</p>'+(T[1]?'<p class="md-note">'+esc(T[1])+'</p>':'')+
     '<div class="md-f"><label for="mdc-note">Note <small>(optional, shows in Coach activity)</small></label><textarea id="mdc-note" rows="2" maxlength="600" placeholder="e.g. Answered on WhatsApp"></textarea></div>'+
     '<div class="md-foot"><button type="button" class="md-btn" onclick="mdSheetClose()">Cancel</button><button type="button" class="md-btn red" id="mdc-go" onclick="mdDoneSave(this)">Mark done</button></div>');}
-async function mdDoneSave(b){const it=(MD.sheetCtx||{}).it;if(!it)return;const call=String(it.key).indexOf('call:')===0;const out=call?mdPv('cout'):null;
+async function mdDoneSave(b){const ctx=MD.sheetCtx||{};const it=ctx.it;if(!it)return;const call=String(it.key).indexOf('call:')===0;const out=call?mdPv('cout'):null;
   if(call&&!out){toast('Pick how the call went',true);return;}if(b)b.disabled=true;
-  const r=await mdApi('done',{key:it.key,client_id:it.client_id||null,name:it.name||'',title:mdItemTitle(it),outcome:out,note:(($('mdc-note')||{}).value||'').trim()});
+  const r=await mdApi('done',{key:it.key,client_id:it.client_id||null,name:it.name||'',title:mdItemTitle(it),outcome:out,note:(($('mdc-note')||{}).value||'').trim(),src:ctx.src||undefined});
   if(!r.ok){if(b)b.disabled=false;toast(r.error||'Could not save',true);return;}
-  mdSheetClose();toast(call?'Call saved ✓':'Done ✓');mdLoad(true);}
+  mdSheetClose();toast(call?'Call saved ✓':'Done ✓');try{if(ctx.after)ctx.after();caSyncFromMd(it.key);}catch(e){}mdLoad(true);}
 async function mdTaskOp(op,b){
   if(mdDemo())return mdDemoApi('task.'+op,b);
   try{
