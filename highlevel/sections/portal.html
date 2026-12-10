@@ -9463,7 +9463,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05cs';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05ct';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Portal" app only ever shows the client side. Coaches keep full
@@ -24626,7 +24626,7 @@ function lc2EdHTML(c){
     '<div class="lc2e-row" style="margin-top:10px"><select id="lc2e-add" class="lc2e-in" style="min-width:200px"><option value="">Add a member…</option>'+addOpts+'</select>'+
       '<select id="lc2e-addt" class="lc2e-in">'+(c.groups||[]).map(g=>'<option value="'+g.id+'">'+esc(g.name)+'</option>').join('')+'</select><button class="btn-sm" onclick="lc2CoachAdd()">Add</button>'+
       '<button class="btn-sm" onclick="lc2PlaceUnpicked()" title="Puts active members who haven’t picked into the smallest teams">Place active members who haven’t picked</button></div>'+
-    '<div class="lc2e-note">Players pick their own team in the app. Moves here go straight to the server and update the team chats.</div></div>';
+    '<div class="lc2e-note">Players pick their own team in the app. Moves here go straight to the server and update the team chats. Coaches can put one extra player into a full team.</div></div>';
   const s=c.startDate;const promo=[[LC2.addDays(s,-3),'Teaser · “Something big is coming”'],[LC2.addDays(s,-2),'Reveal · rules + prizes, pick your team'],[LC2.addDays(s,-1),'Teams filling (not joined) / Last call (joined)'],[s,'It’s on! (joined) / Not too late (not joined)'],[LC2.addDays(s,1),'Not too late (not joined only)']];
   const pop='<div class="lc2e-card"><div class="lc2e-t">Promo pop-ups</div><table class="lc2e-tb"><thead><tr><th>DAY</th><th>POP-UP</th></tr></thead><tbody>'+promo.map(p=>'<tr><td>'+esc(lc2DayLbl(p[0]))+'</td><td>'+p[1]+'</td></tr>').join('')+
     '<tr><td>Fri–Tue</td><td>Free members: “You’re invited back” (one tap to join)</td></tr></tbody></table><div class="lc2e-note">Once a day per client when the app opens, only while the challenge is Live. No push notifications are sent from here.</div></div>';
@@ -24680,23 +24680,127 @@ function lc2TbHTML(c){const cf=LC2.cfg(c);if(cf.teamMode!=='build')return '<div 
     ownRows+
     '<div class="lc2e-row" style="margin-top:10px"><button class="btn-sm" onclick="lc2TbPreview()">Preview fair teams</button>'+
       '<button class="btn-sm" style="background:#121317;color:#fff;border-color:#121317" onclick="lc2TbPlace()">Place now & lock teams</button></div>'+prev+
-    '<div class="lc2e-note">Step averages are private: only coaches see them here. Guests (family and friends) have free accounts and never appear in client lists.</div></div>';}
+    '<div class="lc2e-note">Team sizes follow sign-ups: with '+(+LC2.cfg(c).seats||4)+' places, fair-pool teams get '+Math.max(1,(+LC2.cfg(c).seats||4)-1)+' to '+((+LC2.cfg(c).seats||4)+1)+' players, and a late joiner who can’t make a team is added to one as an extra. Scores are per player, so team size doesn’t help or hurt. You can Move or Add a player into a full team (one extra) under Teams. Step averages are private: only coaches see them here. Guests (family and friends) have free accounts and never appear in client lists.</div></div>';}
 async function lc2TbCall(action,payload,msg){const r=await lc2CoachCall(action,payload,msg);if(r&&LC2_TB)LC2_TB=null;return r;}
 function lc2TbRename(gid){const c=lcCur();const g=c&&(c.groups||[]).find(x=>x.id===gid);const n=prompt('New team name (up to 18 letters):',g?g.name:'');if(n&&n.trim().length>=2)lc2TbCall('coachRename',{team:gid,name:n.trim()},'Renamed');}
 async function lc2TbPreview(){const c=lcCur();if(!c)return;try{if(!(await lc2EnsureSaved(c)))return;const r=await lc2Api('coachTeams',{chId:c.id});LC2_TB={chId:c.id,plan:r.plan,avgs:r.avgs};lcRenderEditor();}catch(e){toast(e.message||'Could not load',true);}}
 async function lc2TbPlace(){const c=lcCur();if(!c)return;if(!confirm('Place everyone in the fair pool into teams now? Each new team gets a welcome post in its chat. Players in teams can no longer switch.'))return;
   const r=await lc2CoachCall('coachPlace',{},null);if(r){toast('Placed '+(r.placedN||0)+' player'+(r.placedN===1?'':'s')+(r.spread?' · spread '+LC2.fmt(r.spread):''));LC2_TB=null;lcRenderEditor();}}
 /* the same placement as the server (used by the demo copy only) */
-function lc2PlanLocal(ch,avgs,only){const seats=+LC2.cfg(ch).seats||4;const pls=ch.players||{};const inT=new Set(LC2.roster(ch).map(m=>m.id));
-  let pool=Object.keys(pls).filter(id=>pls[id]&&pls[id].pool&&!inT.has(id));if(only)pool=pool.filter(id=>only.indexOf(id)>=0);
-  const kn=Object.values(avgs).filter(x=>x>0);const df=kn.length?Math.round(kn.reduce((a,b)=>a+b,0)/kn.length):7000;const av=id=>avgs[id]>0?avgs[id]:df;
-  const T=(ch.groups||[]).map((g,i)=>({id:g.id,name:g.name,own:!!g.own,ix:i,n:(g.members||[]).length,sum:(g.members||[]).reduce((s,m)=>s+av(m.id),0),add:[]}));
-  const open=t=>t.n+t.add.length<seats;const own=T.filter(t=>t.own&&t.n>0&&open(t));const rest=Math.max(0,pool.length-own.reduce((s,t)=>s+seats-t.n,0));
-  const use=[];let cap=0;T.filter(t=>!t.own).sort((a,b)=>(b.n-a.n)||(a.ix-b.ix)).forEach(t=>{if(cap>=rest||t.n>=seats)return;use.push(t);cap+=seats-t.n;});
-  const ng=[];let k=(ch.groups||[]).length;while(cap<rest){k++;const g={id:uid(),name:'Team '+k,emoji:'',own:false};ng.push(g);const t={id:g.id,name:g.name,own:false,ix:k,n:0,sum:0,add:[]};T.push(t);use.push(t);cap+=seats;}
-  const tg=own.concat(use);const asg={};pool.slice().sort((a,b)=>av(b)-av(a)).forEach(id=>{const cd=tg.filter(open);if(!cd.length)return;const mean=t=>(t.n+t.add.length)?t.sum/(t.n+t.add.length):-1;cd.sort((a,b)=>(mean(a)-mean(b))||((a.n+a.add.length)-(b.n+b.add.length)));cd[0].add.push(id);cd[0].sum+=av(id);asg[id]=cd[0].id;});
-  const after=T.filter(t=>t.n+t.add.length>0).map(t=>({id:t.id,name:t.name,own:t.own,n:t.n+t.add.length,avg:Math.round(t.sum/Math.max(1,t.n+t.add.length)),add:t.add}));
-  const pt=after.filter(t=>!t.own);return {assign:asg,newGroups:ng,teams:after,spread:pt.length>1?Math.max(...pt.map(t=>t.avg))-Math.min(...pt.map(t=>t.avg)):0,pool:pool.length};}
+function lc2PlanLocal(ch, avgs, onlyCids) {
+  const c = LC2.cfg(ch);
+  const seats = +c.seats || 4;
+  const pls = ch.players || {};
+  const inTeam = new Set(LC2.roster(ch).map((m) => m.id));
+  const movable = /* @__PURE__ */ new Set();
+  (ch.groups || []).forEach((g) => {
+    if (g && !g.own) (g.members || []).forEach((m) => {
+      if (m && m.id && !(pls[m.id] || {}).placed) movable.add(m.id);
+    });
+  });
+  let pool = Object.keys(pls).filter((cid) => pls[cid] && (pls[cid].pool && !inTeam.has(cid) || movable.has(cid)));
+  if (onlyCids) pool = pool.filter((cid) => onlyCids.includes(cid));
+  const known = Object.values(avgs).filter((x) => x > 0);
+  const dflt = known.length ? Math.round(known.reduce((a, b) => a + b, 0) / known.length) : 7e3;
+  const av = (cid) => avgs[cid] > 0 ? avgs[cid] : dflt;
+  const stay = (g) => (g.members || []).filter((m) => !pool.includes(m.id));
+  const T = (ch.groups || []).map((g, i) => ({ id: g.id, name: g.name, own: !!g.own, ix: i, n: stay(g).length, sum: stay(g).reduce((s, m) => s + av(m.id), 0), add: [] }));
+  const cap = {};
+  T.forEach((t) => {
+    cap[t.id] = seats;
+  });
+  const open = (t) => t.n + t.add.length < cap[t.id];
+  const own = T.filter((t) => t.own && t.n > 0 && t.n < seats);
+  const ownSpace = own.reduce((s, t) => s + (seats - t.n), 0);
+  const rest = Math.max(0, pool.length - ownSpace);
+  const started = T.filter((t) => !t.own && t.n > 0 && t.n < seats).sort((a, b) => b.n - a.n || a.ix - b.ix);
+  const empty = T.filter((t) => !t.own && t.n === 0).sort((a, b) => a.ix - b.ix);
+  const use = [];
+  const newGroups = [];
+  if (rest > 0) {
+    const people = rest + started.reduce((s, t) => s + t.n, 0);
+    const hosts = !started.length && people < seats - 1 ? T.filter((t) => t.n > 0 && t.n <= seats).sort((a, b) => (a.own ? 1 : 0) - (b.own ? 1 : 0) || a.sum / a.n - b.sum / b.n).slice(0, people) : [];
+    if (hosts.length && hosts.length >= people) {
+      hosts.forEach((t) => {
+        cap[t.id] = t.n + 1;
+        use.push(t);
+      });
+    } else {
+      let nT = Math.max(1, started.length, Math.round(people / seats));
+      while (Math.ceil(people / nT) > seats + 1) nT++;
+      const list = started.slice(0, nT);
+      let k = (ch.groups || []).length;
+      for (const t of empty) {
+        if (list.length >= nT) break;
+        list.push(t);
+      }
+      while (list.length < nT) {
+        k++;
+        const ng = { id: uid(), name: "Team " + k, emoji: "", own: false };
+        newGroups.push(ng);
+        const t = { id: ng.id, name: ng.name, own: false, ix: k, n: 0, sum: 0, add: [] };
+        T.push(t);
+        list.push(t);
+      }
+      const base = Math.floor(people / nT), extra = people % nT;
+      list.forEach((t, i) => {
+        cap[t.id] = Math.max(t.n, base + (i < extra ? 1 : 0));
+      });
+      use.push(...list);
+    }
+  }
+  const seen = /* @__PURE__ */ new Set();
+  const targets = own.concat(use).filter((t) => !seen.has(t.id) && !!seen.add(t.id));
+  const order = pool.slice().sort((a, b) => av(b) - av(a));
+  const assign = {};
+  for (const cid of order) {
+    let cand = targets.filter(open);
+    if (!cand.length) cand = targets.slice();
+    if (!cand.length) break;
+    const mean = (t2) => t2.n + t2.add.length ? t2.sum / (t2.n + t2.add.length) : -1;
+    cand.sort((a, b) => mean(a) - mean(b) || a.n + a.add.length - (b.n + b.add.length));
+    const t = cand[0];
+    t.add.push(cid);
+    t.sum += av(cid);
+    assign[cid] = t.id;
+  }
+  const tg = targets.filter((t) => t.add.length);
+  const cost = () => {
+    const ms = tg.map((t) => t.sum / Math.max(1, t.n + t.add.length));
+    const mu = ms.reduce((x, y) => x + y, 0) / Math.max(1, ms.length);
+    return ms.reduce((x, y) => x + (y - mu) * (y - mu), 0);
+  };
+  for (let it = 0, better = true; better && it < 60; it++) {
+    better = false;
+    let base = cost();
+    for (let i = 0; i < tg.length; i++) for (let j = i + 1; j < tg.length; j++) {
+      const A1 = tg[i], B1 = tg[j];
+      for (let x = 0; x < A1.add.length; x++) for (let y = 0; y < B1.add.length; y++) {
+        const p = A1.add[x], q = B1.add[y];
+        const d = av(q) - av(p);
+        if (!d) continue;
+        A1.sum += d;
+        B1.sum -= d;
+        const cc = cost();
+        if (cc < base - 1) {
+          A1.add[x] = q;
+          B1.add[y] = p;
+          assign[q] = A1.id;
+          assign[p] = B1.id;
+          base = cc;
+          better = true;
+        } else {
+          A1.sum -= d;
+          B1.sum += d;
+        }
+      }
+    }
+  }
+  const after = T.filter((t) => t.n + t.add.length > 0).map((t) => ({ id: t.id, name: t.name, own: t.own, n: t.n + t.add.length, avg: Math.round(t.sum / Math.max(1, t.n + t.add.length)), add: t.add }));
+  const poolTeams = after.filter((t) => !t.own);
+  const spread = poolTeams.length > 1 ? Math.max(...poolTeams.map((t) => t.avg)) - Math.min(...poolTeams.map((t) => t.avg)) : 0;
+  return { assign, newGroups, teams: after, spread, pool: pool.length };
+}
 function lc2DemoAvgs(){try{return JSON.parse(localStorage.getItem('s2s_lc2_demo_avg')||'{}');}catch(e){return {};}}
 function lc2DemoAvgSet(cid,v){const n=Math.round(+String(v||'').replace(/[^\d]/g,'')||0);if(!(n>0&&n<=60000))return;const m=lc2DemoAvgs();m[cid]=n;try{localStorage.setItem('s2s_lc2_demo_avg',JSON.stringify(m));}catch(e){}}
 function lc2DemoPlace(ch,only){const p=lc2PlanLocal(ch,lc2DemoAvgs(),only);p.newGroups.forEach(g=>{ch.groups.push(Object.assign({},g,{members:[]}));});
