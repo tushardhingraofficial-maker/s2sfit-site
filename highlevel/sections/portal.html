@@ -9435,7 +9435,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05cf';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05cg';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Portal" app only ever shows the client side. Coaches keep full
@@ -11166,7 +11166,7 @@ async function caApi(action,body){
   try{
     const headers={'Content-Type':'application/json'};
     if(SUPABASE_ANON_KEY){headers['apikey']=SUPABASE_ANON_KEY;headers['Authorization']='Bearer '+SUPABASE_ANON_KEY;}
-    const r=await fetch(CA_URL,{method:'POST',headers:headers,body:JSON.stringify(Object.assign({action:action,token:DB.token||'',v:10},body||{}))});
+    const r=await fetch(CA_URL,{method:'POST',headers:headers,body:JSON.stringify(Object.assign({action:action,token:DB.token||'',v:11},body||{}))});
     let j={};try{j=await r.json();}catch(e){}
     if(r.ok&&j&&j.data)return {ok:true,status:r.status,data:j.data};
     return Object.assign({},j||{},{ok:false,status:r.status,error:(j&&j.error)||'Could not reach the assistant. Try again.'});
@@ -11681,6 +11681,45 @@ const CCA_CSS='@keyframes ccaspin{to{transform:rotate(360deg)}}.cca .spin{displa
 '.cca-cards{display:flex;flex-direction:column;gap:8px}.cca-chips{display:flex;gap:6px;flex-wrap:wrap;padding:6px 12px 0}'+
 '.cca-chip{background:#F4F6F9;border:0;border-radius:99px;padding:5px 10px;font-size:12px;cursor:pointer;color:#141414}';
 (function(){try{const st=document.createElement('style');st.textContent=CCA_CSS;document.head.appendChild(st);}catch(e){}})();
+/* v23: "How the team solves this": the approved Team playbook way the Assistant followed (owner-approved items only) */
+const CTEAM_CSS='.cteam{background:var(--surface2,#F4F6F9);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px;margin:6px 0}'+
+'.cteam-h{font-family:"Barlow Condensed",var(--font-head,inherit),sans-serif;text-transform:uppercase;letter-spacing:.04em;font-size:16px;font-weight:700}'+
+'.cteam-l{font-size:13px;line-height:1.5}.cteam-f{font-size:12px;color:var(--muted)}.cteam-steps{display:flex;flex-direction:column;gap:6px}'+
+'.cteam-s{background:var(--surface,#fff);border-radius:8px;padding:9px 11px;display:flex;gap:10px;font-size:13.5px;line-height:1.4}.cteam-s b{color:#C8102E;flex:none}'+
+'.cteam-e{font-size:12px;background:#FFF1F2;color:#3A404C;border-radius:8px;padding:8px 10px}'+
+'.cteam-b{display:flex;gap:8px;flex-wrap:wrap}.cteam-b button{border-radius:8px;padding:8px 13px;font-weight:600;font-size:13px;cursor:pointer;min-height:36px}';
+(function(){try{const st=document.createElement('style');st.textContent=CTEAM_CSS;document.head.appendChild(st);}catch(e){}})();
+function caTeamHTML(t,btns){if(!t||!Array.isArray(t.items)||!t.items.length)return '';const w=t.items[0];
+  const nC=Object.keys(w.coaches||{}).length;
+  let h='<div class="cteam"><div class="cteam-h">How the team solves this</div>';
+  h+='<div class="cteam-l">'+esc(t.label||'')+' · <strong>'+(+w.n||0)+' past case'+(w.n===1?'':'s')+'</strong>'+(nC?', '+nC+' coach'+(nC===1?'':'es'):'')+' · '+esc(t.measure||'went well')+' in <strong>'+(+w.good||0)+' of '+(+w.known||0)+'</strong></div>';
+  h+='<div class="cteam-f">'+(w.type==='workflow'?'Workflow':'Rule')+' “'+esc(w.title)+'” · approved by owner</div>';
+  const st=(w.steps&&w.steps.length?w.steps:[w.title]);
+  h+='<div class="cteam-steps">'+st.map(function(x,k){return '<div class="cteam-s"><b>'+(k+1)+'</b><div>'+esc(x)+'</div></div>';}).join('')+'</div>';
+  if(t.items.length>1)h+='<div class="cteam-f">Also approved: '+t.items.slice(1).map(function(i){return '“'+esc(i.title)+'”';}).join(', ')+'</div>';
+  (t.ethics||[]).slice(0,1).forEach(function(e){h+='<div class="cteam-e"><strong>Ethics rule:</strong> '+esc(e)+'</div>';});
+  if(btns)h+='<div class="cteam-b">'+btns+'</div>';
+  return h+'</div>';}
+/* do every open card in a list, the same way each card's own button would */
+async function caDoList(ids,after){
+  for(let n=0;n<ids.length;n++){const a=CA.acts[ids[n]];if(!a||a.status!=='proposed')continue;
+    try{
+      if(a.kind==='message')await caMsgSend(a.id,true);
+      else if(a.kind==='task')await caTaskApprove(a.id,true);
+      else if(a.kind==='training'||a.kind==='diet')await caTrainApply(a.id);
+      else if(a.kind==='plan')await caPlanApply(a.id);
+      else if(a.kind==='update'||a.kind==='taskedit'||a.kind==='notif'||a.kind==='push')await caDeskGo(a.id);
+    }catch(e){}
+    if(after)try{after();}catch(e){}
+  }}
+/* how the team way was used: as-is, edited or skipped (counted once per suggestion; shown to the owner in the Team playbook) */
+function caTeamUsed(t,how){try{if(!t||t._counted||!Array.isArray(t.items)||!t.items.length)return;t._counted=how;
+  caApi('pb_used',{items:t.items.map(function(i){return i.id;}),how:how}).catch(function(){});}catch(e){}}
+function caEdited(ids){return ids.some(function(i){const a=CA.acts[i];return a&&a.kind==='message'&&CA.edit[i]!=null&&String(CA.edit[i]).trim()!==String(a.text||'').trim();});}
+async function caTeamDo(k){const m=CA.chat[k];if(!m||!m.team)return;const ids=(m.acts||[]).filter(function(i){const a=CA.acts[i];return a&&a.status==='proposed';});
+  if(!ids.length){toast('Nothing left to do here.');return;}
+  caTeamUsed(m.team,caEdited(ids)?'edited':'asis');await caDoList(ids,function(){caRender();});caRender();}
+function ccaTeamDo(){CCA.ids.forEach(function(i){const a=CA.acts[i];if(a&&a.status==='proposed')CCA.tick[i]=true;});ccaDo();}
 function ccaReady(){return !!(CA.st&&CA.st.state==='ready'&&CA.st.enabled!==false);}
 /* which client this chat is about: their Private Coaching Group, or a coach's 1:1 chat with them (cdm-<client>-<coach>) */
 function ccaThread(){
@@ -11712,10 +11751,10 @@ function ccaSeen(msgs){
   if(CCA.state==='busy'||CCA.state==='cmd'){ccaRender();return;}
   if(!fromClient||!fresh||CCA.hide[last.id]){if(!((CCA.state==='ready'&&CCA.ids.length)||CCA.state==='none'||CCA.state==='err'))CCA.state='';ccaRender();return;}
   if(CCA.mid===last.id&&CCA.state){ccaRender();return;}
-  CCA.mid=last.id;CCA.ids=[];CCA.tick={};CCA.show=false;CCA.text='';CCA.err='';
+  CCA.mid=last.id;CCA.ids=[];CCA.tick={};CCA.show=false;CCA.text='';CCA.err='';CCA.team=null;
   if(!ccaReady()){CCA.state='locked';ccaRender();if(!CA.st)caLoad().then(function(){if(ccaReady()&&CCA.state==='locked'&&CCA.mid===last.id){CCA.state='';ccaSeen(CCA.msgsAll||msgs);}}).catch(function(){});return;}
   CCA.msgsAll=msgs;
-  if(CCA.ran[last.id]){CCA.state=CCA.ran[last.id].state;CCA.ids=CCA.ran[last.id].ids;CCA.text=CCA.ran[last.id].text;CCA.ids.forEach(function(i){CCA.tick[i]=true;});ccaRender();return;}
+  if(CCA.ran[last.id]){CCA.state=CCA.ran[last.id].state;CCA.ids=CCA.ran[last.id].ids;CCA.text=CCA.ran[last.id].text;CCA.team=CCA.ran[last.id].team||null;CCA.ids.forEach(function(i){CCA.tick[i]=true;});ccaRender();return;}
   ccaRun('');
 }
 function ccaMsgs(){return (CCA.msgs||[]).filter(function(m){return m&&(m.text||m.media);}).map(function(m){
@@ -11731,8 +11770,8 @@ async function ccaRun(cmd){
   const acts=(r.data.actions||[]).map(caReg).filter(function(a){return a&&a.status==='proposed';});
   acts.forEach(function(a){if(a.kind==='message'){const pl=caPlaces(a).find(function(p){return p.id===th.place;});if(pl)CA.where[a.id]=th.place;}});
   CCA.ids=acts.map(function(a){return a.id;});CCA.tick={};CCA.ids.forEach(function(i){CCA.tick[i]=true;});
-  CCA.text=String(r.data.answer||'');CCA.state=CCA.ids.length?'ready':'none';CCA.show=false;
-  if(!cmd&&mid)CCA.ran[mid]={state:CCA.state,ids:CCA.ids.slice(),text:CCA.text};
+  CCA.text=String(r.data.answer||'');CCA.state=CCA.ids.length?'ready':'none';CCA.show=false;CCA.team=CCA.ids.length&&r.data.team?r.data.team:null;
+  if(!cmd&&mid)CCA.ran[mid]={state:CCA.state,ids:CCA.ids.slice(),text:CCA.text,team:CCA.team};
   try{caRender();}catch(e){ccaRender();}
 }
 function ccaLine(a){
@@ -11764,7 +11803,9 @@ function ccaRender(){
   else{
     const acts=CCA.ids.map(function(i){return CA.acts[i];}).filter(Boolean);
     const open=acts.filter(function(a){return a.status==='proposed';});const nT=open.filter(function(a){return CCA.tick[a.id];}).length;
-    x='<div class="cca-box"><div class="cca-h"><b>Assistant found '+acts.length+' thing'+(acts.length===1?'':'s')+' to do</b><small>from this chat · only you see this</small></div>';
+    x='<div class="cca-box"><div class="cca-h"><b>Assistant found '+acts.length+' thing'+(acts.length===1?'':'s')+' to do</b><small>from this chat'+(CCA.team?' · team way':'')+' · only you see this</small></div>';
+    if(CCA.team&&open.length)x+=caTeamHTML(CCA.team,'<button class="cca-red" onclick="ccaTeamDo()">Do it the team way</button><button class="cca-ol" onclick="CCA.show=true;ccaRender()">Pick steps</button>');
+    else if(CCA.team)x+=caTeamHTML(CCA.team,'');
     if(CCA.text&&CCA.text.length<240)x+='<div class="cca-fine">'+esc(CCA.text)+'</div>';
     x+=acts.map(function(a){const p=a.status==='proposed';return '<label class="cca-row"><input type="checkbox" '+(p&&CCA.tick[a.id]?'checked':'')+(p?'':' disabled')+' onchange="ccaTick('+a.id+',this.checked)"><span>'+ccaLine(a)+(a.warn&&p?'<br><small style="color:#8E0B20">'+esc(a.warn)+'</small>':'')+'</span>'+ccaStatus(a)+'</label>';}).join('');
     if(open.length)x+='<div class="cca-btns"><button class="cca-red" '+(nT?'':'disabled ')+'onclick="ccaDo()">'+(nT?('Do the '+nT+' ticked'):'Tick one to do it')+'</button><button class="cca-ol" onclick="ccaShow()">'+(CCA.show?'Hide details':'Show me first')+'</button><button class="cca-ol" onclick="ccaHide()">Not now</button></div>';
@@ -11777,19 +11818,12 @@ function ccaRender(){
 }
 function ccaTick(id,on){CCA.tick[id]=!!on;ccaRender();}
 function ccaShow(){CCA.show=!CCA.show;ccaRender();}
-function ccaHide(){if(CCA.mid)CCA.hide[CCA.mid]=1;CCA.state='';ccaRender();}
+function ccaHide(){if(CCA.team&&CCA.ids.every(function(i){const a=CA.acts[i];return !a||a.status==='proposed';}))caTeamUsed(CCA.team,'skipped');if(CCA.mid)CCA.hide[CCA.mid]=1;CCA.state='';ccaRender();}
 async function ccaDo(){
   const ids=CCA.ids.filter(function(i){const a=CA.acts[i];return a&&a.status==='proposed'&&CCA.tick[i];});
-  for(let n=0;n<ids.length;n++){const a=CA.acts[ids[n]];if(!a)continue;
-    try{
-      if(a.kind==='message')await caMsgSend(a.id,true);
-      else if(a.kind==='task')await caTaskApprove(a.id,true);
-      else if(a.kind==='training'||a.kind==='diet')await caTrainApply(a.id);
-      else if(a.kind==='plan')await caPlanApply(a.id);
-      else if(a.kind==='update'||a.kind==='taskedit'||a.kind==='notif'||a.kind==='push')await caDeskGo(a.id);
-    }catch(e){}
-    ccaRender();
-  }
+  const open=CCA.ids.filter(function(i){const a=CA.acts[i];return a&&a.status==='proposed';});
+  if(CCA.team&&ids.length)caTeamUsed(CCA.team,(ids.length===open.length&&!caEdited(ids))?'asis':'edited');
+  await caDoList(ids,ccaRender);
   if(CCA.mid&&CCA.ran[CCA.mid])CCA.ran[CCA.mid].ids=CCA.ids.slice();
   try{caRender();}catch(e){}
   try{await renderChatAdmBody();}catch(e){}
@@ -12801,7 +12835,7 @@ function caAskHTML(){
   const st=CA.st||{};const mleft=Math.max(0,(st.msgCap||20)-(st.msgUsed||0));const pleft=Math.max(0,(st.planCap||10)-(st.planUsed||0));
   let h='<div class="ca-chat" id="ca-chat">';
   if(!CA.chat.length)h+='<div class="ca-m a"><p>Ask me about a client or about the team’s work. I look it up in the portal and tell you what I based the answer on.</p><p>I can also create a task for you or another coach, draft a message for you to check and send, and prepare a change to a client’s daily calories and macros for you to check and apply. I can prepare changes to a client’s training program too: sets, reps, weights, swapping, adding or removing an exercise, notes, and which days a workout is on. Ask me to review a client’s training and I will show what is going well, what needs attention for their phase, and the changes I suggest. I cannot change meals.</p><p>If you tell me about a problem, I may suggest a card myself. Nothing happens until you tap it.</p><p>I can read your Tasks and Notifications cards too. Ask me to mark a task done, change it or delete it, or to approve, decline or dismiss a notification, and I put a card here for you to confirm.</p><p>I can show the reminders the app sends to clients, turn one on or off or reword it, and prepare a notification to all clients\u2019 phones. Each one is a card you confirm. Nothing changes or goes out before that.</p></div>';
-  h+=CA.chat.map(function(m){
+  h+=CA.chat.map(function(m,k){
     if(m.role==='u')return '<div class="ca-m u">'+esc(m.text)+'</div>';
     if(m.role==='e')return '<div class="ca-m e">'+esc(m.text)+'</div>';
     if(m.role==='w')return '<div class="ca-m a"><span class="small">Looking that up…</span></div>';
@@ -12809,6 +12843,7 @@ function caAskHTML(){
     const pend=acts.filter(function(a){return a.kind==='task'&&a.status==='proposed';});
     return '<div class="ca-m a">'+caFmt(m.text)+'<span class="ca-src">'+((m.basedOn&&m.basedOn.length)?'Based on: '+esc(m.basedOn.join(' · ')):'No look-ups were needed for this answer')+
       (m.id?' · <button class="ca-link" style="font-size:12px" onclick="caSent('+Number(m.id)+')">What was sent to the AI</button>':'')+'</span></div>'+
+      (m.team&&acts.length?caTeamHTML(m.team,acts.some(function(a){return a.status==='proposed';})?'<button class="ca-btn red" onclick="caTeamDo('+k+')">Do it the team way</button><span class="cteam-f" style="align-self:center">or do the steps one by one below</span>':''):'')+
       (acts.length?'<div class="ca-cards">'+acts.map(caCardOf).join('')+
         (pend.length>1?'<div class="ca-acts" style="margin-top:0"><button class="ca-btn red" data-ids="'+pend.map(function(a){return Number(a.id);}).join(',')+'" onclick="caTaskAll(this.dataset.ids)">Create all '+pend.length+' tasks</button></div>':'')+'</div>':'');
   }).join('');
@@ -12832,7 +12867,7 @@ async function caAsk(ev){
   let todo=[];
   if(r.ok){
     const acts=(r.data.actions||[]).map(caReg);todo=acts.filter(function(a){return a.kind==='task'&&a.status==='approved';});
-    CA.chat.push({role:'a',text:r.data.answer,basedOn:r.data.basedOn||[],id:r.data.id,acts:acts.map(function(a){return a.id;})});
+    CA.chat.push({role:'a',text:r.data.answer,basedOn:r.data.basedOn||[],id:r.data.id,acts:acts.map(function(a){return a.id;}),team:r.data.team||null});
     if(CA.st)CA.st.used=(CA.st.cap||30)-(r.data.left||0);CA.rec=null;
     const seen=CA.ui.on&&CA.tab==='ask'&&(caNarrow()?CA.ui.sheet:!CA.ui.tucked);
     if(!seen){CA.ui.unseen=true;toast('The Assistant has answered. Open it to read.');}
@@ -13185,6 +13220,226 @@ function invPopOpen(src){
   p.classList.add('open');document.body.classList.add('inv-pop-open');
 }
 
+/* ═══════════ OWNER: Team playbook — what the Assistant learned from the coaches, waiting for the owner's OK (edge s2s-playbook) ═══════════ */
+const TPB_URL=API_URL?API_URL.replace(/\/[^\/]+$/,'/s2s-playbook'):'';
+const TPB_IC='<svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v17H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M4 21.5A2.5 2.5 0 0 1 6.5 19H20v3H6.5"/><path d="M9 7h7M9 11h5"/></svg>';
+let TPB={d:null,tab:'wait',err:'',busy:'',edit:null,cases:{},open:null,addEthics:false,learning:false};
+const TPB_TYPES={memory:'Memory',rule:'Rules',principle:'Principles',ethics:'Ethics',workflow:'Workflows',style:'Styles'};
+const TPB_ONE={memory:'memory',rule:'rule',principle:'principle',ethics:'ethics',workflow:'workflow',style:'style'};
+/* what "went well" means for each kind of case (counted by the server, never by the AI) */
+const TPB_MEASURE={pain:'trained again within 7 days',logging:'logging food again within 7 days',training:'2+ workouts within 7 days',stall:'weight moving down within 3 weeks',
+  membership:'still a member 4 weeks later',motivation:'back on track within 7 days',schedule:'back on track within 7 days'};
+const TPB_CSS='.tpb-wrap{display:flex;flex-direction:column;gap:18px}'+
+'.tpb-h{font-family:"Barlow Condensed",var(--font-head,inherit),sans-serif;text-transform:uppercase;letter-spacing:.04em;font-weight:700}'+
+'.tpb-sec{background:var(--surface,#fff);border:1px solid var(--border);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px}'+
+'.tpb-steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}@media(max-width:820px){.tpb-steps{grid-template-columns:1fr}}'+
+'.tpb-step{background:var(--surface2,#F4F6F9);border-radius:10px;padding:12px;font-size:13px;line-height:1.45}.tpb-step b{display:block;font-size:14px;margin-bottom:4px}.tpb-step.last{background:#141414;color:#fff}'+
+'.tpb-tabs{display:flex;gap:8px;flex-wrap:wrap}.tpb-tabs button{border-radius:99px;padding:9px 16px;font-weight:600;font-size:14px;cursor:pointer;background:#fff;color:#141414;border:1.5px solid #141414}.tpb-tabs button.on{background:#141414;color:#fff;border-color:#141414}'+
+'.tpb-cols{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}.tpb-main{flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:12px}.tpb-side{flex:1 1 320px;min-width:0;display:flex;flex-direction:column;gap:12px}'+
+'.tpb-card{background:var(--surface,#fff);border:1px solid var(--border);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px}.tpb-card.hot{border:2px solid #141414}.tpb-card.off{opacity:.6}'+
+'.tpb-top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.tpb-top strong{font-size:16px;min-width:0;overflow-wrap:anywhere}'+
+'.tpb-badge{font-size:11px;font-weight:700;border-radius:4px;padding:3px 8px;background:var(--surface2,#F4F6F9);white-space:nowrap}.tpb-badge.wf{background:#141414;color:#fff}.tpb-badge.eth{background:#FFF1F2;color:#8E0B20}'+
+'.tpb-body{font-size:14px;line-height:1.55;overflow-wrap:anywhere}.tpb-body b{color:#C8102E;margin-right:3px}'+
+'.tpb-ev{font-size:12.5px;color:var(--muted);line-height:1.5}.tpb-warn{font-size:12.5px;color:#C8102E;font-weight:600}'+
+'.tpb-btns{display:flex;gap:8px;flex-wrap:wrap}.tpb-btns button{border-radius:8px;padding:9px 14px;font-weight:600;font-size:13px;cursor:pointer;min-height:38px}'+
+'.tpb-red{background:#C8102E;color:#fff;border:0}.tpb-ol{background:#fff;color:#141414;border:1.5px solid #141414}.tpb-btns button:disabled{opacity:.5;cursor:default}'+
+'.tpb-form{display:flex;flex-direction:column;gap:8px}.tpb-form input,.tpb-form textarea{width:100%;box-sizing:border-box;font:inherit;font-size:14px;padding:9px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface,#fff);color:inherit}.tpb-form textarea{min-height:96px;resize:vertical}'+
+'.tpb-form small{color:var(--muted);font-size:12px}'+
+'.tpb-cases{display:flex;flex-direction:column;border-top:1px solid var(--border);margin-top:4px}.tpb-case{padding:10px 0;border-bottom:1px solid var(--border);font-size:13px;line-height:1.5;display:flex;flex-direction:column;gap:4px}.tpb-case:last-child{border-bottom:0}'+
+'.tpb-case .meta{color:var(--muted);font-size:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}.tpb-case ul{margin:0;padding-left:18px}'+
+'.tpb-pill{font-size:11px;font-weight:700;border-radius:99px;padding:2px 8px;background:var(--surface2,#F4F6F9)}.tpb-pill.good{background:#E7F6EC;color:#0F7B3F}.tpb-pill.bad{background:#FFF1F2;color:#8E0B20}'+
+'.tpb-list{margin:0;padding-left:18px;font-size:14px;line-height:1.6}.tpb-fine{font-size:12.5px;color:var(--muted);line-height:1.5}.tpb-empty{padding:26px 10px;text-align:center;color:var(--muted);font-size:14px}';
+(function(){try{const st=document.createElement('style');st.textContent=TPB_CSS;document.head.appendChild(st);}catch(e){}})();
+function tpbNavBtn(){try{
+  const nav=document.querySelector('.adash-nav');if(!nav)return;let b=$('tpb-navbtn');
+  if(!b){b=document.createElement('button');b.id='tpb-navbtn';b.className='adash-navbtn master-only';b.type='button';
+    b.title='Team playbook: what the Assistant learned from how the coaches work, waiting for your OK (owner only)';
+    b.onclick=function(){tpbOpen();};const pb=$('pb-navbtn');if(pb&&pb.nextSibling)nav.insertBefore(b,pb.nextSibling);else nav.appendChild(b);}
+  if(!TPB.d&&!TPB._pre&&isMaster()&&DB.mode==='api'&&DB.token){TPB._pre=1;tpbApi('list').then(function(d){if(!TPB.d){TPB.d=d;tpbNavBtn();}}).catch(function(){});}
+  const n=TPB.d?(TPB.d.items||[]).filter(function(i){return i.status==='proposed';}).length:0;
+  b.innerHTML=TPB_IC+' Team playbook'+(n?' <span class="adash-count" style="background:#C8102E;color:#fff;border-radius:99px;padding:0 7px;font-size:11px;margin-left:4px">'+n+'</span>':'');
+}catch(e){}}
+async function tpbApi(action,extra){
+  if(DB.mode==='demo'){await new Promise(function(r){setTimeout(r,150);});return tpbDemo(action,extra||{});}
+  const headers={'Content-Type':'application/json'};if(SUPABASE_ANON_KEY){headers['apikey']=SUPABASE_ANON_KEY;headers['Authorization']='Bearer '+SUPABASE_ANON_KEY;}
+  const res=await fetch(TPB_URL,{method:'POST',headers:headers,body:JSON.stringify(Object.assign({action:action,token:DB.token},extra||{}))});
+  let j={};try{j=await res.json();}catch(e){}
+  if(!res.ok||j.error){const er=new Error(j.error||('HTTP '+res.status));er.status=res.status;throw er;}
+  return j.data||{};
+}
+function tpbOpen(){let m=$('tpb-board');
+  if(!m){m=document.createElement('div');m.className='overlay';m.id='tpb-board';
+    m.innerHTML='<div class="modal" style="max-width:1180px"><div class="modal-head"><div class="brand-logo admin-logo" role="img" aria-label="S2S Fit"></div><h2>Team playbook</h2><span class="sync tpb-sub"><span class="small">owner only</span></span><span class="sp"></span><button class="btn-sm" style="flex:none;margin-right:8px" onclick="tpbLoad()">Refresh</button><button class="icon-x" onclick="tpbClose()">×</button></div><div class="modal-body" id="tpb-host"></div></div>';
+    document.body.appendChild(m);m.addEventListener('click',function(e){if(e.target===m)tpbClose();});}
+  m.classList.add('open');tpbRender();tpbLoad();}
+function tpbClose(){const m=$('tpb-board');if(m)m.classList.remove('open');}
+async function tpbLoad(){TPB.err='';TPB.locked=false;if(!TPB.d)tpbRender(true);
+  try{TPB.d=await tpbApi('list');}catch(e){TPB.err=String(e.message||e);TPB.locked=e.status===401;}
+  tpbRender();tpbNavBtn();}
+function tpbCoach(id){const c=TPB.d&&TPB.d.coaches||{};return c[id]||'a coach';}
+function tpbDate(iso){try{return new Date(iso).toLocaleDateString('en-AU',{day:'numeric',month:'short'});}catch(e){return '';}}
+function tpbWhen(iso){try{return new Date(iso).toLocaleString('en-AU',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});}catch(e){return '';}}
+function tpbItems(){return (TPB.d&&TPB.d.items)||[];}
+function tpbTabList(tab){const it=tpbItems();
+  if(tab==='wait'){const order={workflow:0,rule:1,principle:2,memory:3,style:4,ethics:5};return it.filter(function(i){return i.status==='proposed';}).sort(function(a,b){return (order[a.type]-order[b.type])||String(b.created_at).localeCompare(String(a.created_at));});}
+  return it.filter(function(i){return i.type===tab&&(i.status==='approved'||i.status==='retired');}).sort(function(a,b){return (a.status===b.status?0:(a.status==='approved'?-1:1))||String(b.decided_at||'').localeCompare(String(a.decided_at||''));});}
+function tpbEvidence(i){const ev=i.evidence||{};
+  if(i.type==='memory')return 'Seen in '+(ev.n||(ev.cases||[]).length||0)+' cases · kept for this client only';
+  if(i.type==='style')return 'Learned from '+(ev.n||0)+' of their messages in the last 60 days';
+  if(i.type==='ethics')return i.source==='owner'?'Written by you':(ev.note||'');
+  if(!ev.n)return '';
+  const cs=Object.keys(ev.coaches||{}).sort(function(a,b){return ev.coaches[b]-ev.coaches[a];}).map(function(k){return esc(tpbCoach(k))+' '+ev.coaches[k];}).join(', ');
+  const meas=TPB_MEASURE[i.topic]||'client replied and stayed';
+  let s='From '+ev.n+' case'+(ev.n===1?'':'s')+(cs?' · '+cs:'')+' · '+esc(meas)+': <b style="color:inherit">'+ev.good+' of '+ev.known+'</b>';
+  if(ev.known<ev.n)s+=' ('+(ev.n-ev.known)+' too recent to tell)';
+  if(ev.others_known)s+=' · other approaches tried: '+ev.others_known+' case'+(ev.others_known===1?'':'s')+', '+ev.others_good+' of '+ev.others_known;
+  return s;}
+function tpbUsage(i){const u=+i.uses||0;if(!u)return '<div class="tpb-fine">Not suggested to a coach yet.</div>';
+  let s='<div class="tpb-fine">Suggested '+u+' time'+(u===1?'':'s')+' · used as-is '+(+i.used_asis||0)+' · edited '+(+i.used_edited||0)+' · skipped '+(+i.skipped||0)+'</div>';
+  if(u>=5&&(+i.skipped||0)/u>=0.6)s+='<div class="tpb-warn">Coaches mostly skip this one. Think about retiring it.</div>';
+  return s;}
+function tpbBody(i){const b=i.body||{};
+  if(i.type==='workflow'&&Array.isArray(b.steps))return b.steps.map(function(s,k){return '<b>'+(k+1)+'</b>'+esc(s);}).join(' · ');
+  if(i.type==='style')return esc((b.traits||[]).join(' · '));
+  if(Array.isArray(b.steps)&&b.steps.length&&b.steps.join(' ')!==i.title)return esc(b.steps.join(' · '));
+  return '';}
+function tpbTitle(i){const d=TPB.d||{};
+  if(i.type==='memory'){const cid=String(i.scope||'').replace(/^client:/,'');return (d.clients&&d.clients[cid]?esc(d.clients[cid])+': ':'')+esc(i.title);}
+  if(i.type==='style'){const k=String(i.scope||'').replace(/^coach:/,'');return (i.scope==='team'?'Team style: ':esc(tpbCoach(k))+': ')+esc(i.title);}
+  return esc(i.title);}
+function tpbBadge(i,waiting){
+  if(i.type==='ethics'&&waiting)return '<span class="tpb-badge eth">ETHICS · YOUR CALL</span>';
+  const t=(waiting?'NEW ':'')+TPB_ONE[i.type].toUpperCase()+(i.status==='retired'?' · RETIRED':'');
+  return '<span class="tpb-badge'+(i.type==='workflow'?' wf':i.type==='ethics'?' eth':'')+'">'+t+'</span>';}
+function tpbCard(i,k){const waiting=i.status==='proposed',busy=TPB.busy===String(i.id),dis=busy?' disabled':'';
+  const hasCases=((i.evidence||{}).cases||[]).length>0;
+  let h='<div class="tpb-card'+(waiting&&k===0?' hot':'')+(i.status==='retired'?' off':'')+'" id="tpb-i'+i.id+'">';
+  if(TPB.edit===i.id){const st=(i.body&&i.body.steps)||[];const isWf=i.type==='workflow'||st.length>1;
+    h+='<div class="tpb-top">'+tpbBadge(i,waiting)+'</div><div class="tpb-form"><input id="tpb-et" maxlength="200" value="'+esc(i.title)+'" aria-label="Title">'+
+      (isWf?'<textarea id="tpb-es" aria-label="Steps">'+esc(st.join('\n'))+'</textarea><small>One step per line.</small>':'')+'</div>'+
+      '<div class="tpb-btns">'+(waiting?'<button class="tpb-red"'+dis+' onclick="tpbSave('+i.id+',true)">Save and approve</button><button class="tpb-ol"'+dis+' onclick="tpbSave('+i.id+',false)">Save</button>':'<button class="tpb-red"'+dis+' onclick="tpbSave('+i.id+',false)">Save</button>')+
+      '<button class="tpb-ol" onclick="TPB.edit=null;tpbRender()">Cancel</button></div></div>';return h;}
+  h+='<div class="tpb-top">'+tpbBadge(i,waiting)+'<strong>'+tpbTitle(i)+'</strong></div>';
+  const body=tpbBody(i);if(body)h+='<div class="tpb-body">'+body+'</div>';
+  const ev=tpbEvidence(i);if(ev)h+='<div class="tpb-ev">'+ev+'</div>';
+  if(!waiting){h+='<div class="tpb-fine">'+(i.status==='retired'?'Retired':'Approved')+(i.decided_at?' '+tpbDate(i.decided_at):'')+(i.edited?' · edited by you':'')+'</div>';if(i.status==='approved'&&i.type!=='ethics')h+=tpbUsage(i);}
+  h+='<div class="tpb-btns">';
+  if(waiting){
+    h+='<button class="tpb-red"'+dis+' onclick="tpbAct(\'approve\','+i.id+')">'+(i.type==='ethics'?'Make it an ethics rule':'Approve')+'</button>';
+    if(i.type!=='memory')h+='<button class="tpb-ol"'+dis+' onclick="TPB.edit='+i.id+';tpbRender()">Edit</button>';
+    if(hasCases)h+='<button class="tpb-ol"'+dis+' onclick="tpbCases('+i.id+')">'+(TPB.open===i.id?'Hide the cases':'See the cases')+'</button>';
+    h+='<button class="tpb-ol"'+dis+' onclick="tpbAct(\'reject\','+i.id+')">Reject</button>';
+  }else if(i.status==='approved'){
+    h+='<button class="tpb-ol"'+dis+' onclick="TPB.edit='+i.id+';tpbRender()">Edit</button>';
+    if(hasCases)h+='<button class="tpb-ol"'+dis+' onclick="tpbCases('+i.id+')">'+(TPB.open===i.id?'Hide the cases':'See the cases')+'</button>';
+    h+='<button class="tpb-ol"'+dis+' onclick="tpbAct(\'retire\','+i.id+')">Retire</button>';
+  }else h+='<button class="tpb-ol"'+dis+' onclick="tpbAct(\'approve\','+i.id+')">Bring it back</button>';
+  h+='</div>';
+  if(TPB.open===i.id)h+=tpbCasesHTML(i.id);
+  return h+'</div>';}
+function tpbCasesHTML(id){const c=TPB.cases[id];
+  if(c==='loading')return '<div class="tpb-cases"><div class="tpb-fine" style="padding:10px 0">Loading the cases…</div></div>';
+  if(!Array.isArray(c))return '<div class="tpb-cases"><div class="tpb-fine" style="padding:10px 0">Could not load the cases.</div></div>';
+  if(!c.length)return '<div class="tpb-cases"><div class="tpb-fine" style="padding:10px 0">No cases kept for this one.</div></div>';
+  const cl=(TPB.d&&TPB.d.clients)||{};
+  return '<div class="tpb-cases">'+c.map(function(x){
+    const ww=x.went_well===true?'<span class="tpb-pill good">Went well</span>':x.went_well===false?'<span class="tpb-pill bad">Did not go well</span>':'<span class="tpb-pill">Too soon to tell</span>';
+    const acts=(x.actions||[]).slice(0,6).map(function(a){const t=String(a.t||'').replace(/^assistant_/,'Assistant: ').replace(/_/g,' ');return '<li><span style="color:var(--muted)">'+esc(t)+':</span> '+esc(a.text)+'</li>';}).join('');
+    return '<div class="tpb-case"><div class="meta"><span>'+tpbDate(x.at)+'</span><span>·</span><span>'+esc(x.staff_id?tpbCoach(x.staff_id):'No coach')+'</span>'+(x.topic?'<span>·</span><span>'+esc(((TPB.d&&TPB.d.topics)||{})[x.topic]||x.topic)+'</span>':'')+ww+'</div>'+
+      '<div>'+(x.trigger==='message'?'<b>Client wrote:</b> '+esc(x.situation||'(a picture or file)'):'<b>The coach reached out first.</b>')+'</div>'+(acts?'<ul>'+acts+'</ul>':'')+'</div>';}).join('')+
+    '<div class="tpb-fine" style="padding:8px 0 0">Names are removed from what is kept. '+esc('[client]')+' and '+esc('[coach]')+' stand in for them.</div></div>';}
+async function tpbCases(id){if(TPB.open===id){TPB.open=null;tpbRender();return;}
+  TPB.open=id;if(!Array.isArray(TPB.cases[id])){TPB.cases[id]='loading';tpbRender();try{const d=await tpbApi('cases',{id:id});TPB.cases[id]=d.cases||[];}catch(e){TPB.cases[id]=null;}}
+  tpbRender();}
+async function tpbAct(action,id){
+  if(action==='retire'&&!(await uiConfirm('The Assistant stops suggesting this. You can bring it back later from this list.',{title:'Retire this?',ok:'Retire'})))return;
+  TPB.busy=String(id);tpbRender();
+  try{const d=await tpbApi(action,{id:id});tpbPut(d.item);toast(action==='approve'?'Approved. The Assistant can use it now.':action==='reject'?'Rejected. It will not be suggested again.':'Retired.');}
+  catch(e){toast(String(e.message||e),true);}
+  TPB.busy='';tpbRender();tpbNavBtn();}
+function tpbPut(item){if(!item||!TPB.d)return;const a=TPB.d.items||(TPB.d.items=[]);const k=a.findIndex(function(x){return x.id===item.id;});
+  if(item.status==='rejected'){if(k>=0)a.splice(k,1);return;}if(k>=0)a[k]=item;else a.unshift(item);}
+async function tpbSave(id,approve){const t=$('tpb-et'),s=$('tpb-es');const title=t?t.value.trim():'';
+  if(title.length<3){toast('Write a title.',true);return;}
+  const steps=s?s.value.split('\n').map(function(x){return x.trim();}).filter(Boolean):[];
+  TPB.busy=String(id);tpbRender();
+  try{const d=await tpbApi('edit',{id:id,title:title,steps:steps,approve:!!approve});tpbPut(d.item);TPB.edit=null;toast(approve?'Saved and approved.':'Saved.');}
+  catch(e){toast(String(e.message||e),true);}
+  TPB.busy='';tpbRender();tpbNavBtn();}
+async function tpbAddEthics(){const t=$('tpb-eth');const v=t?t.value.trim():'';if(v.length<6){toast('Write the ethics rule.',true);return;}
+  TPB.busy='eth';tpbRender();
+  try{const d=await tpbApi('add_ethics',{text:v});tpbPut(d.item);TPB.addEthics=false;toast('Ethics rule added. The Assistant follows it from now on.');}
+  catch(e){toast(String(e.message||e),true);}
+  TPB.busy='';tpbRender();}
+async function tpbLearn(){if(TPB.learning)return;TPB.learning=true;tpbRender();
+  try{await tpbApi('learn_now');await tpbLoad();toast('Done. New suggestions are under Waiting for you.');}
+  catch(e){toast(String(e.message||e),true);}
+  TPB.learning=false;tpbRender();}
+function tpbSide(){const it=tpbItems();
+  const eth=it.filter(function(i){return i.type==='ethics'&&i.status==='approved';});
+  const sty=it.filter(function(i){return i.type==='style'&&i.status==='approved';});
+  const used=it.filter(function(i){return i.status==='approved'&&(+i.uses||0)>0;});
+  const flag=used.filter(function(i){return i.uses>=5&&(+i.skipped||0)/i.uses>=0.6;});
+  let h='<div class="tpb-sec"><div class="tpb-h" style="font-size:16px">Ethics · written by you</div>';
+  h+=eth.length?'<ul class="tpb-list">'+eth.map(function(i){return '<li>'+esc(i.title)+'</li>';}).join('')+'</ul>':'<div class="tpb-fine">None yet. Approve the suggested ones under Waiting for you, or write your own.</div>';
+  if(TPB.addEthics)h+='<div class="tpb-form"><input id="tpb-eth" maxlength="240" placeholder="e.g. Never push a supplement to a client" aria-label="New ethics rule"></div><div class="tpb-btns"><button class="tpb-red"'+(TPB.busy==='eth'?' disabled':'')+' onclick="tpbAddEthics()">Save</button><button class="tpb-ol" onclick="TPB.addEthics=false;tpbRender()">Cancel</button></div>';
+  else h+='<div class="tpb-btns"><button class="tpb-ol" onclick="TPB.addEthics=true;tpbRender();setTimeout(function(){const e=$(\'tpb-eth\');if(e)e.focus();},30)">Add an ethics rule</button></div>';
+  h+='</div><div class="tpb-sec"><div class="tpb-h" style="font-size:16px">Styles</div>';
+  h+=sty.length?sty.map(function(i){return '<div style="font-size:14px;line-height:1.55">'+tpbTitle(i).replace(/^([^:]+:)/,'<strong>$1</strong>')+'</div>';}).join(''):'<div class="tpb-fine">No style approved yet.</div>';
+  h+='<div class="tpb-fine">Learned from what each coach sends. Drafts for a coach follow their own approved style.</div></div>';
+  h+='<div class="tpb-sec"><div class="tpb-h" style="font-size:16px">Is it working?</div>';
+  if(!used.length)h+='<div class="tpb-fine">Once you approve items, this shows how often coaches use the suggestions as-is, edit them or skip them. A rule that stops working is flagged here for you to retire.</div>';
+  else{const t=used.reduce(function(a,i){a.u+=+i.uses||0;a.a+=+i.used_asis||0;a.e+=+i.used_edited||0;a.s+=+i.skipped||0;return a;},{u:0,a:0,e:0,s:0});
+    h+='<div style="font-size:14px;line-height:1.6">Suggested '+t.u+' times · used as-is '+t.a+' · edited '+t.e+' · skipped '+t.s+'</div>';
+    h+=flag.length?'<div class="tpb-warn">'+flag.length+' item'+(flag.length===1?' is':'s are')+' mostly skipped: '+flag.slice(0,3).map(function(i){return esc(i.title);}).join('; ')+'</div>':'<div class="tpb-fine">Nothing is being skipped a lot.</div>';}
+  return h+'</div>';}
+function tpbRender(loading){const h=$('tpb-host');if(!h)return;
+  if(!TPB.d){
+    if(TPB.err)h.innerHTML='<div class="tpb-empty">'+esc(TPB.err)+(TPB.locked?'<div class="tpb-btns" style="justify-content:center;margin-top:12px"><button class="tpb-red" onclick="tpbClose();caOpen()">Open the Assistant</button></div>':'')+'</div>';
+    else h.innerHTML='<div class="tpb-empty">Loading the playbook…</div>';return;}
+  const d=TPB.d,it=d.items||[];const nWait=it.filter(function(i){return i.status==='proposed';}).length;
+  const cnt=function(t){return it.filter(function(i){return i.type===t&&i.status==='approved';}).length;};
+  let s='<div class="tpb-wrap">';
+  s+='<div class="tpb-sec"><div class="tpb-h" style="font-size:15px;color:var(--muted)">How it learns</div><div class="tpb-steps">'+
+    '<div class="tpb-step"><b>1 · Watch</b>Every coach action: messages, program and diet changes, tasks, calls, what they edited or skipped in a suggestion.</div>'+
+    '<div class="tpb-step"><b>2 · Case</b>Saves it as a case: the problem, the client situation (no names), what was done, by whom.</div>'+
+    '<div class="tpb-step"><b>3 · Outcome</b>7–28 days later: did the client reply, keep training, log food, hit the trend, stay a member?</div>'+
+    '<div class="tpb-step"><b>4 · Learn</b>Each night it groups similar cases and writes new rules, workflows and styles, with the evidence.</div>'+
+    '<div class="tpb-step last"><b>5 · You approve</b>Nothing is used until you OK it. Ethics are written by you only.</div></div>'+
+    '<div class="tpb-fine">'+(d.last_run?'Last learned '+tpbWhen(d.last_run.at)+' · ':'')+(d.cases||0)+' cases kept · '+(d.cases_scored||0)+' with a result so far. It learns again every night.'+
+    ' <button class="tpb-ol" style="border-radius:8px;padding:5px 10px;font-weight:600;font-size:12.5px;margin-left:6px;cursor:pointer"'+(TPB.learning?' disabled':'')+' onclick="tpbLearn()">'+(TPB.learning?'Learning… about 2 minutes':'Learn now')+'</button></div></div>';
+  s+='<div class="tpb-tabs" role="tablist"><button class="'+(TPB.tab==='wait'?'on':'')+'" onclick="TPB.tab=\'wait\';TPB.open=null;TPB.edit=null;tpbRender()">Waiting for you · '+nWait+'</button>'+
+    Object.keys(TPB_TYPES).map(function(t){return '<button class="'+(TPB.tab===t?'on':'')+'" onclick="TPB.tab=\''+t+'\';TPB.open=null;TPB.edit=null;tpbRender()">'+TPB_TYPES[t]+' · '+cnt(t)+'</button>';}).join('')+'</div>';
+  const list=tpbTabList(TPB.tab);
+  s+='<div class="tpb-cols"><section class="tpb-main">';
+  if(!list.length)s+='<div class="tpb-card"><div class="tpb-empty">'+(TPB.tab==='wait'?'Nothing waiting for you. New suggestions appear here after the nightly learning.':'Nothing approved here yet.')+'</div></div>';
+  else s+=list.map(tpbCard).join('');
+  s+='</section><aside class="tpb-side">'+tpbSide()+'</aside></div>';
+  if(TPB.err)s+='<div class="tpb-warn">'+esc(TPB.err)+'</div>';
+  h.innerHTML=s+'</div>';}
+/* demo data (sample names) so the page can be tried without the live server */
+function tpbDemo(action,x){
+  if(!window.__TPB){const now=Date.now(),D=864e5,iso=function(t){return new Date(t).toISOString();};
+    window.__TPB={coaches:{k1:'Jordan',k2:'Riley',k3:'Sam'},clients:{c14:'Alex Sample'},topics:{logging:'Stopped logging food',stall:'Weight stalled',pain:'Pain or injury'},last_run:{at:iso(now-6*36e5)},cases:238,cases_scored:117,items:[
+      {id:1,type:'workflow',status:'proposed',topic:'logging',scope:'team',title:'Client stops logging food 3+ days',body:{steps:['Message: “no judgement, what got in the way?”','Offer photo-only logging for a week','Task: check in 4 days']},evidence:{cases:[11,12,13],n:19,known:19,good:15,others_known:6,others_good:2,coaches:{k1:11,k2:8}},created_at:iso(now-D)},
+      {id:2,type:'rule',status:'proposed',topic:'stall',scope:'team',title:'Stalled 3 weeks in a fat-loss phase → check steps before cutting calories',body:{steps:['Stalled 3 weeks in a fat-loss phase → check steps before cutting calories']},evidence:{cases:[14],n:12,known:12,good:9,others_known:0,others_good:0,coaches:{k1:5,k2:4,k3:3}},created_at:iso(now-D)},
+      {id:3,type:'memory',status:'proposed',topic:null,scope:'client:c14',title:'Replies best to voice notes, mornings',body:{text:'Replies best to voice notes, mornings'},evidence:{cases:[11,12,13],n:6},created_at:iso(now-D)},
+      {id:4,type:'ethics',status:'proposed',scope:'team',title:'Coaches never comment on body shape in messages',body:{text:''},evidence:{note:'A suggested starting point. Ethics only count once you approve or write them.'},source:'learner',created_at:iso(now-D)},
+      {id:5,type:'style',status:'proposed',scope:'coach:k1',title:'Upbeat, emojis, asks a question at the end',body:{traits:['short messages','first name','one emoji','ends with a question']},evidence:{n:183},created_at:iso(now-D)},
+      {id:6,type:'ethics',status:'approved',scope:'team',title:'No diagnosis. Pain over 1 week or sharp → GP or physio.',body:{},source:'owner',decided_at:iso(now-3*D)},
+      {id:7,type:'ethics',status:'approved',scope:'team',title:'Never shame about food, weight or body.',body:{},source:'owner',decided_at:iso(now-3*D)},
+      {id:8,type:'style',status:'approved',scope:'coach:k2',title:'Calm, detailed, numbers first',body:{traits:['longer messages','numbers first']},evidence:{n:126},decided_at:iso(now-3*D)},
+      {id:9,type:'workflow',status:'approved',topic:'pain',scope:'team',title:'Client reports knee pain',body:{steps:['Ask where and how sharp','Swap to a pain-free variation','Check in after the next session']},evidence:{cases:[15],n:7,known:6,good:5,others_known:2,others_good:1,coaches:{k3:7}},uses:9,used_asis:2,used_edited:1,skipped:6,decided_at:iso(now-9*D)}]};}
+  const S=window.__TPB,find=function(id){return S.items.find(function(i){return i.id===id;});};
+  if(action==='list')return JSON.parse(JSON.stringify(S));
+  if(action==='approve'||action==='reject'||action==='retire'){const i=find(x.id);i.status={approve:'approved',reject:'rejected',retire:'retired'}[action];i.decided_at=new Date().toISOString();if(i.status==='rejected')S.items=S.items.filter(function(y){return y!==i;});return {item:JSON.parse(JSON.stringify(i))};}
+  if(action==='edit'){const i=find(x.id);i.title=x.title;if(x.steps&&x.steps.length)i.body=Object.assign({},i.body,{steps:x.steps});i.edited=true;if(x.approve){i.status='approved';i.decided_at=new Date().toISOString();}return {item:JSON.parse(JSON.stringify(i))};}
+  if(action==='add_ethics'){const i={id:Date.now(),type:'ethics',status:'approved',scope:'team',title:x.text,body:{text:x.text},source:'owner',decided_at:new Date().toISOString()};S.items.unshift(i);return {item:i};}
+  if(action==='cases')return {cases:[{id:11,at:new Date(Date.now()-20*864e5).toISOString(),staff_id:'k1',trigger:'coach',topic:'logging',situation:'',actions:[{t:'message',text:'Hi [client], no judgement at all, what got in the way this week?'},{t:'task',text:'Check in on food logging'}],went_well:true},
+    {id:12,at:new Date(Date.now()-12*864e5).toISOString(),staff_id:'k2',trigger:'message',topic:'logging',situation:'Busy week, sorry, will start again Monday',actions:[{t:'message',text:'All good [client]! Just snap a photo of each meal this week, no weighing.'}],went_well:false},
+    {id:13,at:new Date(Date.now()-3*864e5).toISOString(),staff_id:'k1',trigger:'coach',topic:'logging',situation:'',actions:[{t:'message',text:'Hey [client], how are things going with food this week?'}],went_well:null}]};
+  if(action==='learn_now')return {};
+  return {};}
 /* ═══════════ OWNER: Payment reminders log — who saw which invoice pop-up, what they tapped, problems ═══════════ */
 const PB_IC='<svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M6.5 15h4"/></svg>';
 let PB={rows:null,tab:'all',days:30,err:'',meta:null,open:null};
@@ -34052,7 +34307,7 @@ async function notifDismissSusp(cid,kind){
   toast('Dismissed ✓');renderNotifications();
 }
 function notifIcon(t){return t==='claim'?'🙋':t==='redeem'?'🎁':t==='msg'?'💬':t==='comment'?'💬':t==='suspend'?'⏸':t==='retain'?'🎉':t==='strategy'?'📞':t==='onboard'?'⏰':t==='prog'?'📈':t==='roadmap'?'🧭':'🔔';}
-function renderNotifications(){try{ovlNavBtn();}catch(e){}try{fcNavBtn();}catch(e){}try{pbNavBtn();}catch(e){}try{payNavBtn();}catch(e){}
+function renderNotifications(){try{ovlNavBtn();}catch(e){}try{fcNavBtn();}catch(e){}try{pbNavBtn();}catch(e){}try{tpbNavBtn();}catch(e){}try{payNavBtn();}catch(e){}
   const card=$('notif-card'),host=$('notif-host'),badge=$('notif-count');if(!card||!host)return;
   try{caDeskBtns();}catch(e){}
   const items=notifBuild().filter(n=>!NOTIF_DISMISSED[n.key]);
