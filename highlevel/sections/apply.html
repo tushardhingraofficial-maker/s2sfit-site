@@ -951,16 +951,27 @@ function trkKey(el){if(!el)return null;if(el.id)return '#'+el.id;
   var t=String(el.innerText||el.value||el.getAttribute('aria-label')||'').replace(/^\s*\d\s*/,'').replace(/\s+/g,' ').trim();
   if(el.classList&&el.classList.contains('opt'))return 'answer: '+t.slice(0,60);return (t||el.tagName.toLowerCase()).slice(0,60);}
 function trkDeadKey(t){var n=t,guard=0;while(n&&n.nodeType===1&&guard++<6){if(n.className&&typeof n.className==='string'&&n.className.trim()){var c=n.className.trim().split(/\s+/).filter(function(x){return !/^(st|w|on|sel|picked)$/.test(x);})[0];if(c)return 'non-clickable: '+n.tagName.toLowerCase()+'.'+c;}n=n.parentNode;}return 'non-clickable: page';}
-document.addEventListener('pointerdown',function(e){if(TRK.off||TRK.taps>=80)return;try{
+/* 10 Dec: only REAL taps are logged. A touch counts when the finger lifts within 12 px (mouse 6 px) of where it went down,
+   within 1.2 s, the page didn't scroll, and the browser didn't take it over for a scroll/swipe (pointercancel).
+   Swipes, scrolls and the swipe-down to close the Facebook/Instagram browser are not logged at all. */
+var TRK_DOWN={};
+document.addEventListener('pointerdown',function(e){if(TRK.off||TRK.taps>=80||e.button>0)return;try{
   var card=document.querySelector('.card');if(!card)return;var r=card.getBoundingClientRect();if(!r.width)return;
-  var x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.width;
   var el=e.target&&e.target.closest?e.target.closest('button,a,input,select,textarea,label,.opt,[onclick]'):null;
+  TRK_DOWN[e.pointerId]={cx:e.clientX,cy:e.clientY,t:Date.now(),sy:window.scrollY||0,mouse:e.pointerType==='mouse',
+    x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.width,el:el,key:el?trkKey(el):trkDeadKey(e.target)};
+}catch(_){}},true);
+document.addEventListener('pointercancel',function(e){try{delete TRK_DOWN[e.pointerId];}catch(_){}},true);
+document.addEventListener('pointerup',function(e){var d=TRK_DOWN[e.pointerId];try{delete TRK_DOWN[e.pointerId];}catch(_){}
+  if(!d||TRK.off||TRK.taps>=80)return;try{
+  var lim=d.mouse?6:12;
+  if(Math.abs(e.clientX-d.cx)>lim||Math.abs(e.clientY-d.cy)>lim||Date.now()-d.t>1200||Math.abs((window.scrollY||0)-d.sy)>8)return;
   var now=Date.now();TRK.last=TRK.last.filter(function(p){return now-p.t<800;});
-  var near=TRK.last.filter(function(p){return Math.abs(p.cx-e.clientX)<40&&Math.abs(p.cy-e.clientY)<40;}).length;TRK.last.push({t:now,cx:e.clientX,cy:e.clientY});
-  var meta={};if(!el)meta.dead=1;if(near>=2)meta.rage=1;
-  TRK.taps++;trk('tap',{val:el?trkKey(el):trkDeadKey(e.target),x:+x.toFixed(4),y:+y.toFixed(4),meta:meta});
-  if(near===2)trk('rage',{val:el?trkKey(el):trkDeadKey(e.target)});
-  if(el&&el.id==='vslBtn'){trk('vsl',{screen:'end'});trkFlush();}
+  var near=TRK.last.filter(function(p){return Math.abs(p.cx-d.cx)<40&&Math.abs(p.cy-d.cy)<40;}).length;TRK.last.push({t:now,cx:d.cx,cy:d.cy});
+  var meta={};if(!d.el)meta.dead=1;if(near>=2)meta.rage=1;
+  TRK.taps++;trk('tap',{val:d.key,x:+d.x.toFixed(4),y:+d.y.toFixed(4),meta:meta});
+  if(near===2)trk('rage',{val:d.key});
+  if(d.el&&d.el.id==='vslBtn'){trk('vsl',{screen:'end'});trkFlush();}
 }catch(_){}},true);
 /* leaving: say where they were and for how long */
 function trkLeave(){if(TRK.off||!TRK.started||TRK.left)return;if(!TRK.seen){TRK.q=[];return;}TRK.left=1;trk('leave',{ms:trkSince()});trkFlush();}
