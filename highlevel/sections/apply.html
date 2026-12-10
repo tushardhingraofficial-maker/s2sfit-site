@@ -384,7 +384,9 @@ button{font-family:inherit}
 <input class="hp" id="hp" tabindex="-1" autocomplete="off" aria-hidden="true" placeholder="Leave blank">
 
 <script>
-/* Meta pixel: "S2S Fit Website" (644186451985125). Safe if HighLevel already loaded a pixel: the base code loads once,
+/* Meta pixel: "S2S Fit Website" (644186451985125). 10 Dec: PAGE VIEW ONLY on the form (keeps the ads' landing-page-view count).
+   No Lead/Started/Schedule here: the one conversion (Lead) fires on the strategy call page, only for people who booked.
+   Safe if HighLevel already loaded a pixel: the base code loads once,
    this ID is set up once, and events go only to this pixel (trackSingle). Off on test copies (localhost / file). */
 (function(){var ID='644186451985125';
   window.s2sPx=function(){};window.s2sPxC=function(){};
@@ -576,7 +578,7 @@ function submitLead(){
   answers._contact={name:name,phone:phone,email:email,time:val('f_time')};
   var clean={};Object.keys(answers).forEach(function(k){if(answers[k]!=null)clean[k]=answers[k];});
   post({action:'lead.submit',name:name,phone:phone,email:email,best_time:val('f_time'),answers:clean,source:'apply',utm:utm,hp:(document.getElementById('hp')||{}).value||''})
-    .then(function(d){ leadId=d&&d.id; try{s2sPx('Lead',{content_name:'Strategy call application',content_category:'Strategy call',goal:String(answers.goal||'')},leadId?'lead_'+leadId:null);}catch(_){} go('end'); })
+    .then(function(d){ leadId=d&&d.id; go('end'); })
     .catch(function(){ go('end'); });
 }
 
@@ -818,7 +820,6 @@ function fieldOk(el){if(el)el.classList.toggle('ok',!!String(el.value||'').trim(
 
 function pick(id,i,e){ var s=sById(id),o=s.options[i],box=document.getElementById('opts'); if(!box||box.classList.contains('picked')||SWAP)return;
   box.querySelectorAll('.st').forEach(function(x){x.classList.remove('st');});
-  if(!window.__s2sPxStart){window.__s2sPxStart=1;try{s2sPxC('ApplicationStarted',{first_question:id});}catch(_){}}
   answers[id]=o.label; hap(12); sfx('pick',pathPlan().indexOf(id));
   var b=box.querySelectorAll('.opt'); if(b[i]){b[i].classList.add('sel');ripple(e,b[i]);}
   box.classList.add('picked');
@@ -855,11 +856,10 @@ function confetti(){try{if(RM())return;var c=document.getElementById('confetti')
     if(++t<240)requestAnimationFrame(fr);else x.clearRect(0,0,W,H);})();}catch(_){}}
 function markBooked(){
   if(booked) return; booked=true;
-  try{s2sPx('Schedule',{content_name:'Strategy call',content_category:'Strategy call'},leadId?'book_'+leadId:null);}catch(_){}
   if(leadId){ try{ post({action:'lead.booked',id:leadId}); }catch(_){ } }
   var vsl=FORM.vsl; if(!vsl) return;
   document.getElementById('stage').innerHTML='<div class="screen endhd" style="padding:40px 10px"><div class="burst">'+svg('check',36)+'</div><h2 class="q">'+words('You\'re booked! 🎉',200,80)+'</h2><p class="qsub">Taking you to your next steps…</p></div>';
-  confetti();sfx('finish');hap([18,50,28]);setTimeout(function(){ window.location.href=vsl; },1800);
+  confetti();sfx('finish');hap([18,50,28]);var go2=vsl; try{go2=vsl+(vsl.indexOf('?')<0?'?':'&')+'booked=1';}catch(_){} setTimeout(function(){ window.location.href=go2; },1800);
 }
 /* tap safety net (9 Dec): if a tap lands inside a button's box but the browser hands it to the card behind it, press that button.
    Real taps on the button never get here (target is inside it), so nothing fires twice. */
