@@ -812,7 +812,7 @@ var FIT=['fit1','fit2','fit3','fit4'];
    80 px of top+bottom padding (20+20, 10+10, 10+10), so the page scrolled. Remove that padding around the form only.
    On the Netlify page the form's parent is <body>, so this does nothing there. */
 var HOST_UNPADDED=false;
-function hostUnpad(){if(HOST_UNPADDED)return;HOST_UNPADDED=true;try{var sh=document.querySelector('.shell'),p=sh&&sh.parentElement;
+function hostUnpad(){if(HOST_UNPADDED)return;try{var sh=document.querySelector('.shell'),p=sh&&sh.parentElement;if(!sh)return;HOST_UNPADDED=true;
   while(p&&p!==document.body&&p!==document.documentElement){['padding-top','padding-bottom','margin-top','margin-bottom'].forEach(function(k){p.style.setProperty(k,'0','important');});p=p.parentElement;}}catch(_){}}
 function fitScreen(){hostUnpad();try{var b=document.body;FIT.forEach(function(c){b.classList.remove(c);});
   if(window.innerWidth>=920)return;var s=sById(path[path.length-1]);if(!s||s.type==='end'||bpOpen)return;
@@ -822,6 +822,10 @@ var FIT_W=window.innerWidth,FIT_H=window.innerHeight,FIT_T=null;
 window.addEventListener('resize',function(){clearTimeout(FIT_T);FIT_T=setTimeout(function(){var w=window.innerWidth,h=window.innerHeight;
   if(w===FIT_W&&Math.abs(h-FIT_H)<60)return;FIT_W=w;FIT_H=h;var a=document.activeElement;if(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName))return;fitScreen();},160);});
 try{document.fonts&&document.fonts.ready.then(function(){fitScreen();});}catch(_){}
+/* 10 Dec: on the HighLevel page the first check can run ~0.4 s in, before HighLevel's styles settle, and lock in the tightest
+   layout. Re-check the first question once things settle, but only if the visitor hasn't touched the screen yet (nothing moves under a finger). */
+var FIT_TOUCHED=false;document.addEventListener('pointerdown',function(){FIT_TOUCHED=true;},true);
+[700,1500].forEach(function(ms){setTimeout(function(){try{if(!FIT_TOUCHED&&path.length<=1&&!Object.keys(answers).length)fitScreen();}catch(_){}},ms);});
 function fieldOk(el){if(el)el.classList.toggle('ok',!!String(el.value||'').trim());}
 
 function pick(id,i,e){ var s=sById(id),o=s.options[i],box=document.getElementById('opts'); if(!box||box.classList.contains('picked')||SWAP)return;
