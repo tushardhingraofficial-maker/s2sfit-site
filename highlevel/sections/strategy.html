@@ -499,7 +499,7 @@ html.sv-gated,html.sv-gated body{overflow:hidden}
 @media(max-width:560px){#pa .gr{grid-template-columns:1fr}#pa .row img,#pa .row .ph{width:58px;height:42px}}
 </style>
 
-<div id="s2sv" data-version="2026-12-10g">
+<div id="s2sv" data-version="2026-12-10h">
   <div class="gate" id="sv-gate" role="dialog" aria-modal="true" aria-labelledby="sv-gh"><div class="gbox">
     <div class="logo">S2S <b>FIT</b></div>
     <div id="sv-gq">
@@ -1295,7 +1295,11 @@ render();
 var URL_FN='https://iiaqezfiqkonajqqcrcj.supabase.co/functions/v1/s2s-voucher-timer';
 var $=function(id){return document.getElementById(id);}, root=$('s2sv');
 var qs=new URLSearchParams(location.search), cid=(qs.get('cid')||qs.get('contact_id')||'').trim();
-if(!root||!/^[A-Za-z0-9]{10,40}$/.test(cid))return;
+/* no contact id (HighLevel's after-booking redirect leaves cid empty): fall back to email + phone, which the server must match on one contact */
+var byId=/^[A-Za-z0-9]{10,40}$/.test(cid), em=(qs.get('email')||'').trim().toLowerCase(), ph=(qs.get('phone')||'').replace(/\D/g,'');
+if(/\{\{/.test(em))em='';
+if(!root||(!byId&&!(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)&&ph.length>=8)))return;
+if(!byId)cid='';
 var D=null, off=0, tick=null, lastLoad=0, GRACE=24*3600000;
 function now(){return Date.now()+off;}
 function amt(){var e=$('sv-vamt');var t=e?e.textContent.trim():'';return /^\$\d+$/.test(t)?t:'$500';}
@@ -1375,17 +1379,17 @@ function card(st,cs,ce,dl,t){
   var title='S2S Fit · Fitness Strategy Call',
       det='Your free Fitness Strategy Call with S2S Fit.'+(isUrl?'\nJoin: '+loc:loc?'\nWhere: '+loc:'')+'\nBefore the call, finish your 3 quick steps: '+page;
   $('sv-gcal').href=gcal(title,cs,ce,det,loc);
-  $('sv-ics').href=ics('call-'+cid+'-'+cs,title,cs,ce,det,loc,30);
+  $('sv-ics').href=ics('call-'+(cid||'lead')+'-'+cs,title,cs,ce,det,loc,30);
   $('sv-vcal').hidden=!vOn;
   if(vOn){var vt='S2S Fit · your '+amt()+' voucher expires',vd='Enrol before this time to use your '+amt()+' voucher towards your S2S Fit coaching.\n'+page;
     $('sv-vgcal').href=gcal(vt,dl-1800000,dl,vd,'');
-    $('sv-vics').href=ics('voucher-'+cid+'-'+dl,vt,dl-1800000,dl,vd,'',180);}
+    $('sv-vics').href=ics('voucher-'+(cid||'lead')+'-'+dl,vt,dl-1800000,dl,vd,'',180);}
 }
 function mirror(){var c=$('sv-ccard'),b=$('sv-ccbot'),bi=$('sv-ccbotin');if(!c||!b)return;
   if(c.hidden){b.hidden=true;mirror.k='';return;}var k=c.innerHTML;if(k===mirror.k&&!b.hidden)return;mirror.k=k;var cl=c.cloneNode(true);cl.removeAttribute('id');cl.hidden=false;cl.style.margin='0';
   cl.querySelectorAll('[id]').forEach(function(e){e.removeAttribute('id');});bi.replaceChildren(cl);b.hidden=false;}
 function load(){lastLoad=Date.now();
-  return fetch(URL_FN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cid:cid})})
+  return fetch(URL_FN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(byId?{cid:cid}:{email:em,phone:ph})})
     .then(function(r){return r.json();}).then(function(j){
       if(j&&typeof j.now==='number')off=j.now-Date.now();
       D=(j&&j.found&&j.callStart&&j.callEnd&&j.deadline)?{firstName:String(j.firstName||'').slice(0,40),callStart:j.callStart,callEnd:j.callEnd,formAt:j.formAt||null,deadline:j.deadline,location:String(j.location||'').slice(0,300)}:null;
