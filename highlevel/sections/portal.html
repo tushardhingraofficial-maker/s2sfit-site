@@ -9476,7 +9476,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05cu';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05cv';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Portal" app only ever shows the client side. Coaches keep full
@@ -24208,22 +24208,29 @@ function lc2BuildHTML(ch,me){
   return '<div class="lc2">'+
     (free&&!guest?'<div class="lc2-inv"><div class="k">You’re invited back</div><div class="t">Holiday Step Challenge</div><div class="s">'+esc(lc2DayLbl(ch.startDate))+' – '+esc(lc2DayLbl(ch.endDate))+' · free for S2S members past and present</div></div>':'')+
     '<div class="lc2-ph"><h1>'+(me?'Change team':'Join the challenge')+'</h1><div>Holiday Step Challenge · '+esc(lc2DayLbl(ch.startDate))+' – '+esc(lc2DayLbl(ch.endDate))+' · '+c.seats+' per team · join by '+esc(lc2DayLbl(lc2JoinBy(ch)))+'</div></div>'+
-    codeCard+step1+step2+step3+
+    codeCard+((!guest&&!cg&&LC2_CHOICE!=='create')?lc2FamHTML(ch,'Bring your people','Walk with family & friends','Create a team with my people','lc2FamGo()'):'')+step1+step2+step3+
     '<label class="lc2-consent lc2-card" style="flex-direction:row"><input type="checkbox" '+(LC2_CONSENT?'checked':'')+' onchange="LC2_CONSENT=this.checked"><span>OK to show my first name in S2S results posts on social media and the website</span></label>'+
     (me||lc2InPool(ch)?'<button type="button" class="lc2-ghost" onclick="LC2_SWITCH=false;renderLiveChallenge(true)">Keep things as they are</button>':'')+
     lc2RulesHTML(ch,false)+'</div>';}
+/* cv: "bring your people" highlight — family & friends join free in a team you create */
+function lc2FamHTML(ch,k,head,btn,go){const c=LC2.cfg(ch);
+  return '<div class="lc2-fam"><div class="lc2-fam-k">'+svgIcon('users')+' '+esc(k)+'</div><div class="lc2-fam-h">'+esc(head)+'</div>'+
+    '<div class="lc2-fam-s">Create your own team of '+c.seats+' and share one link. Family and friends join <b>free</b> with their own account, and their steps count for your team.</div>'+
+    '<div class="lc2-fam-av"><span class="me">You</span>'+Array.from({length:Math.max(0,c.seats-1)}).map(()=>'<span>+</span>').join('')+'</div>'+
+    '<button type="button" class="lc2-fam-btn" onclick="'+go+'">'+esc(btn)+' →</button></div>';}
+function lc2FamGo(){LC2_SWITCH=true;LC2_CHOICE='create';renderLiveChallenge(true);setTimeout(function(){const i=$('lc2-tname');if(i){i.scrollIntoView({behavior:'smooth',block:'center'});try{i.focus({preventScroll:true});}catch(e){}}},120);}
 function lc2PoolHTML(ch){const ms=lc2PlaceMs(ch)-Date.now();const cd=lc2Count(ms);
   return '<div class="lc2"><div class="lc2-hero"><div class="k">Holiday Step Challenge · fair pool</div><h1>You’re in!</h1>'+
     '<div style="font-size:15px;color:#D6D8DD">Your team arrives <b style="color:#fff">'+esc(lc2PlaceLbl(ch))+'</b>. We put you with people who walk about the same as you, so every team has a fair chance.</div>'+
     (ms>0?'<div class="lc2-cd">'+cd.map(x=>'<div><b>'+x[0]+'</b><span>'+x[1]+'</span></div>').join('')+'</div>':'<div class="lc2-note" style="color:#D6D8DD">Placing teams now… pull down or reopen in a minute.</div>')+
-    '<button type="button" class="lc2-hbtn" onclick="LC2_SWITCH=true;LC2_CHOICE=\'create\';renderLiveChallenge(true)">Team up with family or friends instead</button></div>'+
+    '</div>'+lc2FamHTML(ch,'Rather walk with your people?','Bring family & friends','Create our own team instead','lc2FamGo()')+
     '<div class="lc2-card"><b>Before '+esc(lc2Wd(ch.startDate))+':</b><ul class="lc2-ul"><li>Charge your watch, phone in your pocket.</li><li>Each day, screenshot your step count and send it here by '+lc2Clock(1320)+'.</li><li>Your team chat opens when your team arrives.</li></ul></div>'+
     lc2RulesHTML(ch,false)+'</div>';}
 function lc2InviteHTML(ch,me){const g=(ch.groups||[]).find(x=>x.id===me.team);if(!g||!g.own||!g.code)return '';const c=LC2.cfg(ch);const n=(g.members||[]).length;const link=lc2Link(g.code);
   const isCap=g.cap===me.id;const pend=isCap?(g.members||[]).filter(m=>{const p=(ch.players||{})[m.id]||{};return p.teen&&!p.teenOk;}):[];
   const slots=(g.members||[]).map(m=>{const w=lc2Who(ch,m.id);return '<div class="lc2-slot"><span class="av">'+esc(lc2Init(m.name))+'</span><span><b>'+esc(lc2Short(m.name))+(m.id===g.cap?' · captain':'')+'</b>'+(w?'<small>'+esc(w)+'</small>':'')+'</span></div>';}).join('')+
     Array.from({length:Math.max(0,c.seats-n)}).map(()=>'<div class="lc2-slot empty"><span class="av">+</span><span><b>Free place</b><small>waiting for your link</small></span></div>').join('');
-  return '<div class="lc2-card lc2-invc"><div class="lc2-row" style="justify-content:space-between"><b style="font-size:17px">'+(n>=c.seats?'Your team is full':'Invite family or friends')+'</b><span class="lc2-seat '+(n>=c.seats?'f':'g')+'">'+n+' of '+c.seats+'</span></div>'+
+  return '<div class="lc2-card lc2-invc'+(n<c.seats?' lc2-invc-hot':'')+'">'+(n<c.seats?'<div class="lc2-fam-tag">'+svgIcon('users')+' '+(c.seats-n)+' place'+(c.seats-n===1?'':'s')+' left · family and friends join free</div>':'')+'<div class="lc2-row" style="justify-content:space-between"><b style="font-size:17px">'+(n>=c.seats?'Your team is full':'Invite family or friends')+'</b><span class="lc2-seat '+(n>=c.seats?'f':'g')+'">'+n+' of '+c.seats+'</span></div>'+
     '<div class="lc2-slots">'+slots+'</div>'+
     pend.map(m=>'<div class="lc2-teen"><div><b>'+esc(lc2First(m.name))+' is under 18.</b> OK them joining? Tap only if you’re their parent or guardian, or have their parent’s OK.</div><button type="button" class="lc2-ghost" style="width:auto;padding:10px 16px" onclick="lc2TeenOk(\''+m.id+'\')">OK</button></div>').join('')+
     (n<c.seats?'<div class="lc2-codeshow"><span>Team code</span><b>'+esc(g.code)+'</b><small>'+esc(link.replace('https://',''))+'</small></div>'+
@@ -25033,6 +25040,18 @@ em.lv-b,em.lv-s,em.lv-g{font-style:normal;border-radius:6px;padding:1px 6px;font
 .lc2-ph h1{font-size:30px;font-weight:900}.lc2-ph>div{font-size:13.5px;color:#5C6068;margin-top:4px}
 .lc2-inv{background:#E8170D;color:#fff;border-radius:18px;padding:16px}.lc2-inv .k{font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
 .lc2-inv .t{font-family:var(--disp);font-weight:900;font-size:30px;text-transform:uppercase;line-height:1.05}.lc2-inv .s{font-size:14px;opacity:.92}
+.lc2-fam{background:#E8170D;color:#fff;border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:8px;box-shadow:0 8px 22px rgba(232,23,13,.28)}
+.lc2-fam-k{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.lc2-fam-k svg{width:16px;height:16px}
+.lc2-fam-h{font-family:var(--disp);font-weight:900;font-size:28px;line-height:1.05;text-transform:uppercase}
+.lc2-fam-s{font-size:14.5px;line-height:1.45;opacity:.95}
+.lc2-fam-av{display:flex;gap:6px;margin:2px 0}
+.lc2-fam-av span{width:38px;height:38px;border-radius:50%;border:2px dashed rgba(255,255,255,.75);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px}
+.lc2-fam-av span.me{border:2px solid #fff;background:#fff;color:#E8170D;font-size:12px}
+.lc2-fam-btn{width:100%;min-height:48px;background:#121317;color:#fff;border:0;border-radius:14px;padding:13px 16px;font-family:var(--disp);font-weight:800;font-size:18px;letter-spacing:.03em;text-transform:uppercase;cursor:pointer}
+.lc2-invc-hot{border:2px solid #E8170D;box-shadow:0 6px 18px rgba(232,23,13,.16)}
+.lc2-fam-tag{display:flex;align-items:center;gap:6px;align-self:flex-start;background:#FDE8E7;color:#B5120A;border-radius:999px;padding:6px 12px;font-size:12.5px;font-weight:800}
+.lc2-fam-tag svg{width:15px;height:15px}
 .lc2-fair{display:flex;gap:10px;background:#F4F5F7;border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.4;color:#33363C}.lc2-fair svg{width:20px;height:20px;flex:none}
 .lc2-tps{display:flex;flex-direction:column;gap:8px}
 .lc2-tp{display:flex;gap:10px;align-items:center;background:#fff;border:1.5px solid #E3E5E9;border-radius:14px;padding:10px 12px}.lc2-tp.sel{border-color:#E8170D;box-shadow:0 0 0 2px rgba(232,23,13,.14)}.lc2-tp.full{opacity:.55}
