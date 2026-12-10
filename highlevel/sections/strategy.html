@@ -80,6 +80,7 @@
 #s2sv.sv-nov .h1amt,#s2sv.sv-nov p.lead-amt,#s2sv.sv-nov #sv-vpill,#s2sv.sv-nov #sv-vsec,#s2sv.sv-nov .goal,#s2sv.sv-nov .step .rw,#s2sv.sv-nov .step.call,
 #s2sv.sv-nov .newonly,#s2sv.sv-nov a[href="#sv-vsec"],#s2sv.sv-nov a[href="#sv-voucher"],#s2sv.sv-nov .mt-foot{display:none!important}
 #s2sv.sv-nov .steps{grid-template-columns:repeat(3,1fr)}
+#s2sv.sv-cx .top .booked{display:none!important}
 #s2sv .top .booked{font-size:13px;color:var(--ok);font-weight:600;display:flex;align-items:center;gap:6px}
 /* hero */
 #s2sv .hero{padding:16px 0 0}
@@ -499,7 +500,7 @@ html.sv-gated,html.sv-gated body{overflow:hidden}
 @media(max-width:560px){#pa .gr{grid-template-columns:1fr}#pa .row img,#pa .row .ph{width:58px;height:42px}}
 </style>
 
-<div id="s2sv" data-version="2026-12-10h">
+<div id="s2sv" data-version="2026-12-10i">
   <div class="gate" id="sv-gate" role="dialog" aria-modal="true" aria-labelledby="sv-gh"><div class="gbox">
     <div class="logo">S2S <b>FIT</b></div>
     <div id="sv-gq">
@@ -1321,8 +1322,18 @@ function status(){var t=now(),cs=Date.parse(D.callStart),ce=Date.parse(D.callEnd
 function setTerms(on){window.s2sTerms=on?function(x){return String(x||'').replace(/within \d+ days of your strategy call/i,'within 24 hours of your strategy call');}:null;
   var v=$('sv-vterms');if(v&&on)v.textContent=window.s2sTerms(v.textContent);
   document.querySelectorAll('#s2sv .mt-foot').forEach(function(e){if(on)e.textContent=e.textContent.replace(/within 7 days of your call/,'within 24 hours of your call');});}
+var BOOK_URL='https://api.leadconnectorhq.com/widget/booking/gb7kmF0LFwqHhnW1pABp';
 function paint(){
-  var bar=$('sv-tbar');if(!D){bar.hidden=true;root.classList.remove('sv-nov');var cc=$('sv-ccard');if(cc)cc.hidden=true;mirror();return;}
+  var bar=$('sv-tbar');if(!D){bar.hidden=true;root.classList.remove('sv-nov');root.classList.remove('sv-cx');var cc=$('sv-ccard');if(cc)cc.hidden=true;mirror();return;}
+  /* latest booking was cancelled and nothing new is booked: offer a new time, keep the voucher on offer */
+  if(D.status==='cancelled'){root.classList.add('sv-cx');root.classList.remove('sv-nov');setTerms(true);
+    var cc2=$('sv-ccard');if(cc2)cc2.hidden=true;mirror();
+    var g2=$('sv-greet');g2.textContent='';if(D.firstName){var n2=document.createElement('span');n2.className='gname';n2.textContent=D.firstName+',';g2.appendChild(n2);g2.appendChild(document.createTextNode('your strategy call was cancelled.'));}else g2.textContent='Your strategy call was cancelled.';g2.hidden=false;
+    var hi2=$('sv-hi');if(hi2)hi2.textContent='Book a new time';
+    var b2=$('sv-tbbtn');$('sv-tbclock').hidden=true;bar.className='tbar';$('sv-tbico').textContent='📅';
+    $('sv-tbmsg').textContent=withName('your strategy call was cancelled. Book a new time to keep your '+amt()+' voucher open.');
+    b2.href=BOOK_URL;b2.textContent='Book a new time';b2.hidden=false;bar.hidden=false;return;}
+  root.classList.remove('sv-cx');
   var st=status(),cs=Date.parse(D.callStart),ce=Date.parse(D.callEnd),dl=Date.parse(D.deadline),t=now();
   /* greeting */
   var g=$('sv-greet'),gt;
@@ -1392,7 +1403,7 @@ function load(){lastLoad=Date.now();
   return fetch(URL_FN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(byId?{cid:cid}:{email:em,phone:ph})})
     .then(function(r){return r.json();}).then(function(j){
       if(j&&typeof j.now==='number')off=j.now-Date.now();
-      D=(j&&j.found&&j.callStart&&j.callEnd&&j.deadline)?{firstName:String(j.firstName||'').slice(0,40),callStart:j.callStart,callEnd:j.callEnd,formAt:j.formAt||null,deadline:j.deadline,location:String(j.location||'').slice(0,300)}:null;
+      D=(j&&j.found&&j.status==='cancelled')?{status:'cancelled',firstName:String(j.firstName||'').slice(0,40)}:(j&&j.found&&j.callStart&&j.callEnd&&j.deadline)?{firstName:String(j.firstName||'').slice(0,40),callStart:j.callStart,callEnd:j.callEnd,formAt:j.formAt||null,deadline:j.deadline,location:String(j.location||'').slice(0,300)}:null;
       paint();if(D&&!tick)tick=setInterval(paint,1000);if(!D&&tick){clearInterval(tick);tick=null;}
     }).catch(function(){});}
 window.s2sVT={refresh:load};
