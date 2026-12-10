@@ -2611,8 +2611,23 @@ body.adm-edit #admin-list .adash-main>.adm-off{display:block!important}
 .mf-step button{border:0;background:transparent;width:30px;height:32px;font-size:17px;line-height:1;cursor:pointer;color:var(--text);padding:0}
 .mf-step button:active{background:var(--card2)}
 .mf-qv{min-width:44px;text-align:center;font-size:12.5px;font-weight:700;border-left:1px solid var(--border);border-right:1px solid var(--border);line-height:32px;padding:0 4px}
-.mf-x{border:0;background:transparent;color:#c0c4cc;font-size:19px;line-height:1;cursor:pointer;padding:0 2px;flex:none}
-.mf-x:hover{color:var(--red)}
+.mf-x{width:38px;height:38px;flex:none;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--border);background:var(--card);color:var(--red);border-radius:10px;cursor:pointer;padding:0;font-size:0}
+.mf-x svg{width:18px;height:18px}
+.mf-x:hover,.mf-x:active{border-color:var(--red);background:rgba(232,23,13,.08)}
+/* 11 Dec: journaled meal actions row + edit box */
+.jmeal-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.jmeal-acts button{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--text);font-weight:700;font-size:13.5px;cursor:pointer}
+.jmeal-acts button svg{width:16px;height:16px}
+.jmeal-acts .jma-del{color:var(--red);margin-left:auto}
+.jmeal-acts .jma-del:hover{border-color:var(--red)}
+.jre-top{display:flex;gap:11px;align-items:center;margin:0 0 10px}
+.jre-ph{width:58px;height:58px;border-radius:10px;object-fit:cover;flex:none}
+.jre-res{border:1px solid var(--border);border-radius:11px;background:var(--card2);padding:10px 12px;margin:-4px 0 14px;font-size:13px}
+.jre-res.err{color:var(--red)}
+.jre-res-h{font-weight:800;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.jre-items{margin-top:7px;color:var(--muted);line-height:1.5}
+.jre-was{margin-top:6px;color:var(--muted);font-size:12px}
+.jre-busy{margin:-4px 0 14px;font-size:13px;font-weight:700;color:var(--muted)}
 .m2-empty-row{color:var(--muted);font-size:13px;padding:12px 2px;font-style:italic}
 /* one "Add food" button per meal → opens the unified add sheet */
 .meal-addbtn{width:100%;margin-top:11px;border:1.5px dashed var(--prot);background:transparent;color:var(--prot);border-radius:12px;padding:12px;font-size:14.5px;font-weight:800;cursor:pointer;transition:background .12s}
@@ -9476,7 +9491,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05cv';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05cw';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Portal" app only ever shows the client side. Coaches keep full
@@ -27243,14 +27258,14 @@ function jmealCardHTML(e){
   const items=(est&&Array.isArray(est.items))?est.items.filter(function(it){return it&&(it.name||it.cal);}):[];
   const sugg=(est&&Array.isArray(est.suggestions))?est.suggestions.filter(Boolean):[];
   const macro=est?('<span style="margin-left:auto;font-weight:700;font-size:12.5px;color:var(--text)">'+fmtMac(+est.p||0)+'P · '+fmtMac(+est.c||0)+'C · '+fmtMac(+est.f||0)+'F · '+lcNum(+est.cal||0)+'k</span>'):'';
-  return '<div class="jmeal"><div class="jmeal-head"><span class="jmeal-tag">'+eicon('camera')+' journaled'+(skip?' · skipped':pend?' · estimate pending':(est?' · estimate':''))+'</span>'+(e.time?'<span class="jmeal-time">'+esc(e.time)+'</span>':'')+macro+'<button class="icon-x" style="font-size:17px;'+(macro?'margin-left:8px':'margin-left:auto')+'" onclick="jrDel(\''+e.id+'\')" title="Delete">×</button></div>'+
+  return '<div class="jmeal"><div class="jmeal-head"><span class="jmeal-tag">'+eicon('camera')+' journaled'+(skip?' · skipped':pend?' · estimate pending':(est?' · estimate':''))+'</span>'+(e.time?'<span class="jmeal-time">'+esc(e.time)+'</span>':'')+macro+'</div>'+
     '<div class="jmeal-body">'+(ph.length?'<a href="'+esc(ph[0])+'" target="_blank" rel="noopener"><img class="jmeal-photo" src="'+esc(ph[0])+'"></a>':'')+
-      '<div style="flex:1;min-width:0">'+(pend?'<div class="small" style="font-weight:700">'+eicon('clock')+' Estimate pending, not counted yet</div><div class="small" style="color:var(--muted)">The numbers are worked out by themselves when the app can reach the estimator. <button type="button" class="btn-sm" style="padding:3px 9px" onclick="jrRetryEst(\''+e.id+'\')">↺ Retry now</button></div>':'')+(skip?'<span class="small" style="font-weight:700;color:var(--muted)">'+eicon('next')+' Skipped — not counted toward macros.</span>':(est?'<div class="jr-nutri-macros"><span class="jn-cal">'+eicon('fire')+' '+lcNum(+est.cal||0)+' kcal</span><span class="jn-m p">P '+fmtMac(+est.p||0)+'g</span><span class="jn-m c">C '+fmtMac(+est.c||0)+'g</span><span class="jn-m f">F '+fmtMac(+est.f||0)+'g</span></div>':(pend?'':'<span class="small" style="color:var(--muted)">No estimate — delete &amp; re-journal with an estimate to count it.</span>')))+
+      '<div style="flex:1;min-width:0">'+(pend?'<div class="small" style="font-weight:700">'+eicon('clock')+' Estimate pending, not counted yet</div><div class="small" style="color:var(--muted)">The numbers are worked out by themselves when the app can reach the estimator. <button type="button" class="btn-sm" style="padding:3px 9px" onclick="jrRetryEst(\''+e.id+'\')">↺ Retry now</button></div>':'')+(skip?'<span class="small" style="font-weight:700;color:var(--muted)">'+eicon('next')+' Skipped — not counted toward macros.</span>':(est?'<div class="jr-nutri-macros"><span class="jn-cal">'+eicon('fire')+' '+lcNum(+est.cal||0)+' kcal</span><span class="jn-m p">P '+fmtMac(+est.p||0)+'g</span><span class="jn-m c">C '+fmtMac(+est.c||0)+'g</span><span class="jn-m f">F '+fmtMac(+est.f||0)+'g</span></div>':(pend?'':'<span class="small" style="color:var(--muted)">No estimate yet. Tap Edit to describe it and count it.</span>')))+
         (e.description?'<div class="small" style="color:var(--muted);font-style:italic;margin-top:5px">“'+esc(e.description)+'”</div>':'')+
         (items.length?'<details class="jr-nutri-items" style="margin-top:6px"><summary>'+eicon('clipboard')+' What\'s in it ('+items.length+', estimates)</summary><div>'+items.map(function(it){return esc(it.name||'')+(it.qty?' <span style="color:var(--muted)">('+esc(it.qty)+')</span>':'')+' — <b>'+lcNum(+it.cal||0)+'</b> kcal · P'+(+it.p||0)+' C'+(+it.c||0)+' F'+(+it.f||0);}).join('<br>')+'</div></details>':'')+
         (n&&n.reco?'<div class="jr-nutri-tip" style="margin-top:6px">'+eicon('bulb')+' '+esc(n.reco)+'</div>':'')+
         (sugg.length?'<div class="cheat-sugg" style="margin-top:8px"><div class="cheat-sugg-h">'+eicon('bulb')+' Make it a smarter meal</div>'+sugg.map(function(s){return '<div class="cheat-sugg-i">'+esc(s)+'</div>';}).join('')+'</div>':'')+
-        (est?'<div style="margin-top:8px"><button class="btn-sm" style="border-color:var(--prot);color:var(--prot);padding:4px 10px" onclick="jrShareCard(\''+e.id+'\')">🖼 Share card</button></div>':'')+
+        '<div class="jmeal-acts"><button type="button" class="jma-edit" onclick="jrEditOpen(\''+e.id+'\')">'+eicon('pencil')+' Edit'+((DB.mode==='api'&&!freeOn())?' &amp; re-check':'')+'</button>'+(est?'<button type="button" onclick="jrShareCard(\''+e.id+'\')">🖼 Share</button>':'')+'<button type="button" class="jma-del" onclick="jrDel(\''+e.id+'\')" aria-label="Delete this meal">'+eicon('trash')+' Delete</button></div>'+
       '</div></div>'+
     (est?jrEntryDayHTML(e):'')+
     '<div class="log-cmts" style="margin-top:9px">'+clientCmtBlockInnerHTML('journal',e.id,DAY_JR_CMT[e.id]||[],DAY_JR_LIKE[e.id]||[])+'</div>'+
@@ -27474,7 +27489,7 @@ function renderLogMeal(key,name,time,planned,rows,jrs,mi,m){
     return '<div class="mfood">'+
       '<div class="mf-main"><div class="mf-nm">'+esc(it.name)+ftUnitTag(it)+(isPlan?' <span class="ft-added">added</span>':'')+'</div><div class="mf-sub">'+ftMacLine(it)+'</div></div>'+
       '<div class="mf-step"><button type="button" onclick="logQtyStep('+idx+',-1)" aria-label="Less">−</button><span class="mf-qv">'+ftQty(it)+'</span><button type="button" onclick="logQtyStep('+idx+',1)" aria-label="More">＋</button></div>'+
-      '<button class="mf-x" onclick="rmLogFood('+idx+')" title="Remove" aria-label="Remove">×</button></div>';}).join('');
+      '<button type="button" class="mf-x" onclick="rmLogFood('+idx+')" title="Remove '+esc(it.name||'food')+'" aria-label="Remove '+esc(it.name||'food')+'">'+eicon('trash')+'</button></div>';}).join('');
   const done=pm.plan.filter(function(x){return x.hit;}).length,total=pm.plan.length;
   const sub=[];if(time)sub.push(esc(time));sub.push(Math.round(comb.cal||0).toLocaleString()+' kcal');
   if(total)sub.push(done+' of '+total+' eaten');else if(isPlan&&m.flex)sub.push('flexible meal');
@@ -28532,6 +28547,68 @@ async function jrPendingSweep(){
   }
 }
 try{window.addEventListener('online',function(){setTimeout(function(){try{if(typeof SESSION!=='undefined'&&SESSION&&SESSION.role!=='admin')jrPendingSweep();}catch(e){}},1500);});}catch(e){}
+/* 11 Dec: edit a journaled meal's description and re-check the amounts with the estimator. The entry keeps its id
+   (deleted and saved again), so coach comments and likes stay on it. Free version: description only, no estimate. */
+var JR_EDIT=null;
+function jrEditFind(){return JR_EDIT?(DAY_JOURNAL||[]).find(function(x){return x&&x.id===JR_EDIT.id;}):null;}
+function jrEditOpen(id){
+  const e=(DAY_JOURNAL||[]).find(function(x){return x&&x.id===id;});if(!e)return;
+  const ai=(DB.mode==='api'&&!freeOn());
+  JR_EDIT={id:id,res:null,busy:false,ai:ai};
+  const old=$('jr-edit-ov');if(old)old.remove();
+  const ph=jrPhotos(e);
+  const ov=document.createElement('div');ov.id='jr-edit-ov';ov.className='uip-ov';
+  ov.innerHTML='<div class="uip-box"><div class="uip-ttl">Edit this meal</div>'+
+    '<div class="jre-top">'+(ph.length?'<img class="jre-ph" src="'+esc(ph[0])+'" alt="">':'')+'<div class="uip-lab" style="margin:0">'+(ai?'Change what you ate or the amounts, then tap <b>Re-check amounts</b>.':'Change what you ate or the amounts, then save.')+'</div></div>'+
+    '<textarea class="uip-in" id="jre-desc" rows="4" placeholder="e.g. 2 rotis, 1 bowl dal (150 g), 100 g paneer"></textarea>'+
+    '<div id="jre-res"></div><div class="uip-btns" id="jre-btns"></div></div>';
+  document.body.appendChild(ov);
+  const t=$('jre-desc');t.value=e.description||'';
+  t.addEventListener('input',function(){if(JR_EDIT&&JR_EDIT.res){JR_EDIT.res=null;const r=$('jre-res');if(r)r.innerHTML='';jrEditBtns();}});
+  ov.addEventListener('click',function(ev){if(ev.target===ov&&JR_EDIT&&!JR_EDIT.busy)jrEditClose();});
+  jrEditBtns();
+  setTimeout(function(){try{t.focus();t.setSelectionRange(t.value.length,t.value.length);}catch(_){}},60);
+}
+function jrEditClose(){const o=$('jr-edit-ov');if(o)o.remove();JR_EDIT=null;}
+function jrEditBtns(){const b=$('jre-btns');if(!b||!JR_EDIT)return;
+  const main=JR_EDIT.res?['jrEditSave()','Save new amounts']:(JR_EDIT.ai?['jrEditRecheck()',JR_EDIT.busy?'Checking…':'Re-check amounts']:['jrEditSave()',JR_EDIT.busy?'Saving…':'Save']);
+  b.innerHTML='<button class="uip-cancel" type="button" onclick="jrEditClose()">Cancel</button><button class="uip-ok" type="button" onclick="'+main[0]+'">'+main[1]+'</button>';
+  b.querySelectorAll('button').forEach(function(x){x.disabled=!!JR_EDIT.busy;});}
+function jrEditResHTML(n,e){
+  if(n.skipped)return '<div class="jre-res">'+esc(n.reco||'This reads as a skipped meal, so it won’t count toward today’s macros.')+'</div>';
+  const items=(n.items||[]).filter(function(it){return it&&(it.name||it.cal);});
+  const was=(e&&e.nutrition&&+e.nutrition.cal>0)?'<div class="jre-was">Before: '+lcNum(+e.nutrition.cal||0)+' kcal · P '+fmtMac(+e.nutrition.p||0)+'g</div>':'';
+  return '<div class="jre-res"><div class="jre-res-h">New amounts</div><div class="jr-nutri-macros"><span class="jn-cal">'+eicon('fire')+' '+lcNum(+n.cal||0)+' kcal</span><span class="jn-m p">P '+fmtMac(+n.p||0)+'g</span><span class="jn-m c">C '+fmtMac(+n.c||0)+'g</span><span class="jn-m f">F '+fmtMac(+n.f||0)+'g</span></div>'+
+    (items.length?'<div class="jre-items">'+items.map(function(it){return esc(it.name||'')+(it.qty?' ('+esc(it.qty)+')':'')+' — '+lcNum(+it.cal||0)+' kcal';}).join('<br>')+'</div>':'')+was+'</div>';}
+async function jrEditRecheck(){
+  if(!JR_EDIT||JR_EDIT.busy)return;const e=jrEditFind();if(!e){jrEditClose();return;}
+  const desc=($('jre-desc').value||'').trim();const ph=jrPhotos(e);
+  if(!desc&&!ph.length){toast('Describe what you ate first',true);return;}
+  JR_EDIT.busy=true;JR_EDIT.res=null;jrEditBtns();
+  const r0=$('jre-res');if(r0)r0.innerHTML='<div class="jre-busy">'+eicon('sparkle')+' Working out the amounts…</div>';
+  let nu=null;
+  try{const d=await cheatAnalyzeApi(Object.assign({imageUrl:ph[0]||'',description:desc,plan:true},jrBudgetCtx()));
+    if(d&&d.skipped)nu={skipped:true,reco:(d.reco||'').toString().slice(0,300),source:'skip'};
+    else{const r=jrNormNutri(d,'ai');if(r&&(!r.suggestions||!r.suggestions.length))r.suggestions=jrLocalSugg(r);nu=r?jrNutriClean(r):null;}
+  }catch(err){}
+  if(!JR_EDIT)return;JR_EDIT.busy=false;
+  const r1=$('jre-res');
+  if(nu&&(nu.skipped||+nu.cal>0)){nu.edited=new Date().toISOString();JR_EDIT.res=nu;if(r1)r1.innerHTML=jrEditResHTML(nu,e);}
+  else if(r1)r1.innerHTML='<div class="jre-res err">Couldn’t reach the meal estimator. Check your connection and try again.</div>';
+  jrEditBtns();
+}
+async function jrEditSave(){
+  if(!JR_EDIT||JR_EDIT.busy)return;const e=jrEditFind();if(!e){jrEditClose();return;}
+  if(JR_EDIT.ai&&!JR_EDIT.res)return jrEditRecheck();
+  const desc=($('jre-desc').value||'').trim();
+  const ne=Object.assign({},e,{description:desc,nutrition:JR_EDIT.res||e.nutrition||null});
+  JR_EDIT.busy=true;jrEditBtns();
+  try{
+    await DB.deleteJournal(e.id);
+    try{await DB.addJournal(ne);}catch(err){try{await DB.addJournal(e);}catch(_){}throw err;}
+    jrEditClose();toast('Meal updated ✓');try{foodLogRefresh();}catch(_){}
+  }catch(err){if(JR_EDIT){JR_EDIT.busy=false;jrEditBtns();}toast('Couldn’t save the change. Try again.',true);}
+}
 async function jrDel(id){if(!(await uiConfirm('The meal and its estimate are removed.',{title:'Delete this meal?',ok:'Delete'})))return;DB.deleteJournal(id).then(()=>foodLogRefresh()).catch(()=>toast('Delete failed',true));}
 
 /* ═══════════════ REPORTS / DOCUMENTS (client + admin, with compare) ═══════════════ */
