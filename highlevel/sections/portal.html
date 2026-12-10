@@ -9453,7 +9453,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05cn';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05co';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Portal" app only ever shows the client side. Coaches keep full
@@ -13129,8 +13129,7 @@ async function enterPortal(restore){
   const sw=$('client-switch');if(sw)sw.value=SESSION.id;
   try{pushGoFromUrl();}catch(e){}   /* ca: a tapped notification opened the app with ?go=<screen> */
   PLAN=migratePlan(await DB.getPlan(SESSION.id))||migratePlan({client_id:SESSION.id,title:'Your Diet Plan',dayTypes:[],schedule:{},meals:[],target:{}});
-  FREE_MODE=!!(PLAN&&PLAN.archived&&!PLAN.paused&&(!ADMIN_OK||PREVIEW));   // ch: archived clients get the free version (food log + progress, Book a call to reactivate)
-  if(PLAN&&PLAN.paused&&!ADMIN_OK){showPaused(false);return;}   // paused clients are still blocked from the portal
+  FREE_MODE=!!(PLAN&&(PLAN.archived||PLAN.paused)&&(!ADMIN_OK||PREVIEW));   // ch: archived clients get the free version (food log + progress, Book a call); co: paused clients too
   CLIENT_SECTIONS=Object.assign({nutrition:true,training:false,cardio:false,time:true,availability:true,goals:false,checkins:false,habits:false,mytasks:false,reports:false,rewards:false,chat:true,livechal:false,buddy:false,knowledge:false,suspension:false,sleep:false,formcheck:true},SECTION_LIVE||{},(PLAN&&PLAN.sections)||{});
   if(FREE_MODE)CLIENT_SECTIONS=freeSections();
   try{freeApply();}catch(e){}
@@ -13504,9 +13503,12 @@ function tpbDemo(action,x){
    composition, performance, health, roadmap. No offers or prices: the only call to action is "Book a call" to
    reactivate (GHL booking calendar). Opens, food days, booking taps and the daily AI count live in
    milestones.freeVer so the coach "Free members" panel can mark WARM members. Push crons and daily coach
-   tasks already skip archived clients (s2s-push cron + dp_client_status). Paused clients still get the lock screen. */
+   tasks already skip archived clients (s2s-push cron + dp_client_status).
+   co (10 Dec, his ask): PAUSED clients get the free version too (wording says paused, they stay on the coach roster), and AI
+   food estimates are LOCKED on the free version (FREE_AI_CAP 0): AI is for members and Splendid 21 challengers. */
 let FREE_MODE=false;
-const FREE_AI_CAP=2;
+const FREE_AI_CAP=0;   // co: AI estimates locked on the free version
+function freePaused(){return !!(PLAN&&PLAN.paused);}
 const FREE_BOOK_ID='gb7kmF0LFwqHhnW1pABp';
 const FREE_BOOK_URL='https://api.leadconnectorhq.com/widget/booking/'+FREE_BOOK_ID;
 const FREE_EMBED_JS='https://link.msgsndr.com/js/form_embed.js';
@@ -13572,10 +13574,10 @@ function freeHookDB(){if(DB.__freeHooked)return;DB.__freeHooked=true;
 function freeAiLeft(){if(!freeOn())return 99;const f=freeVer();const d=todayISO();return (f.ai&&f.ai.d===d)?Math.max(0,FREE_AI_CAP-(+f.ai.n||0)):FREE_AI_CAP;}
 function freeAiUse(){if(!freeOn())return;const f=freeVer();const d=todayISO();if(!f.ai||f.ai.d!==d)f.ai={d:d,n:0};f.ai.n=(+f.ai.n||0)+1;freeSave();try{freeAiLeftRender();}catch(e){}}
 function freeAiBlocked(){if(!freeOn()||freeAiLeft()>0)return false;
-  freeSheetOpen('ai','<p class="fs-p"><b>You have used today’s '+FREE_AI_CAP+' photo estimates.</b> Search the food instead to log this meal, or come back tomorrow for '+FREE_AI_CAP+' more.</p><p class="fs-p">With coaching you get unlimited estimates and a coach who checks your food.</p>');return true;}
+  freeSheetOpen('ai','<p class="fs-p"><b>AI food estimates come with coaching.</b> Search the food to log this meal, or save your photo without an estimate.</p><p class="fs-p">With coaching you get AI estimates and a coach who checks your food.</p>');return true;}
 function freeAiLeftRender(){if(!freeOn())return;const cb=document.querySelector('#jr-capture .card-body');if(!cb)return;
   let el=$('free-ai-left');if(!el){el=document.createElement('div');el.id='free-ai-left';el.className='free-ai-left';cb.insertBefore(el,cb.firstChild);}
-  const n=freeAiLeft();el.textContent=n>0?('Photo and text estimates left today: '+n+' of '+FREE_AI_CAP):('No estimates left today. Search the food to log it, or try again tomorrow.');}
+  const n=freeAiLeft();el.textContent=n>0?('Photo and text estimates left today: '+n+' of '+FREE_AI_CAP):('AI estimates come with coaching. Search the food to log it, or save your photo as it is.');}
 /* after the plan loads: switch the app into the free version (or back) */
 function freeApply(){
   try{document.body.classList.toggle('free-mode',freeOn());}catch(e){}
@@ -13614,9 +13616,9 @@ function freeHomeHTML(){
     wSub=round(+lw.value,1)+' '+(lw.unit||'kg')+' · '+(ago<=0?'today':ago===1?'yesterday':ago+' days ago');}
   return '<div id="free-home">'+
     '<div class="fh-top"><span class="fh-pill">FREE VERSION</span><button type="button" class="fh-gear" aria-label="Settings" onclick="setSection(\'settings\')">'+svgIcon('settings')+'</button></div>'+
-    '<div><h1 class="fh-hi">Hi '+esc(first)+'</h1><p class="fh-lead">Your coaching has ended. Keep logging food and progress for free. It is all saved.</p></div>'+
+    '<div><h1 class="fh-hi">Hi '+esc(first)+'</h1><p class="fh-lead">'+(freePaused()?'Your membership is paused':'Your coaching has ended')+'. Keep logging food and progress for free. It is all saved.</p></div>'+
     '<div id="dash-lc2"></div>'+
-    '<section class="free-cta"><div class="fc-t">Reactivate your membership</div><p class="fc-p">Book a quick call with the team. Your plan and history are waiting for you.</p>'+
+    '<section class="free-cta"><div class="fc-t">'+(freePaused()?'Restart your membership':'Reactivate your membership')+'</div><p class="fc-p">Book a quick call with the team. Your plan and history are waiting for you.</p>'+
       '<button type="button" class="free-btn-red" onclick="freeBook(\'home\')">Book a call</button></section>'+
     '<div class="fh-lab">Free for you</div>'+
     '<div class="fh-grid">'+
@@ -13677,7 +13679,7 @@ function freeWelcome(){
   freeCssOnce();if($('free-sheet'))return;
   const s=document.createElement('div');s.id='free-sheet';s.setAttribute('role','dialog');s.setAttribute('aria-modal','true');s.setAttribute('aria-label','Your free S2S Fit account');
   s.innerHTML='<div class="fs-box"><div class="fs-head"><h2>Your free S2S Fit account</h2><button type="button" class="fs-x" aria-label="Close" onclick="freeWelcomeDone()">×</button></div>'+
-    '<div class="fs-body"><p class="fs-p">Your coaching has ended, but your account stays open for free.</p>'+
+    '<div class="fs-body"><p class="fs-p">'+(freePaused()?'Your membership is paused':'Your coaching has ended')+', but your account stays open for free.</p>'+
     '<div class="fs-card"><h3>You can still</h3><ul><li>Log your food (search or snap a photo)</li><li>Track your weight, measurements and photos</li><li>See everything you logged with us</li></ul></div>'+
     '<p class="fs-p">When you are ready to come back, book a call and we will switch your coaching back on.</p>'+
     '<div class="fs-btns"><button type="button" class="free-btn-red" onclick="freeWelcomeDone()">Start logging</button><button type="button" class="free-btn-ol" onclick="freeWelcomeDone();freeBook(\'welcome\')">Book a call</button></div></div></div>';
