@@ -9491,7 +9491,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05cw';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05cx';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Portal" app only ever shows the client side. Coaches keep full
@@ -43569,7 +43569,7 @@ function lfaCss(){try{if(document.getElementById('lfa-css'))return;var st=docume
 
 /* ---------- Lead-form question builder ---------- */
 var LBFORM=null, LB_EDIT=null;
-var LB_TYPES={single:{ic:'◉',name:'Single choice'},multi:{ic:'☑',name:'Multiple choice'},contact:{ic:'✎',name:'Contact details'},end:{ic:'✓',name:'Booking + voucher'}};
+var LB_TYPES={single:{ic:'◉',name:'Single choice'},multi:{ic:'☑',name:'Multiple choice'},contact:{ic:'✎',name:'Contact details'},end:{ic:'✓',name:'Booking + voucher'},stop:{ic:'♡',name:'Polite end (no booking)'}};
 function lbDefault(){return {brand:{name:'Sedentary to Splendid'},calendar:{embed:'https://api.leadconnectorhq.com/widget/booking/gb7kmF0LFwqHhnW1pABp',script:'https://link.msgsndr.com/js/form_embed.js'},vsl:'https://s2sfit.com/strategy-call-page',voucher:{heading:'Your $500 S2S Fit voucher'},screens:[
   {id:'goal',type:'single',q:"What's your #1 goal right now?",options:[{label:'Lose body fat'},{label:'Build muscle & strength'},{label:'Get fitter & healthier'},{label:'Train for a sport or event'}]},
   {id:'contact',type:'contact',q:'Last step — where should your coach reach you?',sub:'Pop your details in — they’re saved right away.'},
@@ -43601,7 +43601,7 @@ function lbEditor(){
   var el=document.getElementById('lb-editor');if(!el)return;var s=lbScreen(LB_EDIT);if(!s){el.innerHTML='';return;}
   var h='<div class="lb-lbl">Question type</div><div class="lb-types">'+Object.keys(LB_TYPES).map(function(t){return '<button class="'+(s.type===t?'on':'')+'" onclick="lbSetType(\''+t+'\')"><span>'+LB_TYPES[t].ic+'</span>'+LB_TYPES[t].name+'</button>';}).join('')+'</div>';
   h+='<div class="lb-lbl">Question text</div><input class="lb-inp" value="'+esc(s.q||'')+'" oninput="lbSet(\'q\',this.value)">';
-  if(s.type==='contact'||s.type==='multi')h+='<div class="lb-lbl">Sub-text</div><input class="lb-inp" value="'+esc(s.sub||'')+'" oninput="lbSet(\'sub\',this.value)">';
+  if(s.type==='contact'||s.type==='multi'||s.type==='stop')h+='<div class="lb-lbl">'+(s.type==='stop'?'Message':'Sub-text')+'</div><input class="lb-inp" value="'+esc(s.sub||'')+'" oninput="lbSet(\'sub\',this.value)">';
   if(s.type==='single'||s.type==='multi'){
     h+='<div class="lb-lbl">Options'+(s.type==='single'?' &amp; branching':'')+'</div>';
     h+=(s.options||[]).map(function(o,i){
@@ -43615,8 +43615,9 @@ function lbEditor(){
     h+='<div class="lb-lbl">Booking calendar embed URL</div><input class="lb-inp" value="'+esc((LBFORM.calendar&&LBFORM.calendar.embed)||'')+'" oninput="lbSetCal(\'embed\',this.value)">';
     h+='<div class="lb-lbl">Voucher heading</div><input class="lb-inp" value="'+esc((LBFORM.voucher&&LBFORM.voucher.heading)||'')+'" oninput="lbSetVoucher(this.value)">';
     h+='<div class="lb-lbl">After booking → redirect (VSL page)</div><input class="lb-inp" value="'+esc(LBFORM.vsl||'')+'" oninput="lbSet2(\'vsl\',this.value)">';
-    h+='<div class="lb-help">The lead is saved the moment they submit details — even if they never book. On this screen your GHL calendar loads; booking claims the $500 voucher and redirects to the VSL page.</div>';
+    h+='<div class="lb-help">The lead is saved the moment they submit details — even if they never book. This screen shows the open times from your HighLevel calendar inside the form (the calendar link above is only the backup if the times can\'t load). Booking shows the $500 voucher countdown, then opens the strategy page.</div>';
   }
+  if(s.type==='stop')h+='<div class="lb-help">Shown when someone picks an answer that jumps here (for example "Not sure yet" on the budget question). No contact details are asked for and no call is booked.</div>';
   el.innerHTML=h;
 }
 function lbSet(k,v){lbScreen(LB_EDIT)[k]=v;if(k==='q'){var t=document.querySelector('.lb-item.on .lb-t');if(t)t.textContent=v||'(untitled)';}}
@@ -43628,7 +43629,7 @@ function lbSetOpt(i,v){lbScreen(LB_EDIT).options[i].label=v;}
 function lbSetNext(i,v){var s=lbScreen(LB_EDIT);s.options[i].next=v||undefined;lbRender();}
 function lbDelOpt(i){var o=lbScreen(LB_EDIT).options;if(o.length>2){o.splice(i,1);lbEditor();}else toast('Keep at least two options');}
 function lbAddOpt(){lbScreen(LB_EDIT).options.push({label:'New option'});lbEditor();}
-function lbAddQ(){var id='q'+Date.now();LBFORM.screens.splice(LBFORM.screens.length-2,0,{id:id,type:'single',q:'New question',options:[{label:'Option 1'},{label:'Option 2'}]});LB_EDIT=id;lbRender();}
+function lbAddQ(){var id='q'+Date.now(),at=LBFORM.screens.findIndex(function(x){return x.type==='contact'||x.type==='end'||x.type==='stop';});if(at<0)at=LBFORM.screens.length;LBFORM.screens.splice(at,0,{id:id,type:'single',q:'New question',options:[{label:'Option 1'},{label:'Option 2'}]});LB_EDIT=id;lbRender();}
 function lbPreview(){window.open('https://s2sfit-sections.netlify.app/sections/apply.html','_blank');}
 function lbPublish(){
   leadApi('form.save',{def:LBFORM}).then(function(){toast('✓ Published — live on apply.html');lbClose();}).catch(function(e){toast('Could not publish — '+((e&&e.message)||'error'),true);});
