@@ -9453,7 +9453,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05cm';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05cn';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Portal" app only ever shows the client side. Coaches keep full
@@ -12225,7 +12225,7 @@ function caItemHTML(i){
     if(act&&act.kind==='plan'&&CA.fresh[i.key])h+=caPlanCard(act);
     return h+'</div>';
   }
-  if(i.state==='dismissed')return h+'<div class="ca-acts"><span class="ca-pill">Dismissed</span><span class="small">by '+esc(i.mine?'you':(i.by||'a coach'))+'</span><button class="ca-link" data-k="'+k+'" onclick="caSug(this.dataset.k,\'restore\')">Bring back</button></div><div class="ca-fine" style="margin-top:6px">It stays away for '+esc(String((CA.att&&CA.att.keepDays)||7))+' days.</div></div>';
+  if(i.state==='dismissed')return h+'<div class="ca-acts"><span class="ca-pill">Dismissed</span><span class="small">by '+esc(i.mine?'you':(i.by||'a coach'))+'</span><button class="ca-link" data-k="'+k+'" onclick="caSug(this.dataset.k,\'restore\')">Bring back</button></div><div class="ca-fine" style="margin-top:6px">It stays away for '+esc(String((CA.att&&CA.att.keepDays)||7))+' days and counts as done in My Day.</div></div>';
   if(CA.work[i.key])return h+'<div class="ca-acts"><span class="small">'+esc(CA.work[i.key])+'</span></div></div>';
   const d=CA.drafts[i.key]?CA.acts[CA.drafts[i.key]]:null;
   if(d&&d.status==='proposed')return h+caMsgCard(d)+'</div>';
@@ -12269,6 +12269,12 @@ function caSyncFromMd(mkey){if(typeof CA==='undefined'||!CA.att||!mkey)return;co
     if((k==='msg'&&i.rule==='waiting'&&i.clientId===cid)||(k==='call'&&i.rule==='nocontact'&&i.clientId===cid)||(k==='ai'&&i.key===String(mkey).slice(3))){
       Object.assign(i,{state:'done',by:(CA.st&&CA.st.name)||'',mine:true,actId:null});hit=true;}});
   if(hit||k==='team')caRender();}
+/* cn (10 Dec): a Dismiss counts as done in My Day too: a waiting message ticks the client's messages; anything else is an
+   ai:<key> tick (no call log is written for "no contact", so that call stays due in My Day). The Assistant keeps "Dismissed". */
+function caDismissTick(key){const i=CA.att&&CA.att.items.find(function(x){return x.key===key;});if(!i||typeof mdApi!=='function'||mdDemo())return;
+  const cid=i.clientId||null;const mk=(i.rule==='waiting'&&cid)?'msg:'+cid:'ai:'+key;
+  mdApi('done',{key:mk,client_id:cid,name:i.client||'',title:'Dismissed: '+(i.title||''),note:'Dismissed in the Assistant',src:'assistant'})
+    .then(function(){try{mdLoad(true);}catch(e){}}).catch(function(){});}
 function caTaskEv(a){if(!a||a.kind!=='task'||!a.ref||typeof TEAM==='undefined')return null;return (TEAM.events||[]).find(function(e){return e&&e.id===a.ref;})||null;}
 function caEvDone(ev){if(!ev)return false;if((ev.recur||'none')==='none')return ev.status==='done';return (ev.doneDates||[]).indexOf(todayISO())>=0;}
 async function caTaskTick(actId,key){const a=CA.acts[actId];if(!a||!a.ref||CA.work[key])return;
@@ -12285,7 +12291,7 @@ function caAskAbout(name){CA.tab='ask';caRender();const q=$('ca-q');if(q){q.valu
 async function caSug(key,op){
   const r=await caApi('suggest',{key:key,op:op});
   if(!r.ok){caFail(r);return;}
-  if(op==='dismiss'){caItemSet(key,{state:'dismissed',by:(CA.st&&CA.st.name)||'',mine:true,actId:null});CA.fresh[key]=true;}
+  if(op==='dismiss'){caDismissTick(key);caItemSet(key,{state:'dismissed',by:(CA.st&&CA.st.name)||'',mine:true,actId:null});CA.fresh[key]=true;}
   else{caItemSet(key,{state:null,by:null,mine:false,actId:null});delete CA.fresh[key];}
   CA.rec=null;caRender();
 }
