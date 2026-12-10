@@ -9453,7 +9453,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05co';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05cp';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Portal" app only ever shows the client side. Coaches keep full
@@ -10810,7 +10810,7 @@ async function staffSync(){
   if(!staffOn()||!DB.token||!ADMIN_OK)return;
   const tok=DB.token;const r=await staffApi('me',{token:tok});
   if(DB.token!==tok)return;
-  if(r.ok){STAFF.me=r.data.staff;STAFF.secure=!!r.data.secure;
+  if(r.ok){STAFF.me=r.data.staff;STAFF.secure=!!r.data.secure;try{if(typeof trkBoot==='function'&&!TRK.booted)trkBoot();}catch(e){}
     const c=(r.data.staff.role==='owner')?null:{id:r.data.staff.id,name:r.data.staff.name};
     if(((c&&c.id)||'')!==((COACH&&COACH.id)||'')||((c&&c.name)||'')!==((COACH&&COACH.name)||'')){COACH=c;saveAdminSession();try{applyCoachUI();}catch(e){}}
     return;}
@@ -10876,7 +10876,7 @@ function closeCoaches(){$('coaches-modal').classList.remove('open');STAFF.flash=
 async function staffLoad(){
   STAFF.list=null;if(!staffOn())return;
   const r=await staffApi('roster');if(r.ok){STAFF.roster=r.data.staff||[];STAFF.secure=!!r.data.secure;STAFF.setupOpen=!!r.data.setupOpen;}
-  if(DB.token){const m=await staffApi('me',{token:DB.token});if(m.ok){STAFF.me=m.data.staff;STAFF.secure=!!m.data.secure;}else if(m.status===401){STAFF.me=null;}
+  if(DB.token){const m=await staffApi('me',{token:DB.token});if(m.ok){STAFF.me=m.data.staff;STAFF.secure=!!m.data.secure;try{if(typeof trkBoot==='function'&&!TRK.booted)trkBoot();}catch(e){}}else if(m.status===401){STAFF.me=null;}
     if(staffOwner()){const l=await staffApi('staffList',{token:DB.token});if(l.ok){STAFF.list=l.data.staff||[];STAFF.secure=!!l.data.secure;STAFF.secureAt=l.data.secureAt||null;}}}
 }
 function renderCoaches(){
@@ -44539,8 +44539,13 @@ function trkAdopt(st){if(!st)return;TRK.st=st;var was=TRK.on;TRK.on=!!(st.on&&st
   if(was&&!TRK.on){TRK.q=[];TRK.mins=[];TRK.cur=null;trkSaveQ();}
   trkBarRender();cactNavSync();try{if(typeof teamRenderClockbar==='function'&&$('team-clock-bar'))teamRenderClockbar();}catch(e){}}
 function cactNavSync(){var b=document.getElementById('cact-navbtn');if(b)b.style.display=(trkIsOwner()||TRK.on)?'':'none';}
+var TRK_WAIT=0;
 function trkBoot(){try{
   cactNavSync();
+  /* cp (10 Dec): a restored sign-in only learns who it is when staffSync answers. Booting before that treated the coach
+     as the owner and tracking never started (Shubham, 10 Dec). Wait for the answer and try again. */
+  if(!trkDemo()&&DB.token&&!trkMe()){if(TRK_WAIT<60){TRK_WAIT++;setTimeout(trkBoot,3000);}return;}
+  TRK_WAIT=0;
   if(!trkIsCoach())return;                       // the owner has no shifts and is not tracked
   if(!TRK.lis){TRK.lis=true;
     ['pointerdown','keydown','touchstart'].forEach(function(ev){document.addEventListener(ev,trkUser,{capture:true,passive:true});});
@@ -44555,6 +44560,8 @@ function trkBoot(){try{
   trkSync();if(TRK.timer)clearInterval(TRK.timer);TRK.timer=setInterval(trkTick,15000);
   trkPushLink();
 }catch(e){}}
+/* watchdog: a coach's open admin panel must always be tracking */
+setInterval(function(){try{var adm=$('admin');if(adm&&adm.classList.contains('open')&&!trkDemo()&&DB.token&&trkMe()&&trkIsCoach()&&!TRK.booted)trkBoot();}catch(e){}},60000);
 function trkStop(){if(TRK.timer)clearInterval(TRK.timer);TRK.timer=null;TRK.booted=false;TRK.on=false;TRK.st=null;TRK.cur=null;cactNavSync();var b=$('trk-bar');if(b)b.style.display='none';}
 async function trkPushLink(){try{if(trkDemo()||!('serviceWorker' in navigator))return;var reg=await navigator.serviceWorker.getRegistration();if(!reg||!reg.pushManager)return;var sub=await reg.pushManager.getSubscription();if(sub&&sub.endpoint)trkApi('pushLink',{endpoint:sub.endpoint});}catch(e){}}
 if(typeof adminLogout==='function'&&!adminLogout.__trk){(function(){var lo=adminLogout;adminLogout=function(){try{if(TRK.on)trkSync(true);}catch(e){}trkStop();return lo.apply(this,arguments);};adminLogout.__trk=1;})();}
@@ -44944,6 +44951,10 @@ function cactFlags(rows,own){var d=CACT.data,tz=trkViewTz(),bm=(d.settings&&d.se
       if(sh.late_min>5)f.push(['late',n+' signed in '+sh.late_min+' min after the shift started ('+esc(trkT(sh.roster_start,tz))+').']);
       var u=trkBreakUsed(sh);if(u>bm)f.push([bm+'+',n+' has taken '+u+' min of breaks, over the '+bm+'-minute maximum.']);
       if(sh.status==='on'){var l=cactLive(s.id);if(l.st==='idle'){var seg=(d.segs||[]).filter(function(x){return x[0]===s.id;}).slice(-1)[0];if(seg&&seg[1]==='idle'&&seg[3]-seg[2]>=15)f.push(['zz',n+' has been idle '+trkHM(seg[3]-seg[2])+' during the shift.']);}}}
+    try{var mm=cactModel(s.id),pm=0;mm.mins.forEach(function(x){if(x[4]!=='highlevel'&&!/messages/.test(String(x[4]||'')))pm++;});
+      var used=mm.all.filter(function(i){return i.src==='portal'||i.src==='app';});
+      if(!pm&&used.length>=2){var t0=Math.min.apply(null,used.map(function(i){return i.t;}));
+        f.push(['?',n+' used the portal ('+used.length+' things, from '+esc(trkT(t0,tz))+') but no tracking came from their browser, so their portal time is missing, not idle. Ask them to reload the portal.']);}}catch(e){}
     if(k.reply_n&&k.reply_avg>120)f.push(['2h+',n+' took '+trkHM(k.reply_avg)+' on average to reply to clients.']);});
   if(own&&d.waiting&&d.waiting.n)f.push(['4h','<b>'+d.waiting.n+' client conversation'+(d.waiting.n===1?' has':'s have')+'</b> waited more than 4 hours for a reply (oldest '+esc(trkDayLabel(trkAdlDay(new Date(d.waiting.oldest))))+').']);
   if(own){var ex=(d.extras||[]).filter(function(x){return !x.seen_by_owner;});if(ex.length)f.push(['+','<b>'+ex.length+' extra-time session'+(ex.length===1?'':'s')+'</b> outside the roster to look at (see Extra time below).']);}
