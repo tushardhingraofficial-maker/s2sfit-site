@@ -499,7 +499,7 @@ html.sv-gated,html.sv-gated body{overflow:hidden}
 @media(max-width:560px){#pa .gr{grid-template-columns:1fr}#pa .row img,#pa .row .ph{width:58px;height:42px}}
 </style>
 
-<div id="s2sv" data-version="2026-12-10f">
+<div id="s2sv" data-version="2026-12-10g">
   <div class="gate" id="sv-gate" role="dialog" aria-modal="true" aria-labelledby="sv-gh"><div class="gbox">
     <div class="logo">S2S <b>FIT</b></div>
     <div id="sv-gq">
@@ -722,6 +722,7 @@ html.sv-gated,html.sv-gated body{overflow:hidden}
       </div></details>
   </div></section>
 
+  <section id="sv-ccbot" hidden style="padding:6px 0 26px"><div class="wrap"><div class="eyebrow" style="margin-bottom:8px">Your strategy call</div><div id="sv-ccbotin"></div></div></section>
   <footer><div class="wrap">
     <div><b style="color:var(--tx)">S2S Fit</b> · Sedentary to Splendid · <span id="sv-callinfo">Your Google Meet link is in your booking email.</span></div>
     <div>s2sfit.com · support@s2sfit.com · +61485016661</div>
@@ -1317,7 +1318,7 @@ function setTerms(on){window.s2sTerms=on?function(x){return String(x||'').replac
   var v=$('sv-vterms');if(v&&on)v.textContent=window.s2sTerms(v.textContent);
   document.querySelectorAll('#s2sv .mt-foot').forEach(function(e){if(on)e.textContent=e.textContent.replace(/within 7 days of your call/,'within 24 hours of your call');});}
 function paint(){
-  var bar=$('sv-tbar');if(!D){bar.hidden=true;root.classList.remove('sv-nov');var cc=$('sv-ccard');if(cc)cc.hidden=true;return;}
+  var bar=$('sv-tbar');if(!D){bar.hidden=true;root.classList.remove('sv-nov');var cc=$('sv-ccard');if(cc)cc.hidden=true;mirror();return;}
   var st=status(),cs=Date.parse(D.callStart),ce=Date.parse(D.callEnd),dl=Date.parse(D.deadline),t=now();
   /* greeting */
   var g=$('sv-greet'),gt;
@@ -1328,7 +1329,7 @@ function paint(){
   if(nm){var gn=document.createElement('span');gn.className='gname';gn.textContent=nm+',';g.appendChild(gn);g.appendChild(document.createTextNode(gt.slice(nm.length+2)));}
   else g.textContent=gt;
   g.hidden=false;
-  card(st,cs,ce,dl,t);
+  card(st,cs,ce,dl,t);mirror();
   var hi=$('sv-hi');if(hi)hi.textContent=t<ce?'Before your call':'After your call';
   /* hide the voucher offer when it can no longer be won */
   root.classList.toggle('sv-nov',st==='locked'||st==='expired');
@@ -1351,7 +1352,7 @@ function icsEsc(x){return String(x||'').replace(/\\/g,'\\\\').replace(/;/g,'\\;'
 function gcal(title,a,b,details,loc){return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent(title)+'&dates='+icsT(a)+'/'+icsT(b)+
   '&details='+encodeURIComponent(details)+(loc?'&location='+encodeURIComponent(loc):'');}
 function ics(uid,title,a,b,details,loc,alarmMin){var L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//S2S Fit//Strategy Call//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH','BEGIN:VEVENT',
-  'UID:'+uid+'@s2sfit.com','DTSTAMP:'+icsT(Date.now()),'DTSTART:'+icsT(a),'DTEND:'+icsT(b),'SUMMARY:'+icsEsc(title),'DESCRIPTION:'+icsEsc(details)];
+  'UID:'+uid+'@s2sfit.com','DTSTAMP:'+icsT(Math.floor((lastLoad||Date.now())/60000)*60000),'DTSTART:'+icsT(a),'DTEND:'+icsT(b),'SUMMARY:'+icsEsc(title),'DESCRIPTION:'+icsEsc(details)];
   if(loc)L.push('LOCATION:'+icsEsc(loc));
   L.push('BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+icsEsc(title),'TRIGGER:-PT'+alarmMin+'M','END:VALARM','END:VEVENT','END:VCALENDAR');
   return 'data:text/calendar;charset=utf-8,'+encodeURIComponent(L.join('\r\n'));}
@@ -1380,6 +1381,9 @@ function card(st,cs,ce,dl,t){
     $('sv-vgcal').href=gcal(vt,dl-1800000,dl,vd,'');
     $('sv-vics').href=ics('voucher-'+cid+'-'+dl,vt,dl-1800000,dl,vd,'',180);}
 }
+function mirror(){var c=$('sv-ccard'),b=$('sv-ccbot'),bi=$('sv-ccbotin');if(!c||!b)return;
+  if(c.hidden){b.hidden=true;mirror.k='';return;}var k=c.innerHTML;if(k===mirror.k&&!b.hidden)return;mirror.k=k;var cl=c.cloneNode(true);cl.removeAttribute('id');cl.hidden=false;cl.style.margin='0';
+  cl.querySelectorAll('[id]').forEach(function(e){e.removeAttribute('id');});bi.replaceChildren(cl);b.hidden=false;}
 function load(){lastLoad=Date.now();
   return fetch(URL_FN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cid:cid})})
     .then(function(r){return r.json();}).then(function(j){
