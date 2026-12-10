@@ -9463,7 +9463,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05cr';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05cs';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Portal" app only ever shows the client side. Coaches keep full
@@ -9764,6 +9764,7 @@ const DB={
       if(this.mode==='api')data=await this._api('listClients');
       else if(this.mode==='cloud'){const{data:d,error}=await this.sb.from('dp_clients').select('*').order('name');if(error)throw error;data=d||[];}
       else data=this._get('clients');
+      data=(data||[]).filter(c=>!(c&&/^g/.test(String(c.id||''))));   // cs: challenge guests (family/friends) are not clients
       this._clientsCache=data;this._clientsCacheAt=Date.now();this._clientsInflight=null;return data;
     })();
     this._clientsInflight=run;
@@ -9779,7 +9780,9 @@ const DB={
       const res=await fetch(url,{method:'POST',headers,body:JSON.stringify({token:this.token})});
       let j={};try{j=await res.json();}catch(e){}
       if(!res.ok||j.error)throw new Error(j.error||('overview failed ('+res.status+')'));
-      return j.data;
+      const gst=x=>/^g/.test(String((x&&(x.client_id||x.id))||''));const d=j.data||{};   // cs: challenge guests are not clients
+      if(Array.isArray(d.clients))d.clients=d.clients.filter(x=>!gst(x));if(Array.isArray(d.plans))d.plans=d.plans.filter(x=>!gst(x));
+      return d;
     }
     if(this.mode==='cloud'){const{data:cs}=await this.sb.from('dp_clients').select('*').order('name');const{data:ps}=await this.sb.from('dp_plans').select('*');return {clients:cs||[],plans:ps||[]};}
     return {clients:this._get('clients'),plans:this._get('plans')};
@@ -10687,6 +10690,7 @@ function showPaused(archived){$('portal').classList.add('hidden');showAuthScreen
 function showLogin(){FREE_MODE=false;try{freeApply();freeSheetClose();}catch(e){}try{msgPopClose();}catch(e){}try{invReset();}catch(e){}SESSION=null;DB.token=null;try{coachPushStopPoll();}catch(e){}try{localStorage.removeItem('s2s_session');}catch(e){}
   if(location.hash){try{history.replaceState(null,'',location.pathname+location.search);}catch(e){}}   // client login lives at the plain URL — no #tag
   showAuthScreen('login');const p=$('login-pass');if(p)p.value='';
+  setTimeout(function(){try{if(typeof lc2GuestBoot==='function')lc2GuestBoot();}catch(e){}},250);   // cs: opened from a team link
   if(CHAT_POLL){clearInterval(CHAT_POLL);CHAT_POLL=null;}['tasks-dock','chat-dock','tasks-reopen','chat-reopen','issue-fab','coach-chat-fab'].forEach(id=>{const e=$(id);if(e)e.classList.add('hidden');});}
 function showRegister(){showAuthScreen('register');['reg-name','reg-email','reg-pass','reg-pass2','reg-demo-gender','reg-demo-age','reg-demo-loc','reg-demo-occ','reg-demo-goal','reg-demo-exp','reg-demo-train','reg-demo-motivation','reg-demo-interests','reg-demo-channel','reg-demo-pain','reg-demo-notes'].forEach(id=>{const e=$(id);if(e)e.value='';});const er=$('reg-err');if(er)er.textContent='';try{if(location.hash!=='#register')history.replaceState(null,'','#register');}catch(e){}}
 /* collect the optional lead-profile answers from the sign-up form → same shape bhDemoSave uses (budget left blank; that stays coach-only) */
@@ -13076,6 +13080,7 @@ async function myPasswordGo(){
   closeMyPassword();toast('Password changed ✓');
 }
 /* deep-link from the S2S Coach mobile app: #coach-edit=<clientId> (or ?gotoClient=…) → after admin login, jump into that client's editor */
+(function(){try{var m=(location.hash||'').match(/join=([A-Za-z0-9]{4,10})/i);if(m)localStorage.setItem('s2s_lc2_code',m[1].toUpperCase());}catch(e){}})();   // cs: step challenge team link
 let DEEPLINK_CLIENT=(function(){try{var m=(location.hash||'').match(/coach-edit=([A-Za-z0-9_\-]+)/)||(location.search||'').match(/[?&]gotoClient=([A-Za-z0-9_\-]+)/);return m?m[1]:null;}catch(e){return null;}})();
 function routeHash(){
   if(!$('portal').classList.contains('hidden')||$('admin').classList.contains('open'))return;   // already signed in
@@ -13606,7 +13611,7 @@ function freeAfterEnter(){
   freeMarkOpen();
   if(CHAT_POLL){clearInterval(CHAT_POLL);CHAT_POLL=null;}
   ['chat-fab','chat-panel','issue-fab','tasks-dock','chat-dock','tasks-reopen','chat-reopen','coach-chat-fab'].forEach(function(id){const e=$(id);if(e)e.classList.add('hidden');});
-  const f=freeVer();if(!f.welcomed&&!PREVIEW)setTimeout(function(){try{freeWelcome();}catch(e){}},700);
+  const f=freeVer();if(!f.welcomed&&!PREVIEW&&!lc2GuestMe())setTimeout(function(){try{freeWelcome();}catch(e){}},700);   // cs: guests go straight to their team
 }
 /* bottom bar on the free version: Home · Food log · Progress · Reactivate (no More sheet) */
 function freeNavBuild(nav,moreBtn,realBtn){
@@ -13614,7 +13619,8 @@ function freeNavBuild(nav,moreBtn,realBtn){
     const l=b.querySelector('.bnav-lbl');if(l)l.textContent=x[1];b.dataset.go=x[0];b.onclick=function(){navGo(x[0]);};b.classList.remove('hidden');nav.insertBefore(b,moreBtn);});
   let fb=$('bnav-free');
   if(!fb){fb=document.createElement('button');fb.type='button';fb.id='bnav-free';fb.className='bnav-btn';fb.onclick=function(){freeBook('nav');};
-    fb.innerHTML='<span class="bnav-ic">'+svgIcon('phone')+'</span><span class="bnav-lbl">Reactivate</span>';}
+    fb.innerHTML='<span class="bnav-ic">'+svgIcon('phone')+'</span><span class="bnav-lbl">'+(lc2GuestMe()?'Join S2S':'Reactivate')+'</span>';}
+  try{const l=fb.querySelector('.bnav-lbl');if(l)l.textContent=lc2GuestMe()?'Join S2S':'Reactivate';}catch(e){}
   fb.classList.remove('hidden');nav.insertBefore(fb,moreBtn);
   try{const cb=realBtn('livechal');if(cb){if(typeof LC2_FREE!=='undefined'&&LC2_FREE){const l=cb.querySelector('.bnav-lbl');if(l)l.textContent='Challenge';cb.onclick=function(){navGo('livechal');};cb.classList.remove('hidden');nav.insertBefore(cb,fb);}else cb.classList.add('hidden');}}catch(e){}   // ci: step challenge for free members
   moreBtn.style.display='none';
@@ -13630,9 +13636,9 @@ function freeHomeHTML(){
     wSub=round(+lw.value,1)+' '+(lw.unit||'kg')+' · '+(ago<=0?'today':ago===1?'yesterday':ago+' days ago');}
   return '<div id="free-home">'+
     '<div class="fh-top"><span class="fh-pill">FREE VERSION</span><button type="button" class="fh-gear" aria-label="Settings" onclick="setSection(\'settings\')">'+svgIcon('settings')+'</button></div>'+
-    '<div><h1 class="fh-hi">Hi '+esc(first)+'</h1><p class="fh-lead">'+(freePaused()?'Your membership is paused':'Your coaching has ended')+'. Keep logging food and progress for free. It is all saved.</p></div>'+
+    '<div><h1 class="fh-hi">Hi '+esc(first)+'</h1><p class="fh-lead">'+(lc2GuestMe()?'Welcome to S2S Fit'+((PLAN.profile.guest.byName)?', '+esc(lc2First(PLAN.profile.guest.byName))+' invited you':'')+'. Your free account has the step challenge, a food log and a progress tracker.':(freePaused()?'Your membership is paused':'Your coaching has ended')+'. Keep logging food and progress for free. It is all saved.')+'</p></div>'+
     '<div id="dash-lc2"></div>'+
-    '<section class="free-cta"><div class="fc-t">'+(freePaused()?'Restart your membership':'Reactivate your membership')+'</div><p class="fc-p">Book a quick call with the team. Your plan and history are waiting for you.</p>'+
+    '<section class="free-cta"><div class="fc-t">'+(lc2GuestMe()?'Want a coach?':freePaused()?'Restart your membership':'Reactivate your membership')+'</div><p class="fc-p">'+(lc2GuestMe()?'Book a free call with the S2S team: your own training, meal plan and weekly check-ins.':'Book a quick call with the team. Your plan and history are waiting for you.')+'</p>'+
       '<button type="button" class="free-btn-red" onclick="freeBook(\'home\')">Book a call</button></section>'+
     '<div class="fh-lab">Free for you</div>'+
     '<div class="fh-grid">'+
@@ -24001,7 +24007,7 @@ var LC2=(function(){
     order.forEach(function(id){var t=T[id];t.raw=0;days.forEach(function(d){t.raw+=t.perDay[d]||0;});t.fac=fac[id];t.total=Math.round(t.raw*fac[id])+t.boost;
       t.members.forEach(function(cid){t.counted+=P[cid].counted;t.pen+=P[cid].pen;t.bonus+=P[cid].bonus;});
       t.members.sort(function(a,b){return P[b].total-P[a].total;});});
-    var teams=order.map(function(id){return T[id];}).sort(function(a,b){return b.total-a.total;});
+    var teams=order.map(function(id){return T[id];}).sort(function(a,b){return ((b.members.length?1:0)-(a.members.length?1:0))||(b.total-a.total);});
     teams.forEach(function(t,i){t.rank=i+1;});
     /* daily MVP = most steps counted that day (before Double Day ×2), ties → earlier screenshot */
     var mvp={};days.forEach(function(d){var best=null;ros.forEach(function(m){var r=P[m.id].d[d];if(!r||!(r.counted>0))return;var v=Math.min(r.w,+c.max),at=(r.e&&r.e.at)||'';
@@ -24049,6 +24055,22 @@ async function lc2DemoApi(action,p){
     if(p.photo)e.ph=p.photo;if(p.read!=null)e.rd=Math.round(+p.read||0);if(e.src==='typed'||(e.rd!=null&&e.rd!==e.t)||p.conf==='low')e.chk=true;ch.entries[cid][d]=e;}
   else if(action==='coachEntry'){ch.entries=ch.entries||{};ch.entries[p.cid]=ch.entries[p.cid]||{};if(p.entry)ch.entries[p.cid][p.date]=p.entry;else delete ch.entries[p.cid][p.date];}
   else if(action==='quote'){ch.players=ch.players||{};if(ch.players[cid])ch.players[cid].quote=p.text?{text:p.text,at:new Date().toISOString(),ok:!!p.consent}:null;}
+  else if(action==='avg'){lc2DemoAvgSet(cid,p.avg);}
+  else if(action==='myAvg'){return {avg:lc2DemoAvgs()[cid]||null};}
+  else if(action==='create'||action==='pool'||action==='joinCode'){
+    if(p.avg)lc2DemoAvgSet(cid,p.avg);ch.players=ch.players||{};ch.groups=ch.groups||[];const seats=LC2.cfg(ch).seats;
+    const cur=ch.groups.find(g=>(g.members||[]).some(m=>m.id===cid));
+    const leave=()=>{ch.groups.forEach(x=>{x.members=(x.members||[]).filter(m=>m.id!==cid);});if(cur&&cur.own&&cur.cap===cid&&!(cur.members||[]).length)ch.groups=ch.groups.filter(x=>x.id!==cur.id);};
+    const base=Object.assign({},ch.players[cid]||{},{name:nm,consent:!!p.consent,at:(ch.players[cid]&&ch.players[cid].at)||new Date().toISOString()});
+    if(action==='create'){const n=String(p.name||'').trim().slice(0,18);if(n.length<2)throw new Error('Give your team a name (2 to 18 letters).');if(ch.groups.some(g=>String(g.name||'').toLowerCase()===n.toLowerCase()))throw new Error('That name is taken. Try another one.');
+      leave();const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let code='';for(let i=0;i<6;i++)code+=A[Math.floor(Math.random()*A.length)];
+      const g={id:uid(),name:n,emoji:'',own:true,cap:cid,code:code,members:[{id:cid,name:nm}]};ch.groups.push(g);ch.players[cid]=Object.assign(base,{team:g.id,pool:false,cap:true});}
+    else if(action==='pool'){leave();ch.players[cid]=Object.assign(base,{team:'',pool:true});if((ch.bot&&ch.bot.placed)||lc2Started(ch))lc2DemoPlace(ch,[cid]);}
+    else{const g=lc2CodeTeam(ch,p.code);if(!g)throw new Error('That team link isn’t valid any more. Ask for a new one.');if((g.members||[]).length>=seats)throw new Error(g.name+' is full.');leave();g.members.push({id:cid,name:nm});ch.players[cid]=Object.assign(base,{team:g.id,pool:false});}}
+  else if(action==='teenOk'){if(ch.players&&ch.players[p.cid])ch.players[p.cid].teenOk=true;}
+  else if(action==='coachTeams'){const av=lc2DemoAvgs();return {avgs:av,plan:lc2PlanLocal(ch,av),placed:!!(ch.bot&&ch.bot.placed)};}
+  else if(action==='coachPlace'){const pl=lc2DemoPlace(ch);ch.bot=ch.bot||{};ch.bot.placed=true;lcTouch(ch);await DB.setKV('live_challenges',LC_DATA);return {ok:true,ch:ch,placedN:Object.keys(pl.assign).length,spread:pl.spread};}
+  else if(action==='coachRename'||action==='coachNameOk'){const g=(ch.groups||[]).find(x=>x.id===p.team);if(g){if(p.name)g.name=String(p.name).slice(0,18);g.nameOk=true;}}
   lcTouch(ch);await DB.setKV('live_challenges',LC_DATA);return {ok:true,ch:ch};
 }
 /* take the server's copy of a challenge (players/teams/steps/bot) without losing a coach's unsaved settings */
@@ -24090,22 +24112,159 @@ async function lc2Boot(){
   LC2_FREE=!!(ch&&ch.live&&LC2.cfg(ch).freeJoin!==false);
   try{if(freeOn()&&was!==LC2_FREE)applyNavVisibility();}catch(e){}
   try{lc2HomeCard();}catch(e){}
-  try{if(ch&&ch.live)setTimeout(lc2PromoMaybe,1800);}catch(e){}
+  try{if(ch&&ch.live){if(lc2StoredCode())lc2CodeAfterLogin();else setTimeout(lc2PromoMaybe,1800);}}catch(e){}
 }
 function lc2HomeCard(){const host=$('dash-lc2');if(!host)return;const ch=lc2Active();if(!ch||!ch.live){host.innerHTML='';return;}
   const me=lc2Me(ch);const n=lc2Now();let line='',btn='',go='pick';
   if(lc2Ended(ch)){line='Finished · see the final standings';btn='See results';go='board';}
-  else if(!lc2Started(ch)){const cd=lc2Count(lc2StartMs(ch)-Date.now());line='Starts '+lc2DayLbl(ch.startDate)+', 6 am · '+cd[0][0]+' '+cd[0][1]+' '+cd[1][0]+' '+cd[1][1];btn=me?'Open my team':'Pick your team';go=me?'chat':'pick';}
+  else if(!lc2Started(ch)){const cd=lc2Count(lc2StartMs(ch)-Date.now());line='Starts '+lc2DayLbl(ch.startDate)+', 6 am · '+cd[0][0]+' '+cd[0][1]+' '+cd[1][0]+' '+cd[1][1];
+    if(lc2Build(ch)&&!me){if(lc2InPool(ch)){line='Fair pool · your team arrives '+lc2PlaceLbl(ch);btn='Open';}else btn='Join: create a team';go='pick';}
+    else{btn=me?'Open my team':'Pick your team';go=me?(lc2Build(ch)?'pick':'chat'):'pick';}}
   else if(!me){line='Day '+(LC2.dayList(ch).indexOf(n.date)+1)+' of '+LC2.dayList(ch).length+' · you can still join';btn='Join a team';}
   else{const res=LC2.compute(ch,n.date);const p=res.players[me.id];const t=res.teamById[me.team];const r=p&&p.d[n.date];const sent=r&&r.st!=='pending'&&r.st!=='na';
     line='Day '+(LC2.dayList(ch).indexOf(n.date)+1)+' of '+LC2.dayList(ch).length+' · '+esc(t?t.name:'')+' '+(t?(['1st','2nd','3rd'][t.rank-1]||t.rank+'th'):'')+' · today: '+(sent?LC2.fmt(r.w)+' sent':'not sent yet');btn=sent?'Open':'Send today’s steps';go=sent?'split':'day';}
   host.innerHTML='<button type="button" class="lc2-home" onclick="lc2Go(\''+go+'\')"><span class="lc2-home-k">Holiday Step Challenge</span><span class="lc2-home-l">'+line+'</span><span class="lc2-home-b">'+esc(btn)+'</span></button>';}
 function lc2Go(mode){LC2_MODE=(mode==='pick')?null:mode;if(mode==='pick')LC2_SWITCH=false;try{lc2PopClose();}catch(e){}try{navGo('livechal');}catch(e){try{setSection('livechal');}catch(_){}}}
 
+/* ── cs (11 Dec 2026): team building — players type their 7-day step average, then CREATE a team (you + 3: family,
+   friends or members, own name, one team link) or join the FAIR POOL (placed Sunday 8 pm with people who walk about
+   the same). Family/friends open the team link, make a free guest account and land straight in that team. ── */
+let LC2_AVG_IN='',LC2_AVG_TAB='ios',LC2_CHOICE=null,LC2_TNAME='',LC2_CODE_IN='',LC2_GUEST=null;
+function lc2Build(ch){return !!ch&&LC2.cfg(ch).teamMode==='build';}
+function lc2MyPl(ch){const id=SESSION&&SESSION.id;return id?((ch.players||{})[id]||null):null;}
+function lc2InPool(ch){const p=lc2MyPl(ch);return !!(p&&p.pool&&!lc2Me(ch));}
+function lc2JoinBy(ch){return LC2.cfg(ch).joinBy||LC2.addDays(ch.startDate,2);}
+function lc2PlaceAt(ch){return LC2.cfg(ch).placeAt||(LC2.addDays(ch.startDate,-1)+' 20:00');}
+function lc2PlaceMs(ch){const p=String(lc2PlaceAt(ch)).split(' ');const hm=(p[1]||'20:00').split(':');for(const off of ['+10:30','+09:30']){const t=Date.parse(p[0]+'T'+String(hm[0]).padStart(2,'0')+':'+(hm[1]||'00')+':00'+off);const a=LC2.adl(t);if(a.date===p[0]&&a.min===(+hm[0])*60+(+hm[1]||0))return t;}return Date.parse(p[0]+'T20:00:00+10:30');}
+function lc2PlaceLbl(ch){const p=String(lc2PlaceAt(ch)).split(' ');const hm=(p[1]||'20:00').split(':');return lc2Wd(p[0])+' '+lc2Clock((+hm[0])*60+(+hm[1]||0));}
+function lc2IsPlaced(ch){return !!(ch.bot&&ch.bot.placed);}
+function lc2Link(code){return 'https://app.s2sfit.com/#join='+code;}
+function lc2CodeTeam(ch,code){const k=String(code||'').toUpperCase().replace(/[^A-Z0-9]/g,'');return k?((ch.groups||[]).find(g=>g&&g.own&&g.code===k)||null):null;}
+function lc2Who(ch,cid){const p=(ch.players||{})[cid]||{};if(p.teen)return 'Teen'+(p.inv?' · invited by '+p.inv:'')+(p.teenOk?'':' · waiting for OK');if(p.guest)return p.inv?'Invited by '+p.inv:'Guest';return '';}
+function lc2StoredCode(){try{return localStorage.getItem('s2s_lc2_code')||'';}catch(e){return '';}}
+function lc2ClearCode(){try{localStorage.removeItem('s2s_lc2_code');}catch(e){}}
+function lc2AvgVal(){return Math.round(+String(LC2_AVG_IN||'').replace(/[^\d]/g,'')||0);}
+function lc2AvgTabs(){const tabs=[['ios','iPhone'],['and','Android'],['none','No tracker']];
+  const how={ios:'Open the <b>Health</b> app → <b>Steps</b> → tap <b>W</b> (week). Type the <b>Average</b> it shows.',
+    and:'Open <b>Google Fit</b> or <b>Samsung Health</b> → <b>Steps</b> → <b>Week</b>. Type the daily average.',
+    none:'No problem. Leave it empty and we start you at 5,000. Your real average is worked out from your first 3 days.'};
+  return '<div class="lc2-avtabs" role="tablist">'+tabs.map(t=>'<button type="button" role="tab" aria-selected="'+(LC2_AVG_TAB===t[0])+'" class="'+(LC2_AVG_TAB===t[0]?'on':'')+'" onclick="LC2_AVG_TAB=\''+t[0]+'\';renderLiveChallenge(true)">'+t[1]+'</button>').join('')+'</div>'+
+    '<div class="lc2-note">'+how[LC2_AVG_TAB]+'</div>';}
+function lc2BuildHTML(ch,me){
+  const c=LC2.cfg(ch);const free=freeOn();const guest=lc2GuestMe();const started=lc2Started(ch);const placed=lc2IsPlaced(ch);
+  const code=LC2_CODE_IN||lc2StoredCode();const cg=lc2CodeTeam(ch,code);
+  const closed=lc2Now().date>lc2JoinBy(ch);
+  if(closed)return '<div class="lc2"><div class="lc2-ph"><h1>Joining has closed</h1><div>Holiday Step Challenge · '+esc(lc2DayLbl(ch.startDate))+' – '+esc(lc2DayLbl(ch.endDate))+'</div></div><div class="lc2-card"><div class="lc2-note">New players could join until '+esc(lc2DayLbl(lc2JoinBy(ch)))+'. Watch the results here, and join the next one.</div></div>'+lc2RulesHTML(ch,false)+'</div>';
+  const av=lc2AvgVal();
+  const codeCard=cg?'<div class="lc2-card lc2-codehit"><div class="lc2-k">Your team link</div><div class="lc2-big">'+esc(cg.name)+'</div><div class="lc2-note">'+esc(lc2First(((ch.players||{})[cg.cap]||{}).name||''))+'’s team · '+(cg.members||[]).length+' of '+c.seats+' in</div>'+
+      ((cg.members||[]).length>=c.seats?'<div class="lc2-note"><b>This team is full.</b> Create your own team or join the fair pool below.</div>':'<button type="button" class="lc2-cta" '+(LC2_BUSY?'disabled':'')+' onclick="lc2DoJoinCode(\''+esc(cg.code)+'\')">'+(LC2_BUSY?'Joining…':'Join '+esc(cg.name))+'</button>')+'</div>':'';
+  const step1='<div class="lc2-card"><div class="lc2-step"><span>1</span><b>Your steps</b></div><label class="lc2-lab" for="lc2-avg">Average steps a day, last 7 days</label>'+
+    '<input id="lc2-avg" class="lc2-inp" inputmode="numeric" autocomplete="off" placeholder="e.g. 8,400" value="'+esc(LC2_AVG_IN)+'" oninput="LC2_AVG_IN=this.value">'+lc2AvgTabs()+
+    '<div class="lc2-note">'+svgIcon('lock')+' Nobody else sees your number. It is only used to make the teams fair.</div></div>';
+  const opt=(k,t,d)=>'<button type="button" class="lc2-opt'+(LC2_CHOICE===k?' on':'')+'" aria-pressed="'+(LC2_CHOICE===k)+'" onclick="LC2_CHOICE=\''+k+'\';renderLiveChallenge(true)"><span class="lc2-radio"></span><span><b>'+t+'</b><small>'+d+'</small></span></button>';
+  let act='';
+  if(LC2_CHOICE==='create')act='<label class="lc2-lab" for="lc2-tname">Team name</label><input id="lc2-tname" class="lc2-inp" maxlength="18" placeholder="e.g. Sole Sisters" value="'+esc(LC2_TNAME)+'" oninput="LC2_TNAME=this.value"><div class="lc2-note">Up to 18 letters. Coaches check names before they show to everyone.</div>'+
+    '<button type="button" class="lc2-cta" '+(LC2_BUSY?'disabled':'')+' onclick="lc2DoCreate()">'+(LC2_BUSY?'Creating…':'Create my team')+'</button>';
+  else if(LC2_CHOICE==='pool')act='<button type="button" class="lc2-cta" '+(LC2_BUSY?'disabled':'')+' onclick="lc2DoPool()">'+(LC2_BUSY?'Joining…':(placed||started?'Put me in a team now':'Join the fair pool'))+'</button>';
+  const step2='<div class="lc2-card"><div class="lc2-step"><span>2</span><b>Your team</b></div>'+
+    opt('create','Create our own team','You + '+(c.seats-1)+': family, friends or members. Name your team and share one link.')+
+    (guest?'':opt('pool','Put me in a fair team',(placed||started)?'We place you in a team with space straight away.':'We place you on '+esc(lc2PlaceLbl(ch))+' with people who walk about the same, so every team has a fair chance.'))+act+'</div>';
+  const step3=cg?'':'<details class="lc2-card lc2-codebox"'+(code?' open':'')+'><summary><b>Got a team link or code?</b></summary><div class="lc2-row"><input id="lc2-code" class="lc2-inp" maxlength="10" autocapitalize="characters" placeholder="Team code, e.g. K7Q2XM" value="'+esc(code)+'" oninput="LC2_CODE_IN=this.value.toUpperCase()"><button type="button" class="lc2-ghost" style="width:auto;padding:12px 18px" onclick="LC2_CODE_IN=(($(\'lc2-code\')||{}).value||\'\').toUpperCase();lc2DoJoinCode(LC2_CODE_IN)">Join</button></div></details>';
+  return '<div class="lc2">'+
+    (free&&!guest?'<div class="lc2-inv"><div class="k">You’re invited back</div><div class="t">Holiday Step Challenge</div><div class="s">'+esc(lc2DayLbl(ch.startDate))+' – '+esc(lc2DayLbl(ch.endDate))+' · free for S2S members past and present</div></div>':'')+
+    '<div class="lc2-ph"><h1>'+(me?'Change team':'Join the challenge')+'</h1><div>Holiday Step Challenge · '+esc(lc2DayLbl(ch.startDate))+' – '+esc(lc2DayLbl(ch.endDate))+' · '+c.seats+' per team · join by '+esc(lc2DayLbl(lc2JoinBy(ch)))+'</div></div>'+
+    codeCard+step1+step2+step3+
+    '<label class="lc2-consent lc2-card" style="flex-direction:row"><input type="checkbox" '+(LC2_CONSENT?'checked':'')+' onchange="LC2_CONSENT=this.checked"><span>OK to show my first name in S2S results posts on social media and the website</span></label>'+
+    (me||lc2InPool(ch)?'<button type="button" class="lc2-ghost" onclick="LC2_SWITCH=false;renderLiveChallenge(true)">Keep things as they are</button>':'')+
+    lc2RulesHTML(ch,false)+'</div>';}
+function lc2PoolHTML(ch){const ms=lc2PlaceMs(ch)-Date.now();const cd=lc2Count(ms);
+  return '<div class="lc2"><div class="lc2-hero"><div class="k">Holiday Step Challenge · fair pool</div><h1>You’re in!</h1>'+
+    '<div style="font-size:15px;color:#D6D8DD">Your team arrives <b style="color:#fff">'+esc(lc2PlaceLbl(ch))+'</b>. We put you with people who walk about the same as you, so every team has a fair chance.</div>'+
+    (ms>0?'<div class="lc2-cd">'+cd.map(x=>'<div><b>'+x[0]+'</b><span>'+x[1]+'</span></div>').join('')+'</div>':'<div class="lc2-note" style="color:#D6D8DD">Placing teams now… pull down or reopen in a minute.</div>')+
+    '<button type="button" class="lc2-hbtn" onclick="LC2_SWITCH=true;LC2_CHOICE=\'create\';renderLiveChallenge(true)">Team up with family or friends instead</button></div>'+
+    '<div class="lc2-card"><b>Before '+esc(lc2Wd(ch.startDate))+':</b><ul class="lc2-ul"><li>Charge your watch, phone in your pocket.</li><li>Each day, screenshot your step count and send it here by '+lc2Clock(1320)+'.</li><li>Your team chat opens when your team arrives.</li></ul></div>'+
+    lc2RulesHTML(ch,false)+'</div>';}
+function lc2InviteHTML(ch,me){const g=(ch.groups||[]).find(x=>x.id===me.team);if(!g||!g.own||!g.code)return '';const c=LC2.cfg(ch);const n=(g.members||[]).length;const link=lc2Link(g.code);
+  const isCap=g.cap===me.id;const pend=isCap?(g.members||[]).filter(m=>{const p=(ch.players||{})[m.id]||{};return p.teen&&!p.teenOk;}):[];
+  const slots=(g.members||[]).map(m=>{const w=lc2Who(ch,m.id);return '<div class="lc2-slot"><span class="av">'+esc(lc2Init(m.name))+'</span><span><b>'+esc(lc2Short(m.name))+(m.id===g.cap?' · captain':'')+'</b>'+(w?'<small>'+esc(w)+'</small>':'')+'</span></div>';}).join('')+
+    Array.from({length:Math.max(0,c.seats-n)}).map(()=>'<div class="lc2-slot empty"><span class="av">+</span><span><b>Free place</b><small>waiting for your link</small></span></div>').join('');
+  return '<div class="lc2-card lc2-invc"><div class="lc2-row" style="justify-content:space-between"><b style="font-size:17px">'+(n>=c.seats?'Your team is full':'Invite family or friends')+'</b><span class="lc2-seat '+(n>=c.seats?'f':'g')+'">'+n+' of '+c.seats+'</span></div>'+
+    '<div class="lc2-slots">'+slots+'</div>'+
+    pend.map(m=>'<div class="lc2-teen"><div><b>'+esc(lc2First(m.name))+' is under 18.</b> OK them joining? Tap only if you’re their parent or guardian, or have their parent’s OK.</div><button type="button" class="lc2-ghost" style="width:auto;padding:10px 16px" onclick="lc2TeenOk(\''+m.id+'\')">OK</button></div>').join('')+
+    (n<c.seats?'<div class="lc2-codeshow"><span>Team code</span><b>'+esc(g.code)+'</b><small>'+esc(link.replace('https://',''))+'</small></div>'+
+      '<button type="button" class="lc2-cta" onclick="lc2Share()">'+svgIcon('send')+' Share team link</button><button type="button" class="lc2-ghost" onclick="lc2CopyLink()">Copy link</button>'+
+      '<div class="lc2-note">They open the link, make a free account and land in '+esc(g.name)+'. Fill your team by '+esc(lc2PlaceLbl(ch))+'. If it isn’t full by then, you keep the name and we add fair-pool players.</div>':'')+'</div>';}
+function lc2ShareText(ch,g){return 'Join my team "'+g.name+'" in the S2S Fit Holiday Step Challenge ('+lc2DayLbl(ch.startDate)+' – '+lc2DayLbl(ch.endDate)+'). It’s free: one step screenshot a day. Tap to join: '+lc2Link(g.code)+'  (team code '+g.code+')';}
+async function lc2Share(){const ch=lc2Active();const me=ch&&lc2Me(ch);const g=me&&(ch.groups||[]).find(x=>x.id===me.team);if(!g)return;const txt=lc2ShareText(ch,g);
+  try{if(navigator.share){await navigator.share({title:'Holiday Step Challenge',text:txt});return;}}catch(e){if(e&&e.name==='AbortError')return;}
+  lc2CopyLink();}
+async function lc2CopyLink(){const ch=lc2Active();const me=ch&&lc2Me(ch);const g=me&&(ch.groups||[]).find(x=>x.id===me.team);if(!g)return;const txt=lc2ShareText(ch,g);
+  try{await navigator.clipboard.writeText(txt);toast('Copied. Paste it in a message to family or friends.');}catch(e){try{window.prompt('Copy this message:',txt);}catch(_){toast(lc2Link(g.code));}}}
+async function lc2Call(action,extra,okMsg){const ch=lc2Active();if(!ch||LC2_BUSY)return null;LC2_BUSY=true;renderLiveChallenge(true);let r=null;
+  try{const av=lc2AvgVal();r=await lc2Api(action,Object.assign({chId:ch.id,consent:!!LC2_CONSENT},av?{avg:av,avgSrc:LC2_AVG_TAB}:{},extra||{}));if(r&&r.ch)lc2Adopt(r.ch);LC2_SWITCH=false;if(okMsg)toast(okMsg);}
+  catch(e){toast(e.message||'Could not save',true);try{await lcLoad(true);}catch(_){}}
+  LC2_BUSY=false;renderLiveChallenge(true);try{lc2HomeCard();}catch(e){}return r;}
+async function lc2DoCreate(){const n=String(LC2_TNAME||'').trim();if(n.length<2){toast('Give your team a name (2 to 18 letters).',true);const i=$('lc2-tname');if(i)i.focus();return;}
+  const r=await lc2Call('create',{name:n},'Team created. Now share your team link!');if(r){LC2_MODE=null;LC2_CHOICE=null;}}
+async function lc2DoPool(){const r=await lc2Call('pool',{},'You’re in the fair pool!');if(r){LC2_CHOICE=null;LC2_MODE=lc2Started(lc2Active())?'day':null;}}
+async function lc2DoJoinCode(code){code=String(code||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(code.length<4){toast('Type the team code (6 letters and numbers).',true);return;}
+  const r=await lc2Call('joinCode',{code:code},'You’re in the team!');if(r){lc2ClearCode();LC2_CODE_IN='';LC2_MODE=null;}}
+async function lc2TeenOk(cid){await lc2Call('teenOk',{cid:cid},'Thanks, they can send steps now.');}
+function lc2GuestMe(){try{return !!(PLAN&&PLAN.profile&&PLAN.profile.guest);}catch(e){return false;}}
+function lc2TeenMe(ch){const p=lc2MyPl(ch);return !!(p&&p.teen);}
+/* after sign-in with a team link waiting: open the challenge so they can join that team */
+function lc2CodeAfterLogin(){const code=lc2StoredCode();if(!code)return;const ch=lc2Active();if(!ch||!ch.live||!lc2Build(ch))return;
+  if(lc2Me(ch)){lc2ClearCode();return;}LC2_CODE_IN=code;setTimeout(function(){try{lc2Go('pick');}catch(e){}},600);}
+/* ── guest sign-up from a team link (not signed in) ── */
+async function lc2GuestBoot(){const code=lc2StoredCode();if(!code||$('lc2-guest'))return;
+  let info=null;try{const res=await fetch(LC2_URL,{method:'POST',headers:Object.assign({'Content-Type':'application/json'},SUPABASE_ANON_KEY?{apikey:SUPABASE_ANON_KEY,Authorization:'Bearer '+SUPABASE_ANON_KEY}:{}),body:JSON.stringify({action:'codeInfo',code:code})});
+    const j=await res.json();if(!res.ok||j.error){if(res.status===404)lc2ClearCode();return;}info=j.data;}catch(e){return;}
+  if(!info||(SESSION&&SESSION.id))return;LC2_GUEST={code:code,info:info,step:'hi',age:'adult',busy:false,err:''};lc2GuestRender();}
+function lc2GuestRender(){lc2CssOnce();const G=LC2_GUEST;if(!G)return;let el=$('lc2-guest');
+  if(!el){el=document.createElement('div');el.id='lc2-guest';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','Join the Holiday Step Challenge');document.body.appendChild(el);}
+  const i=G.info,t=i.team;const left=t.seats-t.n;const F=LC2.fmt;
+  if(G.step==='hi'){el.innerHTML='<div class="lc2g"><div class="lc2g-top"><span class="lc2g-brand">S2S FIT</span><button type="button" class="lc2g-x" aria-label="Close" onclick="lc2GuestClose()">✕</button></div>'+
+    '<div class="lc2-hero"><div class="k">You’re invited · Holiday Step Challenge</div><h1>'+esc(t.cap||'Your friend')+' wants you on '+esc(t.name)+'</h1>'+
+    '<div style="color:#D6D8DD;font-size:15px">'+esc(lc2DayLbl(i.startDate))+' – '+esc(lc2DayLbl(i.endDate))+' · free · '+(left>0?left+' place'+(left===1?'':'s')+' left':'team is full')+'</div></div>'+
+    '<div class="lc2-card"><b>How it works</b><ol class="lc2-ol"><li><b>Make a free account</b> (1 minute).</li><li><b>Walk</b>. A day counts from '+F(i.min||5000)+' steps.</li><li><b>Send one step screenshot a day</b> in the app. Your steps count for '+esc(t.name)+'.</li></ol>'+
+      (i.prizeWinner?'<div class="lc2-note">The winning team shares '+F(i.prizeWinner)+' S2S Points.</div>':'')+'</div>'+
+    (!i.open?'<div class="lc2-card"><b>Joining has closed for this challenge.</b></div>':left<=0?'<div class="lc2-card"><b>'+esc(t.name)+' is full.</b> Ask '+esc(t.cap||'your friend')+' about another team.</div>':
+      '<button type="button" class="lc2-cta" onclick="LC2_GUEST.step=\'form\';lc2GuestRender()">Create my free account</button>')+
+    '<button type="button" class="lc2-ghost" onclick="lc2GuestHave()">I already have an S2S account</button></div>';return;}
+  const teen=G.age==='teen';
+  el.innerHTML='<div class="lc2g"><div class="lc2g-top"><button type="button" class="lc2g-x" aria-label="Back" onclick="LC2_GUEST.step=\'hi\';lc2GuestRender()">‹</button><span class="lc2g-brand">Join '+esc(t.name)+'</span><span style="width:40px"></span></div>'+
+    '<form class="lc2-card" onsubmit="event.preventDefault();lc2GuestSubmit()" novalidate>'+
+    '<div class="lc2-lab">Your age</div><div class="lc2-avtabs">'+[['adult','18 or over'],['teen','13 to 17']].map(a=>'<button type="button" class="'+(G.age===a[0]?'on':'')+'" aria-pressed="'+(G.age===a[0])+'" onclick="lc2GuestKeep();LC2_GUEST.age=\''+a[0]+'\';lc2GuestRender()">'+a[1]+'</button>').join('')+'</div>'+
+    (teen?'<div class="lc2-note">Under 13s can’t join. '+esc(t.cap||'The team captain')+' will be asked to OK you (they must be your parent or guardian, or have their OK). You can read the team chat; your name is never shown in public posts.</div>':'')+
+    '<label class="lc2-lab" for="lc2g-first">First name</label><input id="lc2g-first" class="lc2-inp" autocomplete="given-name" maxlength="30" value="'+esc(G.first||'')+'">'+
+    '<label class="lc2-lab" for="lc2g-email">Email</label><input id="lc2g-email" class="lc2-inp" type="email" autocomplete="email" inputmode="email" value="'+esc(G.email||'')+'">'+
+    '<label class="lc2-lab" for="lc2g-pw">Make a password</label><input id="lc2g-pw" class="lc2-inp" type="password" autocomplete="new-password" minlength="6" placeholder="6 or more characters">'+
+    '<label class="lc2-lab" for="lc2g-avg">Average steps a day, last 7 days (optional)</label><input id="lc2g-avg" class="lc2-inp" inputmode="numeric" placeholder="e.g. 7,500" value="'+esc(G.avg||'')+'"><div class="lc2-note">iPhone: Health → Steps → W. Android: Google Fit or Samsung Health → Steps → Week. Only coaches see it.</div>'+
+    (teen?'':'<label class="lc2-consent"><input id="lc2g-ok" type="checkbox" '+(G.consent!==false?'checked':'')+'><span>OK to show my first name in S2S results posts on social media and the website</span></label>'+
+      '<label class="lc2-consent"><input id="lc2g-mkt" type="checkbox" '+(G.mkt?'checked':'')+'><span>Send me S2S Fit tips and offers (optional)</span></label>')+
+    (G.err?'<div class="lc2g-err" role="alert">'+esc(G.err)+'</div>':'')+
+    '<button type="submit" class="lc2-cta" '+(G.busy?'disabled':'')+'>'+(G.busy?'Creating your account…':'Join '+esc(t.name))+'</button>'+
+    '<div class="lc2-note" style="text-align:center">Free. No card needed. After the challenge you keep a free food log and progress tracker.</div></form></div>';}
+function lc2GuestKeep(){const G=LC2_GUEST;if(!G)return;const v=id=>(($(id)||{}).value||'');G.first=v('lc2g-first');G.email=v('lc2g-email');G.avg=v('lc2g-avg');const ok=$('lc2g-ok');if(ok)G.consent=ok.checked;const mk=$('lc2g-mkt');if(mk)G.mkt=mk.checked;}
+function lc2GuestClose(){const el=$('lc2-guest');if(el)el.remove();LC2_GUEST=null;}
+function lc2GuestHave(){lc2GuestClose();toast('Sign in, then the app takes you to the team.');try{const e=$('login-email');if(e)e.focus();}catch(e){}}
+async function lc2GuestSubmit(){const G=LC2_GUEST;if(!G||G.busy)return;lc2GuestKeep();const pw=(($('lc2g-pw')||{}).value||'');
+  G.err='';if(!String(G.first||'').trim())G.err='Please add your first name.';else if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(G.email||'').trim()))G.err='Please check your email address.';else if(pw.length<6)G.err='Please use at least 6 characters for your password.';
+  if(G.err){lc2GuestRender();return;}
+  G.busy=true;lc2GuestRender();
+  try{const res=await fetch(LC2_URL,{method:'POST',headers:Object.assign({'Content-Type':'application/json'},SUPABASE_ANON_KEY?{apikey:SUPABASE_ANON_KEY,Authorization:'Bearer '+SUPABASE_ANON_KEY}:{}),
+      body:JSON.stringify({action:'guest',code:G.code,first:G.first,email:String(G.email).trim().toLowerCase(),password:pw,age:G.age,consent:G.age!=='teen'&&G.consent!==false,mkt:G.age!=='teen'&&!!G.mkt,avg:G.avg,avgSrc:'typed'})});
+    const j=await res.json();if(!res.ok||j.error)throw new Error(j.error||'Could not create the account');
+    const d=j.data;DB.token=d.token;SESSION={id:d.client.id,email:d.client.email,name:d.client.name};lc2ClearCode();lc2GuestClose();
+    await enterPortal();saveSession();try{touchSession();}catch(e){}
+    setTimeout(function(){try{lc2Go('pick');}catch(e){}},900);
+  }catch(e){G.busy=false;G.err=e.message||'Something went wrong. Please try again.';lc2GuestRender();}}
+
 /* ── client screen ── */
 function lc2ClientHTML(ch){
   lc2CssOnce();const me=lc2Me(ch);
   if(lc2Ended(ch))return lc2EndHTML(ch,me);
+  if(lc2Build(ch)){if(!me&&lc2InPool(ch)&&!LC2_SWITCH)return lc2PoolHTML(ch);if(!me||LC2_SWITCH)return lc2BuildHTML(ch,me);}
   if(!me||LC2_SWITCH)return lc2PickHTML(ch,me);
   if(!lc2Started(ch))return lc2PreHTML(ch,me);
   return lc2RunHTML(ch,me);
@@ -24164,7 +24323,8 @@ function lc2PreHTML(ch,me){const g=(ch.groups||[]).find(x=>x.id===me.team)||{};c
     '<div class="lc2-hero"><div class="k">Holiday Step Challenge · starts '+esc(lc2DayLbl(ch.startDate))+', 6 am</div><h1>You’re in '+esc(g.name||'your team')+'</h1>'+
       '<div class="lc2-cd">'+cd.map(x=>'<div><b>'+x[0]+'</b><span>'+x[1]+'</span></div>').join('')+'</div>'+
       '<div class="lc2-mates">'+(g.members||[]).map(m=>'<span title="'+esc(m.name)+'">'+esc(lc2Init(m.name))+'</span>').join('')+'</div>'+
-      '<button type="button" class="lc2-hbtn" onclick="LC2_SWITCH=true;LC2_PICK=\''+me.team+'\';renderLiveChallenge(true)">Switch team</button></div>'+
+      (lc2Build(ch)?((!lc2IsPlaced(ch)&&!(g.own&&g.cap===me.id&&(g.members||[]).length>1))?'<button type="button" class="lc2-hbtn" onclick="LC2_SWITCH=true;renderLiveChallenge(true)">Change team</button>':''):
+      '<button type="button" class="lc2-hbtn" onclick="LC2_SWITCH=true;LC2_PICK=\''+me.team+'\';renderLiveChallenge(true)">Switch team</button>')+'</div>'+lc2InviteHTML(ch,me)+
     '<div class="lc2-card"><b>Before '+esc(lc2Wd(ch.startDate))+':</b><ul class="lc2-ul"><li>Charge your watch, phone in your pocket.</li><li>Each day, screenshot your step count and send it here by '+lc2Clock(1320)+'.</li><li>Say hi to your team below.</li></ul></div>'+
     lc2ChatPanelHTML(ch,me,'full')+lc2RulesHTML(ch,false)+'</div>';}
 function lc2RunHTML(ch,me){
@@ -24180,7 +24340,8 @@ function lc2RunHTML(ch,me){
   else if(LC2_MODE==='board')body=lc2BoardHTML(ch,res,me,false);
   else if(LC2_MODE==='chat')body=lc2ChatPanelHTML(ch,me,'full');
   else body=lc2BoardHTML(ch,res,me,true)+lc2ChatPanelHTML(ch,me,'split');
-  return '<div class="lc2 lc2-m-'+LC2_MODE+'">'+head+body+'</div>';}
+  const inv=(LC2_MODE==='day'&&n.date<=lc2JoinBy(ch))?lc2InviteHTML(ch,me):'';
+  return '<div class="lc2 lc2-m-'+LC2_MODE+'">'+head+body+inv+'</div>';}
 function lc2SetMode(m){LC2_MODE=m;renderLiveChallenge(true);}
 function lc2DayHTML(ch,res,me){
   const c=res.cfg,F=LC2.fmt,n=lc2Now();const p=res.players[me.id];const t=res.teamById[me.team];const r=p.d[n.date];
@@ -24223,7 +24384,7 @@ function lc2DayNote(c,r,t,sk){const F=LC2.fmt;const lv=LC2.lvName(c,r.lv);
 function lc2BoardHTML(ch,res,me,compact){
   const c=res.cfg,F=LC2.fmt,n=lc2Now();const y=LC2.addDays(n.date,-1);const prev=res.rankAfter[y]||null;const mult=LC2.mult(ch,c,n.date);
   const lastY=prev?prev.filter(id=>res.teamById[id]&&res.teamById[id].members.length).pop():null;
-  const rows=res.teams.map(t=>{const mine=me&&t.id===me.team;const pi=prev?prev.indexOf(t.id)+1:0;const mv=pi?(pi>t.rank?'▲'+(pi-t.rank):pi<t.rank?'▼'+(t.rank-pi):'–'):'';
+  const rows=res.teams.filter(t=>t.members.length||!lc2Build(ch)).map(t=>{const mine=me&&t.id===me.team;const pi=prev?prev.indexOf(t.id)+1:0;const mv=pi?(pi>t.rank?'▲'+(pi-t.rank):pi<t.rank?'▼'+(t.rank-pi):'–'):'';
     const open=LC2_OPEN_TEAM===t.id;
     if(compact)return '<div class="lc2-tr c'+(mine?' me':'')+'"><span class="rk r'+t.rank+'">'+t.rank+'</span><span class="nm">'+esc(t.name)+'</span><span class="mv '+(mv[0]==='▲'?'up':mv[0]==='▼'?'dn':'')+'">'+mv+'</span><b>'+LC2.k(t.total)+'</b></div>';
     const pl=open?'<div class="lc2-pl">'+t.members.map(cid=>{const p=res.players[cid];return '<div><span>'+esc(lc2Short(p.name))+(p.streak.len>=3?' <em class="lv-'+lc2LvClass(p.streak.lv)+'">'+p.streak.len+'d '+esc(LC2.lvName(c,p.streak.lv))+'</em>':'')+'</span><span>'+p.sent+' days</span><b>'+F(p.total)+'</b></div>';}).join('')+(t.fac&&t.fac!==1?'<div class="lc2-note">'+t.members.length+' players, scored as '+c.seats+': '+F(t.raw)+' × '+c.seats+'/'+t.members.length+(t.boost?' + boosters '+F(t.boost):'')+'.</div>':'')+'</div>':'';
@@ -24302,7 +24463,7 @@ function lc2ChatPanelHTML(ch,me,mode){const g=(ch.groups||[]).find(x=>x.id===me.
   const ro=lc2Ended(ch);
   return '<div class="lc2-chat '+mode+'"><div class="lc2-chh"><span class="av">'+esc(lc2Init(g.name||'T'))+'</span><div class="mid"><b>'+esc(g.name||'Team')+' chat</b><span>'+(g.members||[]).length+' player'+((g.members||[]).length===1?'':'s')+' · coaches · only your team sees this</span></div>'+svgIcon('lock')+'</div>'+
     '<div class="lc2-msgs" id="lc2-msgs">'+(LC2_CHAT.msgs.length?lc2MsgsHTML(LC2_CHAT.msgs):'<div class="lc2-note" style="text-align:center;padding:18px">'+(LC2_CHAT.sig!=null?'No messages yet. Say hi to your team!':'Loading your team chat…')+'</div>')+'</div>'+
-    (ro?'<div class="lc2-note" style="padding:10px 14px">The challenge has finished, so this chat is read-only. It closes 3 days after the end.</div>':
+    (ro?'<div class="lc2-note" style="padding:10px 14px">The challenge has finished, so this chat is read-only. It closes 3 days after the end.</div>':lc2TeenMe(ch)?'<div class="lc2-note" style="padding:10px 14px">You can read your team chat. Posting is for players 18 and over.</div>':
     '<div class="lc2-cin"><label><span class="lc2-sr">Message your team</span><textarea id="lc2-in" rows="1" placeholder="Message '+esc(g.name||'your team')+'…" onkeydown="if(event.key===\'Enter\'&&!event.shiftKey){event.preventDefault();lc2ChatSend();}"></textarea></label><button type="button" aria-label="Send" onclick="lc2ChatSend()">'+svgIcon('send')+'</button></div>')+'</div>';}
 function lc2MsgsHTML(msgs){const me=SESSION&&SESSION.id;let out='',lastDay='';
   msgs.forEach(m=>{const day=String(m.created_at||'').slice(0,10);let dl='';try{dl=new Date(m.created_at).toLocaleDateString('en-AU',{weekday:'long',day:'numeric',month:'short'});}catch(e){}
@@ -24398,7 +24559,7 @@ function lc2Merge(a,b){
     .forEach(k=>{if(set[k]!==undefined)m[k]=set[k];});
   const ga={};(a.groups||[]).forEach(g=>ga[g.id]=g);
   m.groups=(b.groups||[]).map(g=>{const l=ga[g.id];if(!l||!aNewer)return g;return Object.assign({},g,{name:l.name,emoji:l.emoji,boosters:l.boosters||g.boosters||[]});});
-  if(aNewer)(a.groups||[]).forEach(g=>{if(!(b.groups||[]).some(x=>x.id===g.id))m.groups.push(Object.assign({},g,{members:[]}));});
+  if(aNewer)(a.groups||[]).forEach(g=>{if(!g.own&&!(b.groups||[]).some(x=>x.id===g.id))m.groups.push(Object.assign({},g,{members:[]}));});
   m.players=b.players||{};m.entries=b.entries||{};m.bot=b.bot||{};
   return m;}
 function lcNewChallengeV2(){LC_DATA=LC_DATA||{challenges:[]};
@@ -24451,7 +24612,7 @@ function lc2EdHTML(c){
   const teamRows=(c.groups||[]).map(g=>{const mem=(g.members||[]);
     return '<div class="lc2e-team"><div class="lc2e-tn"><input class="lc2e-in" style="width:46px;text-align:center" value="'+esc(g.emoji||'')+'" aria-label="Team emoji" onchange="lcSetGroup(\''+g.id+'\',\'emoji\',this.value);lcTouch(lcCur())">'+
       '<input class="lc2e-in" style="flex:1;min-width:0" value="'+esc(g.name||'')+'" aria-label="Team name" onchange="lcSetGroup(\''+g.id+'\',\'name\',this.value);lcTouch(lcCur())"><span class="lc2e-seat">'+mem.length+'/'+cf.seats+'</span></div>'+
-      '<div class="lc2e-mem">'+(mem.length?mem.map(m=>{const pl=(c.players||{})[m.id]||{};return '<div><span>'+esc(m.name||'')+(pl.free?' <em>free</em>':'')+(pl.consent?'':' <em title="No consent to show the name in posts">no name in posts</em>')+'</span>'+
+      '<div class="lc2e-mem">'+(mem.length?mem.map(m=>{const pl=(c.players||{})[m.id]||{};return '<div><span>'+esc(m.name||'')+(pl.guest?' <em>'+esc(pl.teen?'teen · ':'')+'invited by '+esc(pl.inv||'?')+'</em>':pl.free?' <em>free</em>':'')+(pl.cap?' <em>captain</em>':'')+(pl.consent?'':' <em title="No consent to show the name in posts">no name in posts</em>')+'</span>'+
         '<select aria-label="Move '+esc(m.name||'')+'" onchange="if(this.value===\'__x\')lc2CoachLeave(\''+m.id+'\');else if(this.value)lc2CoachMove(\''+m.id+'\',this.value)"><option value="">Move…</option>'+(c.groups||[]).filter(x=>x.id!==g.id).map(x=>'<option value="'+x.id+'">→ '+esc(x.name)+'</option>').join('')+'<option value="__x">Remove from challenge</option></select></div>';}).join(''):'<div class="lc2e-note">Nobody yet</div>')+'</div></div>';}).join('');
   const inIds={};ros.forEach(m=>inIds[m.id]=1);
   const addOpts=(LC_CLIENTS||[]).filter(cl=>!inIds[cl.id]).sort((x,y)=>String(x.name||'').localeCompare(String(y.name||''))).map(cl=>'<option value="'+cl.id+'">'+esc(cl.name||cl.email||cl.id)+'</option>').join('');
@@ -24495,8 +24656,52 @@ function lc2EdHTML(c){
     '<label>Player of the Challenge'+inp(c.rewardMotm||0,"lcSetField('rewardMotm',lc2Num(this.value))",70,'Player of the Challenge')+'</label></div>'+
     '<div class="lc2e-note">Team pools are split by each player’s share of the team total.'+((+cf.mvpPts||0)||(+cf.improvedPts||0)?' Daily MVP ('+(cf.mvpPts||0)+' each) and Most improved ('+(cf.improvedPts||0)+') are paid with the rest.':' Daily MVP and Most improved are shout-outs only (0 points).')+(c.rewardsAwarded?' <b>Paid '+esc(fmtDT(c.rewardsAwardedAt))+'.</b>':'')+'</div>'+
     '<div class="lc2e-row" style="margin-top:8px"><button class="btn-sm" onclick="lc2AwardRewards()">Pay rewards</button><button class="btn-sm" onclick="lc2MakeSlides()">Make results carousel</button></div><div id="lc2e-slides"></div></div>';
-  return '<div class="lc2e">'+head+'<div class="lc2e-grid">'+basics+limits+pens+teams+'</div><div class="lc2e-grid2">'+pop+stand+'</div>'+today+rw+
+  return '<div class="lc2e">'+head+'<div class="lc2e-grid">'+basics+limits+pens+teams+'</div>'+lc2TbHTML(c)+'<div class="lc2e-grid2">'+pop+stand+'</div>'+today+rw+
     '<div class="lc2e-row" style="margin-top:12px"><button class="btn-sm" style="color:#B8120A" onclick="lcDelChallenge()">Delete challenge</button></div></div>';}
+/* ── cs: coach team builder (created teams, fair pool, place now) ── */
+let LC2_TB=null;
+function lc2TbHTML(c){const cf=LC2.cfg(c);if(cf.teamMode!=='build')return '<div class="lc2e-card"><div class="lc2e-t">Team building</div>'+
+    '<label class="lc2e-chk"><input type="checkbox" onchange="lc2SetCfg(\'teamMode\',this.checked?\'build\':\'\');lcSaveAll(true).then(()=>lcRenderEditor())"><span><b>Players create teams or join the fair pool</b> · step average, team links for family and friends, fair placement</span></label></div>';
+  const pl=c.players||{};const own=(c.groups||[]).filter(g=>g.own);const pool=Object.keys(pl).filter(id=>pl[id]&&pl[id].pool&&!LC2.roster(c).some(m=>m.id===id));
+  const guests=Object.keys(pl).filter(id=>pl[id]&&pl[id].guest).length;const placed=!!(c.bot&&c.bot.placed);
+  const who=id=>{const p=pl[id]||{};return p.teen?'Teen'+(p.inv?' · invited by '+p.inv:'')+(p.teenOk?'':' · <b style="color:#B8120A">needs OK</b>'):p.guest?'Invited by '+esc(p.inv||'?'):'Member';};
+  const ownRows=own.length?own.map(g=>{const m=g.members||[];return '<div class="lc2e-team"><div class="lc2e-tn"><b style="flex:1">'+esc(g.name)+'</b>'+(g.nameOk?'<span class="lc2e-st g">name OK</span>':'<button class="btn-sm" onclick="lc2TbCall(\'coachNameOk\',{team:\''+g.id+'\'},\'Name approved\')">Approve name</button>')+
+      '<button class="btn-sm" onclick="lc2TbRename(\''+g.id+'\')">Rename</button><span class="lc2e-seat">'+m.length+'/'+cf.seats+'</span></div>'+
+      '<div class="lc2e-note">Code '+esc(g.code||'')+' · captain '+esc(lc2First(((pl[g.cap]||{}).name)||''))+'</div>'+
+      '<div class="lc2e-mem">'+m.map(x=>'<div><span>'+esc(x.name||'')+' <em>'+who(x.id)+'</em></span>'+((pl[x.id]||{}).teen&&!(pl[x.id]||{}).teenOk?'<button class="btn-sm" onclick="lc2TbCall(\'teenOk\',{cid:\''+x.id+'\'},\'Teen OK’d\')">OK teen</button>':'')+'</div>').join('')+'</div></div>';}).join(''):'<div class="lc2e-note">No created teams yet.</div>';
+  let prev='';if(LC2_TB&&LC2_TB.chId===c.id&&LC2_TB.plan){const p=LC2_TB.plan;const av=LC2_TB.avgs||{};
+    prev='<div class="lc2e-t" style="margin-top:12px">Fair placement preview · '+p.pool+' in the pool'+(p.teams.filter(t=>!t.own).length>1?' · fair-pool teams within '+LC2.fmt(p.spread)+' steps/day of each other':'')+'</div><table class="lc2e-tb"><thead><tr><th>TEAM</th><th>PLAYERS</th><th>AVG/DAY</th><th>ADDED FROM POOL</th></tr></thead><tbody>'+
+      p.teams.map(t=>'<tr><td>'+esc(t.name)+(t.own?' <em class="lc2e-note">created</em>':'')+'</td><td>'+t.n+'</td><td>'+LC2.fmt(t.avg)+'</td><td>'+(t.add||[]).map(id=>esc(lc2First((pl[id]||{}).name||''))+' ('+(av[id]?LC2.fmt(av[id]):'no avg')+')').join(', ')+'</td></tr>').join('')+'</tbody></table>';}
+  return '<div class="lc2e-card"><div class="lc2e-t">Team building</div>'+
+    '<label class="lc2e-chk"><input type="checkbox" checked onchange="lc2SetCfg(\'teamMode\',this.checked?\'build\':\'\');lcSaveAll(true).then(()=>lcRenderEditor())"><span><b>Players create teams or join the fair pool</b></span></label>'+
+    '<div class="lc2e-row"><label>Join by<input type="date" class="lc2e-in" value="'+esc(cf.joinBy||LC2.addDays(c.startDate,2))+'" onchange="lc2SetCfg(\'joinBy\',this.value);lcSaveAll(true)"></label>'+
+      '<label>Fair pool placed at<input class="lc2e-in" style="width:150px" value="'+esc(cf.placeAt||(LC2.addDays(c.startDate,-1)+' 20:00'))+'" aria-label="Placement time YYYY-MM-DD HH:MM (Adelaide)" onchange="if(/^\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d$/.test(this.value)){lc2SetCfg(\'placeAt\',this.value);lcSaveAll(true);}else toast(\'Use YYYY-MM-DD HH:MM\',true)"></label></div>'+
+    '<div class="lc2e-note">'+own.length+' created team'+(own.length===1?'':'s')+' · '+pool.length+' in the fair pool · '+guests+' family/friend guest'+(guests===1?'':'s')+' · '+(placed?'<b>placed</b> (new pool joiners are placed straight away)':'placed automatically at the time above')+'</div>'+
+    ownRows+
+    '<div class="lc2e-row" style="margin-top:10px"><button class="btn-sm" onclick="lc2TbPreview()">Preview fair teams</button>'+
+      '<button class="btn-sm" style="background:#121317;color:#fff;border-color:#121317" onclick="lc2TbPlace()">Place now & lock teams</button></div>'+prev+
+    '<div class="lc2e-note">Step averages are private: only coaches see them here. Guests (family and friends) have free accounts and never appear in client lists.</div></div>';}
+async function lc2TbCall(action,payload,msg){const r=await lc2CoachCall(action,payload,msg);if(r&&LC2_TB)LC2_TB=null;return r;}
+function lc2TbRename(gid){const c=lcCur();const g=c&&(c.groups||[]).find(x=>x.id===gid);const n=prompt('New team name (up to 18 letters):',g?g.name:'');if(n&&n.trim().length>=2)lc2TbCall('coachRename',{team:gid,name:n.trim()},'Renamed');}
+async function lc2TbPreview(){const c=lcCur();if(!c)return;try{if(!(await lc2EnsureSaved(c)))return;const r=await lc2Api('coachTeams',{chId:c.id});LC2_TB={chId:c.id,plan:r.plan,avgs:r.avgs};lcRenderEditor();}catch(e){toast(e.message||'Could not load',true);}}
+async function lc2TbPlace(){const c=lcCur();if(!c)return;if(!confirm('Place everyone in the fair pool into teams now? Each new team gets a welcome post in its chat. Players in teams can no longer switch.'))return;
+  const r=await lc2CoachCall('coachPlace',{},null);if(r){toast('Placed '+(r.placedN||0)+' player'+(r.placedN===1?'':'s')+(r.spread?' · spread '+LC2.fmt(r.spread):''));LC2_TB=null;lcRenderEditor();}}
+/* the same placement as the server (used by the demo copy only) */
+function lc2PlanLocal(ch,avgs,only){const seats=+LC2.cfg(ch).seats||4;const pls=ch.players||{};const inT=new Set(LC2.roster(ch).map(m=>m.id));
+  let pool=Object.keys(pls).filter(id=>pls[id]&&pls[id].pool&&!inT.has(id));if(only)pool=pool.filter(id=>only.indexOf(id)>=0);
+  const kn=Object.values(avgs).filter(x=>x>0);const df=kn.length?Math.round(kn.reduce((a,b)=>a+b,0)/kn.length):7000;const av=id=>avgs[id]>0?avgs[id]:df;
+  const T=(ch.groups||[]).map((g,i)=>({id:g.id,name:g.name,own:!!g.own,ix:i,n:(g.members||[]).length,sum:(g.members||[]).reduce((s,m)=>s+av(m.id),0),add:[]}));
+  const open=t=>t.n+t.add.length<seats;const own=T.filter(t=>t.own&&t.n>0&&open(t));const rest=Math.max(0,pool.length-own.reduce((s,t)=>s+seats-t.n,0));
+  const use=[];let cap=0;T.filter(t=>!t.own).sort((a,b)=>(b.n-a.n)||(a.ix-b.ix)).forEach(t=>{if(cap>=rest||t.n>=seats)return;use.push(t);cap+=seats-t.n;});
+  const ng=[];let k=(ch.groups||[]).length;while(cap<rest){k++;const g={id:uid(),name:'Team '+k,emoji:'',own:false};ng.push(g);const t={id:g.id,name:g.name,own:false,ix:k,n:0,sum:0,add:[]};T.push(t);use.push(t);cap+=seats;}
+  const tg=own.concat(use);const asg={};pool.slice().sort((a,b)=>av(b)-av(a)).forEach(id=>{const cd=tg.filter(open);if(!cd.length)return;const mean=t=>(t.n+t.add.length)?t.sum/(t.n+t.add.length):-1;cd.sort((a,b)=>(mean(a)-mean(b))||((a.n+a.add.length)-(b.n+b.add.length)));cd[0].add.push(id);cd[0].sum+=av(id);asg[id]=cd[0].id;});
+  const after=T.filter(t=>t.n+t.add.length>0).map(t=>({id:t.id,name:t.name,own:t.own,n:t.n+t.add.length,avg:Math.round(t.sum/Math.max(1,t.n+t.add.length)),add:t.add}));
+  const pt=after.filter(t=>!t.own);return {assign:asg,newGroups:ng,teams:after,spread:pt.length>1?Math.max(...pt.map(t=>t.avg))-Math.min(...pt.map(t=>t.avg)):0,pool:pool.length};}
+function lc2DemoAvgs(){try{return JSON.parse(localStorage.getItem('s2s_lc2_demo_avg')||'{}');}catch(e){return {};}}
+function lc2DemoAvgSet(cid,v){const n=Math.round(+String(v||'').replace(/[^\d]/g,'')||0);if(!(n>0&&n<=60000))return;const m=lc2DemoAvgs();m[cid]=n;try{localStorage.setItem('s2s_lc2_demo_avg',JSON.stringify(m));}catch(e){}}
+function lc2DemoPlace(ch,only){const p=lc2PlanLocal(ch,lc2DemoAvgs(),only);p.newGroups.forEach(g=>{ch.groups.push(Object.assign({},g,{members:[]}));});
+  Object.keys(p.assign).forEach(id=>{const g=ch.groups.find(x=>x.id===p.assign[id]);ch.groups.forEach(x=>{x.members=(x.members||[]).filter(m=>m.id!==id);});g.members.push({id:id,name:(ch.players[id]||{}).name||'Player'});ch.players[id]=Object.assign({},ch.players[id],{team:g.id,pool:false,placed:true});});return p;}
+
 function lc2AddTeam(){const c=lcCur();if(!c)return;c.groups=c.groups||[];const t=LC2_TEAMS_DEFAULT[c.groups.length%LC2_TEAMS_DEFAULT.length];c.groups.push({id:uid(),name:c.groups.some(g=>g.name===t[0])?'Team '+(c.groups.length+1):t[0],emoji:t[1],members:[]});lcTouch(c);lcSaveAll(true).then(()=>lcRenderEditor());}
 function lc2CoachMove(cid,team){lc2CoachCall('coachJoin',{cid:cid,team:team},'Moved');}
 function lc2CoachLeave(cid){if(!confirm('Remove this player from the challenge? Their steps stay saved but stop counting.'))return lcRenderEditor();lc2CoachCall('coachLeave',{cid:cid},'Removed');}
@@ -24597,6 +24802,34 @@ function lc2SaveAll(){(LC2_SLIDES||[]).forEach((cv,i)=>setTimeout(()=>{try{lcDow
 
 
 function lc2CssOnce(){if($('lc2-css'))return;const st=document.createElement('style');st.id='lc2-css';st.textContent=`
+.lc2-step{display:flex;align-items:center;gap:10px}.lc2-step span{width:26px;height:26px;border-radius:50%;background:#121317;color:#fff;display:grid;place-items:center;font-weight:800;font-size:14px}.lc2-step b{font-size:17px}
+.lc2-lab{font-size:13px;font-weight:700;color:#33363C}
+.lc2-inp{width:100%;box-sizing:border-box;border:1.5px solid #D3D6DB;border-radius:12px;padding:12px 14px;font:inherit;font-size:17px;background:#fff;color:#121317;min-height:48px}
+.lc2-inp:focus{outline:2px solid #121317;outline-offset:1px}
+.lc2-avtabs{display:flex;gap:6px;flex-wrap:wrap}.lc2-avtabs button{flex:1;min-width:0;min-height:44px;border:1.5px solid #D3D6DB;background:#fff;color:#121317;border-radius:10px;font:inherit;font-weight:700;font-size:14px;cursor:pointer;padding:8px}
+.lc2-avtabs button.on{background:#121317;border-color:#121317;color:#fff}
+.lc2-note svg{width:14px;height:14px;vertical-align:-2px}
+.lc2-opt{display:flex;gap:12px;align-items:flex-start;text-align:left;width:100%;border:1.5px solid #D3D6DB;background:#fff;border-radius:14px;padding:14px;font:inherit;color:#121317;cursor:pointer;min-height:44px}
+.lc2-opt b{display:block;font-size:16px}.lc2-opt small{display:block;font-size:13px;color:#5C6068;margin-top:2px;line-height:1.35}
+.lc2-opt.on{border-color:#E8170D;box-shadow:0 0 0 1px #E8170D inset}
+.lc2-radio{width:20px;height:20px;border-radius:50%;border:2px solid #9A9FA8;flex:none;margin-top:1px;box-sizing:border-box}.lc2-opt.on .lc2-radio{border:6px solid #E8170D}
+.lc2-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.lc2-row .lc2-inp{flex:1;min-width:0}
+.lc2-codebox summary{cursor:pointer;min-height:28px;list-style:revert}
+.lc2-codehit{border:2px solid #E8170D}.lc2-k{font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#E8170D}.lc2-big{font-family:var(--disp);font-weight:900;font-size:28px;text-transform:uppercase;line-height:1.05}
+.lc2-slots{display:grid;grid-template-columns:1fr 1fr;gap:8px}.lc2-slot{display:flex;gap:8px;align-items:center;background:#F4F5F7;border-radius:12px;padding:8px;min-width:0}
+.lc2-slot .av{width:32px;height:32px;border-radius:50%;background:#121317;color:#fff;display:grid;place-items:center;font-weight:800;font-size:13px;flex:none}
+.lc2-slot.empty{background:#fff;border:1.5px dashed #C9CCD2}.lc2-slot.empty .av{background:#fff;color:#9A9FA8;border:1.5px dashed #C9CCD2}
+.lc2-slot b{display:block;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lc2-slot small{display:block;font-size:12px;color:#5C6068}.lc2-slot>span:last-child{min-width:0}
+.lc2-codeshow{display:flex;flex-direction:column;align-items:center;gap:2px;background:#F4F5F7;border-radius:12px;padding:10px}.lc2-codeshow span{font-size:12px;color:#5C6068;font-weight:700;text-transform:uppercase;letter-spacing:.08em}
+.lc2-codeshow b{font-family:var(--disp);font-size:30px;letter-spacing:.18em}.lc2-codeshow small{font-size:12.5px;color:#5C6068;word-break:break-all;text-align:center}
+.lc2-teen{display:flex;gap:10px;align-items:center;background:#FFF4E5;border-radius:12px;padding:10px;font-size:13.5px;line-height:1.35}
+.lc2-ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:15px}
+#lc2-guest{position:fixed;inset:0;z-index:100000;background:#F4F5F7;overflow:auto;padding:calc(12px + env(safe-area-inset-top,0px)) 16px calc(24px + env(safe-area-inset-bottom,0px))}
+.lc2g{max-width:480px;margin:0 auto;display:flex;flex-direction:column;gap:12px;font-family:Barlow,var(--body),system-ui,sans-serif;color:#121317}
+.lc2g-top{display:flex;align-items:center;justify-content:space-between;gap:8px}.lc2g-brand{font-family:var(--disp);font-weight:900;font-size:18px;letter-spacing:.06em;text-transform:uppercase}
+.lc2g-x{width:44px;height:44px;border-radius:50%;border:1.5px solid #D3D6DB;background:#fff;color:#121317;font-size:20px;cursor:pointer}
+.lc2g-err{background:#FDECEA;color:#9F1208;border-radius:10px;padding:10px;font-size:14px;font-weight:600}
+
 .lc2{display:flex;flex-direction:column;gap:12px;max-width:1180px;margin:0 auto;font-family:Barlow,var(--body),system-ui,sans-serif;color:#121317}
 .lc2 *{box-sizing:border-box}
 .lc2 h1,.lc2 h2{font-family:var(--disp);text-transform:uppercase;margin:0;line-height:1}
