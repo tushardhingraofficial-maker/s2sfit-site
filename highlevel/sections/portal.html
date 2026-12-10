@@ -9453,7 +9453,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05ck';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05cl';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Portal" app only ever shows the client side. Coaches keep full
@@ -11916,7 +11916,7 @@ async function caUpdApply(a,undo){
     if(undo){await DB.deleteCallLog(sn.id);try{CALLS=(CALLS||[]).filter(function(x){return x.id!==sn.id;});}catch(e){}return {};}
     const types={checkin:'Coaching check-in',retention:'Follow-up',sales:'Sales',other:'Other'};
     const me=(typeof coachAuthorName==='function'?(coachAuthorName()||''):'');const meId=(typeof STAFF!=='undefined'&&STAFF.me&&STAFF.me.id)||me;
-    const rec={id:uid(),client_id:cid,client_name:a.client||'',call_at:f.date+'T'+(f.date===todayISO()?caUpdNow():'12:00'),duration:'',medium:'phone',direction:'outbound',call_type:types[f.kind]||'Coaching check-in',handled_by:(typeof mdCoachName==='function'?mdCoachName():'')||me,logged_by:meId,answered:f.answered===false?'no':'yes',answered_custom:'',status:'neutral',purpose:'',outcome:f.outcome||'',actions:'',created_at:nowIso,updated_at:nowIso};
+    const rec={id:uid(),client_id:cid,client_name:a.client||'',call_at:callAtISO(f.date+'T'+(f.date===todayISO()?caUpdNow():'12:00')),duration:'',medium:'phone',direction:'outbound',call_type:types[f.kind]||'Coaching check-in',handled_by:(typeof mdCoachName==='function'?mdCoachName():'')||me,logged_by:meId,answered:f.answered===false?'no':'yes',answered_custom:'',status:'neutral',purpose:'',outcome:f.outcome||'',actions:'',created_at:nowIso,updated_at:nowIso};
     await DB.saveCallLog(rec);try{if(Array.isArray(CALLS))CALLS.push(rec);}catch(e){}try{mdLoad(true);}catch(e){}
     return {ref:'call:'+rec.id,snap:{id:rec.id}};
   }
@@ -18646,7 +18646,7 @@ function pgClientName(cid){try{const row=$('pg-row-'+cid);const el=row&&row.quer
 function pgGatherCtx(cid,det){pgCapture(cid);const dr=pgDraft(cid);
   const ctx={name:pgClientName(cid),status:dr.status||'',stats:PG_STATS[cid]||{},report:Object.assign({},dr.report||{}),week:($('pg-week')&&$('pg-week').value)||weekMonday(todayISO())};
   if(det){   // enrich with the inline panel's data so the summary considers calls + progress-tracking + activity
-    ctx.calls=(det.calls||[]).map(c=>({date:(c.call_at||'').slice(0,10),type:c.call_type||'Call',medium:c.medium||'phone',answered:c.answered||'yes',status:c.status||'',purpose:c.purpose||'',outcome:c.outcome||'',actions:c.actions||''}));
+    ctx.calls=(det.calls||[]).map(c=>({date:callDayOf(c.call_at),type:c.call_type||'Call',medium:c.medium||'phone',answered:c.answered||'yes',status:c.status||'',purpose:c.purpose||'',outcome:c.outcome||'',actions:c.actions||''}));
     ctx.progress=(det.metrics||[]).filter(m=>m.pts&&m.pts.length).map(m=>{const l=m.pts[m.pts.length-1],f=m.pts[0];return {id:m.id,label:m.label,unit:m.unit||'',latest:l.value,delta:(m.pts.length>1?+( l.value-f.value).toFixed(2):null),points:m.pts.length};});
     ctx.activity=pgActivityCounts(det);
   }
@@ -18715,7 +18715,7 @@ async function pgLoadDetail(cid,force){
   const today=todayISO(),from=addDaysISO(today,-13);   // 14-day window (inclusive)
   let plan=null,calls=[],logs=[],wlogs=[],jr=[],cks=[];
   try{plan=migratePlan(await DB.getPlan(cid));}catch(e){}
-  try{calls=((await DB.listCallLogs())||[]).filter(r=>r.client_id===cid&&((r.call_at||'').slice(0,10))>=from&&((r.call_at||'').slice(0,10))<=today).sort((a,b)=>((a.call_at||'')<(b.call_at||'')?1:-1));}catch(e){calls=[];}
+  try{calls=((await DB.listCallLogs())||[]).filter(r=>r.client_id===cid&&callDayOf(r.call_at)>=from&&callDayOf(r.call_at)<=today).sort((a,b)=>((a.call_at||'')<(b.call_at||'')?1:-1));}catch(e){calls=[];}
   try{[logs,wlogs,jr,cks]=await Promise.all([DB.listLogs(cid,from,today).catch(()=>[]),DB.listWorkoutLogs(cid).catch(()=>[]),DB.listJournal(cid).catch(()=>[]),DB.listCheckins(cid,from,today).catch(()=>[])]);}catch(e){}
   let metrics=[];try{metrics=pgMetricSources(plan,(PG_ALL||[]).filter(p=>p.client_id===cid));}catch(e){}
   PG_DETAIL[cid]={plan:plan,calls:calls||[],logs:logs||[],wlogs:wlogs||[],jr:jr||[],cks:cks||[],metrics:metrics,from:from,today:today};
@@ -18733,7 +18733,7 @@ function pgDetailHTML(det,cid){return '<div class="pgd">'+pgDetailCallsHTML(det)
 function pgDetailCallsHTML(det){
   const calls=det.calls||[];
   const MED={phone:'📞',meet:'🎥'},ANS={yes:'picked up',no:'missed',scheduled:'scheduled'},ST={positive:'🟢',neutral:'⚪',concern:'🔴'};
-  const rows=calls.length?calls.map(r=>{const d=(r.call_at||'').slice(0,10);const note=(r.outcome||r.purpose||r.actions||'').trim();
+  const rows=calls.length?calls.map(r=>{const d=callDayOf(r.call_at);const note=(r.outcome||r.purpose||r.actions||'').trim();
     return '<div class="pgd-call"><div class="pgd-call-top">'+(MED[r.medium||'phone']||'📞')+' <b>'+esc(r.call_type||'Call')+'</b> <span class="funit">'+esc(fmtDate(d))+'</span> <span class="pill">'+(ANS[r.answered||'yes']||esc(r.answered||''))+'</span>'+((r.status&&ST[r.status])?(' <span class="pill">'+ST[r.status]+'</span>'):'')+(r.handled_by?(' <span class="funit">· '+esc(r.handled_by)+'</span>'):'')+'</div>'+(note?('<div class="pgd-call-note">'+esc(note.length>220?note.slice(0,220)+'…':note)+'</div>'):'')+'</div>';
   }).join(''):'<div class="pgd-none">No calls in the last 14 days.</div>';
   return '<div class="pgd-sec"><div class="pgd-h">'+eicon('phone')+' Recent calls <span class="funit">· last 14 days'+(calls.length?(' · '+calls.length):'')+'</span></div>'+rows+'</div>';
@@ -18951,7 +18951,7 @@ async function pgCoachAiWrite(cid){
       mode:'coach_analysis',clientId:cid,name:a.name,status:a.status,week:a.week,weekNo:a.weekN,daysWith:a.daysWith,
       unit:a.unit,startWeight:a.startWt,latestWeight:a.latestWt,goalWeight:a.goalWt,
       thisWeek:a.cur,lastWeek:a.prev,sinceStart:v.goal,progress:a.metrics.map(m=>({label:m.label,unit:m.unit,delta:m.delta,latest:m.latest,start:m.start})),
-      calls:(a.calls||[]).map(c=>({date:(c.call_at||'').slice(0,10),type:c.call_type,status:c.status,outcome:c.outcome||c.purpose||''})),
+      calls:(a.calls||[]).map(c=>({date:callDayOf(c.call_at),type:c.call_type,status:c.status,outcome:c.outcome||c.purpose||''})),
       activity:a.activity,flags:v.flags.map(f=>f.t),suggestedActions:v.actions})});
     let d=null;try{d=await r.json();}catch(e){}
     text=(d&&(d.analysis||d.summary||d.text||(d.data&&(d.data.analysis||d.data.summary))))||'';}catch(e){}}
@@ -35651,8 +35651,8 @@ function callFiltered(){
   const fc=($('calls-fclient')||{}).value||'',ff=($('calls-ffrom')||{}).value||'',ft=($('calls-fto')||{}).value||'';
   let rows=(CALLS||[]).slice();
   if(fc)rows=rows.filter(r=>r.client_id===fc);
-  if(ff)rows=rows.filter(r=>(r.call_at||'').slice(0,10)>=ff);
-  if(ft)rows=rows.filter(r=>(r.call_at||'').slice(0,10)<=ft);
+  if(ff)rows=rows.filter(r=>callDayOf(r.call_at)>=ff);
+  if(ft)rows=rows.filter(r=>callDayOf(r.call_at)<=ft);
   return rows;
 }
 function renderCalls(){
@@ -35665,7 +35665,12 @@ function renderCalls(){
   if(!rows.length){host.innerHTML='<div class="empty">No calls logged'+(callFiltered().length!==(CALLS||[]).length?' for this filter':' yet')+'. Click “＋ Add call”.</div>';return;}
   host.innerHTML=rows.map(callCardHTML).join('');
 }
-function callFmtDT(s){if(!s)return '—';try{const d=new Date(s);if(isNaN(d))return esc(s);const p=n=>String(n).padStart(2,'0');let h=d.getHours();const ap=h<12?'am':'pm';h=h%12||12;return fmtDate(s.slice(0,10))+' · '+h+':'+p(d.getMinutes())+ap;}catch(e){return esc(s);}}
+/* call_at is a real moment (UTC ISO). Typed times are the device's local time (dl, 10 Dec 2026). */
+function callDayOf(v){if(!v)return '';const d=new Date(v);if(isNaN(d))return String(v).slice(0,10);return callIsoOf(d);}
+function callTimeOf(v){if(!v)return '';const d=new Date(v);if(isNaN(d))return '';const p=n=>String(n).padStart(2,'0');return p(d.getHours())+':'+p(d.getMinutes());}
+function callAtLocal(v){const t=callTimeOf(v);return t?callDayOf(v)+'T'+t:'';}
+function callAtISO(local){if(!local)return '';const d=new Date(local);return isNaN(d)?local:d.toISOString();}
+function callFmtDT(s){if(!s)return '—';try{const d=new Date(s);if(isNaN(d))return esc(s);const p=n=>String(n).padStart(2,'0');let h=d.getHours();const ap=h<12?'am':'pm';h=h%12||12;return fmtDate(callDayOf(s))+' · '+h+':'+p(d.getMinutes())+ap;}catch(e){return esc(s);}}
 function callCardHTML(r){
   const st=r.status||'neutral',ans=r.answered||'yes';
   const who=r.client_name?(''+eicon('person')+' '+esc(r.client_name)):'<span style="color:var(--muted)">General</span>';
@@ -35703,7 +35708,7 @@ function callCalNav(delta){
 }
 function callAgendaItem(r,big){
   const ans=r.answered||'yes';const col=ans==='no'?'var(--red)':ans==='scheduled'?'var(--gold)':'var(--good)';
-  const t=(r.call_at||'').slice(11,16);
+  const t=callTimeOf(r.call_at);
   const note=big?((r.outcome||r.purpose||r.actions||'').trim()):'';
   return '<div class="call-ag-item" style="border-left:3px solid '+col+'" onclick="callEdit(\''+r.id+'\')">'+
     '<div><b>'+esc(r.client_name||'General')+'</b>'+(t?' <span class="funit">'+t+'</span>':'')+'</div>'+
@@ -35721,14 +35726,14 @@ function callCalendarHTML(rows){
 }
 function callDayHTML(rows){
   const iso=CALL_CAL_DATE;const ttl=$('call-cal-title');if(ttl)ttl.textContent=new Date(iso+'T00:00:00').toLocaleDateString([],{weekday:'long',day:'numeric',month:'long',year:'numeric'});
-  const list=rows.filter(r=>(r.call_at||'').slice(0,10)===iso).sort((a,b)=>(a.call_at<b.call_at?-1:1));
+  const list=rows.filter(r=>callDayOf(r.call_at)===iso).sort((a,b)=>(a.call_at<b.call_at?-1:1));
   return '<div style="margin-bottom:8px"><button class="btn-sm solid" onclick="callOpenForm(\'\',\'\',\''+iso+'\')">＋ Add call on this day</button></div>'+
     (list.length?'<div class="call-agenda">'+list.map(r=>callAgendaItem(r,true)).join('')+'</div>':'<div class="empty">No calls on this day.</div>');
 }
 function callWeekHTML(rows){
   const ws=callWeekStart(CALL_CAL_DATE),days=[];for(let i=0;i<7;i++){const d=new Date(ws);d.setDate(ws.getDate()+i);days.push(callIsoOf(d));}
   const ttl=$('call-cal-title');if(ttl)ttl.textContent=new Date(days[0]+'T00:00:00').toLocaleDateString([],{day:'numeric',month:'short'})+' – '+new Date(days[6]+'T00:00:00').toLocaleDateString([],{day:'numeric',month:'short',year:'numeric'});
-  const byDay={};rows.forEach(r=>{const d=(r.call_at||'').slice(0,10);if(d)(byDay[d]=byDay[d]||[]).push(r);});
+  const byDay={};rows.forEach(r=>{const d=callDayOf(r.call_at);if(d)(byDay[d]=byDay[d]||[]).push(r);});
   const wd=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
   return '<div class="call-week">'+days.map((iso,i)=>{const list=(byDay[iso]||[]).slice().sort((a,b)=>(a.call_at<b.call_at?-1:1));
     return '<div class="call-week-col'+(iso===todayISO()?' today':'')+'"><div class="call-week-h" onclick="callOpenForm(\'\',\'\',\''+iso+'\')" title="Add a call on '+iso+'">'+wd[i]+' '+(+iso.slice(8,10))+(list.length?' <span class="pill">'+list.length+'</span>':'')+'</div>'+
@@ -35738,7 +35743,7 @@ function callMonthHTML(rows){
   const y=+CALL_CAL_MONTH.slice(0,4),m=+CALL_CAL_MONTH.slice(5,7);
   const ttl=$('call-cal-title');if(ttl)ttl.textContent=new Date(y,m-1,1).toLocaleDateString([],{month:'long',year:'numeric'});
   const startDow=(new Date(y,m-1,1).getDay()+6)%7, dim=new Date(y,m,0).getDate();
-  const byDay={};rows.forEach(r=>{const d=(r.call_at||'').slice(0,10);if(d)(byDay[d]=byDay[d]||[]).push(r);});
+  const byDay={};rows.forEach(r=>{const d=callDayOf(r.call_at);if(d)(byDay[d]=byDay[d]||[]).push(r);});
   let cells='';for(let i=0;i<startDow;i++)cells+='<div class="cal-day other"></div>';
   for(let d=1;d<=dim;d++){const iso=CALL_CAL_MONTH+'-'+String(d).padStart(2,'0');const list=(byDay[iso]||[]).slice().sort((a,b)=>(a.call_at<b.call_at?-1:1));
     cells+='<div class="cal-day'+(iso===todayISO()?' today':'')+'" onclick="callOpenForm(\'\',\'\',\''+iso+'\')">'+
@@ -37738,7 +37743,7 @@ async function teamEnsureCalls(){try{if(TEAM_CALLS_LOADED&&Array.isArray(CALLS))
 function teamCallCat(ty){ty=(ty||'').toLowerCase();if(ty.indexOf('onboard')>=0)return 'onboarding';if(ty.indexOf('revision')>=0)return 'revision';if(ty.indexOf('check-in')>=0||ty.indexOf('checkin')>=0)return 'checkin';return 'normal';}
 /* calls a coach made in a date window — matched on handled_by === their name (scheduled rows excluded) */
 function teamCallsFor(staffName,fromISO,toISO){const o={onboarding:0,revision:0,checkin:0,normal:0,total:0};const nm=(staffName||'').trim().toLowerCase();
-  (CALLS||[]).forEach(r=>{if(!r||r.answered==='scheduled')return;const d=String(r.call_at||'').slice(0,10);if(!d)return;if(fromISO&&d<fromISO)return;if(toISO&&d>toISO)return;const hb=(r.handled_by||'').trim().toLowerCase();const lb=(r.logged_by||'').trim().toLowerCase();const owner=hb||lb;if(nm){if(!owner||owner!==nm)return;}o[teamCallCat(r.call_type)]++;o.total++;});return o;}
+  (CALLS||[]).forEach(r=>{if(!r||r.answered==='scheduled')return;const d=callDayOf(r.call_at);if(!d)return;if(fromISO&&d<fromISO)return;if(toISO&&d>toISO)return;const hb=(r.handled_by||'').trim().toLowerCase();const lb=(r.logged_by||'').trim().toLowerCase();const owner=hb||lb;if(nm){if(!owner||owner!==nm)return;}o[teamCallCat(r.call_type)]++;o.total++;});return o;}
 function teamCallsForDay(staffName,dateISO){return teamCallsFor(staffName,dateISO,dateISO);}
 function teamBreakSeconds(sh){return (sh.breaks||[]).reduce((a,b)=>a+((b.end?Date.parse(b.end):Date.now())-Date.parse(b.start))/1000,0)+(sh.onBreakSince?Math.max(0,(Date.now()-Date.parse(sh.onBreakSince))/1000):0);}
 /* points for one day's debrief: self-reported output + auto call KPIs + issues + hours + tasks */
@@ -37961,7 +37966,7 @@ async function callCustomKpiDel(id){
 }
 /* ── Performance: editable KPIs + gamified call stats ── */
 function callMadeInWindow(days){const cut=Date.now()-days*86400000;let n=0;(CALLS||[]).forEach(r=>{if(r.answered==='scheduled')return;const t=new Date(r.call_at||0).getTime();if(!isNaN(t)&&t>=cut)n++;});return n;}
-function callMadeOnDay(iso){let n=0;(CALLS||[]).forEach(r=>{if(r.answered==='scheduled')return;if((r.call_at||'').slice(0,10)===iso)n++;});return n;}
+function callMadeOnDay(iso){let n=0;(CALLS||[]).forEach(r=>{if(r.answered==='scheduled')return;if(callDayOf(r.call_at)===iso)n++;});return n;}
 function callDailyStreak(target){if(target<=0)return 0;let s=0;const base=new Date(todayISO()+'T00:00:00'),p=n=>String(n).padStart(2,'0');for(let i=0;i<200;i++){const d=new Date(base);d.setDate(base.getDate()-i);const iso=d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate());if(callMadeOnDay(iso)>=target)s++;else{if(i===0)continue;break;}}return s;}
 function callXP(days){let xp=0;const cut=Date.now()-days*86400000;(CALLS||[]).forEach(r=>{if(r.answered==='scheduled')return;const t=new Date(r.call_at||0).getTime();if(isNaN(t)||t<cut)return;xp+=10;const picked=(r.answered||'yes')==='yes';if(picked)xp+=15;if(r.status==='positive')xp+=20;else if(r.status==='concern')xp+=15;else xp+=5;if(picked&&r.medium==='meet')xp+=15;if((r.actions||'').trim())xp+=10;if((r.outcome||'').trim())xp+=5;});return xp;}
 const CALL_RANKS=[[0,'Rookie','var(--muted)'],[150,'Bronze','#cd7f32'],[350,'Silver','#c7ccd6'],[600,'Gold','var(--gold,#f5c842)'],[1000,'Platinum','var(--prot)'],[1600,'Diamond','var(--red)']];
@@ -38082,7 +38087,7 @@ function callEdit(id){const r=(CALLS||[]).find(x=>x.id===id);if(!r){toast('Call 
   const f=$('call-form');if(f)f.classList.remove('hidden');
   $('cl-editid').value=r.id;
   if($('cl-client'))$('cl-client').value=r.client_id||'';
-  $('cl-at').value=(r.call_at||'').slice(0,16)||nowLocalDT();
+  $('cl-at').value=callAtLocal(r.call_at)||nowLocalDT();
   $('cl-dur').value=r.duration||'';
   if($('cl-medium'))$('cl-medium').value=r.medium||'phone';
   callFillTypes(r.medium||'phone',r.call_type||'');
@@ -38105,7 +38110,7 @@ async function callSave(){
   const existing=editId?(CALLS||[]).find(x=>x.id===editId):null;
   const _coachNm=(typeof coachAuthorName==='function'?(coachAuthorName()||''):'');
   const _by=($('cl-by').value||'').trim()||mdCoachName()||_coachNm;const _meId=(typeof STAFF!=='undefined'&&STAFF.me&&STAFF.me.id)||_coachNm;   // attribute to the logged-in coach if left blank → daily report can auto-import it
-  const rec={id:editId||uid(),client_id:cid,client_name:cName,call_at:at,duration:($('cl-dur').value||'').trim(),medium:($('cl-medium')?$('cl-medium').value:'phone'),direction:($('cl-direction')?$('cl-direction').value:'outbound'),call_type:$('cl-type').value||'',handled_by:_by,logged_by:(existing&&existing.logged_by)?existing.logged_by:_meId,answered:($('cl-answered')?$('cl-answered').value:'yes'),answered_custom:(($('cl-answered-custom')&&$('cl-answered-custom').value)||'').trim(),status:$('cl-status').value||'neutral',purpose:($('cl-purpose').value||'').trim(),outcome:($('cl-outcome').value||'').trim(),actions:($('cl-actions').value||'').trim(),created_at:existing?existing.created_at:new Date().toISOString(),updated_at:new Date().toISOString()};
+  const rec={id:editId||uid(),client_id:cid,client_name:cName,call_at:callAtISO(at),duration:($('cl-dur').value||'').trim(),medium:($('cl-medium')?$('cl-medium').value:'phone'),direction:($('cl-direction')?$('cl-direction').value:'outbound'),call_type:$('cl-type').value||'',handled_by:_by,logged_by:(existing&&existing.logged_by)?existing.logged_by:_meId,answered:($('cl-answered')?$('cl-answered').value:'yes'),answered_custom:(($('cl-answered-custom')&&$('cl-answered-custom').value)||'').trim(),status:$('cl-status').value||'neutral',purpose:($('cl-purpose').value||'').trim(),outcome:($('cl-outcome').value||'').trim(),actions:($('cl-actions').value||'').trim(),created_at:existing?existing.created_at:new Date().toISOString(),updated_at:new Date().toISOString()};
   try{await DB.saveCallLog(rec);const i=(CALLS||[]).findIndex(x=>x.id===rec.id);if(i>=0)CALLS[i]=rec;else CALLS.push(rec);toast(editId?'Call log updated':'Call logged');callCancelForm();renderCalls();try{mdLoad(true);}catch(e){}
     if(rec.answered==='no'){setTimeout(()=>callMsg(rec.id),200);}   // missed → offer the copy-paste message
     else{setTimeout(()=>callShowSummary(rec.id),200);}              // logged → show the paste-ready summary
@@ -38288,7 +38293,7 @@ function momentumPopupOpen(){
 async function momPopLive(cid){
   const el=$('mom-pop-live');if(!el)return;let lastCk='—',lastCall='—';
   try{const cks=await DB.listCheckins(cid);const s=(cks||[]).slice().sort((a,b)=>((String(a.date||a.created_at||''))<(String(b.date||b.created_at||''))?1:-1));if(s.length){const d=String(s[0].date||s[0].created_at||'').slice(0,10);if(d)lastCk=fmtDate(d);}}catch(e){}
-  try{const row=(OV_ROWS||[]).find(r=>r.id===cid);if(row&&row.lastCall&&row.lastCall.call_at)lastCall=fmtDate(String(row.lastCall.call_at).slice(0,10));}catch(e){}
+  try{const row=(OV_ROWS||[]).find(r=>r.id===cid);if(row&&row.lastCall&&row.lastCall.call_at)lastCall=fmtDate(callDayOf(row.lastCall.call_at));}catch(e){}
   if(!$('mom-pop-live'))return;
   el.innerHTML='<div class="mom-pop-row"><span class="k">Last check-in on record</span><span class="v">'+lastCk+'</span></div>'+
     '<div class="mom-pop-row"><span class="k">Last call on record</span><span class="v">'+lastCall+'</span></div>';
