@@ -9435,7 +9435,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05cg';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05ch';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Portal" app only ever shows the client side. Coaches keep full
@@ -10656,7 +10656,7 @@ function showPaused(archived){$('portal').classList.add('hidden');showAuthScreen
   if(archived){if(em)em.textContent='';if(ti)ti.textContent='Account inactive';if(ms)ms.textContent='Your account is currently inactive. Reach out to your coach to reactivate it and pick up right where you left off — your plan and progress are safe.';}
   else{if(em)em.textContent='';if(ti)ti.textContent='Account paused';if(ms)ms.textContent='Your account is currently paused. Reach out to your coach to reactivate it and pick up right where you left off — your plan and progress are safe.';}
   if(CHAT_POLL){clearInterval(CHAT_POLL);CHAT_POLL=null;}['chat-fab','chat-panel','issue-fab','tasks-dock','chat-dock','tasks-reopen','chat-reopen','coach-chat-fab'].forEach(id=>{const e=$(id);if(e)e.classList.add('hidden');});}
-function showLogin(){try{msgPopClose();}catch(e){}try{invReset();}catch(e){}SESSION=null;DB.token=null;try{coachPushStopPoll();}catch(e){}try{localStorage.removeItem('s2s_session');}catch(e){}
+function showLogin(){FREE_MODE=false;try{freeApply();freeSheetClose();}catch(e){}try{msgPopClose();}catch(e){}try{invReset();}catch(e){}SESSION=null;DB.token=null;try{coachPushStopPoll();}catch(e){}try{localStorage.removeItem('s2s_session');}catch(e){}
   if(location.hash){try{history.replaceState(null,'',location.pathname+location.search);}catch(e){}}   // client login lives at the plain URL — no #tag
   showAuthScreen('login');const p=$('login-pass');if(p)p.value='';
   if(CHAT_POLL){clearInterval(CHAT_POLL);CHAT_POLL=null;}['tasks-dock','chat-dock','tasks-reopen','chat-reopen','issue-fab','coach-chat-fab'].forEach(id=>{const e=$(id);if(e)e.classList.add('hidden');});}
@@ -13076,16 +13076,19 @@ async function enterPortal(restore){
   const sw=$('client-switch');if(sw)sw.value=SESSION.id;
   try{pushGoFromUrl();}catch(e){}   /* ca: a tapped notification opened the app with ?go=<screen> */
   PLAN=migratePlan(await DB.getPlan(SESSION.id))||migratePlan({client_id:SESSION.id,title:'Your Diet Plan',dayTypes:[],schedule:{},meals:[],target:{}});
-  if(PLAN&&(PLAN.paused||PLAN.archived)&&!ADMIN_OK){showPaused(!!PLAN.archived&&!PLAN.paused);return;}   // paused OR archived clients are blocked from the portal
+  FREE_MODE=!!(PLAN&&PLAN.archived&&!PLAN.paused&&(!ADMIN_OK||PREVIEW));   // ch: archived clients get the free version (food log + progress, Book a call to reactivate)
+  if(PLAN&&PLAN.paused&&!ADMIN_OK){showPaused(false);return;}   // paused clients are still blocked from the portal
   CLIENT_SECTIONS=Object.assign({nutrition:true,training:false,cardio:false,time:true,availability:true,goals:false,checkins:false,habits:false,mytasks:false,reports:false,rewards:false,chat:true,livechal:false,buddy:false,knowledge:false,suspension:false,sleep:false,formcheck:true},SECTION_LIVE||{},(PLAN&&PLAN.sections)||{});
+  if(FREE_MODE)CLIENT_SECTIONS=freeSections();
+  try{freeApply();}catch(e){}
   applyNavVisibility();
   selDayType=dayTypeForDate(PLAN,todayISO()).id;
   $('log-date').value=todayISO();$('gro-start').value=todayISO();
   quickRangeInit();
   renderPlan();
-  try{var _wp=(PLAN&&PLAN.milestones&&PLAN.milestones.onboardPending&&!PLAN.milestones.onboardDone);if(!ADMIN_OK&&!_wp)setTimeout(function(){try{pushMaybePrompt();}catch(e){}},1800);}catch(e){}
-  try{if(!ADMIN_OK)setTimeout(function(){try{wkoDraftRecover();}catch(e){}},5000);}catch(e){}
-  try{if(!ADMIN_OK)setTimeout(function(){try{igNudgeMaybe();}catch(e){}},3200);}catch(e){}   // one-time soft nudge to turn on reminders — NOT over the first-login wizard (it fires on onbWizClose instead)
+  try{var _wp=(PLAN&&PLAN.milestones&&PLAN.milestones.onboardPending&&!PLAN.milestones.onboardDone);if(!ADMIN_OK&&!_wp&&!FREE_MODE)setTimeout(function(){try{pushMaybePrompt();}catch(e){}},1800);}catch(e){}
+  try{if(!ADMIN_OK&&!FREE_MODE)setTimeout(function(){try{wkoDraftRecover();}catch(e){}},5000);}catch(e){}
+  try{if(!ADMIN_OK&&!FREE_MODE)setTimeout(function(){try{igNudgeMaybe();}catch(e){}},3200);}catch(e){}   // one-time soft nudge to turn on reminders — NOT over the first-login wizard (it fires on onbWizClose instead)
   // On a page refresh (auto-restore), return the client to the screen they were on; otherwise land on Home.
   var _ns=(restore&&!ADMIN_OK)?navStateGet():null;
   if(_ns&&_ns.section&&_ns.section!=='home'&&sectionLive(_ns.section)){
@@ -13099,6 +13102,7 @@ async function enterPortal(restore){
     setTimeout(_reassert,500);setTimeout(_reassert,1100);
   } else setSection('home');
   try{renderClientProgress();}catch(e){}
+  if(FREE_MODE){try{freeAfterEnter();}catch(e){}return;}   // free version: no tours, pop-ups, chat, PT, invoices or coach pushes
   try{ptClientBoot();}catch(e){}   // load the client's PT sessions → reveals the PT Sessions tab if they have any
   // Exercise library is LAZY-loaded — it's only needed in the Training section (which pre-warms it on open)
   // and the workout runner (which awaits it). Loading it on boot competed with the critical home render and
@@ -13440,6 +13444,245 @@ function tpbDemo(action,x){
     {id:13,at:new Date(Date.now()-3*864e5).toISOString(),staff_id:'k1',trigger:'coach',topic:'logging',situation:'',actions:[{t:'message',text:'Hey [client], how are things going with food this week?'}],went_well:null}]};
   if(action==='learn_now')return {};
   return {};}
+/* ═══════════ FREE VERSION (ch, 10 Dec 2026) — archived clients keep a free login ═══════════
+   Free: Home, Food log (search + photo journal; AI estimates capped at FREE_AI_CAP a day), Progress (weight,
+   measurements, photos). Locked: training, meal plan, recipes, coach chat + calls, rewards, challenges, body
+   composition, performance, health, roadmap. No offers or prices: the only call to action is "Book a call" to
+   reactivate (GHL booking calendar). Opens, food days, booking taps and the daily AI count live in
+   milestones.freeVer so the coach "Free members" panel can mark WARM members. Push crons and daily coach
+   tasks already skip archived clients (s2s-push cron + dp_client_status). Paused clients still get the lock screen. */
+let FREE_MODE=false;
+const FREE_AI_CAP=2;
+const FREE_BOOK_ID='gb7kmF0LFwqHhnW1pABp';
+const FREE_BOOK_URL='https://api.leadconnectorhq.com/widget/booking/'+FREE_BOOK_ID;
+const FREE_EMBED_JS='https://link.msgsndr.com/js/form_embed.js';
+const FREE_LOCKED_GM=['roadmap','custom','comp','perf','health'];
+const FREE_CSS='#free-home{display:flex;flex-direction:column;gap:12px;padding:4px 0 8px}'+
+  '#free-home .fh-top{display:flex;align-items:center;gap:8px}#free-home .fh-pill{font-size:11px;font-weight:800;letter-spacing:.04em;background:#EEF0F3;color:#141414;border-radius:99px;padding:4px 10px}'+
+  '#free-home .fh-gear{margin-left:auto;width:44px;height:44px;border:0;background:transparent;color:#141414;display:flex;align-items:center;justify-content:center;cursor:pointer}#free-home .fh-gear svg{width:22px;height:22px}'+
+  '#free-home .fh-hi{font-family:var(--disp);font-weight:900;font-size:30px;text-transform:uppercase;letter-spacing:.03em;line-height:1.05;margin:0}'+
+  '#free-home .fh-lead{margin:2px 0 0;font-size:14px;line-height:1.45;color:#3A404C}'+
+  '.free-cta{background:#141414;color:#fff;border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:8px}'+
+  '.free-cta .fc-t{font-family:var(--disp);font-weight:900;font-size:22px;text-transform:uppercase;letter-spacing:.03em;line-height:1.1}'+
+  '.free-cta .fc-p{margin:0;font-size:13.5px;line-height:1.45;color:#D7DAE0}'+
+  '.free-btn-red{background:#C8102E;color:#fff;border:0;border-radius:8px;padding:11px 18px;font-weight:700;font-size:14.5px;min-height:44px;cursor:pointer}'+
+  '.free-btn-ol{background:#fff;color:#141414;border:1.5px solid #141414;border-radius:8px;padding:10px 16px;font-weight:700;font-size:14px;min-height:44px;cursor:pointer}'+
+  '.free-cta .free-btn-red{align-self:flex-start}'+
+  '#free-home .fh-lab{font-family:var(--disp);font-weight:800;font-size:15px;text-transform:uppercase;letter-spacing:.05em;color:#5B6270;margin-top:2px}'+
+  '#free-home .fh-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}'+
+  '#free-home .fh-tile{background:#fff;border:1px solid #E3E6EB;border-radius:12px;padding:14px;display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;cursor:pointer;color:#141414;font:inherit;min-width:0}'+
+  '#free-home .fh-tile svg{width:22px;height:22px;color:#C8102E}#free-home .fh-tile b{font-size:15px}#free-home .fh-tile span{font-size:12.5px;color:#5B6270}'+
+  '#free-home .fh-lock{background:#fff;border:1px solid #E3E6EB;border-radius:10px;padding:10px 12px;display:flex;align-items:center;gap:8px;text-align:left;cursor:pointer;color:#141414;font:inherit;font-size:13px;line-height:1.25;min-height:48px;min-width:0}'+
+  '#free-home .fh-lock svg{width:16px;height:16px;flex:none;color:#5B6270}'+
+  '.free-strip{width:100%;background:#FFF1F2;border:0;border-radius:10px;padding:11px 12px;display:flex;align-items:center;gap:10px;text-align:left;cursor:pointer;color:#141414;font:inherit;margin:12px 0 4px}'+
+  '.free-strip span{flex:1;font-size:13px;line-height:1.4}.free-strip b{font-size:13px;color:#C8102E;white-space:nowrap}'+
+  '.free-dark{width:100%;background:#141414;border:0;border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:10px;text-align:left;cursor:pointer;color:#fff;font:inherit;margin-top:12px}'+
+  '.free-dark span{flex:1;font-size:13px;line-height:1.4}.free-dark b{background:#C8102E;border-radius:8px;padding:9px 12px;font-size:13px;white-space:nowrap}'+
+  '.free-note{font-size:12px;color:#5B6270;line-height:1.4;margin:6px 0 0}#free-tgt-note{margin:8px 0 12px}'+
+  'body.free-mode .ft-tools,body.free-mode #nutri-nav{display:none!important}'+
+  '.free-ai-left{font-size:12.5px;font-weight:700;color:#141414;background:#F4F6F9;border-radius:8px;padding:7px 10px;margin:0 0 10px}'+
+  '.pg-row.free-locked .pg-val{color:#C8102E;font-weight:700}'+
+  '#free-sheet{position:fixed;inset:0;z-index:9000;background:rgba(20,20,20,.55);display:flex;align-items:flex-end;justify-content:center}'+
+  '#free-sheet .fs-box{background:#F4F6F9;width:100%;max-width:560px;max-height:94vh;overflow-y:auto;border-radius:16px 16px 0 0;padding:0 0 calc(18px + env(safe-area-inset-bottom,0px))}'+
+  '#free-sheet .fs-head{position:sticky;top:0;background:#fff;border-bottom:1px solid #E3E6EB;padding:8px 8px 8px 16px;display:flex;align-items:center;gap:8px;z-index:1}'+
+  '#free-sheet .fs-head h2{flex:1;margin:0;font-family:var(--disp);font-weight:900;font-size:22px;text-transform:uppercase;letter-spacing:.03em}'+
+  '#free-sheet .fs-x{width:44px;height:44px;border:0;background:transparent;font-size:26px;line-height:1;cursor:pointer;color:#141414}'+
+  '#free-sheet .fs-body{padding:14px 16px;display:flex;flex-direction:column;gap:12px}'+
+  '#free-sheet .fs-p{margin:0;font-size:14px;line-height:1.5;color:#3A404C}'+
+  '#free-sheet .fs-card{background:#fff;border:1px solid #E3E6EB;border-radius:12px;padding:14px}'+
+  '#free-sheet .fs-card h3{margin:0 0 6px;font-family:var(--disp);font-weight:900;font-size:16px;text-transform:uppercase;letter-spacing:.04em}'+
+  '#free-sheet .fs-card ul{margin:0;padding-left:18px;font-size:13.5px;line-height:1.6;color:#3A404C}'+
+  '#free-sheet .fs-cal{background:#fff;border:1px solid #E3E6EB;border-radius:12px;padding:6px;min-height:200px}'+
+  '#free-sheet .fs-cal iframe{width:100%;border:none;overflow:hidden;min-height:680px;display:block}'+
+  '#free-sheet .fs-not{background:transparent;border:0;color:#5B6270;font:inherit;font-size:13.5px;padding:10px;min-height:44px;cursor:pointer}'+
+  '#free-sheet .fs-btns{display:flex;flex-direction:column;gap:8px}';
+function freeOn(){return FREE_MODE===true;}
+function freeSections(){return {nutrition:true,goals:true,training:false,cardio:false,time:false,availability:false,checkins:false,habits:false,mytasks:false,reports:false,rewards:false,chat:false,livechal:false,buddy:false,knowledge:false,suspension:false,sleep:false,formcheck:false};}
+function freeCssOnce(){if($('free-css'))return;const s=document.createElement('style');s.id='free-css';s.textContent=FREE_CSS;document.head.appendChild(s);}
+/* milestones.freeVer = {opens:[dates], food:[dates], book:[ISO times], ai:{d,n}, welcomed:ISO} */
+function freeVer(p){p=p||PLAN;if(!p)return {opens:[],food:[],book:[]};const m=(p.milestones=p.milestones||{goals:[]});
+  const f=(m.freeVer&&typeof m.freeVer==='object')?m.freeVer:(m.freeVer={});
+  ['opens','food','book'].forEach(function(k){if(!Array.isArray(f[k]))f[k]=[];});return f;}
+let FREE_SAVE_T=null;
+function freeSave(){if(PREVIEW||!SESSION||!SESSION.id)return;clearTimeout(FREE_SAVE_T);
+  FREE_SAVE_T=setTimeout(function(){try{DB.saveMilestones(SESSION.id,PLAN.milestones);}catch(e){}},700);}
+function freeAddDate(arr,d,keep){if(arr.indexOf(d)<0){arr.push(d);arr.sort();}while(arr.length>keep)arr.shift();}
+function freeMarkOpen(){if(PREVIEW)return;const f=freeVer();const n=f.opens.length;freeAddDate(f.opens,todayISO(),40);if(f.opens.length!==n)freeSave();}
+function freeMarkFood(d){if(!freeOn()||PREVIEW||!d)return;const f=freeVer();const n=f.food.length;freeAddDate(f.food,String(d).slice(0,10),60);if(f.food.length!==n)freeSave();}
+/* every food-log save or journal post on the free version records the day (search + photo both count) */
+function freeHookDB(){if(DB.__freeHooked)return;DB.__freeHooked=true;
+  ['saveLog','addJournal'].forEach(function(k){const orig=DB[k];if(typeof orig!=='function')return;
+    DB[k]=async function(x){const r=await orig.apply(this,arguments);
+      try{if(freeOn()&&x&&((x.items&&x.items.length)||x.description||x.photo||x.nutrition))freeMarkFood(x.log_date||x.date);}catch(e){}return r;};});}
+/* AI estimates: FREE_AI_CAP a day on the free version */
+function freeAiLeft(){if(!freeOn())return 99;const f=freeVer();const d=todayISO();return (f.ai&&f.ai.d===d)?Math.max(0,FREE_AI_CAP-(+f.ai.n||0)):FREE_AI_CAP;}
+function freeAiUse(){if(!freeOn())return;const f=freeVer();const d=todayISO();if(!f.ai||f.ai.d!==d)f.ai={d:d,n:0};f.ai.n=(+f.ai.n||0)+1;freeSave();try{freeAiLeftRender();}catch(e){}}
+function freeAiBlocked(){if(!freeOn()||freeAiLeft()>0)return false;
+  freeSheetOpen('ai','<p class="fs-p"><b>You have used today’s '+FREE_AI_CAP+' photo estimates.</b> Search the food instead to log this meal, or come back tomorrow for '+FREE_AI_CAP+' more.</p><p class="fs-p">With coaching you get unlimited estimates and a coach who checks your food.</p>');return true;}
+function freeAiLeftRender(){if(!freeOn())return;const cb=document.querySelector('#jr-capture .card-body');if(!cb)return;
+  let el=$('free-ai-left');if(!el){el=document.createElement('div');el.id='free-ai-left';el.className='free-ai-left';cb.insertBefore(el,cb.firstChild);}
+  const n=freeAiLeft();el.textContent=n>0?('Photo and text estimates left today: '+n+' of '+FREE_AI_CAP):('No estimates left today. Search the food to log it, or try again tomorrow.');}
+/* after the plan loads: switch the app into the free version (or back) */
+function freeApply(){
+  try{document.body.classList.toggle('free-mode',freeOn());}catch(e){}
+  const rt=document.querySelector('[data-nutri="recipes"]');if(rt)rt.classList.toggle('hidden',freeOn());
+  if(!freeOn()){const fb=$('bnav-free');if(fb)fb.classList.add('hidden');const n=$('free-tgt-note');if(n)n.remove();const a=$('free-ai-left');if(a)a.remove();return;}
+  freeCssOnce();freeHookDB();
+  if(NUTRI_SUB!=='log')NUTRI_SUB='log';
+  try{const ls=$('log-summary');if(ls&&!$('free-tgt-note')){const n=document.createElement('p');n.id='free-tgt-note';n.className='free-note';n.textContent='Your coach’s last calorie and macro targets, kept for you.';ls.parentNode.insertBefore(n,ls.nextSibling);}}catch(e){}
+  try{freeAiLeftRender();}catch(e){}
+}
+function freeAfterEnter(){
+  freeMarkOpen();
+  if(CHAT_POLL){clearInterval(CHAT_POLL);CHAT_POLL=null;}
+  ['chat-fab','chat-panel','issue-fab','tasks-dock','chat-dock','tasks-reopen','chat-reopen','coach-chat-fab'].forEach(function(id){const e=$(id);if(e)e.classList.add('hidden');});
+  const f=freeVer();if(!f.welcomed&&!PREVIEW)setTimeout(function(){try{freeWelcome();}catch(e){}},700);
+}
+/* bottom bar on the free version: Home · Food log · Progress · Reactivate (no More sheet) */
+function freeNavBuild(nav,moreBtn,realBtn){
+  [['home','Home'],['nutrition','Food log'],['goals','Progress']].forEach(function(x){const b=realBtn(x[0]);if(!b)return;
+    const l=b.querySelector('.bnav-lbl');if(l)l.textContent=x[1];b.dataset.go=x[0];b.onclick=function(){navGo(x[0]);};b.classList.remove('hidden');nav.insertBefore(b,moreBtn);});
+  let fb=$('bnav-free');
+  if(!fb){fb=document.createElement('button');fb.type='button';fb.id='bnav-free';fb.className='bnav-btn';fb.onclick=function(){freeBook('nav');};
+    fb.innerHTML='<span class="bnav-ic">'+svgIcon('phone')+'</span><span class="bnav-lbl">Reactivate</span>';}
+  fb.classList.remove('hidden');nav.insertBefore(fb,moreBtn);
+  moreBtn.style.display='none';
+}
+/* Home on the free version */
+function freeHomeHTML(){
+  const first=((SESSION&&(SESSION.name||''))||'').trim().split(/\s+/)[0]||'there';
+  const lock=svgIcon('lock');
+  const lk=function(t){return '<button type="button" class="fh-lock" onclick="freeLocked(\''+t.replace(/'/g,"\\'")+'\')">'+lock+'<span>'+esc(t)+'</span></button>';};
+  const ws=(typeof weightSorted==='function')?weightSorted():[];const lw=ws.length?ws[ws.length-1]:null;
+  let wSub='Log your weight';
+  if(lw){const ago=Math.round((new Date(todayISO()+'T00:00:00')-new Date(String(lw.date).slice(0,10)+'T00:00:00'))/86400000);
+    wSub=round(+lw.value,1)+' '+(lw.unit||'kg')+' · '+(ago<=0?'today':ago===1?'yesterday':ago+' days ago');}
+  return '<div id="free-home">'+
+    '<div class="fh-top"><span class="fh-pill">FREE VERSION</span><button type="button" class="fh-gear" aria-label="Settings" onclick="setSection(\'settings\')">'+svgIcon('settings')+'</button></div>'+
+    '<div><h1 class="fh-hi">Hi '+esc(first)+'</h1><p class="fh-lead">Your coaching has ended. Keep logging food and progress for free. It is all saved.</p></div>'+
+    '<section class="free-cta"><div class="fc-t">Reactivate your membership</div><p class="fc-p">Book a quick call with the team. Your plan and history are waiting for you.</p>'+
+      '<button type="button" class="free-btn-red" onclick="freeBook(\'home\')">Book a call</button></section>'+
+    '<div class="fh-lab">Free for you</div>'+
+    '<div class="fh-grid">'+
+      '<button type="button" class="fh-tile" onclick="navGo(\'nutrition\')">'+svgIcon('nutrition')+'<b>Food log</b><span id="fh-food-sub">Log today’s food</span></button>'+
+      '<button type="button" class="fh-tile" onclick="navGo(\'goals\')">'+svgIcon('trend')+'<b>Progress</b><span>'+esc(wSub)+'</span></button>'+
+    '</div>'+
+    '<div class="fh-lab">With coaching</div>'+
+    '<div class="fh-grid">'+lk('Training program')+lk('Meal plan and recipes')+lk('Chat and calls with your coach')+lk('Rewards and challenges')+'</div>'+
+  '</div>';
+}
+async function freeHomeFill(){
+  try{const t=todayISO();const dt=dayTypeForDate(PLAN,t);const tc=dt?calOf(dt.target||{}):0;
+    let cal=0;try{const lg=await DB.getLog(SESSION.id,t);cal=sumItems((lg&&lg.items)||[]).cal||0;}catch(e){}
+    try{if(typeof DAY_JOURNAL!=='undefined'&&($('log-date')||{}).value===t)cal+=(dayJournalTot().cal||0);}catch(e){}
+    const el=$('fh-food-sub');if(!el)return;
+    if(tc>0)el.textContent='Today: '+Math.round(cal).toLocaleString()+' of '+Math.round(tc).toLocaleString()+' kcal';
+    else if(cal>0)el.textContent='Today: '+Math.round(cal).toLocaleString()+' kcal';
+  }catch(e){}
+}
+/* the reactivation sheet (booking calendar) — also used for locked features and the AI cap */
+function freeSheetClose(){const s=$('free-sheet');if(s)s.remove();try{document.body.style.overflow='';}catch(e){}}
+function freeSheetOpen(kind,lead){
+  freeCssOnce();freeSheetClose();
+  const s=document.createElement('div');s.id='free-sheet';s.setAttribute('role','dialog');s.setAttribute('aria-modal','true');s.setAttribute('aria-label','Reactivate your membership');
+  s.onclick=function(e){if(e.target===s)freeSheetClose();};
+  const showCal=(kind==='book');
+  s.innerHTML='<div class="fs-box"><div class="fs-head"><h2>Reactivate your membership</h2><button type="button" class="fs-x" aria-label="Close" onclick="freeSheetClose()">×</button></div>'+
+    '<div class="fs-body">'+(lead||'')+
+      '<p class="fs-p">Your plan, your history and everything you logged since are saved. Your coach picks up right where you left off.</p>'+
+      '<section class="free-cta"><div class="fc-t">Book a reactivation call</div><p class="fc-p">A short call with the team. We look at where you are now, agree your next goal and switch your coaching back on.</p></section>'+
+      '<div class="fs-card"><h3>What you get back</h3><ul><li>Your coach, with calls and chat</li><li>A training program built for you</li><li>A meal plan and recipes for your targets</li><li>Weekly progress reviews, rewards and challenges</li></ul></div>'+
+      '<div class="fs-card" id="fs-since" hidden></div>'+
+      (showCal?'<div class="fs-cal" id="fs-cal"></div>':'<div class="fs-btns"><button type="button" class="free-btn-red" onclick="freeBook(\''+kind+'\')">Book a call to reactivate</button></div>')+
+      '<button type="button" class="fs-not" onclick="freeSheetClose()">Not now</button>'+
+    '</div></div>';
+  document.body.appendChild(s);try{document.body.style.overflow='hidden';}catch(e){}
+  if(showCal){const cal=$('fs-cal');if(cal){const f=document.createElement('iframe');f.src=FREE_BOOK_URL;f.setAttribute('allow','payment');f.setAttribute('scrolling','no');f.id=FREE_BOOK_ID+'_'+Date.now();f.title='Book a call';cal.appendChild(f);}
+    if(!document.querySelector('script[data-free-embed]')){const sc=document.createElement('script');sc.src=FREE_EMBED_JS;sc.type='text/javascript';sc.setAttribute('data-free-embed','1');document.body.appendChild(sc);}}
+  freeSinceFill();
+}
+async function freeSinceFill(){
+  try{const at=String((PLAN&&PLAN.archived_at)||'').slice(0,10);if(!at)return;
+    const f=freeVer();const food=f.food.filter(function(d){return d>=at;}).length;
+    const wi=((typeof weightSorted==='function')?weightSorted():[]).filter(function(e){return String(e.date||'').slice(0,10)>=at;}).length;
+    if(!food&&!wi)return;const el=$('fs-since');if(!el)return;
+    const parts=[];if(food)parts.push('<b>'+food+' day'+(food===1?'':'s')+'</b> of food');if(wi)parts.push('<b>'+wi+'</b> weigh-in'+(wi===1?'':'s'));
+    el.innerHTML='<div class="free-note" style="margin:0 0 4px">Since coaching ended you logged</div><div style="font-size:14px">'+parts.join(' · ')+'</div>';el.hidden=false;
+  }catch(e){}
+}
+function freeBook(src){
+  try{if(!PREVIEW&&SESSION&&SESSION.id){const f=freeVer();f.book.push(new Date().toISOString());while(f.book.length>20)f.book.shift();freeSave();
+    DB.addAudit({client_id:SESSION.id,actor:'client',action:'Free version: opened booking',detail:String(src||'')});}}catch(e){}
+  freeSheetOpen('book','');
+}
+function freeLocked(name){freeSheetOpen('locked','<p class="fs-p"><b>'+esc(name)+'</b> comes back when you reactivate your membership.</p>');}
+/* one-time welcome on the first free open (the in-app message) */
+function freeWelcome(){
+  freeCssOnce();if($('free-sheet'))return;
+  const s=document.createElement('div');s.id='free-sheet';s.setAttribute('role','dialog');s.setAttribute('aria-modal','true');s.setAttribute('aria-label','Your free S2S Fit account');
+  s.innerHTML='<div class="fs-box"><div class="fs-head"><h2>Your free S2S Fit account</h2><button type="button" class="fs-x" aria-label="Close" onclick="freeWelcomeDone()">×</button></div>'+
+    '<div class="fs-body"><p class="fs-p">Your coaching has ended, but your account stays open for free.</p>'+
+    '<div class="fs-card"><h3>You can still</h3><ul><li>Log your food (search or snap a photo)</li><li>Track your weight, measurements and photos</li><li>See everything you logged with us</li></ul></div>'+
+    '<p class="fs-p">When you are ready to come back, book a call and we will switch your coaching back on.</p>'+
+    '<div class="fs-btns"><button type="button" class="free-btn-red" onclick="freeWelcomeDone()">Start logging</button><button type="button" class="free-btn-ol" onclick="freeWelcomeDone();freeBook(\'welcome\')">Book a call</button></div></div></div>';
+  document.body.appendChild(s);
+}
+function freeWelcomeDone(){freeSheetClose();try{if(PREVIEW)return;const f=freeVer();if(!f.welcomed){f.welcomed=new Date().toISOString();freeSave();}}catch(e){}}
+/* Food log: no plan rows on the free version; a "Book a call" strip under the meals */
+function freeFtExtrasHTML(){return '<button type="button" class="free-strip" onclick="freeBook(\'food\')"><span>Want meals planned for you? Reactivate and your coach builds them.</span><b>Book a call</b></button>';}
+/* Progress overview: locked rows + the nudge card */
+function freeProgressNudge(){
+  const ws=(typeof weightSorted==='function')?weightSorted():[];let msg='A coach can help you keep your progress moving.';
+  try{const cut=addDaysISO(todayISO(),-28);const rec=ws.filter(function(e){return String(e.date||'').slice(0,10)>=cut;});
+    if(rec.length>=2&&Math.abs(+rec[rec.length-1].value-+rec[0].value)<0.5)msg='Your weight has been flat for 4 weeks. A coach can get it moving again.';}catch(e){}
+  return '<button type="button" class="free-dark" onclick="freeBook(\'progress\')"><span>'+esc(msg)+'</span><b>Book a call</b></button>';
+}
+/* ── coach side: Free members (archived clients) stats for one OV_ROWS row ── */
+function freeRowStats(plan,logs,archivedAt){
+  const today=todayISO(),since=addDaysISO(today,-6);const f=freeVer(plan);
+  const food=new Set();(logs||[]).forEach(function(l){if((l.items||[]).length&&(l.log_date||'')>=since)food.add(l.log_date);});
+  f.food.forEach(function(d){if(d>=since)food.add(d);});
+  const ws=weightSorted(plan);const weigh7=ws.filter(function(e){return String(e.date||'').slice(0,10)>=since;}).length;
+  const at=String(archivedAt||'').slice(0,10);let wDelta=null,wNow=null;
+  if(ws.length){wNow=+ws[ws.length-1].value;const before=at?ws.filter(function(e){return String(e.date||'').slice(0,10)<=at;}):[];
+    const ref=before.length?+before[before.length-1].value:null;if(ref!=null&&!isNaN(ref)&&!isNaN(wNow))wDelta=round(wNow-ref,1);}
+  const opens7=f.opens.filter(function(d){return d>=since;}).length;const lastOpen=f.opens.length?f.opens[f.opens.length-1]:'';
+  const book7=f.book.filter(function(t){return String(t).slice(0,10)>=since;}).length;const lastBook=f.book.length?f.book[f.book.length-1]:'';
+  const warm=food.size>=3||book7>0;const active=!warm&&(opens7>0||food.size>0||weigh7>0);
+  return {food7:food.size,weigh7:weigh7,opens7:opens7,lastOpen:lastOpen,book7:book7,lastBook:lastBook,wNow:wNow,wDelta:wDelta,signal:warm?'warm':active?'active':'quiet'};
+}
+/* owner notification: a free member turned WARM (once a week per client, dismissable) */
+function freeNotifItem(r){
+  if(!r||!r.archived||!r.free||r.free.signal!=='warm')return null;
+  const fr=r.free;const wk=weekMonday(todayISO());
+  const why=fr.book7?('tapped Book a call'+(fr.book7>1?' '+fr.book7+' times':'')+' this week'):('logged food on '+fr.food7+' days this week');
+  return {type:'retain',key:'free:'+r.id+':'+wk,cid:r.id,name:r.name,at:fr.lastBook||fr.lastOpen||'',
+    title:esc(r.name)+' is warm on the free version',
+    body:esc(r.name)+' '+esc(why)+'. A good time to reach out about coming back.',
+    actions:'<button class="btn-sm solid" onclick="editClient(\''+r.id+'\')">Open profile</button>'};
+}
+function freeSignalPill(s){return s==='warm'?'<span class="pill" style="background:#C8102E;color:#fff;border:none;font-weight:800">WARM</span>':s==='active'?'<span class="pill">ACTIVE</span>':'<span class="funit">Quiet</span>';}
+function freeMembersPanelHTML(archived,open){
+  const n=archived.length;const st=archived.map(function(r){return r.free||{};});
+  const opened=st.filter(function(f){return f.opens7>0;}).length,warm=st.filter(function(f){return f.signal==='warm';}).length,booked=st.filter(function(f){return f.book7>0;}).length;
+  const rank={warm:0,active:1,quiet:2};
+  const rows=archived.slice().sort(function(a,b){const d=(rank[(a.free||{}).signal]||2)-(rank[(b.free||{}).signal]||2);return d!==0?d:String(b.archivedAt||'').localeCompare(String(a.archivedAt||''));});
+  const stat=function(l,v,hi){return '<div style="background:var(--card);border:'+(hi?'2px solid #141414':'1px solid var(--border)')+';border-radius:12px;padding:10px 12px;min-width:120px;flex:1"><div class="funit">'+l+'</div><b style="font-size:22px'+(hi?';color:#C8102E':'')+'">'+v+'</b></div>';};
+  const tr=function(r){const f=r.free||{};
+    const acts=[];if(f.food7)acts.push('Food '+f.food7+' day'+(f.food7===1?'':'s'));if(f.weigh7)acts.push(f.weigh7+' weigh-in'+(f.weigh7===1?'':'s'));
+    const last7=acts.length?acts.join(' · '):(f.opens7?'Opened the app':'<span class="funit">Not opened</span>');
+    const wd=(f.wDelta==null)?(f.wNow!=null?'<span class="funit">'+esc(String(round(f.wNow,1)))+' kg</span>':'<span class="funit">—</span>'):(Math.abs(f.wDelta)<0.3?'flat':(f.wDelta>0?'+':'−')+Math.abs(f.wDelta)+' kg');
+    const note=f.book7?('<div class="funit">tapped Book a call'+(f.book7>1?' '+f.book7+'×':'')+'</div>'):'';
+    return '<tr><td style="text-align:left"><span class="fname clickname" style="cursor:pointer" title="Open this client" onclick="editClient(\''+r.id+'\')">'+esc(r.name)+'</span><div class="funit">was '+(r.membership==='momentum'?'Momentum':'Premium')+'</div></td>'+
+      '<td style="text-align:left">'+(r.archivedAt?esc(fmtDate(String(r.archivedAt).slice(0,10))):'<span class="funit">—</span>')+'</td>'+
+      '<td style="text-align:left">'+last7+'</td><td style="text-align:left">'+wd+'</td><td style="text-align:left">'+freeSignalPill(f.signal)+note+'</td>'+
+      '<td style="text-align:left;white-space:nowrap"><button class="btn-sm solid" onclick="editClient(\''+r.id+'\')">Open</button> <button class="btn-sm" onclick="toggleArchive(\''+r.id+'\',false)" title="Switch this client back to full coaching">Reactivate</button></td></tr>';};
+  return '<details class="paused-panel"'+(open?' open':'')+' ontoggle="OV_ARCH_OPEN=this.open"><summary>'+eicon('box')+' Free members ('+n+') · archived clients on the free version'+(warm?' · <b style="color:#C8102E">'+warm+' warm</b>':'')+'</summary>'+
+    '<p class="small" style="margin:8px 0 10px;color:var(--muted);line-height:1.5">Archived clients keep a free login for food logging and progress. They create no coach tasks or reminders. Anyone logging food 3+ days in a week or tapping <b>Book a call</b> is <b>WARM</b>, your best list for bringing people back.</p>'+
+    '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px">'+stat('Free members',n)+stat('Opened the app this week',opened)+stat('Warm',warm,true)+stat('Tapped Book a call this week',booked)+'</div>'+
+    '<div class="tbl-scroll ov-scroll"><table class="itbl ov-table"><thead><tr><th style="text-align:left">Client</th><th style="text-align:left">Archived</th><th style="text-align:left">Last 7 days</th><th style="text-align:left">Weight since</th><th style="text-align:left">Signal</th><th style="text-align:left">Actions</th></tr></thead><tbody>'+
+    rows.map(tr).join('')+'</tbody></table></div></details>';
+}
 /* ═══════════ OWNER: Payment reminders log — who saw which invoice pop-up, what they tapped, problems ═══════════ */
 const PB_IC='<svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M6.5 15h4"/></svg>';
 let PB={rows:null,tab:'all',days:30,err:'',meta:null,open:null};
@@ -14717,7 +14960,8 @@ let CLIENT_SECTIONS=null;   // per-client effective visibility (global default +
 const SECTION_TITLES={nutrition:'Nutrition',training:'Training',cardio:'Cardio',time:'Time Management',availability:'Availability',goals:'Progress Tracking',checkins:'Weekly Check-ins',mytasks:'Tasks',reports:'Reports & Documents',rewards:'Rewards & S2S Points',chat:'Chat',livechal:'Live Challenge',knowledge:'Knowledge',suspension:'Membership Suspension',membership:'Manage membership',formcheck:'Form Check',pt:'Personal Training'};
 /* the single list of toggleable sections — used by BOTH the dashboard (global) and the client profile (per-client) so they always match */
 const SECTIONS_TOGGLE=[['nutrition','Nutrition'],['training','Training'],['formcheck','Form Check '+eicon('camera')+''],['cardio','Cardio '+eicon('run')+''],['availability','Availability'],['goals','Progress Tracking '+eicon('trend')+''],['checkins','Weekly Check-ins'],['mytasks','Tasks'],['reports','Reports & Documents'],['rewards','Rewards & S2S Points'],['livechal','Live Challenge '+eicon('fire')+''],['knowledge','Knowledge '+eicon('bulb')+''],['chat','Inbox / Chat'],['suspension','Membership Suspension '+eicon('pause')+'']];
-function sectionLive(sec){if(sec==='time'||sec==='buddy'||sec==='habits'||sec==='sleep')return false;   // buddy, habits + sleep removed (bn); their saved data is kept
+function sectionLive(sec){if(sec==='time'||sec==='buddy'||sec==='habits'||sec==='sleep')return false;
+  if(FREE_MODE&&!(ADMIN_OK&&!PREVIEW))return sec==='home'||sec==='nutrition'||sec==='goals'||sec==='settings';   // ch: free version — wins over tours and per-client flags   // buddy, habits + sleep removed (bn); their saved data is kept
   if(sec==='reports')return !!(ADMIN_OK&&!PREVIEW);   // client Documents panel retired (ap): coaches still keep documents in the client editor
   if(sec==='membership')return true;   // reached only from Settings (not in nav)   // Time Management / Priority Planner retired — never live, even for a client with a stale time:true plan flag
   if(TOUR_FORCE_LIVE)return true;if(ADMIN_OK&&!PREVIEW)return true;const s=CLIENT_SECTIONS||SECTION_LIVE;
@@ -14836,6 +15080,8 @@ function renderBottomNav(){
   const realBtn=k=>document.querySelector('#bottom-nav > .bnav-btn[data-sec="'+k+'"]');
   // hide every static section button up front; we re-place only the ones we use on the bar
   NAV_ORDER.forEach(k=>{const b=realBtn(k);if(b)b.classList.add('hidden');});
+  if(freeOn()){freeNavBuild(nav,moreBtn,realBtn);moreSec.innerHTML='';syncNavActive();return;}   // ch: free version bar
+  {const _fb=$('bnav-free');if(_fb)_fb.classList.add('hidden');moreBtn.style.display='';}
   // BAR: the 5 group leads whose group has at least one live section
   NAV_BAR.forEach(leadKey=>{
     const g=NAV_GROUPS.find(x=>x.lead===leadKey);if(!g)return;
@@ -15468,6 +15714,7 @@ function dashLogFood(){
 }
 async function renderDashboard(){
   const host=$('dash-host');if(!host)return;
+  if(freeOn()){host.innerHTML=freeHomeHTML();freeHomeFill();return;}   // ch: free version home
   const today=todayISO();const wkStart=wdMonday(today),wkEnd=addDaysISO(wkStart,6);
   const inWeek=d=>d>=wkStart&&d<=wkEnd;
   const first=((SESSION&&(SESSION.name||''))||'').trim().split(/\s+/)[0]||'there';
@@ -15625,6 +15872,7 @@ function setSection(sec){try{tutPauseAll();}catch(e){}
 const NUTRI_TOOL_MODE={findfood:'single',breakdown:'recipe',cookyield:'yield'};
 function setNutri(sub){
   if(sub==='journal')sub='log';   // Food Journal is merged into Food Log
+  if(freeOn())sub='log';   // free version: Food log only (no plan, recipes or plan tools)
   NUTRI_SUB=sub;curView=sub;
   try{navStateSave();}catch(e){}
   const _tab=(sub==='recipes')?'recipes':'log';   // the plan tools (full plan, swap, prep, food tools) belong to Food tracking
@@ -15638,7 +15886,7 @@ function setNutri(sub){
   showViewOnly(sub);
   if(sub==='swap'){try{seedSwap();}catch(e){}}
   if(sub==='prep'){try{renderMealPrep();}catch(e){}try{renderMealPrepGen();}catch(e){}}
-  if(sub==='log'){try{shellEnter('view-log','nutri-log');}catch(e){}loadDayLog();renderTrend();try{renderFtExtras();}catch(e){}}   // instant-render: paint last food-log snapshot on first visit, data fills in behind it
+  if(sub==='log'){try{shellEnter('view-log','nutri-log');}catch(e){}loadDayLog();renderTrend();try{renderFtExtras();}catch(e){}try{freeAiLeftRender();}catch(e){}}   // instant-render: paint last food-log snapshot on first visit, data fills in behind it
   if(sub==='plan'){try{dpLoadToday();}catch(e){}}   // refresh the Today ring from the latest food log
   if(sub==='recipes'){try{renderRecipes();}catch(e){}}
   window.scrollTo(0,0);
@@ -23971,6 +24219,7 @@ function analyzerIngredients(desc){
 }
 async function cheatAnalyzeApi(payload){
   payload=payload||{};
+  if(freeOn()&&freeAiLeft()<=0)throw new Error('Daily estimate limit reached');   // free version: FREE_AI_CAP estimates a day
   try{if((typeof INGREDIENTS==='undefined'||!INGREDIENTS||!INGREDIENTS.length)&&typeof loadIngredients==='function')await loadIngredients();}catch(e){}   // make sure the food DB is loaded (challenge section may open it cold)
   if(payload.ingredients===undefined){try{var ing=analyzerIngredients(payload.description||'');if(ing.length)payload=Object.assign({},payload,{ingredients:ing});}catch(e){}}
   if(payload.diet===undefined){try{payload=Object.assign({},payload,{diet:(typeof clientDiet==='function'?clientDiet():'')});}catch(e){}}   // so the AI tip/suggestions respect veg/vegan/etc.
@@ -23979,6 +24228,7 @@ async function cheatAnalyzeApi(payload){
   const res=await fetch(CHEAT_ANALYZE_URL,{method:'POST',headers,body:JSON.stringify(Object.assign({token:DB.token},payload||{}))});
   let j={};try{j=await res.json();}catch(e){}
   if(!res.ok||j.error)throw new Error(j.error||('Request failed ('+res.status+')'));
+  try{freeAiUse();}catch(_){}
   return j.data;
 }
 /* write the signed-in client's own cheat entry to the shared store (coach writes directly; demo/cloud stay local) */
@@ -25693,7 +25943,7 @@ function renderDayLog(){
   (DAY_MEALS||[]).forEach((m,mi)=>{const name=m.name||'Meal';
     const rows=items.map((it,idx)=>({it,idx})).filter(x=>(x.it.meal||'')===name);
     const jrs=(DAY_JOURNAL||[]).filter(function(e){return (e.meal||'')===name;});
-    html+=renderLogMeal('m'+mi,name,m.time,sumItems(m.items),rows,jrs,mi,m);});
+    html+=freeOn()?renderLogMeal('m'+mi,name,m.time,null,rows,jrs,mi,Object.assign({},m,{items:[],flex:false})):renderLogMeal('m'+mi,name,m.time,sumItems(m.items),rows,jrs,mi,m);});   // free version: meal slots without the plan foods
   const extra=items.map((it,idx)=>({it,idx})).filter(x=>!mealNames.includes(x.it.meal||''));
   const extraJ=(DAY_JOURNAL||[]).filter(function(e){return !mealNames.includes(e.meal||'');});
   html+=renderLogMeal('extra','Extra / unplanned','',null,extra,extraJ);
@@ -25980,8 +26230,8 @@ function renderFtExtras(){
   var B=[['pdf','arrowdown','Diet plan PDF'],['supps','flask','Supplements'],['wm','calendar','Weekly meal variations'],['prep','fork','Meal prep']];
   var L=[['saved','save','Saved meals'],['clear','trash','Clear day']];
   var btn=function(b){return '<button type="button" class="ftx-btn" id="ftx-b-'+b[0]+'" onclick="ftxOpen(\''+b[0]+'\',this)"><span class="ftx-ic">'+(eicon(b[1])||'')+'</span><b>'+b[2]+'</b></button>';};
-  host.innerHTML='<div class="ftx">'+((PLAN.dayTypes||[]).length?'<div class="ftx-h">Your plan</div><div class="ftx-grid">'+B.map(btn).join('')+'</div>':'')+
-    '<div class="ftx-h">Log tools</div><div class="ftx-grid">'+L.map(btn).join('')+'</div></div>';
+  host.innerHTML='<div class="ftx">'+((PLAN.dayTypes||[]).length&&!freeOn()?'<div class="ftx-h">Your plan</div><div class="ftx-grid">'+B.map(btn).join('')+'</div>':'')+
+    '<div class="ftx-h">Log tools</div><div class="ftx-grid">'+L.map(btn).join('')+'</div></div>'+(freeOn()?freeFtExtrasHTML():'');
 }
 function ftxSuppsHTML(list){
   return '<ul class="supp-list">'+list.map(function(s){
@@ -26054,7 +26304,7 @@ async function ftxPdf(btn){
   if(btn)btn.classList.remove('busy');
 }
 /* Plan tools: everything that used to live on the Diet Plan tab or under the meals */
-function planToolsOpen(){planToolsClose();
+function planToolsOpen(){if(freeOn())return;planToolsClose();
   const T=[['plan','clipboard','My full diet plan','Every day type, meal times and your coach’s notes'],
     ['swap','repeat','Swap a food','Find a like-for-like replacement'],
     ['prep','fork','Meal prep and grocery list','Batch-cook plan and shopping list'],
@@ -26554,6 +26804,7 @@ function jrBudgetCtx(){try{
   return {dailyBudget:Math.round(daily),remaining:Math.max(0,Math.round(daily-logged))};
 }catch(e){return {};}}
 async function jrAnalyse(){
+  if(DB.mode==='api'&&freeAiBlocked())return;
   const desc=($('jr-desc').value||'').trim();const img=JR_PHOTOS[0]||'';
   if(!desc&&!img){toast('Add a description of the meal first',true);try{const d=$('jr-desc');if(d)d.focus();}catch(e){}return;}
   JR_NUTRI_BUSY=true;JR_NUTRI_SKIPPED=false;jrRenderNutri();
@@ -26821,6 +27072,7 @@ async function foodPlanOpen(ctx){
   p.style.display='';p.scrollIntoView({behavior:'smooth',block:'start'});setTimeout(function(){try{$(ids.desc).focus();}catch(e){}},300);}
 function foodPlanClose(){var p=$(fpIds().panel);if(p)p.style.display='none';FOOD_PLAN=null;}
 async function foodPlanRun(){
+  if(DB.mode==='api'&&freeAiBlocked())return;
   var ids=fpIds();var desc=($(ids.desc)&&$(ids.desc).value||'').trim();if(!desc){toast('Describe the meal you\'re thinking about',true);return;}
   FOOD_PLAN={busy:true,res:null,text:desc};foodPlanRender();
   var res=null;
@@ -26964,6 +27216,7 @@ async function renderJournal(){
 }
 let JR_RETRY_AT={},JR_RETRY_BUSY=false;
 async function jrRetryEst(id,quiet){
+  if(freeOn()&&freeAiLeft()<=0){if(!quiet)freeAiBlocked();return false;}
   if(DB.mode!=='api'){if(!quiet)toast('The meal estimator is not available here.',true);return false;}
   if(JR_RETRY_BUSY){if(!quiet)toast('Already working it out…');return false;}
   const e=(DAY_JOURNAL||[]).find(function(x){return x&&x.id===id;});if(!e||!(e.nutrition&&e.nutrition.pending))return false;
@@ -31656,7 +31909,8 @@ function gmRenderBar(which){
   try{gmSyncHeight();}catch(e){}
 }
 function gmBranch(which){
-  if(['overview','roadmap','custom','weight','comp','photos','perf','meas','health'].indexOf(which)<0)which='overview';   // retired tabs (assessment, 7-Levels Climb) fall back to Overview
+  if(['overview','roadmap','custom','weight','comp','photos','perf','meas','health'].indexOf(which)<0)which='overview';
+  if(freeOn()&&FREE_LOCKED_GM.indexOf(which)>=0)which='overview';   // free version: locked panels   // retired tabs (assessment, 7-Levels Climb) fall back to Overview
   GM_BRANCH=which;
   try{navStateSave();}catch(e){}
   try{gmRenderBar(which);}catch(e){}
@@ -31710,8 +31964,9 @@ function renderProgressList(host,mcB){
   let hBP='';for(let i=hlogs.length-1;i>=0;i--){const v=hlogs[i].v||{};if(v.bp_sys!=null&&v.bp_dia!=null){hBP=v.bp_sys+'/'+v.bp_dia;break;}}
   if(!hBP&&hlogs.length)hBP=hlogs.length+' readings';
   const arr=function(d,u){return d==null?'':(d<0?'▼ '+Math.abs(d):d>0?'▲ '+d:'– 0')+(u?' '+u:'');};
-  const hasRm=(typeof rmHas==='function')&&rmHas();
+  const hasRm=!freeOn()&&(typeof rmHas==='function')&&rmHas();
   const row=function(br,ic,nm,val,sub,scls,valId){
+    if(freeOn()&&FREE_LOCKED_GM.indexOf(br)>=0)return '<button class="pg-row free-locked" onclick="freeLocked(\''+esc(nm)+'\')"><span class="pg-ic">'+svgIcon('lock')+'</span><span class="pg-nm">'+esc(nm)+'</span><span class="pg-val">Unlock</span><span class="pg-go">›</span></button>';
     return '<button class="pg-row" onclick="gmBranch(\''+br+'\')"><span class="pg-ic">'+svgIcon(ic)+'</span><span class="pg-nm">'+esc(nm)+'</span>'+
       '<span class="pg-val"'+(valId?' id="'+valId+'"':'')+'>'+(val?esc(val):'<span class="pg-add">Add</span>')+(sub?'<span class="pg-sub '+(scls||'')+'">'+esc(sub)+'</span>':'')+'</span><span class="pg-go">›</span></button>';
   };
@@ -31725,6 +31980,7 @@ function renderProgressList(host,mcB){
     row('meas','goal','Measurements',measVal)+
     row('health','health','Health',hBP)+
   '</div></div>';
+  if(freeOn())h+=freeProgressNudge();
   host.innerHTML=h;
   try{gmSyncHeight();}catch(e){}
   try{DB.listWorkoutLogs(SESSION.id).then(function(logs){const mo=todayISO().slice(0,7);const n=(logs||[]).filter(function(w){return String(w.date||'').slice(0,7)===mo;}).length;const el=$('pg-perf-val');if(el)el.textContent=n?(n+' this month'):'View lifts';}).catch(function(){const el=$('pg-perf-val');if(el)el.textContent='View lifts';});}catch(e){}
@@ -31732,7 +31988,7 @@ function renderProgressList(host,mcB){
 function renderOverviewProgress(){try{renderOverviewProgress0();}finally{try{tutProgRender();}catch(e){}}}
 function renderOverviewProgress0(){
   const host=$('overview-host');if(!host)return;
-  const mcB=(typeof mcClientBannerHTML==='function')?mcClientBannerHTML():'';   // course + phase banner — shows ONLY here, inside the Progress → Overview panel
+  const mcB=(!freeOn()&&typeof mcClientBannerHTML==='function')?mcClientBannerHTML():'';   // course + phase banner — shows ONLY here, inside the Progress → Overview panel
   try{renderProgressList(host,mcB);return;}catch(e){}   // engaging metric list (Option 3); falls through to the legacy rich overview on error
   const pr=PLAN.profile||{};
   const ws=weightSorted();
@@ -33761,7 +34017,7 @@ async function previewClient(){if(!edClient)return;PREVIEW=true;PREVIEW_RET=edCl
   const b=$('preview-banner');if(b){b.classList.remove('hidden');$('preview-banner-name').textContent=SESSION.name||SESSION.email;}
 }
 async function exitPreview(){
-  PREVIEW=false;const b=$('preview-banner');if(b)b.classList.add('hidden');
+  PREVIEW=false;FREE_MODE=false;try{freeApply();freeSheetClose();}catch(e){}const b=$('preview-banner');if(b)b.classList.add('hidden');
   if(CHAT_POLL){clearInterval(CHAT_POLL);CHAT_POLL=null;}
   $('portal').classList.add('hidden');CHAT_OPEN=false;SESSION=null;
   $('admin').classList.add('open');chatShowFab();chatAdmBadge();startChatPolling();
@@ -34164,6 +34420,7 @@ async function renderOverview(){
       status:{nutrition:allocStatus(plan,'nutrition'),training:allocStatus(plan,'training'),goals:allocStatus(plan,'goals')},manual:(plan&&plan.alloc_status)||{},
       fb:fbOf(plan),fbLog:(plan&&Array.isArray(plan.feedback_log))?plan.feedback_log:[],paused:!!(plan&&plan.paused),
       archived:!!(plan&&plan.archived),archivedAt:(plan&&plan.archived_at)||'',
+      free:(plan&&plan.archived)?(function(){try{return freeRowStats(plan,logs,plan.archived_at);}catch(e){return null;}})():null,   // ch: free-version activity
       lastCall:lastCallBy[c.id]||null,
       trainDays:((tr.days||[]).length),startDate:pf.startDate||'',traffic:(plan&&plan.staff_feedback&&plan.staff_feedback.traffic)||'',
       tl:((plan&&plan.milestones&&plan.milestones.timeline)||null),
@@ -34197,6 +34454,7 @@ let NOTIF_DISMISSED=(function(){try{return JSON.parse(localStorage.getItem('s2s_
 function notifBuild(){
   const rows=OV_ROWS||[];const items=[];
   rows.forEach(r=>{
+    try{const _fi=freeNotifItem(r);if(_fi)items.push(_fi);}catch(_e){}
     (r.claims||[]).forEach(c=>items.push({type:'claim',key:'claim:'+r.id+':'+c.id,cid:r.id,name:r.name,at:c.at,
       title:esc(r.name)+' requested S2S Points',
       body:'<b>'+esc(c.itemName||'Points')+'</b>'+(c.catName?' · '+esc(c.catName):'')+' <span class="pill good">+'+(+c.points||0)+'</span>'+(c.details?'<div class="notif-quote">“'+esc(c.details)+'”</div>':''),
@@ -34452,13 +34710,7 @@ function renderOverviewTable(){
   const tableOf=list=>'<div class="tbl-scroll ov-scroll"><table class="itbl ov-table ov-status"><thead><tr>'+HEAD+'</tr></thead><tbody>'+list.map(trFor).join('')+'</tbody></table></div>';
   let html=active.length?tableOf(active):'<div class="empty">No active clients match this filter.</div>';
   if(paused.length)html+='<details class="paused-panel"'+(OV_PAUSED_OPEN?' open':'')+' ontoggle="OV_PAUSED_OPEN=this.open"><summary>'+eicon('pause')+' Paused clients ('+paused.length+') — separate from your active roster</summary>'+tableOf(paused)+'</details>';
-  if(archived.length){
-    const archRow=r=>'<tr><td style="text-align:left"><span class="fname clickname" style="cursor:pointer;color:var(--muted)" title="Open this client" onclick="editClient(\''+r.id+'\')">📦 '+esc(r.name)+'</span><div class="funit">'+esc(r.email)+'</div></td>'+
-      '<td style="text-align:left">'+(r.archivedAt?'<span class="funit">archived '+esc(fmtDate(String(r.archivedAt).slice(0,10)))+'</span>':'<span class="funit">—</span>')+'</td>'+
-      '<td style="text-align:left;white-space:nowrap"><button class="btn-sm solid" onclick="editClient(\''+r.id+'\')">Open</button> <button class="btn-sm" onclick="toggleArchive(\''+r.id+'\',false)" title="Put this client back on your active roster">♻ Restore</button></td></tr>';
-    html+='<details class="paused-panel"'+(OV_ARCH_OPEN?' open':'')+' ontoggle="OV_ARCH_OPEN=this.open"><summary>'+eicon('box')+' Archived clients ('+archived.length+') — hidden from your roster, history kept</summary>'+
-      '<div class="tbl-scroll ov-scroll"><table class="itbl ov-table"><thead><tr><th style="text-align:left">Client</th><th style="text-align:left">Archived</th><th style="text-align:left">Actions</th></tr></thead><tbody>'+archived.map(archRow).join('')+'</tbody></table></div></details>';
-  }
+  if(archived.length)html+=freeMembersPanelHTML(archived,OV_ARCH_OPEN);   // ch: archived clients = Free members (activity + WARM signal)
   host.innerHTML=html;
   const _now=host.querySelector('.ov-scroll');if(_now){_now.scrollLeft=_sx;_now.scrollTop=_sy;}   // restore scroll so an in-place refresh doesn't jump
   try{shellSave('adm-overview-host','adm-overview');}catch(e){}   // cache the rendered dashboard so the next launch opens looking loaded
