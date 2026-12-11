@@ -6402,6 +6402,10 @@ body.chat-thread-open #chat-thread-view.chat-thread-view{display:flex;flex-direc
 #amblk-ov .btn{min-height:48px;border-radius:12px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;width:100%}
 #amblk-ov .btn.solid{background:#E8170D;color:#fff;border:0}
 #amblk-ov .btn:not(.solid){background:#fff;color:#121317;border:2px solid #121317}
+/* ══ df: chat polish (second audit) ══ */
+#chat-thread-view .chat-msg .chat-bubble.jumbo,#chat-adm-body .chat-msg .chat-bubble.jumbo{background:transparent!important;box-shadow:none!important;border:0!important;padding:2px 4px!important;font-size:40px!important;line-height:1.15!important}
+@media (hover:none){#chat-thread-view .chat-bubble{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}}
+#chat-thread-view .csd-badge{top:-6px;right:-6px;min-width:20px;height:20px;border-radius:10px;font-size:11px;border:2px solid #fff}
 </style>
 <style id="m2-css">
 /* bo · round-2 merged coach pages */
@@ -9619,7 +9623,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05de';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05df';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Portal" app only ever shows the client side. Coaches keep full
@@ -13370,7 +13374,7 @@ function chatPlusOpen(){let s=$('cp-sheet');
     tile('photo','Photo or video',"chatPlusPick('image/*,video/*')",true)+
     tile('doc','Document',"chatPlusPick('application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv')")+
     tile('mic','Voice note',"chatPlusClose();chatRecord('client',$('mic-client'))")+
-    tile('gif','GIF',"chatPlusClose();chatGifOpen('client')")+'</div></div>';
+    (GIF_KEY?tile('gif','GIF',"chatPlusClose();chatGifOpen('client')"):'')+'</div></div>';
   s.style.display='flex';requestAnimationFrame(function(){requestAnimationFrame(function(){s.classList.add('open');});});
   const p=$('cp-plus');if(p)p.classList.add('on');}
 function chatPlusClose(){const s=$('cp-sheet');const p=$('cp-plus');if(p)p.classList.remove('on');if(!s)return;s.classList.remove('open');setTimeout(function(){if(!s.classList.contains('open'))s.style.display='none';},260);}
@@ -13418,6 +13422,14 @@ function chatPendingDedupe(){const b=$('chat-body');if(!b)return;
     if(hit){hit._cpClaimed=1;hit.classList.remove('fresh');p.remove();}});}
 /* de: show a thumbnail for a photo waiting to be sent */
 (function(){try{const _rp=renderPendPreview;renderPendPreview=function(ctx){const o=_rp.apply(this,arguments);try{const m=PEND[ctx];const el=$('pend-'+ctx);if(m&&el&&m.type==='image'&&m.data){const chip=el.querySelector('.pend-chip');if(chip&&!chip.querySelector('.pend-thumb')){const im=document.createElement('img');im.className='pend-thumb';im.alt='';im.src=m.data;chip.insertBefore(im,chip.firstChild);}}}catch(e){}return o;};}catch(e){}})();
+/* df: a message of only 1-3 emoji shows big, without a bubble */
+function chatJumbo(m){try{if(!m||!m.text)return false;const md=m.media;if(md&&(md.type||md.url||md.data||md.name))return false;const t=String(m.text).trim();if(!t||t.length>24)return false;
+  if(!/^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}|\u200d|\ufe0f|\s)+$/u.test(t))return false;const n=(t.match(/\p{Extended_Pictographic}|\p{Regional_Indicator}{2}/gu)||[]).length;return n>=1&&n<=3;}catch(e){return false;}}
+/* df: "N new" on the jump-to-latest button for messages that arrive while scrolled up */
+function chatJumpBadge(){const b=$('chat-body'),bd=$('csd-badge'),sd=$('chat-scrolldown');if(!b||!bd)return;
+  const bottom=b.scrollTop+b.clientHeight;const n=[...b.querySelectorAll('.chat-msg.them.fresh')].filter(function(m){return m.offsetTop>bottom-20;}).length;
+  if(n>0&&sd&&!sd.classList.contains('hidden')){bd.textContent=n>9?'9+':String(n);bd.classList.remove('hidden');}else{bd.textContent='';bd.classList.add('hidden');}
+  if(!b._cpJb){b._cpJb=1;b.addEventListener('scroll',function(){clearTimeout(b._cpJt);b._cpJt=setTimeout(chatJumpBadge,80);},{passive:true});}}
 /* ═══════════ ACCOUNT APPROVAL (dc, 11 Dec 2026) ═══════════
    Self sign-ups choose an account type. Premium / Momentum: they do the usual set-up (welcome video, set-up form,
    agreement), then see a "waiting for approval" screen until a coach approves them in Account activation (top of the
@@ -32730,7 +32742,7 @@ function chatBubble(m,mine,showSender,cont,endRun){
   const rx=(typeof chatRxHTML==='function')?chatRxHTML(m.id):'';
   const th='';   // threaded replies removed — quote-reply only
   const more='<button class="chat-more" onclick="chatMsgMenu(this.closest(\'.chat-msg\').getAttribute(\'data-mid\'))" aria-label="Message options">'+svgIcon('more')+'</button>';
-  return '<div class="chat-msg '+(mine?'me':'them')+grpm+(cont?' cont':'')+'" data-mid="'+esc(m.id)+'">'+more+av+sender+'<div class="chat-bubble">'+reply+(body||'&nbsp;')+'</div>'+rx+th+'<div class="chat-time">'+esc(chatMsgTime(m.created_at))+chatReceipt(m,mine)+'</div></div>';}
+  return '<div class="chat-msg '+(mine?'me':'them')+grpm+(cont?' cont':'')+'" data-mid="'+esc(m.id)+'">'+more+av+sender+'<div class="chat-bubble'+(!reply&&chatJumbo(m)?' jumbo':'')+'">'+reply+(body||'&nbsp;')+'</div>'+rx+th+'<div class="chat-time">'+esc(chatMsgTime(m.created_at))+chatReceipt(m,mine)+'</div></div>';}
 /* ---- chat media: attach (image/audio/video) + voice record ---- */
 const MEDIA_MAX=6*1024*1024;   // ~6 MB cap per attachment (localStorage/edge-safe)
 let PEND={};   // pending attachment per compose context: {client,adm,bc}
@@ -33262,7 +33274,7 @@ async function renderChatThread(){const body=$('chat-body');if(!body||!SESSION)r
   const grp=!!CHAT_CLIENT_GROUP;const mineFn=function(m){return grp?(m.sender==='client'&&m.sender_id===SESSION.id):(m.sender==='client');};
   /* the direct channel is now the all-coaches "Your Coaching Team" — keep that title; each coach's name still shows per-message */
   try{await chatLoadMeta(msgs,chatCtx(),body);}catch(e){}
-  try{chatHeadDecor(msgs);}catch(e){}chatRenderSmart('chat-body',msgs,grp,mineFn);try{chatPendingDedupe();}catch(e){}try{chatNewDivider();}catch(e){}chatBindScroll();chatBindMenu('chat-body');chatRenderReplyBar(chatCtx());chatStartLive();}
+  try{chatHeadDecor(msgs);}catch(e){}chatRenderSmart('chat-body',msgs,grp,mineFn);try{chatPendingDedupe();}catch(e){}try{chatNewDivider();}catch(e){}try{chatJumpBadge();}catch(e){}chatBindScroll();chatBindMenu('chat-body');chatRenderReplyBar(chatCtx());chatStartLive();}
 async function chatSend(){const inp=$('chat-text');const t=(inp.value||'').trim();let media=PEND.client||null;if(!t&&!media)return;
   if(!CHAT_BLOCK_OVERRIDE&&CHAT_CLIENT_GROUP===ALL_GROUP_ID&&!(typeof ADMIN_OK!=='undefined'&&ADMIN_OK)&&t&&chatBlockedWord(t)){chatAllMembersBlockPop();return;}   // block personal/membership matters in the community group (input kept so they can move it to their coach chat); 'Send anyway' sets the one-shot override
   CHAT_BLOCK_OVERRIDE=false;   // consume the one-shot bypass
@@ -33270,7 +33282,7 @@ async function chatSend(){const inp=$('chat-text');const t=(inp.value||'').trim(
   if(CHAT_REPLY){media=Object.assign({},media||{},{reply:CHAT_REPLY});CHAT_REPLY=null;chatRenderReplyBar(chatCtx());}
   const _tmp=chatPendingBubble(t,media);
   try{if(CHAT_CLIENT_GROUP)await DB.sendGroupMessage(CHAT_CLIENT_GROUP,t,media);else await DB.sendMessage(SESSION.id,t,media);}catch(e){if(_tmp)chatPendingFail(_tmp,t,media);else toast('Could not send',true);return;}
-  try{await renderChatThread();}catch(e){}chatPendingSwap(_tmp);}
+  try{await renderChatThread();}catch(e){}chatPendingSwap(_tmp);if(!CHAT_THREAD_OPEN){try{renderChatList();}catch(e){}}}
 async function chatClientBadge(){try{const u=await DB.chatUnread();const n=(u&&u.total)||0;const b=$('chat-nav-badge');if(b){if(n>0&&!(CHAT_OPEN&&CHAT_THREAD_OPEN&&!CHAT_CLIENT_GROUP)){b.textContent=n;b.classList.remove('hidden');}else b.classList.add('hidden');}
   CHAT_LASTUNREAD=n;   // new coach messages show only as the count badge on the Inbox nav button — no bottom-screen popup
   if(CHAT_OPEN&&CHAT_THREAD_OPEN)renderChatThread();}catch(e){}}
@@ -33442,7 +33454,7 @@ function chatMsgMenu(mid){const m=CHAT_MSGS[mid];if(!m)return;const ctx=chatCtx(
   const back=document.createElement('div');back.id='chat-menu-back';back.className='chat-menu-back';
   const rx='<div class="cm-rx">'+CHAT_RX_EMOJIS.map(function(e){return '<button onclick="chatMenuClose();chatReact(\''+mid+'\',\''+e+'\')">'+e+'</button>';}).join('')+'</div>';
   let items='<button class="cm-i" onclick="chatMenuClose();chatReplyTo(\''+mid+'\')">'+svgIcon('send')+' Reply</button>';
-  items+='<button class="cm-i" onclick="chatMenuClose();chatCopyMsg(\''+mid+'\')">'+svgIcon('clip')+' Copy text</button>';
+  items+='<button class="cm-i" onclick="chatMenuClose();chatCopyMsg(\''+mid+'\')">'+svgIcon('file')+' Copy text</button>';
   if(ctx.admin&&!ctx.grp){items+='<button class="cm-i adm" onclick="chatMenuClose();chatMsgToTask(\''+mid+'\')">'+svgIcon('mytasks')+' Create task</button>';
     items+='<button class="cm-i adm" onclick="chatMenuClose();chatPinMsg(\''+mid+'\')">'+svgIcon('flag')+' Pin message</button>';}
   if(ctx.admin){items+='<button class="cm-i adm" style="color:var(--red)" onclick="chatMenuClose();chatDeleteMsg(\''+mid+'\')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m2 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M10 11v6M14 11v6"/></svg> Delete for everyone</button>';}
