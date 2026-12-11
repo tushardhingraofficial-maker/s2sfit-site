@@ -7529,6 +7529,7 @@ textarea.annb-in{min-height:58px;resize:vertical}
 
 
     <section id="view-ptsessions" class="hidden"><div id="ptc-host"></div></section>
+    <section id="view-formlab" class="hidden"><div id="fl-tab-host"></div></section>
 
     <section id="view-suspension" class="hidden">
       <div class="card"><div class="card-head"><span class="step-no"><svg class="ic ic-emo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 5v14M17 5v14"/></svg></span><h2>Membership Suspension</h2></div>
@@ -7668,6 +7669,7 @@ textarea.annb-in{min-height:58px;resize:vertical}
               <button class="adash-navbtn" onclick="gwcOpen()" title="Rewards — good weeks &amp; renewals, points shop &amp; approvals, leaderboard &amp; prizes, and the S2S Points programme settings"><svg class="nav-ic"><use href="#ic-trophy"/></svg> Rewards</button>
               <button class="adash-navbtn" onclick="openChallenges()" title="Create group step challenges, build the teams, update daily steps and run the live leaderboard"><svg class="nav-ic"><use href="#ic-flame"/></svg> Live challenges</button>
               <button class="adash-navbtn" onclick="openScheduling()" title="Set your weekly availability per location, collect client availability and auto-build the week&#39;s PT sessions"><svg class="nav-ic"><use href="#ic-calendar"/></svg> PT scheduling</button>
+              <button class="adash-navbtn" id="fl-navbtn" style="display:none" onclick="flAdmOpen()" title="S2S Form Lab: coached floor sessions at Gepps Cross"><svg class="nav-ic"><use href="#ic-dumbbell"/></svg> S2S Form Lab</button>
             </nav>
             <div class="adash-navtitle">Dashboard window</div>
             <div style="display:flex;gap:6px;align-items:center">
@@ -9491,7 +9493,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05cx';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05cy';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Portal" app only ever shows the client side. Coaches keep full
@@ -15069,12 +15071,13 @@ const SECTIONS_TOGGLE=[['nutrition','Nutrition'],['training','Training'],['formc
 function sectionLive(sec){if(sec==='time'||sec==='buddy'||sec==='habits'||sec==='sleep')return false;
   if(FREE_MODE&&!(ADMIN_OK&&!PREVIEW))return sec==='home'||sec==='nutrition'||sec==='goals'||sec==='settings'||(sec==='livechal'&&typeof LC2_FREE!=='undefined'&&LC2_FREE===true);   // ch: free version — wins over tours and per-client flags   // buddy, habits + sleep removed (bn); their saved data is kept
   if(sec==='reports')return !!(ADMIN_OK&&!PREVIEW);   // client Documents panel retired (ap): coaches still keep documents in the client editor
+  if(sec==='formlab')return typeof flShowTab==='function'&&flShowTab();   // Form Lab: active clients near Gepps Cross only
   if(sec==='membership')return true;   // reached only from Settings (not in nav)   // Time Management / Priority Planner retired — never live, even for a client with a stale time:true plan flag
   if(TOUR_FORCE_LIVE)return true;if(ADMIN_OK&&!PREVIEW)return true;const s=CLIENT_SECTIONS||SECTION_LIVE;
   if(sec==='availability')return (s.availability!==false)||(s.time!==false);   // Availability is part of the Schedule panel — show it whenever the Planner is live
   if(sec==='pt')return PT_HAS_SESSIONS===true;   // PT Sessions appears only for clients who actually have sessions
   return s[sec]!==false;}
-function showViewOnly(v){['dashboard','plan','swap','prep','log','journal','foods','recipes','calendar','availability','training','formcheck','cardio','ptsessions','milestones','checkins','mytasks','reports','rewards','chat','challenge','knowledge','suspension','settings','membership','soon'].forEach(x=>{const el=$('view-'+x);if(el)el.classList.toggle('hidden',x!==v);});}
+function showViewOnly(v){['dashboard','plan','swap','prep','log','journal','foods','recipes','calendar','availability','training','formcheck','cardio','ptsessions','formlab','milestones','checkins','mytasks','reports','rewards','chat','challenge','knowledge','suspension','settings','membership','soon'].forEach(x=>{const el=$('view-'+x);if(el)el.classList.toggle('hidden',x!==v);});}
 /* the "Add a food" tool (#food-tools) lives in one place and is moved between the modal and the nutrition view */
 function mountFoodTools(where){const ft=$('food-tools');if(!ft)return;const slot=$('food-tools-slot'),modal=$('ing-modal-body');
   const target=(where==='view')?slot:modal;if(target&&ft.parentNode!==target)target.appendChild(ft);}
@@ -15086,7 +15089,7 @@ const NAV_PINNED=['home','nutrition','training','chat'];   // task-bar order: Ho
    Bar = 5 group leads + More. Grouped children are reached via the #grp-nav sub-tab strip. */
 const NAV_GROUPS=[
   {lead:'home',     label:'Home',     kids:['home']},
-  {lead:'training', label:'Training', kids:['training','cardio','formcheck','pt']},
+  {lead:'training', label:'Training', kids:['training','cardio','formcheck','pt','formlab']},
   {lead:'nutrition',label:'Nutrition',kids:['nutrition']},
   {lead:'goals',    label:'Progress', kids:['goals']},
   {lead:'chat',     label:'Coaching', kids:['chat','checkins','mytasks']},
@@ -15095,7 +15098,7 @@ const NAV_GROUPS=[
 const NAV_BAR=['home','training','nutrition','goals','chat'];           // group leads pinned on the bottom bar
 const NAV_MORE=['livechal','knowledge'];              // standalone / grouped items shown in the More sheet (Settings appended; rewards lives inside Settings). Schedule ('time') hidden for now.
 const GROUP_OF={};NAV_GROUPS.forEach(g=>g.kids.forEach(k=>{GROUP_OF[k]=g;}));
-const SUBLABEL={training:'Workouts',cardio:'Cardio',formcheck:'Form check',pt:'PT sessions',goals:'Metrics',chat:'Messages',checkins:'Check-ins',mytasks:'Tasks',time:'Planner',availability:'Availability'};
+const SUBLABEL={training:'Workouts',cardio:'Cardio',formcheck:'Form check',pt:'PT sessions',formlab:'Form Lab',goals:'Metrics',chat:'Messages',checkins:'Check-ins',mytasks:'Tasks',time:'Planner',availability:'Availability'};
 const MORE_LABEL={time:'Schedule',livechal:'Challenge',knowledge:'Knowledge',reports:'Documents',settings:'Settings'};
 function navGroupLead(g){return g.kids.find(k=>sectionLive(k));}   // first live child, or undefined if none live
 function navGroup(leadKey){const g=NAV_GROUPS.find(x=>x.lead===leadKey);if(!g)return;navGo(navGroupLead(g)||g.lead);}
@@ -15853,12 +15856,14 @@ async function renderDashboard(){
     '<div id="dash-lc2"></div>'+
     '<div id="dm-focus" class="dash-mom-wrap"><div class="focus-card" style="cursor:default"><div class="focus-inner"><div class="focus-kick">Your focus today</div><div class="focus-title" style="font-size:16px">Loading your day…</div></div></div></div>'+
     '<div id="dash-pt"></div>'+
+    '<div id="dash-fl"></div>'+
     '<div id="dash-log">'+dashLogHTML(null)+'</div>'+
     '<div id="dash-rw"></div>'+
     '<div class="dash-glance-h" id="dash-glance-h" style="display:none">Today at a glance</div>'+
     '<div class="dash-glance" id="dash-glance"></div>'+
     '<div id="dash-quick"></div>';
   try{dashPtRender();}catch(e){}
+  try{flHomeCard();}catch(e){}
   try{gwHomeCard();}catch(e){}
   try{lc2HomeCard();}catch(e){}
   try{setTimeout(mrPopupCheck,600);}catch(e){}   // still nudge the client to log any due metrics (popup, not a card)
@@ -15976,7 +15981,7 @@ function setSection(sec){try{tutPauseAll();}catch(e){}
   if(!live){SHELL_CUR=null;showViewOnly('soon');const t=$('soon-title');if(t)t.textContent=(SECTION_TITLES[sec]||'This section')+' — coming soon';window.scrollTo(0,0);return;}
   if(sec==='home'){$('nutri-nav').classList.add('hidden');showViewOnly('dashboard');shellEnter('view-dashboard','home');try{renderDashboard();}catch(e){}window.scrollTo(0,0);return;}
   if(sec==='nutrition'){SHELL_CUR=null;setNutri(NUTRI_SUB||'plan');return;}
-  const view=sec==='training'?'training':sec==='formcheck'?'formcheck':sec==='cardio'?'cardio':sec==='pt'?'ptsessions':sec==='time'?'calendar':sec==='availability'?'availability':sec==='checkins'?'checkins':sec==='mytasks'?'mytasks':sec==='reports'?'reports':sec==='rewards'?'rewards':sec==='chat'?'chat':sec==='livechal'?'challenge':sec==='knowledge'?'knowledge':sec==='suspension'?'suspension':sec==='membership'?'membership':sec==='settings'?'settings':'milestones';
+  const view=sec==='training'?'training':sec==='formcheck'?'formcheck':sec==='cardio'?'cardio':sec==='pt'?'ptsessions':sec==='formlab'?'formlab':sec==='time'?'calendar':sec==='availability'?'availability':sec==='checkins'?'checkins':sec==='mytasks'?'mytasks':sec==='reports'?'reports':sec==='rewards'?'rewards':sec==='chat'?'chat':sec==='livechal'?'challenge':sec==='knowledge'?'knowledge':sec==='suspension'?'suspension':sec==='membership'?'membership':sec==='settings'?'settings':'milestones';
   showViewOnly(view);
   shellEnter('view-'+view,sec);   // instant-render: paint last snapshot on first visit, then the render below replaces it
   CHAT_OPEN=(view==='chat');   // controls the chat unread badge
@@ -15995,6 +16000,7 @@ function setSection(sec){try{tutPauseAll();}catch(e){}
   if(view==='suspension'){try{renderSuspension();}catch(e){}}
   if(view==='cardio'){try{renderCardio();}catch(e){}}
   if(view==='ptsessions'){try{renderPTClient();}catch(e){}}
+  if(view==='formlab'){try{flTabRender();}catch(e){}}
   if(view==='formcheck'){try{renderFormCheck();}catch(e){}}
   if(view==='settings'){try{renderSettings();}catch(e){}}
   window.scrollTo(0,0);
@@ -43814,6 +43820,476 @@ try{applyTheme(getThemePref());}catch(e){}
 })().finally(()=>{try{bootSplashHide();}catch(_){}});
 function bootSplashHide(){const s=document.getElementById('boot-splash');if(!s||s.classList.contains('hide'))return;s.classList.add('hide');setTimeout(()=>{if(s)s.style.display='none';},450);}
 setTimeout(function(){try{bootSplashHide();}catch(_){}},6000);   // hard fallback so the splash never sticks
+window.FL_PC_DATA={"0872":[-26.2617,131.6331],"5000":[-34.9365,138.6078],"5001":[-34.9285,138.6007],"5005":[-34.9194,138.6035],"5006":[-34.9115,138.5845],"5007":[-34.9033,138.5679],"5008":[-34.8875,138.5594],"5009":[-34.8969,138.5425],"5010":[-34.8575,138.5583],"5011":[-34.8803,138.5307],"5012":[-34.863,138.5416],"5013":[-34.842,138.5535],"5014":[-34.8648,138.5092],"5015":[-34.8191,138.5203],"5016":[-34.8245,138.4938],"5017":[-34.8065,138.4981],"5018":[-34.7791,138.4996],"5019":[-34.8477,138.4771],"5020":[-34.8673,138.4816],"5021":[-34.8663,138.4929],"5022":[-34.9055,138.4926],"5023":[-34.9007,138.512],"5024":[-34.9488,138.5061],"5025":[-34.9124,138.5296],"5031":[-34.9369,138.5709],"5032":[-34.9357,138.5444],"5033":[-34.9389,138.5585],"5034":[-34.9562,138.5881],"5035":[-34.9521,138.5752],"5037":[-34.9574,138.5458],"5038":[-34.9681,138.5484],"5039":[-34.9763,138.5707],"5040":[-34.9631,138.5274],"5041":[-35.003,138.5942],"5042":[-35.0077,138.5744],"5043":[-35.0055,138.5539],"5044":[-35.0012,138.5163],"5045":[-34.9771,138.517],"5046":[-35.0038,138.5354],"5047":[-35.0307,138.5466],"5048":[-35.0174,138.5205],"5049":[-35.0454,138.5227],"5050":[-35.0263,138.6013],"5051":[-35.0338,138.6204],"5052":[-35.0039,138.6187],"5061":[-34.9572,138.6065],"5062":[-35.0041,138.6024],"5063":[-34.9543,138.6215],"5064":[-34.9632,138.6492],"5065":[-34.9404,138.634],"5066":[-34.941,138.6603],"5067":[-34.92,138.6306],"5068":[-34.9226,138.655],"5069":[-34.9076,138.6235],"5070":[-34.9005,138.6422],"5071":[-34.9229,138.623],"5072":[-34.9121,138.6961],"5073":[-34.8953,138.6832],"5074":[-34.8842,138.6693],"5075":[-34.8613,138.6753],"5076":[-34.8738,138.7037],"5081":[-34.8914,138.6177],"5082":[-34.886,138.5871],"5083":[-34.8794,138.6099],"5084":[-34.8644,138.5816],"5085":[-34.8572,138.6154],"5086":[-34.8542,138.6434],"5087":[-34.877,138.6377],"5088":[-34.8471,138.6738],"5089":[-34.851,138.7245],"5090":[-34.8433,138.7046],"5091":[-34.8226,138.7356],"5092":[-34.8213,138.6802],"5093":[-34.8398,138.658],"5094":[-34.8027,138.5815],"5095":[-34.8207,138.6199],"5096":[-34.7985,138.6447],"5097":[-34.8196,138.7073],"5098":[-34.8296,138.6389],"5106":[-34.7932,138.6295],"5107":[-34.7844,138.6099],"5108":[-34.7616,138.6188],"5109":[-34.7745,138.6623],"5110":[-34.7221,138.565],"5111":[-34.7129,138.6353],"5112":[-34.7262,138.6666],"5113":[-34.7027,138.6726],"5114":[-34.7187,138.7543],"5115":[-34.6695,138.6817],"5116":[-34.6228,138.7241],"5117":[-34.6413,138.6365],"5118":[-34.5846,138.7074],"5120":[-34.6686,138.5079],"5121":[-34.683,138.6248],"5125":[-34.7732,138.7387],"5126":[-34.7934,138.725],"5127":[-34.7967,138.6747],"5131":[-34.7953,138.7581],"5132":[-34.8573,138.757],"5133":[-34.8109,138.777],"5134":[-34.8919,138.7606],"5136":[-34.9211,138.7351],"5137":[-34.9458,138.736],"5138":[-34.9349,138.7686],"5139":[-34.9248,138.7887],"5140":[-34.9392,138.7102],"5141":[-34.9573,138.7224],"5142":[-34.9608,138.7402],"5144":[-34.9685,138.769],"5150":[-35.0109,138.6549],"5151":[-34.9743,138.7239],"5152":[-34.9984,138.704],"5153":[-35.0983,138.7614],"5154":[-35.0233,138.7359],"5155":[-35.0201,138.7567],"5156":[-35.0302,138.6567],"5157":[-35.1435,138.6331],"5158":[-35.082,138.5193],"5159":[-35.0617,138.6039],"5160":[-35.1101,138.5017],"5161":[-35.0964,138.5157],"5162":[-35.1121,138.5652],"5163":[-35.1508,138.5462],"5164":[-35.1248,138.5004],"5165":[-35.1374,138.4751],"5166":[-35.1182,138.4768],"5167":[-35.1669,138.4812],"5168":[-35.1497,138.4963],"5169":[-35.1942,138.478],"5170":[-35.2373,138.4789],"5171":[-35.1965,138.5534],"5172":[-35.2878,138.5552],"5173":[-35.2906,138.47],"5174":[-35.3306,138.4712],"5201":[-35.2079,138.718],"5202":[-35.386,138.5059],"5203":[-35.4508,138.3881],"5204":[-35.5722,138.3246],"5210":[-35.3877,138.6557],"5211":[-35.5637,138.6194],"5212":[-35.5208,138.6688],"5213":[-35.5006,138.7102],"5214":[-35.4912,138.8348],"5220":[-35.745,137.2367],"5221":[-35.7938,137.7202],"5222":[-35.8031,137.9201],"5223":[-35.7862,137.5397],"5231":[-34.8029,138.8272],"5232":[-34.8554,138.816],"5233":[-34.8438,138.8859],"5234":[-34.8051,138.9661],"5235":[-34.688,139.0782],"5236":[-34.8294,139.0517],"5237":[-34.8231,139.1919],"5238":[-34.8649,139.4846],"5240":[-34.9069,138.8153],"5241":[-34.8972,138.8644],"5242":[-34.9984,138.8191],"5243":[-34.9632,138.8282],"5244":[-34.9387,138.9464],"5245":[-35.0316,138.8],"5250":[-35.0436,138.8619],"5251":[-35.0851,138.8912],"5252":[-35.0501,138.9459],"5253":[-35.1115,139.2762],"5254":[-35.0807,139.3898],"5255":[-35.2485,138.9759],"5256":[-35.4887,139.0136],"5259":[-35.5144,139.2444],"5260":[-35.2587,139.5296],"5261":[-35.596,139.9352],"5262":[-36.7805,140.9045],"5263":[-37.307,140.8384],"5264":[-35.6699,139.2757],"5265":[-35.7188,139.7434],"5266":[-35.9028,139.8155],"5267":[-36.0842,140.3424],"5268":[-36.1894,140.7882],"5269":[-36.3893,140.8426],"5270":[-36.4077,140.5956],"5271":[-36.8794,140.6471],"5272":[-37.1629,140.3218],"5273":[-36.9426,140.2461],"5275":[-36.6132,139.9371],"5276":[-37.2141,139.9174],"5277":[-37.4097,140.8183],"5278":[-37.5056,140.6762],"5279":[-37.5747,140.4625],"5280":[-37.5061,140.3045],"5290":[-37.8398,140.7645],"5291":[-37.9227,140.7243],"5301":[-35.4565,140.0235],"5302":[-35.5795,140.3253],"5303":[-35.1914,140.6853],"5304":[-35.4264,140.7448],"5306":[-35.0968,139.6909],"5307":[-35.0376,140.2421],"5308":[-34.6271,140.0507],"5309":[-34.8507,140.1144],"5310":[-34.7948,140.3673],"5311":[-34.6893,140.7312],"5320":[-34.005,139.6235],"5321":[-34.0485,139.7707],"5322":[-34.1779,139.9559],"5330":[-33.9726,140.0295],"5331":[-34.2171,140.3182],"5332":[-34.2511,140.281],"5333":[-34.4728,140.6336],"5340":[-34.1956,140.8001],"5341":[-33.7751,140.7337],"5342":[-34.2403,140.5519],"5343":[-34.3213,140.5562],"5344":[-34.2853,140.5144],"5345":[-34.187,140.4545],"5346":[-34.25,140.3972],"5350":[-34.5509,138.8342],"5351":[-34.6409,138.8865],"5352":[-34.547,138.9595],"5353":[-34.5789,139.37],"5354":[-34.5412,139.6227],"5355":[-34.444,139.0079],"5356":[-34.3728,139.2811],"5357":[-34.335,139.5409],"5360":[-34.4468,138.898],"5371":[-34.4923,138.763],"5372":[-34.4359,138.7986],"5373":[-34.303,138.9303],"5374":[-34.1525,139.1249],"5381":[-33.9561,139.1321],"5400":[-34.4575,138.68],"5401":[-34.2977,138.6599],"5410":[-34.3668,138.7683],"5411":[-34.2564,138.7723],"5412":[-34.1829,138.7753],"5413":[-34.0803,138.8835],"5414":[-33.9494,138.7737],"5415":[-33.9427,138.7229],"5416":[-33.8141,138.8367],"5417":[-33.4674,139.8658],"5418":[-33.3573,139.1438],"5419":[-33.3977,138.8933],"5420":[-33.2526,138.9612],"5421":[-33.1347,138.9858],"5422":[-32.9398,138.8038],"5431":[-32.2784,138.869],"5432":[-32.0724,138.7748],"5433":[-32.2314,138.0799],"5434":[-31.6381,138.758],"5440":[-32.0899,140.1534],"5451":[-34.0922,138.6209],"5452":[-33.9695,138.6528],"5453":[-33.8029,138.5827],"5454":[-33.4861,138.6161],"5455":[-33.6739,138.6335],"5460":[-34.3124,138.518],"5461":[-34.0953,138.4445],"5462":[-33.8964,138.4301],"5464":[-33.6764,138.3941],"5470":[-33.5754,138.4827],"5471":[-33.4761,138.4243],"5472":[-33.3872,138.4103],"5473":[-33.2571,138.3513],"5480":[-33.1258,138.3198],"5481":[-33.0124,138.2397],"5482":[-32.8422,138.3573],"5483":[-32.8863,138.1237],"5485":[-32.5464,138.207],"5490":[-33.1474,138.4519],"5491":[-33.2171,138.5921],"5493":[-33.015,138.7466],"5495":[-32.9526,137.9713],"5501":[-34.5951,138.548],"5502":[-34.5055,138.5707],"5510":[-33.9491,138.189],"5520":[-33.7691,138.1202],"5521":[-33.5675,138.21],"5522":[-33.5782,138.0033],"5523":[-33.3719,138.1401],"5540":[-33.2171,138.0666],"5550":[-34.093,138.2438],"5552":[-34.0711,137.9341],"5554":[-33.9296,137.7715],"5555":[-33.6521,138.1935],"5556":[-33.9509,137.6108],"5558":[-34.1052,137.5984],"5560":[-33.8951,138.0319],"5570":[-34.2727,137.9453],"5571":[-34.4981,137.8233],"5572":[-34.2371,137.8125],"5573":[-34.503,137.5057],"5575":[-34.8201,137.5413],"5576":[-35.0508,137.5605],"5577":[-34.9808,137.2577],"5580":[-34.6532,137.7868],"5581":[-34.7896,137.7488],"5582":[-34.9423,137.7346],"5583":[-35.1179,137.797],"5600":[-33.0363,137.2773],"5601":[-32.93,137.6745],"5602":[-33.524,136.8494],"5603":[-33.8312,136.5],"5604":[-34.0033,136.3018],"5605":[-34.2583,136.1541],"5606":[-35.1567,136.5114],"5607":[-35.1008,136.3791],"5608":[-33.0389,137.5268],"5609":[-33.1676,137.3953],"5611":[-32.9422,137.0225],"5630":[-34.4202,135.6408],"5631":[-34.2858,135.6645],"5632":[-34.0711,135.6235],"5633":[-33.4381,135.625],"5640":[-33.606,136.4377],"5641":[-33.0587,136.3111],"5642":[-33.5587,136.1032],"5650":[-33.1523,135.7402],"5651":[-33.1696,135.5284],"5652":[-33.0321,135.3125],"5653":[-32.968,135.2293],"5654":[-32.8608,134.9908],"5655":[-32.5927,135.0027],"5660":[-32.5682,134.5862],"5661":[-32.3494,134.5955],"5670":[-33.4094,135.0208],"5671":[-33.1449,134.6017],"5680":[-32.6888,134.3921],"5690":[-31.9864,133.2525],"5700":[-32.6348,137.7492],"5701":[-32.5778,137.961],"5710":[-27.4672,134.43],"5713":[-31.7489,137.6314],"5715":[-32.3213,137.224],"5717":[-32.0857,135.9064],"5719":[-30.6922,135.1262],"5720":[-30.4171,136.4262],"5722":[-30.718,137.1828],"5723":[-28.5805,135.0133],"5724":[-27.2523,133.5852],"5725":[-30.4965,136.7203],"5730":[-31.011,138.5463],"5731":[-29.7001,139.3418],"5732":[-30.5337,139.0784],"5733":[-28.4807,138.4274],"5734":[-26.7864,135.5077],"5800":[-34.9285,138.6007],"5801":[-34.9285,138.6007],"5810":[-34.9285,138.6007],"5839":[-34.9285,138.6007],"5942":[-34.86,138.5659],"5950":[-34.9451,138.5302]};
+/* ═══ S2S Form Lab (2026-12-11, LIVE portal cy) ═══
+   Coached floor sessions at Gepps Cross: Tue 7 pm + Sat 8 am, max 6, runs at 3+. Data lives on edge fn s2s-formlab (table dp_formlab).
+   Clients: tab locked until FL_REVEAL (22 Dec), then Home card, launch pop-up, booking; first class FL_LAUNCH (29 Dec).
+   Demo build (DB.mode==='demo') keeps the sample-data version in localStorage. */
+const FL_PRICE={momentum:{twice:199,once:149,casual:45},premium:{twice:149,once:109,casual:35}};
+const FL_SLOTS=[{id:'tue',dow:2,day:'Tue',time:'19:00',end:'20:00'},{id:'sat',dow:6,day:'Sat',time:'08:00',end:'09:00'}];
+const FL_UPFRONT_OFF=0.10;   // 16 weeks paid upfront: 10% off (Tushar, 11 Dec)
+function flUpfront(p){return Math.round(p*4*(1-FL_UPFRONT_OFF));}
+const FL_GYM='Gepps Cross',FL_SEATS=6,FL_MIN=3,FL_KEY='s2s_fl_demo_v5';
+const FL_REVEAL='2026-12-22';  // clients see Form Lab from Tue 22 Dec, 1 week before the first class (Tushar, 11 Dec)
+const FL_LAUNCH='2026-12-29';   // first class: Tue 29 Dec, 7 pm (Tushar, 11 Dec)
+const FL_KM=30;
+/* FL_PC: SA postcode -> [lat,lon] of the postcode's centre (filled from a public postcode list) */
+const FL_PC=window.FL_PC_DATA||{};
+function flKm(pc){const g=FL_PC['5094'],q=FL_PC[pc];if(!g||!q)return null;const R=6371,r=x=>x*Math.PI/180,dl=r(q[0]-g[0]),dn=r(q[1]-g[1]);const a=Math.sin(dl/2)**2+Math.cos(r(g[0]))*Math.cos(r(q[0]))*Math.sin(dn/2)**2;return Math.round(2*R*Math.asin(Math.sqrt(a)));}
+function flFrom(){const t=todayISO();return t<FL_LAUNCH?FL_LAUNCH:t;}
+function flPreLaunch(){return todayISO()<FL_LAUNCH;}
+function flToday(){if(flLiveMode())return todayISO();try{return localStorage.getItem('fl_demo_day')||todayISO();}catch(e){return todayISO();}}
+function flRevealed(){return flToday()>=FL_REVEAL;}
+function flLive(){return flOn()&&flActive()&&flRevealed();}
+const FL_VENUE={name:'Derrimut Gym – Gepps Cross',addr:'750–778 Main North Road, Gepps Cross SA 5094',maps:'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent('Derrimut Gym Gepps Cross, 750-778 Main North Road, Gepps Cross SA 5094')};
+function flMeet(){return (FLD&&FLD.meet)||'';}
+function flWhereHTML(dark){const c=dark?'#B9B3AC':'#5E5A55';return '<div class="fl-where'+(dark?' dk':'')+'"><b>'+FL_VENUE.name+'</b><span style="color:'+c+'">'+FL_VENUE.addr+'</span>'+(flMeet()?'<span style="color:'+c+'">Meet Tushar: '+esc(flMeet())+'</span>':'')+'<a class="fl-map'+(dark?' dk':'')+'" href="'+FL_VENUE.maps+'" target="_blank" rel="noopener">Open in Maps</a></div>';}
+const FL_CHECKS_FALLBACK=['Squat','Deadlift','Bench press','Overhead press','Row','Lunge','Hip thrust'];
+let FLD=null,FL_TIMER=null;
+function flOn(){try{return typeof DB!=='undefined'&&(DB.mode==='demo'||(!!FL_URL&&!!flTok()));}catch(e){return false;}}
+/* ── live: one shared record on the s2s-formlab server. Clients get only their own details + seat counts. ── */
+const FL_URL=(window.__FL_SIM&&window.__FL_SIM.url)||((typeof API_URL!=='undefined'&&API_URL)?API_URL.replace(/\/[^\/]+$/,'/s2s-formlab'):'');   // __FL_SIM: local test harness only
+const FL_MEDIA='https://s2sfit-sections.netlify.app/sections/videos/';
+let FL_OWNER=false,FL_SYNC_AT=0,FL_SYNCING=null,FL_LINKS=[],FL_HOOK=false;
+function flLiveMode(){if(window.__FL_SIM)return true;try{return typeof DB!=='undefined'&&DB.mode!=='demo';}catch(e){return false;}}
+function flTok(){return (window.__FL_SIM&&window.__FL_SIM.token)||DB.token;}
+function flBlank(){return {v:1,members:{},casual:[],wait:[],decisions:{},alerts:[],floor:{},notes:[],credits:{},past:{},deadlines:{},local:{},pc:{},launchSeen:{},seen:{},meet:'',pays:[],roster:{},pay:{},tier:null};}
+async function flApi(action,args){
+  if(!FL_URL||!flTok())throw new Error('Please sign in again.');
+  const headers={'Content-Type':'application/json'};if(SUPABASE_ANON_KEY){headers.apikey=SUPABASE_ANON_KEY;headers.Authorization='Bearer '+SUPABASE_ANON_KEY;}
+  const res=await fetch(FL_URL,{method:'POST',headers,body:JSON.stringify(Object.assign({action,token:flTok()},window.__FL_SIM?{simCid:(SESSION&&SESSION.id)||''}:{},args||{}))});
+  let j={};try{j=await res.json();}catch(e){}
+  if(!res.ok||j.error)throw new Error(j.error||'Something went wrong. Please try again.');
+  const d=j.data||{};if(d.view){FLD=Object.assign(flBlank(),d.view);FL_SYNC_AT=Date.now();}
+  if('owner' in d){FL_OWNER=!!d.owner;FL_LINKS=d.links||[];FL_HOOK=!!d.hook;}
+  return d;}
+function flRefresh(){try{flHomeCard();}catch(e){}try{if(flInTab())flTabRender();}catch(e){}try{if($('fl-adm-host'))flAdmRender();}catch(e){}
+  try{if(typeof applyNavVisibility==='function')applyNavVisibility();if(typeof renderGroupNav==='function'&&typeof CUR_SECTION!=='undefined')renderGroupNav(CUR_SECTION);}catch(e){}}
+function flSync(force){if(!flLiveMode()||!flOn())return Promise.resolve();if(FL_SYNCING)return FL_SYNCING;if(!force&&Date.now()-FL_SYNC_AT<20000)return Promise.resolve();
+  const sid=(SESSION&&SESSION.id)||'';FL_SYNCING=flApi('get').then(()=>{if(((SESSION&&SESSION.id)||'')===sid)flRefresh();}).catch(()=>{}).finally(()=>{FL_SYNCING=null;});return FL_SYNCING;}
+/* run a server action, then re-render; returns true when it worked */
+async function flDo(action,args,okMsg){try{const d=await flApi(action,args);flRefresh();if(okMsg)flToast(okMsg);return d||true;}catch(e){flToast(e.message||'Something went wrong.');try{flSync(true);}catch(_){}return false;}}
+function flSave(){try{localStorage.setItem(FL_KEY,JSON.stringify(FLD));}catch(e){}}
+function flLoad(){if(flLiveMode()){if(!FLD)FLD=flBlank();flSync();return FLD;}if(FLD)return FLD;try{FLD=JSON.parse(localStorage.getItem(FL_KEY)||'null');}catch(e){FLD=null;}
+  if(!FLD||FLD.v!==5){FLD=flSeed();flSave();}flAutoRun();return FLD;}
+function flMon(iso){const d=new Date(iso+'T00:00:00');const dow=(d.getDay()+6)%7;return addDaysISO(iso,-dow);}
+function flSeed(){const t=flFrom(),wk=flMon(t),pw=addDaysISO(wk,-7),nw=addDaysISO(wk,7),k=(d,id)=>d+'|'+id;
+  const tue0=addDaysISO(wk,1),sat0=addDaysISO(wk,5),tue1=addDaysISO(nw,1),sat1=addDaysISO(nw,5),tue2=addDaysISO(nw,8),tuep=addDaysISO(pw,1);
+  const B=o=>{const b={};o.forEach(x=>b[x]='booked');return b;};
+  const d={v:5,tierView:null,members:{
+      fl_m1:{name:'Jordan M.',tier:'momentum',option:'twice',per:2,start:wk,block:1,mode:'auto',pay:'paid',book:B([k(tue0,'tue'),k(sat0,'sat'),k(tue1,'tue'),k(sat1,'sat'),k(tue2,'tue')])},
+      fl_m2:{name:'Priya K.',tier:'premium',option:'once',per:1,start:wk,block:1,mode:'saved',pay:'paid',book:B([k(tue0,'tue'),k(tue1,'tue')])},
+      fl_m3:{name:'Mia T.',tier:'momentum',option:'twice',per:2,start:nw,block:1,mode:'oneoff',pay:'paid',book:B([k(tue1,'tue'),k(tue2,'tue')])},
+      fl_m4:{name:'Chris L.',tier:'momentum',option:'once',per:1,start:wk,block:1,mode:'oneoff',pay:'failed',book:B([k(sat0,'sat'),k(sat1,'sat')])}},
+    casual:[],wait:[],decisions:{},alerts:[],floor:{},notes:[],credits:{},past:{},deadlines:{},
+    local:{fl_m1:'pt',fl_m2:'near',fl_m3:'pt',fl_m4:'near',fl_s1:'far',fl_s2:'far',fl_s3:'near',fl_s4:null},
+    pc:{fl_m2:{pc:'5092',km:flKm('5092')},fl_m4:{pc:'5108',km:flKm('5108')},fl_s1:{pc:'5290',km:flKm('5290')},fl_s2:{pc:'3000',km:null},fl_s3:{pc:'5031',km:flKm('5031')}},
+    roster:{fl_s1:{name:'Taylor B.',tier:'momentum'},fl_s2:{name:'Arjun S.',tier:'premium'},fl_s3:{name:'Noor H.',tier:'momentum'},fl_s4:{name:'Kim W.',tier:'momentum'}}};
+  const nx=flSessions(14,t).find(s=>s.date===tue1);
+  if(nx){d.casual.push({key:nx.key,cid:'fl_c1',name:'Sam R.',tier:'momentum',status:'booked',checks:['Deadlift']});d.casual.push({key:nx.key,cid:'fl_c2',name:'Ben O.',tier:'premium',status:'booked',checks:[]});d.casual.push({key:nx.key,cid:'fl_c3',name:'Lena P.',tier:'momentum',status:'booked',checks:['Squat']});}
+  return d;}
+/* credits: a plan gives `per` credits each Mon-Sun week for 4 weeks; unused credits end on Sunday night */
+function flBlockEnd(m){return addDaysISO(m.start,27);}
+function flInBlock(m,iso){return iso>=m.start&&iso<=flBlockEnd(m);}
+function flWeekUsed(m,mon){return Object.keys(m.book||{}).filter(key=>flMon(key.split('|')[0])===mon).length;}
+function flWeekLeft(m,mon){if(!flInBlock(m,mon))return 0;return Math.max(0,m.per-flWeekUsed(m,mon));}
+function flWeekSlots(mon){return FL_SLOTS.map(sl=>({key:addDaysISO(mon,sl.dow-1)+'|'+sl.id,date:addDaysISO(mon,sl.dow-1),slot:sl,at:new Date(addDaysISO(mon,sl.dow-1)+'T'+sl.time+':00')}));}
+/* at a session's 6 pm deadline: anyone who still has credits that week and no other chance left is booked in automatically */
+function flAutoBook(s){const mon=flMon(s.date);let out=[];
+  Object.keys(FLD.members).forEach(cid=>{const m=FLD.members[cid];m.book=m.book||{};if(m.pay!=='paid'||!flInBlock(m,s.date)||m.book[s.key])return;
+    const left=flWeekLeft(m,mon);if(!left)return;
+    const chances=flWeekSlots(mon).filter(x=>x.date>=s.date&&!m.book[x.key]).length;if(left<chances)return;
+    if(flRoster(s).length>=FL_SEATS){FLD.credits[cid]=(FLD.credits[cid]||0)+1;FLD.notes.push({at:Date.now(),txt:m.name+': '+flWhen(s)+' was full, so the credit became a seat credit'});out.push(m.name+' (session full: given a seat credit for another week)');return;}
+    m.book[s.key]='auto';out.push(m.name);});
+  FLD.deadlines[s.key]=1;flSave();return out;}
+function flAutoRun(){if(!FLD)return;flSessions(14).forEach(s=>{if(!FLD.deadlines[s.key]&&Date.now()>=flCutoff(s).getTime())flAutoBook(s);});}
+function flSessions(days,from){const out=[];from=from||todayISO();if(from<FL_LAUNCH)from=FL_LAUNCH;for(let i=0;i<days;i++){const d=addDaysISO(from,i);const dow=new Date(d+'T00:00:00').getDay();
+  FL_SLOTS.forEach(sl=>{if(sl.dow===dow){const at=new Date(d+'T'+sl.time+':00');if(at.getTime()+60*60000>Date.now())out.push({key:d+'|'+sl.id,date:d,slot:sl,at});}});}return out;}
+function flT(hm){const p=hm.split(':');let h=+p[0];const ap=h>=12?'pm':'am';h=h%12||12;return h+(p[1]!=='00'?':'+p[1]:'')+' '+ap;}
+function flD(iso){return new Date(iso+'T00:00:00').toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short'});}
+function flWhen(s){return flD(s.date)+' · '+flT(s.slot.time)+'–'+flT(s.slot.end);}
+function flCutoff(s){const c=new Date(addDaysISO(s.date,-1)+'T18:00:00');return c;}
+function flCutTxt(s){const c=flCutoff(s);return c.toLocaleDateString('en-AU',{weekday:'short'})+' 6 pm';}
+function flRoster(s){const L=[];Object.keys(FLD.members).forEach(cid=>{const m=FLD.members[cid];const b=(m.book||{})[s.key];if(b==='booked'||b==='auto')L.push({cid,name:m.name,tier:m.tier,kind:m.option==='twice'?'twice a week':'once a week',plan:true,auto:b==='auto',pay:m.pay,checks:(m.checks&&m.checks[s.key])||[]});});
+  FLD.casual.forEach(b=>{if(b.key===s.key&&b.status==='booked')L.push({cid:b.cid,name:b.name,tier:b.tier,kind:'casual',plan:false,checks:b.checks||[]});});return L;}
+function flMe(){return (typeof SESSION!=='undefined'&&SESSION&&SESSION.id)||'me';}
+function flMyName(){const n=((SESSION&&SESSION.name)||'You').trim().split(/\s+/);return n[0]+(n[1]?' '+n[1][0]+'.':'');}
+function flTier(){if(FLD&&FLD.tierView&&!flLiveMode())return FLD.tierView;if(FLD&&FLD.tier)return FLD.tier;try{return memberTier();}catch(e){return 'premium';}}
+function flIn(s,cid){return flRoster(s).some(r=>r.cid===(cid||flMe()));}
+function flToast(m){try{toast(m);}catch(e){}}
+
+/* ───────── client: Home card ───────── */
+/* who sees Form Lab: in-person (PT) clients + online clients near Adelaide; never online clients elsewhere */
+const FL_LOCAL_LBL={pt:'In person (PT)',near:'Online · near Adelaide',far:'Online · not near Adelaide'};
+function flLocal(cid){const v=(FLD.local||{})[cid];return v||null;}
+function flSees(cid){cid=cid||flMe();const v=flLocal(cid);return v==='pt'||v==='near'||!!FLD.members[cid]||!!FLD.past[cid];}
+function flAskPc(skip){if(flLiveMode()){const v=(($('fl-pc')||{}).value||'').trim();if(!skip&&!/^\d{4}$/.test(v)){flToast('Please type your 4-digit postcode.');return;}flDo('pc',skip?{skip:1}:{pc:v}).then(d=>{if(!d)return;const r=d.msg,k=((FLD.pc||{})[flMe()]||{}).km;flToast(skip?'Thanks. We won’t show you in-person sessions.':r==='near'?'You’re '+k+' km from the gym. Here’s S2S Form Lab.':k==null?'Thanks. That postcode is outside our area, so we won’t show you in-person sessions.':'You’re about '+k+' km from the gym, so we won’t show you in-person sessions.');});return;}const me=flMe();FLD.local=FLD.local||{};FLD.pc=FLD.pc||{};if(skip){FLD.local[me]='far';FLD.pc[me]={pc:'',km:null};flSave();flHomeCard();flToast('Thanks. We won’t show you in-person sessions.');return;}
+  const v=(($('fl-pc')||{}).value||'').trim();if(!/^\d{4}$/.test(v)){flToast('Please type your 4-digit postcode.');return;}
+  const km=flKm(v);FLD.pc[me]={pc:v,km};
+  if(km===null){FLD.local[me]='far';flSave();flHomeCard();flToast('Thanks. That postcode is outside our area, so we won’t show you in-person sessions.');return;}
+  FLD.local[me]=km<=FL_KM?'near':'far';flSave();flHomeCard();flToast(km<=FL_KM?'You’re '+km+' km from the gym. Here’s S2S Form Lab.':'You’re about '+km+' km from the gym, so we won’t show you in-person sessions.');}
+function flAskLocal(ans){FLD.local=FLD.local||{};FLD.local[flMe()]=ans?'near':'far';flSave();flHomeCard();flToast(ans?'Thanks! Here’s S2S Form Lab.':'Thanks. We won’t show you in-person sessions.');}
+/* active clients only: archived and paused clients (free version) never see Form Lab */
+function flActive(){return !freeOnSafe()&&!(typeof PLAN!=='undefined'&&PLAN&&(PLAN.archived||PLAN.paused));}
+function flHomeCard(){const host=$('dash-fl');if(!host)return;if(!flLive()){host.innerHTML='';return;}flLoad();
+  if(!flSees()){const v=flLocal(flMe());if(v===null&&!freeOnSafe()){setTimeout(flLaunchCheck,900);host.innerHTML='<div class="fl-box fl-ask"><span class="fl-k">Quick question</span><b style="font-size:16px">What’s your postcode?</b><span class="fl-small">We run small coached sessions at our Gepps Cross gym. We’ll only show them if you live within '+FL_KM+' km.</span><div class="fl-row2"><input id="fl-pc" class="fl-ta" inputmode="numeric" maxlength="4" placeholder="e.g. 5092" aria-label="Postcode" style="min-height:48px"><button class="fl-btn blk" onclick="flAskPc()">Check</button></div><button class="fl-link" onclick="flAskPc(\'skip\')">I don’t live in South Australia</button></div>';}else host.innerHTML='';return;}
+  const me=flMe(),mem=FLD.members[me],ss=flSessions(14);const mine=ss.find(s=>flIn(s,me)&&FLD.decisions[s.key]!=='cancel');
+  const open=ss.find(s=>FLD.decisions[s.key]!=='cancel'&&flRoster(s).length<FL_SEATS&&!flIn(s,me));const p=FL_PRICE[flTier()];
+  let body='';
+  if(mine){const n=flRoster(mine).length;body='<div class="fl-next"><span class="fl-k">Your next Form Lab</span><b>'+esc(flWhen(mine))+'</b><span>'+FL_VENUE.name+'</span><span>'+n+' of '+FL_SEATS+' booked'+(n<FL_MIN?' · needs '+(FL_MIN-n)+' more to run':'')+'</span></div>'+
+    '<div class="fl-row2"><button class="fl-btn" onclick="flBookedOpen(\''+mine.key+'\')">See my session</button><button class="fl-btn out-w" onclick="flPageOpen()">'+(mem?'My plan':'All sessions')+'</button></div>';}
+  else{const s=open||ss[0];const n=s?flRoster(s).length:0;body=(s?'<div class="fl-next"><span class="fl-k">'+(flPreLaunch()?'First class · starts Tue 29 Dec':'Next session')+'</span><b>'+esc(flWhen(s))+'</b><span>'+FL_VENUE.name+'</span><span>'+(FL_SEATS-n)+' seat'+(FL_SEATS-n===1?'':'s')+' left</span></div>':'')+
+    '<div class="fl-row2"><button class="fl-btn" onclick="flPageOpen(\'seats\')">Book a seat</button><button class="fl-btn out-w" onclick="flPageOpen()">See plans</button></div>';}
+  host.innerHTML='<div class="fl-card"><div class="fl-top"><span class="fl-kick">New · S2S Form Lab</span><span class="fl-pill">Max '+FL_SEATS+'</span></div>'+
+    '<div class="fl-h">Train your program with Tushar on the floor</div><p>Do your own workout. Tushar moves between you and coaches your form, hands on.</p>'+body+
+    '<span class="fl-foot">'+(mem?flMemFoot(mem):('Twice a week $'+p.twice+' per 4 weeks · casual seat $'+p.casual))+'</span></div>';
+  setTimeout(()=>{if(!flLaunchCheck())flAlertCheck();},900);}
+
+function flMemFoot(m){const mon=flMon(todayISO()),left=flInBlock(m,mon)?flWeekLeft(m,mon):0;return 'Your plan: '+(m.option==='twice'?'twice a week':'once a week')+(flInBlock(m,mon)?' · '+left+' credit'+(left===1?'':'s')+' left this week':' · starts '+flD(m.start));}
+/* ───────── client: Form Lab page (plans + seats) ───────── */
+function flOv(id,html){let o=$(id);if(!o){o=document.createElement('div');o.id=id;o.className='fl-ov';document.body.appendChild(o);}o.innerHTML=html;o.classList.add('open');document.body.classList.add('fl-noscroll');return o;}
+function flClose(id){const o=$(id);if(o)o.remove();if(!document.querySelector('.fl-ov'))document.body.classList.remove('fl-noscroll');}
+/* Form Lab is its own tab under Training (next to PT sessions); the full-screen page is only a fallback */
+function flShowTab(){try{flLoad();return flOn()&&flActive()&&flSees(flMe());}catch(e){return false;}}
+function flInTab(){const v=$('view-formlab');return !!(v&&!v.classList.contains('hidden'));}
+function flPut(h){if(flInTab()){const host=$('fl-tab-host');if(host){host.innerHTML=h.replace(/<div class="fl-ph">[\s\S]*?<\/div>/,'');return;}}flOv('fl-page',h);}
+function flTabRender(){flLoad();if(!flRevealed())flLockedRender();else flPageRender();setTimeout(()=>{try{const b=[...document.querySelectorAll('button,a')].find(x=>x.offsetParent&&x.innerText.trim()==='Form Lab'&&x.closest('#view-formlab')===null);if(b&&b.parentElement){const r=b.parentElement;r.scrollLeft=b.offsetLeft-r.clientWidth+b.offsetWidth+16;}}catch(e){}},60);}
+function flPageOpen(focus){if(!flActive())return;if(!flRevealed()){if(flShowTab()&&typeof navGo==='function')navGo('formlab');return;}flLoad();if(flShowTab()&&typeof navGo==='function'){flClose('fl-page');navGo('formlab');}else flPageRender();if(focus==='seats')setTimeout(()=>{const e=$('fl-seats-h');if(e)e.scrollIntoView({behavior:'smooth',block:'start'});},80);}
+/* before the reveal day the tab is visible but locked */
+function flRevealTxt(){return flD(FL_REVEAL);}
+function flLockedRender(){const host=$('fl-tab-host');if(!host)return;
+  const lk='<svg class="fl-lk" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+  host.innerHTML='<div class="fl-page"><div class="fl-locked">'+lk.replace('fl-lk','fl-lk big')+'<span class="fl-k" style="color:#FF9A8F">S2S Form Lab</span><h2 class="fl-title" style="color:#fff">Coming '+flRevealTxt()+'</h2>'+
+    '<p>Coached sessions on the gym floor at '+FL_VENUE.name+'. Do your own workout while Tushar coaches your form, hands on. Never more than '+FL_SEATS+' people.</p>'+
+    '<div class="fl-lockrow"><span>Bookings open</span><b>'+flRevealTxt()+'</b></div><div class="fl-lockrow"><span>First class</span><b>'+flD(FL_LAUNCH)+'</b></div>'+
+    '<span class="fl-small" style="color:#B9B3AC">We’ll let you know in the app the day it opens.</span></div>'+
+    '<div class="fl-lockprev">'+['Watch: what a session looks like','Plans and prices','Book a seat'].map(t=>'<div class="fl-lockitem">'+lk+'<span>'+t+'</span><em>Opens '+flRevealTxt()+'</em></div>').join('')+'</div></div>';}
+/* plain-language explainer at the top of the Form Lab tab */
+let FL_EXPLAIN_OPEN=null;
+function flExplainToggle(){FL_EXPLAIN_OPEN=!flExplainIsOpen();flPageRender();}
+function flExplainIsOpen(){return FL_EXPLAIN_OPEN===true;}
+function flExplainHTML(){const open=flExplainIsOpen();
+  const helps=[['Lift with good technique.','Add weight with confidence, not guesswork.'],
+    ['Fix the moves that feel awkward.','Squats, deadlifts, presses and rows: set-up, depth, bar path and breathing.'],
+    ['Feel at home on the gym floor.','Learn the equipment and how to set it up, with your coach right there.'],
+    ['Stay consistent.','A booked time each week keeps you turning up.'],
+    ['Keep your own program.','You do your S2S workout, so there’s nothing new to learn.']];
+  const steps=[['Book your seat','Pick Tue 7 pm or Sat 8 am. Choose up to 2 lifts you want checked.'],
+    ['Arrive 5 minutes early','At '+FL_VENUE.name+', warmed up, with the app open.'],
+    ['Do your own workout','Up to '+FL_SEATS+' people, each on their own S2S program.'],
+    ['Tushar coaches your form','He moves between everyone, watches your sets, fixes your set-up and technique hands on, and helps you pick the right weights.'],
+    ['Notes in your app','Afterwards his form tips are saved in your app for next time.']];
+  let h='<details class="fl-box fl-explain"'+(open?' open':'')+' ontoggle="FL_EXPLAIN_OPEN=this.open"><summary class="fl-acc"><span><b style="font-size:17px">What is Form Lab?</b><span class="fl-small fl-acc-sub">What it helps with, how a session runs, who it’s for</span></span><span class="fl-chev" aria-hidden="true"></span></summary><div class="fl-acc-body">';
+  h+='<span>A coached hour on the gym floor. You do your own S2S workout, and Tushar moves between you and fixes your form as you go. It’s not a group class: nobody follows a shared routine.</span>';
+  h+='<span class="fl-k" style="margin-top:6px">What it helps with</span><ul class="fl-helps">'+helps.map(x=>'<li><b>'+x[0]+'</b> '+x[1]+'</li>').join('')+'</ul>';
+  h+='<span class="fl-k" style="margin-top:6px">What happens in a session</span><ol class="fl-steps">'+steps.map(x=>'<li><b>'+x[0]+'</b><span>'+x[1]+'</span></li>').join('')+'</ol>';
+  h+='<span class="fl-small">Who it’s for: Premium and Momentum members, from first-timers to experienced lifters. Runs when 3 or more are booked.</span></div></details>';
+  return h;}
+function flVid(f){return (flLiveMode()?FL_MEDIA:'')+f;}
+function flVideoHTML(){return '<div class="fl-box fl-vcard"><b style="font-size:17px">Watch: what a session looks like</b><video class="fl-vid" src="'+flVid('formlab-explainer.mp4')+'" poster="'+flVid('formlab-explainer-poster.jpg')+'" controls playsinline preload="metadata" aria-label="Video: what happens in a Form Lab session (1 minute)"></video><span class="fl-small">1 minute · animated illustration</span></div>';}
+function flPageRender(){const me=flMe(),mem=FLD.members[me],tier=flTier(),p=FL_PRICE[tier],prem=tier==='premium';
+  const tierBtn=(t,l)=>'<button class="fl-chip'+(tier===t?' on':'')+'" onclick="flTierView(\''+t+'\')">'+l+'</button>';
+  let h='<div class="fl-page"><div class="fl-ph"><button class="fl-back" onclick="flClose(\'fl-page\')" aria-label="Back">‹ Back</button></div>'+
+    '<h2 class="fl-title">S2S Form Lab</h2><p class="fl-sub">Train your own program at '+FL_VENUE.name+' while Tushar coaches your form. 60 minutes, never more than '+FL_SEATS+' people.</p>'+flVideoHTML()+flExplainHTML()+
+    (flLiveMode()?'':'<div class="fl-demo">Demo only: show prices for '+tierBtn('momentum','Momentum')+tierBtn('premium','Premium')+'</div>');
+  if(prem)h+='<div class="fl-prem"><span class="fl-k" style="color:#FF9A8F">Premium member price</span>You pay about 25% less, and you can swap S2S Points for a casual seat in the points shop.</div>';
+  if(mem)h+=flMemBox(me,mem);
+  else{h+=flPlanBox('twice','Twice a week',p.twice,8,'Tue and Sat',true,p)+flPlanBox('once','Once a week',p.once,4,'Tue or Sat',false,p);}
+  h+='<div class="fl-box"><b style="font-size:18px">Casual seat</b><div class="fl-price">$'+p.casual+'<span>a session</span></div><span>Any free seat, no commitment. '+(prem?'Or use your S2S Points in the points shop.':'Casual seats open each Friday night for the week ahead.')+'</span></div>'+
+    '<div class="fl-k" style="margin-top:6px">Where</div>'+flWhereHTML(false)+'<div class="fl-k" id="fl-seats-h" style="margin-top:6px">Seats</div>';
+  flSessions(14).forEach(s=>{h+=flSeatCard(s);});
+  h+='<p class="fl-small">A session runs when 3 or more people are booked. Numbers are final at 6 pm the evening before'+(flLiveMode()?'; check the app then to see if it’s on.':', and you get a notification either way.')+' Free to cancel until 12 hours before (plan credits come back); after that the session counts as used.</p></div>';
+  flPut(h);}
+function flMemBox(me,m){const today=todayISO(),cur=flMon(today),P=FL_PRICE[m.tier][m.option],end=flBlockEnd(m);
+  let rows='';for(let w=0;w<4;w++){const mon=addDaysISO(m.start,7*w),sl=flWeekSlots(mon),used=flWeekUsed(m,mon),past=addDaysISO(mon,6)<today,now=mon===cur;
+    const parts=sl.map(x=>{const b=(m.book||{})[x.key];const nm=x.slot.day+' '+(+x.date.slice(8));if(b==='late')return nm+' (late cancel)';if(b)return nm+' ✓'+(b==='auto'?' (we booked you)':'');return null;}).filter(Boolean);
+    let st;if(past)st=used>=m.per?'<span class="fl-tag g">Used '+m.per+' of '+m.per+'</span>':'<span class="fl-tag k">'+(m.per-used)+' lost</span>';
+    else{const left=m.per-used;if(!left)st='<span class="fl-tag g">All booked</span>';else{const ch=sl.filter(x=>!(m.book||{})[x.key]&&x.at.getTime()>Date.now());const auto=ch.slice(-left),first=auto[0];
+      st='<span class="fl-tag a">'+left+' to book</span>';if(first){const c=flCutoff(first);parts.push('Book by '+c.toLocaleDateString('en-AU',{weekday:'short',day:'numeric'})+', 6 pm or we book you into '+auto.map(x=>x.slot.day+' '+(+x.date.slice(8))).join(' and '));}}}
+    rows+='<div class="fl-wk'+(now?' now':'')+'"><div class="fl-top"><b>Week '+(w+1)+' · '+esc(flD(mon))+'</b>'+st+'</div>'+(parts.length?'<span class="fl-small">'+esc(parts.join(' · '))+'</span>':'')+'</div>';}
+  const pay=m.mode==='upfront'?'All 16 weeks paid upfront ✓ · each new block starts automatically':m.mode==='auto'?'Renews automatically on '+flD(addDaysISO(end,1))+' · $'+P+' (block '+Math.min(m.block+1,4)+' of 4)':m.block>=4?'Last block of your 16 weeks':'Next 4 weeks: pay by '+flD(end)+' to keep your credits coming';
+  return '<div class="fl-box red"><span class="fl-k">Your plan</span><b style="font-size:18px">'+(m.option==='twice'?'Twice a week':'Once a week')+' · '+(m.mode==='upfront'?'$'+flUpfront(P)+' for 16 weeks':'$'+P+' per 4 weeks')+'</b>'+
+    '<span>'+m.per+' credit'+(m.per>1?'s':'')+' every week (Mon–Sun). Book '+(m.per>1?'them':'it')+' below. Unused credits end on Sunday night. If you haven’t booked by 6 pm the day before your last chance that week, we book you in. If that session is full, you get a seat credit for another week instead.</span>'+
+    '<span class="fl-small">Block '+m.block+' of 4 · '+flD(m.start)+' to '+flD(end)+(m.pay==='failed'?' · <b style="color:#B8100A">payment failed: your seats are held 7 days</b>':'')+'</span>'+rows+
+    (FLD.credits[me]?'<span><b>'+FLD.credits[me]+' seat credit'+(FLD.credits[me]>1?'s':'')+'</b> to use on any session (from a full or cancelled session)</span>':'')+
+    '<div class="fl-paybox">'+pay+'<br><span class="fl-small">Paying by: '+({auto:'auto-renew every 4 weeks',saved:'one tap with your saved card',oneoff:'card, Apple Pay or Google Pay each block',upfront:'paid all 16 weeks upfront',manual:'paid to your coach'})[m.mode||'oneoff']+'</span></div>'+
+    (m.mode!=='auto'&&m.mode!=='upfront'&&m.mode!=='manual'&&m.block<4?'<button class="fl-btn blk" onclick="flRenew()">Pay next 4 weeks · $'+P+'</button>':'')+
+    (flLiveMode()?'':'<button class="fl-btn out" onclick="flDemoLeave()">Demo: leave the plan</button>')+'</div>';}
+function flRenew(){const me=flMe(),m=FLD.members[me];if(!m)return;if(flLiveMode())window.__flLiveReq={kind:'renew',option:m.option};flPayOv('Next 4 weeks','<p>'+(m.option==='twice'?'Twice':'Once')+' a week · block '+(m.block+1)+' of 4, starting '+flD(addDaysISO(flBlockEnd(m),1))+'.</p>',FL_PRICE[m.tier][m.option],mode=>{m.block++;m.mode=mode;m.start=addDaysISO(flBlockEnd(m),1);flSave();flPageRender();try{flHomeCard();}catch(e){}flToast('Paid. Your next 4 weeks of credits are ready.');},true);}
+function flPlanBox(opt,label,price,n,seat,best,p){return '<div class="fl-box'+(best?' red':'')+'"><div class="fl-top"><b style="font-size:18px">'+label+'</b>'+(best?'<span class="fl-pill r">Best value</span>':'')+'</div>'+
+  '<div class="fl-price">$'+price+'<span>per 4 weeks</span></div><span>'+n+' sessions · about $'+Math.round(price/n)+' a session · '+(opt==='twice'?'2 credits':'1 credit')+' every week, booked '+seat+'</span>'+
+  '<span class="fl-small">16-week commitment, paid every 4 weeks, or $'+flUpfront(price)+' for all 16 weeks upfront (save $'+(price*4-flUpfront(price))+'). Credits end each Sunday night, so book every week (we book you in if you forget).'+(best?'':' Twice a week is only $'+(p.twice-p.once)+' more.')+'</span>'+
+  '<button class="fl-btn'+(best?'':' blk')+'" onclick="flJoinOpen(\''+opt+'\')">Join '+label.toLowerCase()+'</button></div>';}
+function flSeatCard(s){const me=flMe(),R=flRoster(s),n=R.length,inn=R.some(r=>r.cid===me),dec=FLD.decisions[s.key],full=n>=FL_SEATS&&!inn,
+    onWait=FLD.wait.some(w=>w.key===s.key&&w.cid===me),mem=FLD.members[me];
+  let tag='',tc='g';if(dec==='cancel'){tag='Cancelled';tc='k';}else if(inn){tag='You’re in';tc='r';}else if(full){tag='Full';tc='k';}else{tag=(FL_SEATS-n)+' seat'+(FL_SEATS-n===1?'':'s')+' left';}
+  let dots='';for(let i=0;i<FL_SEATS;i++)dots+='<i class="'+(i<n?'f':'')+'"></i>';
+  let btn='';if(dec==='cancel')btn='<span class="fl-small">Cancelled by the coach. Everyone booked was told.</span>';
+  else if(inn)btn='<button class="fl-btn out" onclick="flBookedOpen(\''+s.key+'\')">See my session</button>';
+  else if(full)btn='<button class="fl-btn blk" onclick="flWait(\''+s.key+'\')">'+(onWait?'On the waitlist ✓ (tap to leave)':'Join the waitlist')+'</button>';
+  else{const left=mem&&flInBlock(mem,s.date)&&mem.pay==='paid'?flWeekLeft(mem,flMon(s.date)):0;btn=left?'<button class="fl-btn" onclick="flPlanBook(\''+s.key+'\')">Book with my plan · '+left+' credit'+(left===1?'':'s')+' left that week</button>':'<button class="fl-btn'+(mem?' blk':'')+'" onclick="flCasualOpen(\''+s.key+'\')">'+(FLD.credits[me]?'Book with my seat credit':'Book a casual seat · $'+FL_PRICE[flTier()].casual)+'</button>';}
+  return '<div class="fl-seat'+(inn?' me':'')+'"><div class="fl-top"><b>'+esc(flWhen(s))+'</b><span class="fl-tag '+tc+'">'+tag+'</span></div><span class="fl-small">'+FL_VENUE.name+'</span>'+
+    '<div class="fl-dots">'+dots+'<span>'+n+' of '+FL_SEATS+' booked'+(n<FL_MIN&&dec!=='cancel'?' · needs '+(FL_MIN-n)+' more to run':'')+'</span></div>'+btn+'</div>';}
+function flTierView(t){FLD.tierView=t;flSave();flPageRender();try{flHomeCard();}catch(e){}}
+function flKey2S(key){return flSessions(21).find(s=>s.key===key);}
+
+/* demo stand-in for the Stripe payment page */
+/* live: Stripe's own payment page (payment links set by Tushar). Only options that are switched on are shown. */
+function flPayLive(title,lines,amount,req,plan){const P=FLD.pay||{},opt=req.option||'twice';
+  const modes=req.kind==='casual'?(P.casual?['oneoff']:[]):req.kind==='renew'?(P[opt+'.oneoff']?['oneoff']:[]):['oneoff','auto','upfront'].filter(m=>P[opt+'.'+m]);
+  window.__flReq=req;window.__flMode=modes[0]||'oneoff';window.__flAmt={base:amount,up:flUpfront(amount)};
+  const sub={oneoff:'Card, Apple Pay or Google Pay on Stripe’s secure page',auto:'Charged every 4 weeks until your 16 weeks are done',upfront:'One payment of $'+flUpfront(amount)+' instead of 4 × $'+amount+'. No subscription'};
+  const ttl={oneoff:'Pay now',auto:'Auto-renew',upfront:'Pay all 16 weeks now · save $'+(amount*4-flUpfront(amount))};
+  if(!modes.length){flOv('fl-pay','<div class="fl-sheet"><span class="fl-k">Payment · $'+amount+'</span><h3>'+title+'</h3>'+lines+'<div class="fl-paybox">Online payment for this isn’t switched on yet. Message your coach in the app and they’ll set it up for you.</div><button class="fl-btn out" onclick="flClose(\'fl-pay\')">Close</button></div>');return;}
+  flOv('fl-pay','<div class="fl-sheet"><span class="fl-k">Payment · $'+amount+'</span><h3>'+title+'</h3>'+lines+
+    (modes.length>1?'<div class="fl-k">How do you want to pay?</div><div class="fl-pms">'+modes.map((m,i)=>'<button class="fl-pm'+(i?'':' on')+'" id="fl-pm-'+m+'" onclick="flPm(\''+m+'\')"><b>'+ttl[m]+'</b><span>'+sub[m]+'</span></button>').join('')+'</div>':'')+
+    '<div class="fl-paybox" id="fl-pm-note">Opens Stripe’s secure payment page. Your '+(req.kind==='casual'?'seat is':'credits are')+' ready as soon as it goes through.</div>'+
+    '<button class="fl-btn" id="fl-pay-go" onclick="flPayGo()">Pay $'+amount+'</button><button class="fl-btn out" onclick="flClose(\'fl-pay\')">Cancel</button></div>');
+  if(modes.length===1)flPm(modes[0]);}
+async function flPayGo(){const b=$('fl-pay-go');if(b){b.disabled=true;b.textContent='Opening Stripe…';}
+  try{const d=await flApi('pay',Object.assign({},window.__flReq||{},{mode:window.__flMode||'oneoff'}));if(d&&d.url){try{sessionStorage.setItem('fl_paid_back','1');}catch(e){}location.href=d.url;return;}}
+  catch(e){flToast(e.message);}if(b){b.disabled=false;b.textContent='Try again';}}
+function flPayOv(title,lines,amount,onok,plan){if(flLiveMode()){const r=window.__flLiveReq||{kind:'join'};window.__flLiveReq=null;return flPayLive(title,lines,amount,r,plan);}window.__flPayOk=onok;window.__flMode='oneoff';window.__flAmt={base:amount,up:flUpfront(amount)};
+  const opt=(id,t,sub)=>'<button class="fl-pm'+(id==='oneoff'?' on':'')+'" id="fl-pm-'+id+'" onclick="flPm(\''+id+'\')"><b>'+t+'</b><span>'+sub+'</span></button>';
+  flOv('fl-pay','<div class="fl-sheet"><span class="fl-k">Payment · $'+amount+'</span><h3>'+title+'</h3>'+lines+
+  '<div class="fl-k">How do you want to pay?</div><div class="fl-pms">'+opt('oneoff','Pay now','Card, Apple Pay or Google Pay on Stripe’s secure page')+opt('saved','One tap','Your saved card, Visa ending 4242 (saved from your last Stripe payment)')+(plan?opt('auto','Auto-renew','Charged every 4 weeks until your 16 weeks are done'):'')+(plan==='join'?opt('upfront','Pay all 16 weeks now · save $'+(amount*4-flUpfront(amount)),'One payment of $'+flUpfront(amount)+' instead of 4 × $'+amount+'. No subscription'):'')+'</div>'+
+  '<div class="fl-paybox" id="fl-pm-note">Opens Stripe’s payment page. Your credits are ready as soon as it goes through.</div>'+
+  '<button class="fl-btn" id="fl-pay-go" onclick="flPayDone()">Pay $'+amount+'</button><button class="fl-btn out" onclick="flClose(\'fl-pay\')">Cancel</button><span class="fl-small" style="text-align:center">Demo: no card is charged.</span></div>');}
+function flPm(id){window.__flMode=id;const g=$('fl-pay-go'),A=window.__flAmt;if(g&&A)g.textContent='Pay $'+(id==='upfront'?A.up:A.base);['oneoff','saved','auto','upfront'].forEach(x=>{const b=$('fl-pm-'+x);if(b)b.classList.toggle('on',x===id);});const n=$('fl-pm-note');
+  if(n)n.textContent=id==='saved'?'Charged straight to your saved card when you tap Pay. No new page.':id==='auto'?'Your card is charged now and then every 4 weeks for the rest of your 16 weeks. Each payment adds the next 4 weeks of credits.':id==='upfront'?'One payment covers all 16 weeks, '+Math.round(FL_UPFRONT_OFF*100)+'% off. Nothing else is charged; your credits come every week for 16 weeks.':'Opens Stripe’s payment page. '+(flLiveMode()&&window.__flReq&&window.__flReq.kind==='casual'?'Your seat is booked':'Your credits are ready')+' as soon as it goes through.';}
+function flPayDone(){const f=window.__flPayOk;flClose('fl-pay');if(typeof f==='function')f(window.__flMode||'oneoff');}
+function flJoinOpen(opt){if(flLiveMode())window.__flLiveReq={kind:'join',option:opt};const tier=flTier(),price=FL_PRICE[tier][opt],start=(()=>{const a=addDaysISO(flMon(todayISO()),7),b=flMon(FL_LAUNCH);return a>b?a:b;})(),per=opt==='twice'?2:1;
+  flPayOv(opt==='twice'?'Twice a week':'Once a week','<p>$'+price+' every 4 weeks for 16 weeks. You get <b>'+per+' credit'+(per>1?'s':'')+' every week</b> (Mon–Sun) from '+flD(start)+'. Book '+(per>1?'them':'it')+' each week; unused credits end Sunday night, and if you haven’t booked by 6 pm the day before your last chance, we book you in. Free to cancel until 12 hours before. Sessions run at 3 or more.</p>',price,
+    mode=>{FLD.members[flMe()]={name:flMyName(),tier,option:opt,per,start,block:1,mode,pay:'paid',book:{}};FLD.past[flMe()]=1;flSave();flPageRender();try{flHomeCard();}catch(e){}flToast('You’re in Form Lab. Book your first week below.');},'join');}
+function flPlanBook(key){if(flLiveMode()){flDo('planBook',{key},'Booked with your plan.').then(d=>{if(d)flBookedOpen(key);});return;}const s=flKey2S(key),me=flMe(),m=FLD.members[me];if(!s||!m)return;if(flRoster(s).length>=FL_SEATS){flToast('That session just filled up.');flPageRender();return;}
+  m.book=m.book||{};m.book[key]='booked';FLD.wait=FLD.wait.filter(w=>!(w.key===key&&w.cid===me));flSave();flPageRender();try{flHomeCard();}catch(e){}flBookedOpen(key);flToast('Booked with your plan.');}
+function flCasualOpen(key){const s=flKey2S(key);if(!s)return;const me=flMe();if(flLiveMode()&&FLD.credits[me]){flDo('creditBook',{key},'Booked with your seat credit.').then(d=>{if(d)flBookedOpen(key);});return;}
+  const done=()=>{FLD.casual.push({key,cid:me,name:flMyName(),tier:flTier(),status:'booked',checks:[]});FLD.past[me]=1;FLD.wait=FLD.wait.filter(w=>!(w.key===key&&w.cid===me));flSave();flPageRender();try{flHomeCard();}catch(e){}flBookedOpen(key);};
+  if(FLD.credits[me]){FLD.credits[me]--;done();flToast('Booked with your seat credit.');return;}
+  if(flLiveMode())window.__flLiveReq={kind:'casual',key};const price=FL_PRICE[flTier()].casual;flPayOv('Casual seat','<p><b>'+esc(flWhen(s))+'</b><br>'+FL_VENUE.name+' · with Tushar<br><span class="fl-small">'+FL_VENUE.addr+'</span></p>',price,()=>done(),false);}
+function flWait(key){if(flLiveMode()){const on=FLD.wait.some(w=>w.key===key);flDo('wait',{key},on?'You left the waitlist.':'You’re on the waitlist. If a seat opens and you have a credit, you get it straight away.');return;}const me=flMe();const i=FLD.wait.findIndex(w=>w.key===key&&w.cid===me);if(i>=0){FLD.wait.splice(i,1);flToast('You left the waitlist.');}else{FLD.wait.push({key,cid:me,name:flMyName()});flToast('You’re on the waitlist. If a seat opens you get it straight away and a notification.');}flSave();flPageRender();}
+function flDemoLeave(){delete FLD.members[flMe()];flSave();flPageRender();try{flHomeCard();}catch(e){}}
+
+/* ───────── client: booked screen ───────── */
+function flChecksFor(s){try{const v2=PLAN&&PLAN.training&&PLAN.training.v2;if(v2&&v2.calendar&&v2.calendar[s.date]){const w=(v2.workouts||[]).find(x=>x.id===v2.calendar[s.date][0]);
+  if(w){const ex=[];(w.sections||[]).forEach(se=>(se.exercises||[]).forEach(e=>ex.push(e.name)));return {name:w.name,ex};}}}catch(e){}return {name:'',ex:FL_CHECKS_FALLBACK};}
+function flBookedOpen(key){const s=flKey2S(key);if(!s)return;const me=flMe(),R=flRoster(s),r=R.find(x=>x.cid===me);if(!r){flPageRender();return;}
+  const n=R.length,ok=n>=FL_MIN,dec=FLD.decisions[key],W=flChecksFor(s),sel=r.checks||[];
+  const st=dec==='run'?'Confirmed by your coach':ok?'Confirmed · '+n+' booked':'Booked · '+n+' of '+FL_SEATS+' · needs '+(FL_MIN-n)+' more';
+  const hrs=(s.at-Date.now())/3600000,cancelBy=new Date(s.at.getTime()-12*3600000);
+  let chips='';W.ex.slice(0,8).forEach(e=>{const on=sel.indexOf(e)>=0;chips+='<button class="fl-chip'+(on?' on':'')+'" onclick="flCheck(\''+key+'\',\''+esc(e).replace(/'/g,'&#39;')+'\')">'+esc(e)+(on?' ✓':'')+'</button>';});
+  flOv('fl-booked','<div class="fl-page"><div class="fl-ph"><button class="fl-back" onclick="flClose(\'fl-booked\')" aria-label="Back">‹ Back</button></div>'+
+    '<div class="fl-dark"><span class="fl-k" style="color:'+(ok||dec==='run'?'#7BD88F':'#FFC46B')+'">'+st+'</span><h2 class="fl-title" style="color:#fff">You’re in, '+esc(flMyName().split(' ')[0])+'</h2>'+
+    '<b style="font-size:17px">'+esc(flWhen(s))+'</b><span>with Tushar</span>'+flWhereHTML(true)+'<span class="fl-small" style="color:#B9B3AC">'+(ok||dec==='run'?'Arrive 5 minutes early, warmed up. Bring your phone so your workout is open.':'It runs if 3 or more are booked. Numbers are final '+flCutTxt(s)+(flLiveMode()?'; check back here then.':'; you get a notification either way.')+'')+'</span></div>'+
+    (W.name?'<div class="fl-box"><span class="fl-k">Your workout that day</span><b>'+esc(W.name)+'</b><span class="fl-small">'+esc(W.ex.join(' · '))+'</span></div>':'')+
+    '<div class="fl-box"><span class="fl-k">What should Tushar check?</span><span class="fl-small">Pick up to 2. He’ll start with these.</span><div class="fl-chips">'+chips+'</div></div>'+
+    '<button class="fl-btn blk" onclick="flIcs(\''+key+'\')">Add to my calendar</button>'+
+    '<button class="fl-btn out" onclick="flCancel(\''+key+'\')">Can’t make it</button>'+
+    '<p class="fl-small" style="text-align:center">'+(hrs>12?'Free to cancel until '+cancelBy.toLocaleString('en-AU',{weekday:'short',hour:'numeric',minute:'2-digit'})+'.':'Less than 12 hours to go: cancelling now counts as a used session.')+'</p></div>');}
+function flCheck(key,ex){if(flLiveMode()){flDo('check',{key,ex}).then(d=>{if(d)flBookedOpen(key);});return;}const s=flKey2S(key),me=flMe();const m=FLD.members[me];let arr;
+  if(m&&flRoster(s).find(r=>r.cid===me&&r.plan)){m.checks=m.checks||{};arr=m.checks[key]=m.checks[key]||[];}else{const b=FLD.casual.find(b=>b.key===key&&b.cid===me&&b.status==='booked');if(!b)return;arr=b.checks=b.checks||[];}
+  const i=arr.indexOf(ex);if(i>=0)arr.splice(i,1);else{if(arr.length>=2){flToast('Pick up to 2.');return;}arr.push(ex);}flSave();flBookedOpen(key);}
+function flCancel(key){const s=flKey2S(key),me=flMe();const late=(s.at-Date.now())/3600000<12;
+  if(!confirmInline('fl-booked',late?'Cancel anyway? It’s less than 12 hours away, so this counts as a used session.':(FLD.members[me]&&flRoster(s).find(r=>r.cid===me&&r.plan)?'Cancel your seat? Your credit comes back for that week, so remember to book another session.':'Cancel your seat? It goes to the next person on the waitlist.'),()=>{
+    if(flLiveMode()){flDo('cancel',{key}).then(d=>{if(!d)return;flClose('fl-booked');flToast(d.msg==='late'?'Cancelled. This one counts as used.':'Cancelled. Your seat is free for someone else.');});return;}
+    const mm=FLD.members[me];if(mm&&flRoster(s).find(r=>r.cid===me&&r.plan)){if(late)mm.book[key]='late';else delete mm.book[key];}else{const b=FLD.casual.find(b=>b.key===key&&b.cid===me&&b.status==='booked');if(b)b.status=late?'late-cancel':'cancelled';}
+    flPromoteWait(key);flSave();flClose('fl-booked');try{flPageRender();}catch(e){}try{flHomeCard();}catch(e){}flToast(late?'Cancelled. This one counts as used.':'Cancelled. Your seat is free for someone else.');}))return;}
+function flIcs(key){const s=flKey2S(key);if(!s)return;if(!flLiveMode()){flToast('Demo: this adds the session to your phone calendar, with the gym address.');return;}
+  const z=d=>d.toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'');const e=new Date(s.at.getTime()+3600000);
+  const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//S2S Fit//Form Lab//EN','BEGIN:VEVENT','UID:formlab-'+s.key.replace('|','-')+'-'+flMe()+'@s2sfit.com','DTSTAMP:'+z(new Date()),'DTSTART:'+z(s.at),'DTEND:'+z(e),'SUMMARY:S2S Form Lab with Tushar','LOCATION:'+FL_VENUE.name+'\\, '+FL_VENUE.addr.replace(/,/g,'\\,'),'DESCRIPTION:Arrive 5 minutes early\\, warmed up\\, with your workout open in the app.','END:VEVENT','END:VCALENDAR'].join('\r\n');
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([ics],{type:'text/calendar'}));a.download='form-lab-'+s.date+'.ics';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1500);}catch(e){flToast('Couldn’t add it to your calendar.');}}
+function confirmInline(ovId,msg,yes){const o=$(ovId);if(!o)return false;window.__flYes=yes;const d=document.createElement('div');d.className='fl-ov open';d.id='fl-conf';
+  d.innerHTML='<div class="fl-sheet"><h3>'+esc(msg)+'</h3><button class="fl-btn" onclick="flConfYes()">Yes, cancel</button><button class="fl-btn out" onclick="flClose(\'fl-conf\')">Keep my seat</button></div>';document.body.appendChild(d);return true;}
+function flConfYes(){flClose('fl-conf');const f=window.__flYes;if(typeof f==='function')f();}
+function flPromoteWait(key){const s=flKey2S(key);if(!s)return;if(flRoster(s).length>=FL_SEATS)return;const i=FLD.wait.findIndex(w=>w.key===key);if(i<0)return;const w=FLD.wait.splice(i,1)[0];
+  FLD.casual.push({key,cid:w.cid,name:w.name,tier:'momentum',status:'booked',checks:[],fromWait:true});FLD.notes.push({at:Date.now(),txt:w.name+' moved off the waitlist into '+flWhen(s)});}
+
+/* ───────── client: seats-open pop-up ───────── */
+function flAlertCheck(){if(!flLive())return;flLoad();const me=flMe();if(document.querySelector('.fl-ov')||document.querySelector('.overlay.open'))return;
+  const eligible=flSees(me)&&(flTier()==='momentum'||FLD.past[me]||flLocal(me)==='pt');if(!eligible)return;
+  const seen=FLD.seen=FLD.seen||{};
+  const hit=FLD.alerts.slice().reverse().find(a=>{const s=flKey2S(a.key);return s&&!seen[a.key+'@'+a.at]&&!flIn(s,me)&&FLD.decisions[a.key]!=='cancel'&&flRoster(s).length<FL_SEATS;});
+  if(!hit)return;const s=flKey2S(hit.key),n=flRoster(s).length,free=FL_SEATS-n;seen[hit.key+'@'+hit.at]=1;if(flLiveMode())flApi('seen',{id:hit.key+'@'+hit.at}).catch(()=>{});else flSave();
+  let dots='';for(let i=0;i<FL_SEATS;i++)dots+='<i class="'+(i<n?'f':'')+'"></i>';
+  flOv('fl-alert','<div class="fl-sheet"><span class="fl-k" style="color:#E8170D">S2S Form Lab</span><h3 class="fl-title" style="font-size:28px">'+free+' seat'+(free===1?'':'s')+' open '+(s.slot.id==='sat'?'this Saturday':'this Tuesday')+'</h3>'+
+    '<b>'+esc(flWhen(s))+'</b><span class="fl-small">'+FL_VENUE.name+' · '+FL_VENUE.addr+'</span><p>Bring your own workout. Tushar moves between you and coaches your form, hands on. '+n+' '+(n===1?'person is':'people are')+' already in.</p><div class="fl-dots">'+dots+'<span>'+n+' of '+FL_SEATS+'</span></div>'+
+    '<button class="fl-btn" onclick="flClose(\'fl-alert\');flPageOpen(\'seats\');">Book a seat · $'+FL_PRICE[flTier()].casual+'</button><button class="fl-btn out" onclick="flClose(\'fl-alert\')">Not this time</button></div>');}
+/* launch pop-up: shown once to each client who can use Form Lab, from the reveal day */
+function flLaunchCheck(){if(!flLive())return false;flLoad();const me=flMe();if(document.querySelector('.fl-ov')||document.querySelector('.overlay.open'))return false;
+  FLD.launchSeen=FLD.launchSeen||{};if(FLD.launchSeen[me])return false;const v=flLocal(me);
+  if(v==='far')return false;
+  FLD.launchSeen[me]=todayISO();if(flLiveMode())flApi('launch').catch(()=>{});else flSave();
+  const first=flSessions(14)[0];
+  if(v===null){flOv('fl-launch','<div class="fl-sheet"><span class="fl-k" style="color:#E8170D">New · S2S Form Lab</span><h3 class="fl-title" style="font-size:28px">Coached sessions at our Gepps Cross gym</h3><p>Train your own program on the gym floor while Tushar coaches your form, hands on. Small groups, never more than '+FL_SEATS+'.</p><p class="fl-small">It’s for clients who live near Adelaide. Pop in your postcode on Home and we’ll show you if it’s close enough.</p><button class="fl-btn" onclick="flClose(\'fl-launch\');const e=document.getElementById(\'fl-pc\');if(e){e.scrollIntoView({behavior:\'smooth\',block:\'center\'});setTimeout(()=>e.focus(),400);}">Check my postcode</button><button class="fl-btn out" onclick="flClose(\'fl-launch\')">Not now</button></div>');return true;}
+  flOv('fl-launch','<div class="fl-sheet fl-launch"><span class="fl-k" style="color:#E8170D">New · S2S Form Lab</span><h3 class="fl-title" style="font-size:30px">Train your program with Tushar on the floor</h3>'+
+    '<video class="fl-vid" src="'+flVid('formlab-explainer.mp4')+'" poster="'+flVid('formlab-explainer-poster.jpg')+'" controls playsinline preload="metadata" aria-label="Video: what happens in a Form Lab session (1 minute)"></video>'+
+    '<ul class="fl-helps"><li><b>Your own workout.</b> No group class, no shared routine.</li><li><b>Hands-on coaching.</b> Tushar moves between you and fixes your form.</li><li><b>Small groups.</b> 60 minutes, never more than '+FL_SEATS+' people.</li></ul>'+
+    '<div class="fl-next" style="background:#F4F3F1;color:#121317"><span class="fl-k">First class</span><b>'+(first?esc(flWhen(first)):'Tue 29 Dec · 7 pm')+'</b><span>'+FL_VENUE.name+'</span><span>Then every Tue 7 pm and Sat 8 am</span></div>'+
+    '<button class="fl-btn" onclick="flClose(\'fl-launch\');flPageOpen();">See plans and book</button><button class="fl-btn out" onclick="flClose(\'fl-launch\')">Maybe later</button></div>');
+  return true;}
+function freeOnSafe(){try{return freeOn();}catch(e){return false;}}
+
+/* ───────── coach: Form Lab board ───────── */
+let FL_TAB='sessions',FL_FLOOR=null;
+function flAdmOpen(){if(!flOn())return;flLoad();if(flLiveMode())flSync(true);flOv('fl-adm','<div class="fl-adm" id="fl-adm-host"></div>');flAdmRender();}
+function flAdmTab(t){FL_TAB=t;flAdmRender();}
+function flAdmRender(){const h=$('fl-adm-host');if(!h)return;const ss=flSessions(14);const booked=ss.slice(0,2).reduce((a,s)=>a+flRoster(s).length,0);
+  const tab=(k,l)=>'<button class="fl-chip'+(FL_TAB===k?' on':'')+'" onclick="flAdmTab(\''+k+'\')">'+l+'</button>';
+  let o='<div class="fl-adm-top"><div><span class="fl-k" style="color:#E8170D">Coaching panel'+(flLiveMode()?'':' · demo with sample people')+'</span><h2 class="fl-title">S2S Form Lab</h2>'+(flRevealed()?'<span class="fl-reveal on">Visible to clients since Tue 22 Dec</span>':'<span class="fl-reveal">Hidden from clients until Tue 22 Dec (1 week before the first class)</span>')+'<span class="fl-small">'+FL_VENUE.name+' · Tue 7 pm + Sat 8 am · next 2 sessions: '+booked+' of '+(2*FL_SEATS)+' seats booked</span></div>'+
+    '<button class="fl-btn out" style="flex:none;width:auto;padding:0 18px" onclick="flClose(\'fl-adm\')">Close</button></div>'+
+    '<div class="fl-tabs">'+tab('sessions','Sessions')+tab('floor','On the floor')+tab('members','Who’s on what')+tab('settings','Times & rules')+'</div>';
+  if(FL_TAB==='sessions')o+=flAdmSessions(ss);else if(FL_TAB==='floor')o+=flAdmFloor(ss);else if(FL_TAB==='members')o+=(flLiveMode()&&!FL_OWNER?'':flAdmMembers())+flAdmWho();else o+=flAdmSettings();
+  if(!flLiveMode())o+='<p class="fl-small" style="margin-top:14px">Demo: <button class="fl-link" onclick="flDemoReset()">reset the sample data</button></p>';h.innerHTML=o;}
+function flStatus(s){const n=flRoster(s).length,dec=FLD.decisions[s.key],past=Date.now()>flCutoff(s).getTime();
+  if(dec==='cancel')return {t:'Cancelled',c:'k',need:false};if(dec==='run')return {t:'Running anyway · '+n+'/'+FL_SEATS,c:'g',need:false};
+  if(n>=FL_MIN)return {t:(past?'Confirmed':'On track')+' · '+n+'/'+FL_SEATS,c:'g',need:false};
+  return past?{t:'Your call · only '+n+' booked',c:'a',need:true}:{t:'Needs '+(FL_MIN-n)+' more · '+n+'/'+FL_SEATS,c:'a',need:true};}
+function flAdmSessions(ss){let o='<div class="fl-grid">';ss.forEach(s=>{const R=flRoster(s),st=flStatus(s),dec=FLD.decisions[s.key],n=R.length,w=FLD.wait.filter(x=>x.key===s.key);
+    const last=FLD.alerts.filter(a=>a.key===s.key).pop();
+    o+='<div class="fl-box'+(st.need?' amber':'')+'"><div class="fl-top"><b style="font-size:17px">'+esc(flD(s.date))+' · '+flT(s.slot.time)+'</b><span class="fl-tag '+st.c+'">'+st.t+'</span></div>'+
+      '<span class="fl-small">'+FL_VENUE.name+'</span><span class="fl-small">Numbers final '+flCutTxt(s)+(Date.now()>flCutoff(s).getTime()?' (now final)':'')+'. Runs at 3 or more; under 3 it’s your call.</span>'+
+      '<div class="fl-list">'+(R.length?R.map(r=>'<span>'+esc(r.name)+' · '+r.kind+(r.auto?' · <b>auto-booked</b>':'')+(r.tier==='premium'?' (Premium)':'')+(r.pay==='failed'?' · <b style="color:#B8100A">payment failed</b>':'')+(r.checks&&r.checks.length?' · '+esc(r.checks.join(', ')):'')+'</span>').join(''):'<span class="fl-small">Nobody booked yet</span>')+
+      (w.length?'<span class="fl-small">Waitlist: '+esc(w.map(x=>x.name).join(', '))+'</span>':'')+'</div>';
+    const owe=Object.keys(FLD.members).filter(c=>{const m=FLD.members[c];return m.pay==='paid'&&flInBlock(m,s.date)&&!(m.book||{})[s.key]&&flWeekLeft(m,flMon(s.date))>0&&flWeekLeft(m,flMon(s.date))>=flWeekSlots(flMon(s.date)).filter(x=>x.date>=s.date&&!(m.book||{})[x.key]).length;}).map(c=>FLD.members[c].name);
+    if(owe.length&&!FLD.deadlines[s.key]&&dec!=='cancel')o+='<span class="fl-small">At '+flCutTxt(s)+' the app books in: <b>'+esc(owe.join(', '))+'</b> (credits left, last chance that week)</span>'+(flLiveMode()?'':'<button class="fl-link" style="align-self:flex-start" onclick="flDemoDeadline(\''+s.key+'\')">Demo: run the '+flCutTxt(s)+' deadline now</button>');
+    if(dec!=='cancel'){o+='<button class="fl-btn" onclick="FL_FLOOR=\''+s.key+'\';flAdmTab(\'floor\')">Open on the floor</button>';
+      if(n<FL_SEATS)o+='<button class="fl-btn out" onclick="flSendAlert(\''+s.key+'\')">Send seats-open alert now</button>'+(last?'<span class="fl-small">Last alert: '+new Date(last.at).toLocaleString('en-AU',{weekday:'short',hour:'numeric',minute:'2-digit'})+' · '+last.count+' people</span>':'');
+      if(st.need||dec==='run')o+='<div class="fl-row2">'+(dec==='run'?'<span class="fl-small">You chose to run it.</span>':'<button class="fl-btn blk" onclick="flDecide(\''+s.key+'\',\'run\')">Run it anyway</button>')+'<button class="fl-btn out" onclick="flDecide(\''+s.key+'\',\'cancel\')">Cancel + tell them</button></div>';}
+    else o+='<span class="fl-small">Everyone booked was told. Plan members got their credit back (or a casual seat credit if it was their last chance that week).</span><button class="fl-btn out" onclick="flDecide(\''+s.key+'\',null)">Undo</button>';
+    o+='</div>';});
+  o+='</div><div class="fl-box" style="margin-top:14px"><b style="font-size:17px">Seats-open alerts</b><span>When a session has free seats, the app sends an in-app pop-up and a phone notification automatically: 48 hours before if 2 or more seats are free, and 24 hours before if it still has under 3 booked.</span>'+
+    '<span class="fl-small">To: Momentum members who train in person or live near Adelaide, plus anyone who has booked Form Lab before. Never online clients outside Adelaide. Never people already in that session, and at most one alert per person per session.</span></div>';return o;}
+function flDemoDeadline(key){const s=flKey2S(key);const r=flAutoBook(s);flAdmRender();flToast(r.length?'Deadline done: '+r.join(', ')+'. They get a notification (demo).':'Nobody needed booking in.');}
+function flAudience(key){const s=flKey2S(key);const inS=new Set(flRoster(s).map(r=>r.cid));let n=0;
+  const mom=[flMe()].concat(Object.keys(FLD.past));const seen=new Set();mom.forEach(c=>{if(!inS.has(c)&&!seen.has(c)){seen.add(c);n++;}});return Math.max(n,1)+23;}   // +23 = sample Momentum members in this demo
+function flSendAlert(key){if(flLiveMode()){flDo('alert',{key}).then(d=>{if(d){const a=FLD.alerts.filter(x=>x.key===key).pop();flToast('Alert sent: '+((a&&a.count)||0)+' clients see a pop-up next time they open the app.');}});return;}const n=flAudience(key);FLD.alerts.push({key,at:Date.now(),count:n});flSave();flAdmRender();flToast('Demo: alert queued for '+n+' people (sample number). Nothing was really sent; open the client view to see the pop-up.');}
+function flDecide(key,d){if(flLiveMode()){flDo('decide',{key,d},d==='cancel'?'Cancelled. Booked clients see it in the app and got their credit back.':d==='run'?'It runs. Booked clients see it’s confirmed.':'Undone.');return;}const s=flKey2S(key);if(d)FLD.decisions[key]=d;else delete FLD.decisions[key];
+  if(d==='cancel')flRoster(s).forEach(r=>{if(r.plan){const m=FLD.members[r.cid];delete m.book[key];const more=flWeekSlots(flMon(s.date)).some(x=>x.date>s.date&&!m.book[x.key]);if(!more)FLD.credits[r.cid]=(FLD.credits[r.cid]||0)+1;}});
+  FLD.notes.push({at:Date.now(),txt:(d==='cancel'?'Cancelled ':d==='run'?'Running anyway: ':'Undone: ')+flWhen(s)});flSave();flAdmRender();
+  flToast(d==='cancel'?'Cancelled. Everyone booked gets a notification (demo: nothing really sent).':d==='run'?'It runs. Everyone booked gets a “confirmed” notification (demo).':'Undone.');}
+function flAdmFloor(ss){const live=ss.filter(s=>FLD.decisions[s.key]!=='cancel');const s=live.find(x=>x.key===FL_FLOOR)||live[0];if(!s)return '<p>No sessions coming up.</p>';FL_FLOOR=s.key;
+  const F=FLD.floor[s.key]=FLD.floor[s.key]||{};const R=flRoster(s);const tm=F.timer;
+  let o='<div class="fl-row2" style="overflow-x:auto;padding-bottom:2px">'+live.slice(0,4).map(x=>'<button class="fl-chip'+(x.key===s.key?' on':'')+'" style="white-space:nowrap;flex:none" onclick="FL_FLOOR=\''+x.key+'\';flAdmRender()">'+esc(x.slot.day+' '+(+x.date.slice(8)))+' · '+flT(x.slot.time)+'</button>').join('')+'</div>';
+  const here=R.filter(r=>(F[r.cid]||{}).st==='in').length;
+  o+='<div class="fl-k" style="margin-top:8px">'+esc(flWhen(s))+' · '+R.length+' booked · '+here+' checked in</div>';
+  const cur=F.cur&&R.find(r=>r.cid===F.cur);
+  o+='<div class="fl-dark fl-timer"><div><span class="fl-small" style="color:#B9B3AC">'+(tm?'Session time left · coaching now':'Session not started')+'</span><b style="font-size:18px">'+(cur?esc(cur.name)+(cur.checks.length?' · '+esc(cur.checks.join(', ')):''):(tm?'Tap Next person':'60 minutes'))+'</b></div><span class="fl-clock" id="fl-clock">'+(tm?flClockTxt(tm):'60:00')+'</span></div>'+
+    '<div class="fl-row2"><button class="fl-btn" onclick="flTimerNext(\''+s.key+'\')">'+(tm?'Next person':'Start session')+'</button>'+(tm?'<button class="fl-btn out" onclick="flTimerStop(\''+s.key+'\')">End session</button>':'')+'</div>';
+  R.forEach(r=>{const f=F[r.cid]||{};const isCur=cur&&cur.cid===r.cid;
+    o+='<div class="fl-box'+(isCur?' red':'')+'"><div class="fl-top"><b style="font-size:16px">'+esc(r.name)+'</b><span class="fl-tag '+(f.formed?'g':f.st==='in'?'g':f.st==='no'?'k':'a')+'">'+(f.formed?'Form checked':f.st==='in'?'Checked in':f.st==='no'?'No-show':'Not here yet')+'</span></div>'+
+      '<span class="fl-small">'+r.kind+(r.checks.length?' · wants: '+esc(r.checks.join(', ')):' · no request')+'</span>'+(f.note?'<span>Note: '+esc(f.note)+'</span>':'')+
+      '<div class="fl-row2">'+(f.st!=='in'?'<button class="fl-btn blk" onclick="flMark(\''+s.key+'\',\''+r.cid+'\',\'in\')">Checked in</button>':'<button class="fl-btn" onclick="flMark(\''+s.key+'\',\''+r.cid+'\',\'formed\')">Form checked ✓</button>')+
+      (f.st!=='in'?'<button class="fl-btn out" onclick="flMark(\''+s.key+'\',\''+r.cid+'\',\'no\')">No-show</button>':'<button class="fl-btn out" onclick="flNote(\''+s.key+'\',\''+r.cid+'\')">Add a note</button>')+'</div></div>';});
+  o+='<p class="fl-small">Notes go to each client’s profile and their workout history (in the live version).</p>';
+  if(tm)flTick();return o;}
+function flClockTxt(tm){const left=Math.max(0,tm.end-Date.now());const m=Math.floor(left/60000),sec=Math.floor(left/1000)%60;return String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0');}
+function flTick(){if(FL_TIMER)return;FL_TIMER=setInterval(()=>{const e=$('fl-clock');const F=FLD&&FLD.floor[FL_FLOOR];if(!e||!F||!F.timer){clearInterval(FL_TIMER);FL_TIMER=null;return;}e.textContent=flClockTxt(F.timer);if(F.timer.end<=Date.now())e.style.color='#FF7A3D';},1000);}
+function flTimerNext(key){const s=flKey2S(key),F=FLD.floor[key];const R=flRoster(s).filter(r=>(F[r.cid]||{}).st==='in'&&!(F[r.cid]||{}).formed);
+  const pool=R.length?R:flRoster(s).filter(r=>(F[r.cid]||{}).st!=='no');if(!pool.length){flToast('Check people in first.');return;}
+  if(!F.timer){if(flLiveMode()){flDo('floor',{key,what:'start'});return;}F.timer={end:Date.now()+60*60000};F.cur=null;flSave();flAdmRender();return;}const curI=F.cur?pool.findIndex(r=>r.cid===F.cur):-1;const nx=pool[(curI+1)%pool.length].cid;if(flLiveMode()){flDo('floor',{key,what:'cur',cid:nx});return;}F.cur=nx;flSave();flAdmRender();}
+function flTimerStop(key){if(flLiveMode()){flDo('floor',{key,what:'stop'});return;}delete FLD.floor[key].timer;delete FLD.floor[key].cur;flSave();flAdmRender();}
+function flMark(key,cid,what){if(flLiveMode()){flDo('floor',{key,cid,what});return;}const F=FLD.floor[key];F[cid]=F[cid]||{};if(what==='formed'){F[cid].formed=true;}else F[cid].st=what;flSave();flAdmRender();}
+function flNote(key,cid){const F=FLD.floor[key];F[cid]=F[cid]||{};window.__flNote={key,cid};
+  const d=document.createElement('div');d.className='fl-ov open';d.id='fl-noteov';d.innerHTML='<div class="fl-sheet"><h3>Form note</h3><label class="fl-small" for="fl-note-t">Shows on their profile and workout history</label><textarea id="fl-note-t" rows="3" maxlength="400" class="fl-ta">'+esc(F[cid].note||'')+'</textarea><button class="fl-btn" onclick="flNoteSave()">Save note</button><button class="fl-btn out" onclick="flClose(\'fl-noteov\')">Cancel</button></div>';
+  document.body.appendChild(d);setTimeout(()=>{const t=$('fl-note-t');if(t)t.focus();},50);}
+function flNoteSave(){const n=window.__flNote;const t=$('fl-note-t');if(flLiveMode()){const v=t?t.value.trim():'';flClose('fl-noteov');if(n)flDo('floor',{key:n.key,cid:n.cid,what:'note',note:v},'Note saved.');return;}if(n&&t){FLD.floor[n.key][n.cid].note=t.value.trim();flSave();}flClose('fl-noteov');flAdmRender();}
+function flSetLocal(cid,v){if(flLiveMode()){flDo('setLocal',{cid,v:v||null},'Saved.');return;}FLD.local[cid]=v||null;flSave();flAdmRender();}
+function flAdmWho(){const ids=flLiveMode()?Array.from(new Set(Object.keys(FLD.roster||{}).concat(Object.keys(FLD.local||{}).filter(c=>(FLD.roster||{})[c])))).sort((a,b)=>String((FLD.roster[a]||{}).name).localeCompare(String((FLD.roster[b]||{}).name))):Object.keys(FLD.local||{});const opt=(cid,v,l)=>'<option value="'+v+'"'+((flLocal(cid)||'')===v?' selected':'')+'>'+l+'</option>';
+  const nm=c=>(FLD.members[c]||FLD.roster[c]||{}).name||(c===flMe()?flMyName():'Client');
+  const rows=ids.map(c=>'<tr><td>'+esc(nm(c))+'</td><td>'+(((FLD.pc||{})[c]||{}).pc?esc(FLD.pc[c].pc)+(FLD.pc[c].km!=null?' · '+FLD.pc[c].km+' km':' · outside area'):'—')+'</td><td><select class="fl-sel" aria-label="Where '+esc(nm(c))+' trains" onchange="flSetLocal(\''+c+'\',this.value)">'+opt(c,'','Not asked yet')+opt(c,'pt',FL_LOCAL_LBL.pt)+opt(c,'near',FL_LOCAL_LBL.near)+opt(c,'far',FL_LOCAL_LBL.far)+'</select></td><td>'+(flSees(c)?'<span class="fl-tag g">Sees Form Lab</span>':flLocal(c)===null?'<span class="fl-tag a">Will be asked</span>':'<span class="fl-tag k">Hidden</span>')+'</td></tr>').join('');
+  return '<div class="fl-box"><b style="font-size:17px">Who sees Form Lab</b><span class="fl-small">In-person clients (anyone with PT sessions) see it automatically. Online clients are asked their postcode once in the app; within '+FL_KM+' km of the gym they see it, further away they don’t. You can change anyone here.</span><div class="fl-tw"><table class="fl-tbl"><thead><tr><th>Client</th><th>Postcode</th><th>Where they train</th><th>Form Lab</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>';}
+function flOwnerTools(){if(!flLiveMode()||!FL_OWNER)return '';const R=FLD.roster||{};const opts=Object.keys(R).sort((a,b)=>String(R[a].name).localeCompare(String(R[b].name))).map(c=>'<option value="'+c+'">'+esc(R[c].name)+(FLD.members[c]?' (has a plan)':'')+'</option>').join('');
+  const pays=(FLD.pays||[]).slice(-15).reverse().map(p=>'<tr><td>'+esc(new Date(p.at).toLocaleDateString('en-AU',{day:'numeric',month:'short'}))+'</td><td>'+esc(p.name||'')+'</td><td>'+esc(p.kind+(p.option&&p.option!=='x'?' · '+p.option:''))+'</td><td>$'+((+p.cents||0)/100).toFixed(0)+'</td><td>'+(p.ok?esc(p.note||'Paid'):'<b style="color:#B8100A">'+esc(p.note||'Check')+'</b>')+'</td></tr>').join('');
+  return '<div class="fl-box"><b style="font-size:17px">Add a plan by hand (paid outside the app)</b><span class="fl-small">For someone who paid you directly. Credits start on the Monday you pick.</span>'+
+    '<select id="fl-ap-c" class="fl-sel" aria-label="Client">'+opts+'</select><div class="fl-row2"><select id="fl-ap-o" class="fl-sel" aria-label="Option"><option value="twice">Twice a week</option><option value="once">Once a week</option></select><input id="fl-ap-d" type="date" class="fl-ta" aria-label="Start date" value="'+flMon(todayISO()<FL_LAUNCH?FL_LAUNCH:todayISO())+'"></div>'+
+    '<button class="fl-btn blk" onclick="flAddPlan()">Add plan</button></div>'+
+    '<div class="fl-box"><b style="font-size:17px">Online payments</b><span class="fl-small">'+(FL_LINKS.length?FL_LINKS.length+' Stripe payment link'+(FL_LINKS.length>1?'s':'')+' switched on.':'No Stripe payment links yet: clients see “message your coach” instead of a Pay button.')+' '+(FL_HOOK?'Stripe confirmations are connected.':'Stripe confirmations are not connected yet (webhook secret missing).')+'</span>'+
+    (pays?'<div class="fl-tw"><table class="fl-tbl"><thead><tr><th>Date</th><th>Client</th><th>What</th><th>Amount</th><th>Result</th></tr></thead><tbody>'+pays+'</tbody></table></div>':'<span class="fl-small">No payments yet.</span>')+'</div>';}
+function flAddPlan(){const c=($('fl-ap-c')||{}).value,o=($('fl-ap-o')||{}).value,d=($('fl-ap-d')||{}).value;if(!c){flToast('Pick a client.');return;}flDo('addPlan',{cid:c,option:o,start:d},'Plan added.');}
+function flPlanAct(op,cid,n){if(op==='endPlan'&&window.__flEndArm!==cid){window.__flEndArm=cid;flToast('Tap “End plan” again to end it. Booked seats stay.');setTimeout(()=>{if(window.__flEndArm===cid)window.__flEndArm=null;},5000);return;}window.__flEndArm=null;flDo(op,{cid,n},op==='credit'?'Seat credit added.':op==='nextBlock'?'Next 4 weeks started.':'Plan ended.');}
+function flAdmMembers(){const cur=flMon(todayISO());const rows=Object.keys(FLD.members).map(cid=>{const m=FLD.members[cid];const wk=flInBlock(m,cur)?flWeekUsed(m,cur)+' of '+m.per+' booked':'starts '+flD(m.start);
+    return '<tr><td>'+esc(m.name)+'</td><td>'+(m.tier==='premium'?'Premium':'Momentum')+'</td><td>'+(m.option==='twice'?'Twice a week':'Once a week')+'</td><td>'+m.block+' of 4 · to '+esc(flD(flBlockEnd(m)))+'</td><td>'+wk+'</td><td>$'+FL_PRICE[m.tier][m.option]+' · '+({auto:'auto-renew',saved:'one tap',oneoff:'pays each block',upfront:'16 wks upfront',manual:'paid outside the app'})[m.mode||'oneoff']+'</td><td>'+(m.pay==='failed'?'<b style="color:#B8100A">Failed · seats held 7 days</b>':'Paid')+(flLiveMode()&&FL_OWNER?'<div class="fl-row2" style="margin-top:6px">'+(m.block<4?'<button class="fl-link" onclick="flPlanAct(\'nextBlock\',\''+cid+'\')">Next 4 weeks</button>':'')+'<button class="fl-link" onclick="flPlanAct(\'credit\',\''+cid+'\',1)">+1 seat credit</button><button class="fl-link" onclick="flPlanAct(\'endPlan\',\''+cid+'\')">End plan</button></div>':'')+'</td></tr>';}).join('');
+  const cas=FLD.casual.map(b=>{const s=flKey2S(b.key);return '<tr><td>'+esc(b.name)+'</td><td>'+(b.tier==='premium'?'Premium':'Momentum')+'</td><td>Casual · '+(s?esc(flD(s.date)):'')+'</td><td>—</td><td>—</td><td>$'+FL_PRICE[b.tier==='premium'?'premium':'momentum'].casual+'</td><td>'+(b.status==='booked'?'Paid':b.status==='late-cancel'?'Late cancel (used)':'Cancelled')+'</td></tr>';}).join('');
+  return flOwnerTools()+'<div class="fl-box"><b style="font-size:17px">Who’s on what (owner only)</b><div class="fl-tw"><table class="fl-tbl"><thead><tr><th>Client</th><th>Plan</th><th>Option</th><th>Block</th><th>This week</th><th>Price · paying by</th><th>Payment</th></tr></thead><tbody>'+rows+cas+'</tbody></table></div>'+
+    '<span class="fl-small">Payments are plain charges: per 4-week block (pay now, one tap with a saved card, or auto-renew) or all 16 weeks upfront at '+Math.round(FL_UPFRONT_OFF*100)+'% off. No usage-based billing. Credits are added when a payment goes through; a failed payment holds seats for 7 days.</span></div>';}
+function flAdmSettings(){return '<div class="fl-box"><b style="font-size:17px">Weekly times</b><div class="fl-tw"><table class="fl-tbl"><thead><tr><th>Day</th><th>Time</th><th>Gym</th><th>Seats</th><th>Runs at</th><th>Numbers final</th></tr></thead><tbody>'+
+  '<tr><td>Tuesday</td><td>7:00–8:00 pm</td><td>'+FL_VENUE.name+'</td><td>'+FL_SEATS+'</td><td>3+</td><td>Mon 6 pm</td></tr><tr><td>Saturday</td><td>8:00–9:00 am</td><td>'+FL_VENUE.name+'</td><td>'+FL_SEATS+'</td><td>3+</td><td>Fri 6 pm</td></tr></tbody></table></div>'+
+  '<span class="fl-small">Each session goes on your Google Calendar automatically, like PT sessions, with the gym address.</span></div>'+
+  '<div class="fl-box"><b style="font-size:17px">Location clients see</b><span>'+FL_VENUE.name+'<br>'+FL_VENUE.addr+'</span><label class="fl-small" for="fl-meet">Where to meet you inside the gym (optional, shown on every booking)</label><input id="fl-meet" class="fl-ta" maxlength="80" placeholder="e.g. by the squat racks" value="'+esc(flMeet())+'" onchange="flMeetSave(this.value)"></div>'+
+  '<div class="fl-box"><b style="font-size:17px">Rules clients see</b><span>Plans give credits every week: twice a week = 2, once a week = 1 (Mon–Sun) · unused credits end Sunday night · if a member hasn’t booked by 6 pm the day before their last chance that week, the app books them in (if that session is full, they get a seat credit for another week) · runs when 3 or more are booked · numbers final 6 pm the evening before · under 3 the coach runs it or cancels · free to cancel until 12 hours before (credit comes back), later counts as used · if the coach cancels, the credit comes back · a failed payment holds seats for 7 days.</span></div>'+
+  '<div class="fl-box"><b style="font-size:17px">Prices (per 4 weeks)</b><span>Twice a week: Momentum $199 · Premium $149<br>Once a week: Momentum $149 · Premium $109<br>Casual seat: Momentum $45 · Premium $35 (or points)<br>All 16 weeks upfront: '+Math.round(FL_UPFRONT_OFF*100)+'% off (twice: $'+flUpfront(199)+' / $'+flUpfront(149)+' · once: $'+flUpfront(149)+' / $'+flUpfront(109)+')</span></div>';}
+function flMeetSave(v){v=String(v||'').trim();if(flLiveMode()){flDo('meet',{text:v},'Saved. Clients see it on their booking.');return;}FLD.meet=v;flSave();flToast('Saved. Clients see it on their booking.');}
+function flDemoReset(){FLD=flSeed();flSave();FL_FLOOR=null;flAdmRender();try{flHomeCard();}catch(e){}flToast('Sample data reset.');}
+function flAdmBoot(){const b=$('fl-navbtn');if(b)b.style.display=(flOn()||FL_URL)?'':'none';}
+try{flAdmBoot();}catch(e){}
+(function(){if(document.getElementById('fl-css'))return;const css=`
+.fl-card{background:#121317;color:#fff;border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:12px;margin:0 0 14px;font-family:Barlow,system-ui,sans-serif}
+.fl-card p{margin:0;font-size:14px;line-height:1.4;color:#D9D4CF}
+.fl-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.fl-kick{font-size:11.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#FF9A8F}
+.fl-pill{font-size:12px;font-weight:700;background:#2A2B30;color:#fff;border-radius:999px;padding:4px 9px;white-space:nowrap}.fl-pill.r{background:#E8170D}
+.fl-h{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:26px;line-height:1.02;text-transform:uppercase}
+.fl-next{background:#1F2025;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:4px}.fl-next b{font-size:16px}.fl-next span{font-size:13.5px;color:#D9D4CF}
+.fl-k{font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#5E5A55}.fl-next .fl-k{color:#B9B3AC;letter-spacing:.06em}
+.fl-row2{display:flex;gap:8px}.fl-row2>*{flex:1}
+.fl-foot{font-size:12.5px;color:#B9B3AC}
+.fl-btn{min-height:46px;border-radius:12px;font-weight:700;font-size:15px;background:#E8170D;color:#fff;border:1.5px solid #E8170D;font-family:inherit;cursor:pointer;padding:0 12px;width:100%}
+.fl-btn.blk{background:#121317;border-color:#121317}.fl-btn.out{background:#fff;color:#121317;border-color:#121317}.fl-btn.out-w{background:transparent;color:#fff;border-color:#fff}
+.fl-ov{position:fixed;inset:0;z-index:9500;background:rgba(18,19,23,.55);display:flex;justify-content:center;align-items:flex-end;overflow:auto;font-family:Barlow,system-ui,sans-serif;color:#121317}
+#fl-page,#fl-booked,#fl-adm{background:#F4F3F1;align-items:flex-start}
+body.fl-noscroll{overflow:hidden}
+.fl-page{width:100%;max-width:520px;box-sizing:border-box;padding:max(14px,env(safe-area-inset-top)) 16px 40px;display:flex;flex-direction:column;gap:12px}
+.fl-back{background:none;border:0;font:600 15px Barlow,sans-serif;color:#5E5A55;min-height:44px;padding:0;cursor:pointer}
+.fl-title{margin:0;font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:30px;text-transform:uppercase;line-height:1}
+.fl-sub{margin:0;font-size:14px;color:#5E5A55;line-height:1.4}
+.fl-demo{font-size:12.5px;color:#5E5A55;background:#fff;border:1px dashed #B9B3AC;border-radius:12px;padding:8px 10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.fl-chip{min-height:40px;border-radius:999px;font:700 14px Barlow,sans-serif;background:#fff;color:#121317;border:1.5px solid #121317;padding:0 14px;cursor:pointer}.fl-chip.on{background:#121317;color:#fff}
+.fl-prem{background:#121317;color:#fff;border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:4px;font-size:14px;line-height:1.4}
+.fl-box{background:#fff;border:1px solid #E6E2DD;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:8px;font-size:14px;color:#3E3A36}
+.fl-box b{color:#121317}.fl-box.red{border:2px solid #E8170D}.fl-box.amber{border:2px solid #E0A33A}
+.fl-price{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:36px;color:#121317;display:flex;align-items:baseline;gap:6px}.fl-price span{font:400 14px Barlow,sans-serif;color:#5E5A55}
+.fl-small{font-size:13px;color:#5E5A55;line-height:1.45}
+.fl-seat{background:#fff;border:1px solid #E6E2DD;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px}.fl-seat.me{border:2px solid #E8170D}.fl-seat b{font-size:16.5px}
+.fl-tag{font-size:12px;font-weight:700;border-radius:999px;padding:4px 9px;white-space:nowrap}.fl-tag.g{background:#E7F4EA;color:#1E6B33}.fl-tag.a{background:#FFF1DC;color:#8A4B00}.fl-tag.k{background:#121317;color:#fff}.fl-tag.r{background:#E8170D;color:#fff}
+.fl-dots{display:flex;gap:5px;align-items:center}.fl-dots i{width:24px;height:24px;border-radius:50%;border:1.5px solid #121317;box-sizing:border-box;background:#fff}.fl-dots i.f{background:#121317}.fl-dots span{font-size:13px;color:#5E5A55;margin-left:6px}
+.fl-sheet{width:100%;max-width:480px;box-sizing:border-box;background:#fff;border-radius:22px 22px 0 0;padding:22px 18px max(20px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
+.fl-sheet h3{margin:0;font-size:20px}.fl-sheet p{margin:0;font-size:14.5px;line-height:1.45;color:#3E3A36}
+.fl-paybox{background:#F4F3F1;border-radius:12px;padding:12px;font-size:13.5px;line-height:1.45}
+.fl-dark{background:#121317;color:#fff;border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:8px;font-size:14px}
+.fl-chips{display:flex;flex-wrap:wrap;gap:7px}.fl-chips .fl-chip{min-height:40px}
+.fl-chips .fl-chip.on{background:#E8170D;border-color:#E8170D}
+.fl-adm{width:100%;max-width:1180px;box-sizing:border-box;padding:24px max(16px,3vw) 40px;display:flex;flex-direction:column;gap:14px}
+.fl-adm-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.fl-tabs{display:flex;gap:8px;flex-wrap:wrap}
+.fl-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.fl-list{display:flex;flex-direction:column;gap:5px;color:#121317}
+.fl-timer{flex-direction:row;justify-content:space-between;align-items:center}.fl-timer div{display:flex;flex-direction:column;gap:2px}
+.fl-clock{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:36px;color:#FF7A3D}
+.fl-tw{overflow-x:auto}.fl-tbl{border-collapse:collapse;width:100%}.fl-tbl td,.fl-tbl th{padding:8px 10px;text-align:left;border-bottom:1px solid #ECE8E3;font-size:14px;white-space:nowrap}.fl-tbl th{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#5E5A55}
+.fl-ta{width:100%;box-sizing:border-box;border:1.5px solid #121317;border-radius:12px;padding:10px;font:15px Barlow,sans-serif}
+.fl-wk{border-top:1px solid #ECE8E3;padding-top:8px;display:flex;flex-direction:column;gap:3px}.fl-wk.now b{color:#E8170D}
+.fl-pms{display:flex;flex-direction:column;gap:8px}.fl-pm{text-align:left;background:#fff;border:1.5px solid #D9D4CF;border-radius:12px;padding:10px 12px;min-height:48px;display:flex;flex-direction:column;gap:2px;font:14px Barlow,sans-serif;color:#121317;cursor:pointer}.fl-pm span{font-size:12.5px;color:#5E5A55}.fl-pm.on{border:2px solid #121317;background:#F4F3F1}
+.fl-ask{border:1.5px solid #121317}.fl-sel{min-height:40px;border:1.5px solid #121317;border-radius:10px;padding:0 8px;font:14px Barlow,sans-serif;background:#fff;color:#121317}
+.fl-where{display:flex;flex-direction:column;gap:3px;background:#fff;border:1px solid #E6E2DD;border-radius:14px;padding:12px 14px;font-size:14px;color:#121317}.fl-where.dk{background:#1F2025;border-color:#2A2B30;color:#fff;margin-top:4px}
+.fl-map{align-self:flex-start;margin-top:6px;min-height:40px;display:inline-flex;align-items:center;padding:0 14px;border:1.5px solid #121317;border-radius:999px;color:#121317;font:700 14px Barlow,sans-serif;text-decoration:none}.fl-map.dk{border-color:#fff;color:#fff}
+.fl-explain{gap:8px}.fl-explain .fl-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.fl-vcard{gap:10px}
+.fl-locked{display:flex;flex-direction:column;gap:10px;background:#121317;color:#fff;border-radius:22px;padding:24px 20px}.fl-locked p{margin:0;color:#E6E2DD;line-height:1.45}
+.fl-lk{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}.fl-lk.big{width:40px;height:40px;color:#E8170D}
+.fl-lockrow{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid #2B2C31}.fl-lockrow span{color:#B9B3AC}
+.fl-lockprev{display:flex;flex-direction:column;gap:10px;margin-top:14px}.fl-lockitem{display:flex;align-items:center;gap:12px;min-height:56px;padding:0 16px;border-radius:16px;border:1px dashed #D9D4CE;color:#77726C;background:#FAF9F7}
+.fl-lockitem span{flex:1;font-weight:600}.fl-lockitem em{font-style:normal;font-size:13px;color:#9A958F}.fl-reveal{display:inline-block;margin:4px 0 6px;padding:6px 12px;border-radius:999px;background:#FDE7E5;color:#B5120A;font:700 13px/1.2 Barlow,sans-serif}.fl-reveal.on{background:#E3F4EA;color:#14703C}.fl-launch .fl-vid{max-width:200px;margin:4px auto}.fl-launch .fl-next span{color:#5E5A55}.fl-launch .fl-next .fl-k{color:#B5120A}.fl-vcard .fl-vid{margin:0 auto}
+.fl-explain{display:block}.fl-acc{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;cursor:pointer}
+.fl-acc::-webkit-details-marker{display:none}.fl-acc>span:first-child{display:flex;flex-direction:column;gap:2px}
+.fl-chev{flex:none;width:12px;height:12px;border-right:3px solid #121317;border-bottom:3px solid #121317;transform:rotate(45deg);margin:0 6px 6px 0;transition:transform .2s}
+.fl-explain[open] .fl-chev{transform:rotate(-135deg);margin:6px 6px 0 0}.fl-explain[open] .fl-acc-sub{display:none}
+.fl-acc-body{display:flex;flex-direction:column;gap:8px;margin-top:10px;padding-top:12px;border-top:1px solid #E6E2DD}.fl-vid{display:block;width:100%;max-width:230px;aspect-ratio:9/16;margin:0 auto;border-radius:16px;background:#121317;object-fit:cover}.fl-video{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:170px;border-radius:14px;background:#121317;color:#fff;text-align:center;padding:16px}.fl-video .fl-small{color:#B9B3AC}.fl-video b{color:#fff;font-size:17px}
+.fl-play{width:52px;height:52px;border-radius:50%;background:#E8170D;position:relative;margin-bottom:6px}.fl-play:after{content:'';position:absolute;left:21px;top:16px;border-left:16px solid #fff;border-top:10px solid transparent;border-bottom:10px solid transparent}
+.fl-helps{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:15px;line-height:1.4}
+.fl-steps{margin:0;padding:0;list-style:none;counter-reset:fls;display:flex;flex-direction:column;gap:10px}.fl-steps li{counter-increment:fls;display:grid;grid-template-columns:30px 1fr;column-gap:10px;font-size:15px;line-height:1.4}.fl-steps li:before{content:counter(fls);grid-row:span 2;width:28px;height:28px;border-radius:50%;background:#121317;color:#fff;font:700 14px Barlow,sans-serif;display:flex;align-items:center;justify-content:center}.fl-steps li span{color:#5E5A55}
+.fl-link{background:none;border:0;color:#B8100A;font:600 13px Barlow,sans-serif;text-decoration:underline;cursor:pointer;padding:0}
+`;const st=document.createElement('style');st.id='fl-css';st.textContent=css;document.head.appendChild(st);})();
+
 </script>
 
 
