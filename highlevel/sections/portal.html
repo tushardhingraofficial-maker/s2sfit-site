@@ -6612,6 +6612,12 @@ select.wk2-in.ovl-sg.empty{color:var(--text)}
       </div>
       <div class="field" style="margin:8px 0 14px"><label class="lab">Anything else you'd like your coach to know?</label><textarea id="reg-demo-notes" rows="2" placeholder="Optional" onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey))doRegister()"></textarea></div>
 
+      <div class="field" style="margin:4px 0 14px"><label class="lab" id="reg-tier-lab">Account type</label>
+        <div class="acc-types" role="radiogroup" aria-labelledby="reg-tier-lab" id="reg-tier">
+          <button type="button" role="radio" aria-checked="false" class="acc-type" data-t="premium" onclick="regTier('premium')"><b>Premium coaching</b><span>Full coaching with your coach. Your account opens once your coach approves it.</span></button>
+          <button type="button" role="radio" aria-checked="false" class="acc-type" data-t="momentum" onclick="regTier('momentum')"><b>Momentum</b><span>Coaching with a review every 4 weeks. Your account opens once your coach approves it.</span></button>
+          <button type="button" role="radio" aria-checked="false" class="acc-type" data-t="free" onclick="regTier('free')"><b>Free version</b><span>Food log and progress tracker. Start straight away.</span></button>
+        </div></div>
       <button class="btn btn-primary" style="width:100%" onclick="doRegister()">Create account</button>
       <div class="err-msg" id="reg-err"></div>
       <p class="small" style="text-align:center;margin-top:14px">Already have an account? <a href="#login" onclick="showLogin();return false" style="color:var(--red);font-weight:700;cursor:pointer">Sign in</a></p>
@@ -9496,7 +9502,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05db';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05dc';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Portal" app only ever shows the client side. Coaches keep full
@@ -10725,7 +10731,7 @@ function showLogin(){FREE_MODE=false;try{freeApply();freeSheetClose();}catch(e){
   showAuthScreen('login');const p=$('login-pass');if(p)p.value='';
   setTimeout(function(){try{if(typeof lc2GuestBoot==='function')lc2GuestBoot();}catch(e){}},250);   // cs: opened from a team link
   if(CHAT_POLL){clearInterval(CHAT_POLL);CHAT_POLL=null;}['tasks-dock','chat-dock','tasks-reopen','chat-reopen','issue-fab','coach-chat-fab'].forEach(id=>{const e=$(id);if(e)e.classList.add('hidden');});}
-function showRegister(){showAuthScreen('register');['reg-name','reg-email','reg-pass','reg-pass2','reg-demo-gender','reg-demo-age','reg-demo-loc','reg-demo-occ','reg-demo-goal','reg-demo-exp','reg-demo-train','reg-demo-motivation','reg-demo-interests','reg-demo-channel','reg-demo-pain','reg-demo-notes'].forEach(id=>{const e=$(id);if(e)e.value='';});const er=$('reg-err');if(er)er.textContent='';try{if(location.hash!=='#register')history.replaceState(null,'','#register');}catch(e){}}
+function showRegister(){try{accCssOnce();}catch(e){}showAuthScreen('register');['reg-name','reg-email','reg-pass','reg-pass2','reg-demo-gender','reg-demo-age','reg-demo-loc','reg-demo-occ','reg-demo-goal','reg-demo-exp','reg-demo-train','reg-demo-motivation','reg-demo-interests','reg-demo-channel','reg-demo-pain','reg-demo-notes'].forEach(id=>{const e=$(id);if(e)e.value='';});const er=$('reg-err');if(er)er.textContent='';try{if(location.hash!=='#register')history.replaceState(null,'','#register');}catch(e){}}
 /* collect the optional lead-profile answers from the sign-up form → same shape bhDemoSave uses (budget left blank; that stays coach-only) */
 function regCollectDemo(){
   const g=id=>(($('reg-demo-'+id)||{}).value||'');
@@ -10743,24 +10749,27 @@ async function doRegister(){
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){err.textContent='Please enter a valid email.';return;}
   if(!pass||pass.length<4){err.textContent='Password must be at least 4 characters.';return;}
   if(pass!==pass2){err.textContent='Passwords don’t match.';return;}
+  const tier=REG_TIER;if(!tier){err.textContent='Please choose your account type.';return;}
   try{const r=await DB.register(name,email,pass);
     if(r.error){err.textContent=r.error;return;}
     SESSION={id:r.client.id,email:r.client.email,name:r.client.name};
     const demo=regCollectDemo();   // grab the optional lead-profile answers before the form is torn down
     try{history.replaceState(null,'',location.pathname+location.search);}catch(e){}   // back to the clean URL
+    try{await accRequest(tier);}catch(e){}   // dc: Premium/Momentum wait for a coach's approval; Free goes straight to the free version
     await enterPortal();saveSession();
     // brand-new client → flag the first-login profile wizard + auto-mark the strategy call (already done with Tushar)
     try{
       PLAN.milestones=PLAN.milestones||{goals:[]};
-      PLAN.milestones.onboardPending=true;
-      await agrRequireOnRegister();   // new sign-ups must sign the S2S Fit agreement (shown after the profile wizard)
+      if(tier!=='free'){PLAN.milestones.onboardPending=true;
+      await agrRequireOnRegister();}   // new sign-ups must sign the S2S Fit agreement (shown after the profile wizard); free sign-ups skip set-up
       if(demo)PLAN.milestones.leadProfile=Object.assign({},demo,{submittedAt:new Date().toISOString()});   // client-written; coach's Business Health hydrates the Audience panel from it
-      PLAN.onboarding=PLAN.onboarding||{};PLAN.onboarding.stages=PLAN.onboarding.stages||{};
-      PLAN.onboarding.stages.strategy={s:'done',d:todayISO(),at:new Date().toISOString(),by:'Tushar'};
+      if(tier!=='free'){PLAN.onboarding=PLAN.onboarding||{};PLAN.onboarding.stages=PLAN.onboarding.stages||{};
+      PLAN.onboarding.stages.strategy={s:'done',d:todayISO(),at:new Date().toISOString(),by:'Tushar'};}
       await DB.saveMilestones(SESSION.id,PLAN.milestones);
-      try{await DB.saveOnboardingProgress(SESSION.id,PLAN.onboarding);}catch(e){}
+      if(tier!=='free'){try{await DB.saveOnboardingProgress(SESSION.id,PLAN.onboarding);}catch(e){}}
+      try{DB.addAudit({client_id:SESSION.id,actor:'client',action:'Signed up',detail:'Asked for: '+tier});}catch(e){}
     }catch(e){}
-    onbWizStart();
+    if(tier!=='free')onbWizStart();
   }catch(e){err.textContent=(e&&e.message)||'Could not create your account.';}
 }
 /* ═══════════ STAFF SIGN-IN (checked on the server) — edge function s2s-staff-auth ═══════════
@@ -13177,7 +13186,8 @@ async function enterPortal(restore){
   const sw=$('client-switch');if(sw)sw.value=SESSION.id;
   try{pushGoFromUrl();}catch(e){}   /* ca: a tapped notification opened the app with ?go=<screen> */
   PLAN=migratePlan(await DB.getPlan(SESSION.id))||migratePlan({client_id:SESSION.id,title:'Your Diet Plan',dayTypes:[],schedule:{},meals:[],target:{}});
-  FREE_MODE=!!(PLAN&&(PLAN.archived||PLAN.paused)&&(!ADMIN_OK||PREVIEW));   // ch: archived clients get the free version (food log + progress, Book a call); co: paused clients too
+  try{await accLoad();}catch(e){}try{accRedoCheck();}catch(e){}   // dc: account approval status + "change of account type → redo set-up"
+  FREE_MODE=!!(PLAN&&(PLAN.archived||PLAN.paused||(ACC&&ACC.status==='free'))&&(!ADMIN_OK||PREVIEW));   // ch: archived clients get the free version (food log + progress, Book a call); co: paused clients too; dc: free sign-ups
   CLIENT_SECTIONS=Object.assign({nutrition:true,training:false,cardio:false,time:true,availability:true,goals:false,checkins:false,habits:false,mytasks:false,reports:false,rewards:false,chat:true,livechal:false,buddy:false,knowledge:false,suspension:false,sleep:false,formcheck:true},SECTION_LIVE||{},(PLAN&&PLAN.sections)||{});
   if(FREE_MODE)CLIENT_SECTIONS=freeSections();
   try{freeApply();}catch(e){}
@@ -13224,6 +13234,105 @@ async function enterPortal(restore){
   chatShowFab();startChatPolling();
 }
 
+
+/* ═══════════ ACCOUNT APPROVAL (dc, 11 Dec 2026) ═══════════
+   Self sign-ups choose an account type. Premium / Momentum: they do the usual set-up (welcome video, set-up form,
+   agreement), then see a "waiting for approval" screen until a coach approves them in Account activation (top of the
+   coach dashboard). Free: straight into the free version, where the call to action is a fitness strategy call.
+   A change of account type later (free -> paid, Premium <-> Momentum, restored, resumed) means the set-up form and the
+   welcome video again (milestones.onboardRedoAt). Server: table dp_account_access + rpc dp_access_get / _request /
+   _admin_list / _decide; a trigger on dp_clients makes self sign-ups (ids starting "c") pending. Existing and
+   coach-made accounts have no row and are never gated. */
+let ACC={status:'approved'},REG_TIER='',ACC_POLL=null,ACC_ADM={rows:null,at:0,busy:false,open:true};
+function regTier(t){REG_TIER=t;document.querySelectorAll('#reg-tier .acc-type').forEach(function(b){const on=b.dataset.t===t;b.classList.toggle('on',on);b.setAttribute('aria-checked',on?'true':'false');});}
+async function accRpc(fn,args){
+  if(DB.mode!=='api')return accDemo(fn,args||{});
+  const r=await fetch(SUPABASE_URL+'/rest/v1/rpc/'+fn,{method:'POST',headers:{'Content-Type':'application/json','apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+SUPABASE_ANON_KEY},body:JSON.stringify(Object.assign({p_token:DB.token},args||{}))});
+  if(!r.ok)throw new Error('Could not reach the server ('+r.status+')');const j=await r.json();if(j&&j.error)throw new Error(j.error);return j;}
+/* demo copy: the same rules, kept in this browser */
+function accDemo(fn,a){let m={};try{m=JSON.parse(localStorage.getItem('s2s_acc_demo')||'{}')||{};}catch(e){}const save=function(){try{localStorage.setItem('s2s_acc_demo',JSON.stringify(m));}catch(e){}};
+  const me=SESSION&&SESSION.id;
+  if(fn==='dp_access_get'){const r=m[me];return r?{status:r.status,req_tier:r.req_tier,tier:r.tier}:{status:'approved'};}
+  if(fn==='dp_access_request'){let r=m[me];if(!r){r=m[me]={status:'pending',requested_at:new Date().toISOString(),name:SESSION.name,email:SESSION.email};}
+    if(r.status==='pending'&&!r.decided_at){r.req_tier=a.p_tier;if(a.p_tier==='free'){r.status='free';r.tier='free';}}save();return {status:r.status,req_tier:r.req_tier,tier:r.tier};}
+  if(fn==='dp_access_admin_list')return {rows:Object.keys(m).filter(function(k){return m[k].status==='pending'||m[k].status==='free';}).map(function(k){const r=m[k];return {id:k,name:r.name,email:r.email,status:r.status,req_tier:r.req_tier,tier:r.tier,requested_at:r.requested_at,setup:!!r.setup,video:!!r.video,agrReq:!!r.agrReq,agr:!!r.agr};})};
+  if(fn==='dp_access_decide'){const r=m[a.p_cid];if(!r)throw new Error('not found');const redo=r.status==='free'&&a.p_tier!=='free';r.status=a.p_tier==='free'?'free':'approved';r.tier=a.p_tier;r.decided_at=new Date().toISOString();save();return {ok:true,status:r.status,tier:r.tier,redo:redo};}
+  throw new Error('unknown');}
+async function accLoad(){
+  if(ADMIN_OK||(typeof PREVIEW!=='undefined'&&PREVIEW)||!SESSION||!SESSION.id){ACC={status:'approved'};return ACC;}
+  const k='s2s_acc_'+SESSION.id;
+  try{const j=await Promise.race([accRpc('dp_access_get'),new Promise(function(_,rej){setTimeout(function(){rej(new Error('slow'));},6000);})]);ACC=j||{status:'approved'};try{localStorage.setItem(k,JSON.stringify(ACC));}catch(e){}}
+  catch(e){let c=null;try{c=JSON.parse(localStorage.getItem(k)||'null');}catch(_){}ACC=c||{status:'approved'};}
+  return ACC;}
+async function accRequest(tier){const j=await accRpc('dp_access_request',{p_tier:tier});ACC=j||ACC;try{localStorage.setItem('s2s_acc_'+SESSION.id,JSON.stringify(ACC));}catch(e){}return ACC;}
+function freeNew(){try{return !!(FREE_MODE&&ACC&&ACC.status==='free'&&PLAN&&!PLAN.archived&&!PLAN.paused);}catch(e){return false;}}
+/* a change of account type: the set-up form and the welcome video again */
+function accRedoMark(ms){ms=(ms&&typeof ms==='object')?ms:{goals:[]};ms.onboardPending=true;ms.onboardDone=false;if(ms.videos&&ms.videos.welcome)delete ms.videos.welcome;ms.onboardRedoAt=new Date().toISOString().replace(/\.\d+Z$/,'Z');return ms;}
+function accRedoCheck(){if(ADMIN_OK)return;const r=((PLAN&&PLAN.milestones)||{}).onboardRedoAt;if(!r||!SESSION)return;const k='s2s_redo_'+SESSION.id;let seen='';try{seen=localStorage.getItem(k)||'';}catch(e){}if(seen===r)return;
+  try{localStorage.removeItem(tutLocalKey('welcome'));}catch(e){}
+  try{const g=guidesSeen();delete g.quickstart;delete g.fulltour;localStorage.setItem('s2s_guides_seen',JSON.stringify(g));localStorage.removeItem('s2s_guides_off');}catch(e){}
+  try{if(typeof TUT_LIVE!=='undefined')delete TUT_LIVE.welcome;}catch(e){}
+  try{localStorage.setItem(k,r);}catch(e){}}
+/* the waiting screen: only once the set-up form is done (the agreement, if any, shows before it) */
+function accGateMaybe(){try{if(ADMIN_OK||(typeof PREVIEW!=='undefined'&&PREVIEW)||!ACC||ACC.status!=='pending')return false;const m=(PLAN&&PLAN.milestones)||{};if(m.onboardPending&&!m.onboardDone)return false;accLockOpen();return true;}catch(e){return false;}}
+function accTierName(t){return t==='momentum'?'Momentum':t==='free'?'Free version':'Premium coaching';}
+function accCssOnce(){if($('acc-css'))return;const st=document.createElement('style');st.id='acc-css';st.textContent=
+  '.acc-types{display:flex;flex-direction:column;gap:8px}.acc-type{display:flex;flex-direction:column;gap:2px;text-align:left;padding:12px 14px;border:2px solid #E2E6EB;border-radius:12px;background:#fff;color:#121317;cursor:pointer;font:inherit;min-height:48px}'+
+  '.acc-type b{font-size:15px}.acc-type span{font-size:12.5px;color:#5C6068;line-height:1.4}.acc-type.on{border-color:#E8170D;box-shadow:0 0 0 3px rgba(232,23,13,.12)}'+
+  '#acc-lock{position:fixed;inset:0;z-index:9900;background:#F4F5F7;overflow-y:auto;display:flex;justify-content:center;padding:max(24px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom))}'+
+  '.acc-box{width:100%;max-width:440px;margin:auto 0;background:#fff;border-radius:20px;padding:24px 20px;display:flex;flex-direction:column;gap:14px;box-shadow:0 10px 30px rgba(18,19,23,.08)}'+
+  '.acc-box .login-logo{margin:0 auto}.acc-chip{align-self:center;background:#FEF3E2;color:#7A4A00;border-radius:999px;padding:5px 12px;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}'+
+  '.acc-box h1{margin:0;text-align:center;font-size:26px;text-transform:uppercase;line-height:1.05;text-wrap:balance}.acc-box p{margin:0;text-align:center;color:#33363C;font-size:14.5px;line-height:1.5}'+
+  '.acc-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}.acc-steps li{display:flex;align-items:center;gap:10px;font-size:14.5px;padding:10px 12px;border-radius:12px;background:#F4F5F7}'+
+  '.acc-steps li i{width:24px;height:24px;border-radius:12px;flex:none;display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:800;font-size:13px}.acc-steps li.ok i{background:#15803D;color:#fff}.acc-steps li.wait{background:#FFF7EA;font-weight:700}.acc-steps li.wait i{background:#E8A317;color:#fff}'+
+  '.acc-btn-blk{width:100%;min-height:48px;border-radius:12px;border:0;background:#121317;color:#fff;font:inherit;font-weight:800;text-transform:uppercase;letter-spacing:.04em;cursor:pointer}'+
+  '.acc-btn-ol{width:100%;min-height:44px;border-radius:12px;border:2px solid #121317;background:#fff;color:#121317;font:inherit;font-weight:700;cursor:pointer}.acc-small{font-size:12.5px!important;color:#5C6068!important}'+
+  '.acc-panel .acc-tbl{width:100%;border-collapse:collapse;font-size:13.5px}.acc-panel .acc-tbl th{text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:6px 8px}.acc-panel .acc-tbl td{padding:8px;border-top:1px solid var(--border);vertical-align:middle}'+
+  '.acc-pr{display:inline-flex;gap:4px;flex-wrap:wrap}.acc-pr span{font-size:11px;font-weight:700;border-radius:6px;padding:1px 6px;background:#EEF0F3;color:#3B4250}.acc-pr span.ok{background:#E8F6EE;color:#14532D}'+
+  '.acc-tag{font-size:11.5px;font-weight:800;border-radius:6px;padding:2px 7px;background:#FEF3E2;color:#7A4A00;white-space:nowrap}'+
+  '.acc-panel select{min-height:36px;border-radius:8px;padding:0 8px}.acc-act{display:flex;gap:6px;align-items:center;flex-wrap:wrap}';
+  document.head.appendChild(st);}
+function accLockOpen(){accCssOnce();const m=(PLAN&&PLAN.milestones)||{};const first=String((SESSION&&SESSION.name)||'').trim().split(/\s+/)[0]||'there';
+  let el=$('acc-lock');if(!el){el=document.createElement('div');el.id='acc-lock';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','Waiting for approval');document.body.appendChild(el);}
+  const ok=function(t){return '<li class="ok"><i>✓</i>'+t+'</li>';};
+  el.innerHTML='<div class="acc-box"><div class="brand-logo login-logo" role="img" aria-label="S2S Fit"></div><span class="acc-chip">Waiting for approval</span>'+
+    '<h1>You’re all set, '+esc(first)+'</h1><p>Your coach checks every new account before it opens. The app opens here by itself as soon as yours is approved.</p>'+
+    '<ul class="acc-steps">'+ok('Account created')+ok('Welcome video watched')+ok('Set-up form done')+((m.agreementRequired&&m.agreement&&m.agreement.signedAt)?ok('Agreement signed'):'')+
+      '<li class="wait"><i>…</i>Approval by your coach · '+esc(accTierName(ACC.req_tier))+'</li></ul>'+
+    '<button type="button" class="acc-btn-blk" onclick="accCheckNow()">Check again</button><button type="button" class="acc-btn-ol" onclick="accSignOut()">Sign out</button>'+
+    '<p class="acc-small" id="acc-last" role="status">Usually approved within a day.</p></div>';
+  try{document.body.style.overflow='hidden';}catch(e){}
+  if(!ACC_POLL)ACC_POLL=setInterval(function(){accCheckNow(true);},30000);
+  if(!window._accVis){window._accVis=1;document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&$('acc-lock'))accCheckNow(true);});}}
+function accLockClose(){const el=$('acc-lock');if(el)el.remove();if(ACC_POLL){clearInterval(ACC_POLL);ACC_POLL=null;}try{document.body.style.overflow='';}catch(e){}}
+async function accCheckNow(quiet){const st=$('acc-last');if(st&&!quiet)st.textContent='Checking…';
+  try{const j=await accRpc('dp_access_get');ACC=j||ACC;try{localStorage.setItem('s2s_acc_'+SESSION.id,JSON.stringify(ACC));}catch(e){}}catch(e){if(st&&!quiet)st.textContent='Couldn’t check. Check your connection.';return;}
+  if(ACC.status!=='pending'){accLockClose();toast(ACC.status==='free'?'Your free account is ready':'Your account is approved. Welcome to S2S Fit!');setTimeout(function(){try{location.reload();}catch(e){}},1400);return;}
+  if(st&&!quiet)st.textContent='Still waiting. Checked just now.';}
+function accSignOut(){accLockClose();logout();}
+/* ── coach side: Account activation (top of the coach dashboard) ── */
+async function accAdminLoad(){if(ACC_ADM.busy)return;ACC_ADM.busy=true;
+  try{const j=await accRpc('dp_access_admin_list');ACC_ADM.rows=(j&&j.rows)||[];}catch(e){ACC_ADM.rows=ACC_ADM.rows||[];}
+  ACC_ADM.at=Date.now();ACC_ADM.busy=false;const h=$('acc-admin-host');if(h)h.innerHTML=accAdminHTML();}
+function accAdminHTML(){accCssOnce();const rows=ACC_ADM.rows||[];if(!rows.length)return '';
+  const pend=rows.filter(function(r){return r.status==='pending';}),free=rows.filter(function(r){return r.status==='free';});
+  const d=function(x){try{return new Date(x).toLocaleDateString('en-AU',{day:'numeric',month:'short'});}catch(e){return '';}};
+  const pr=function(r){const c=function(on,t){return '<span'+(on?' class="ok"':'')+'>'+(on?'✓ ':'')+t+'</span>';};return '<span class="acc-pr">'+c(r.video,'Video')+c(r.setup,'Set-up form')+(r.agrReq?c(r.agr,'Agreement'):'')+'</span>';};
+  const sel=function(r,opts,def){return '<select id="acc-sel-'+esc(r.id)+'" aria-label="Account type for '+esc(r.name||r.email||'')+'">'+opts.map(function(o){return '<option value="'+o+'"'+(o===def?' selected':'')+'>'+accTierName(o)+'</option>';}).join('')+'</select>';};
+  let h='<details class="paused-panel acc-panel"'+(ACC_ADM.open?' open':'')+' ontoggle="ACC_ADM.open=this.open"><summary>'+eicon('check')+' Account activation · <b style="color:#C8102E">'+pend.length+' waiting for approval</b>'+(free.length?' · '+free.length+' free sign-up'+(free.length===1?'':'s'):'')+'</summary>';
+  if(pend.length)h+='<div class="small" style="margin:6px 0 8px">New sign-ups who asked for coaching. Check they have joined, pick the account type and approve. Their app opens straight away.</div><div class="tbl-scroll"><table class="acc-tbl"><thead><tr><th>Client</th><th>Asked for</th><th>Signed up</th><th>Done so far</th><th>Account type</th><th></th></tr></thead><tbody>'+
+    pend.map(function(r){return '<tr><td><b>'+esc(r.name||'')+'</b><br><span class="small">'+esc(r.email||'')+'</span></td><td><span class="acc-tag">'+esc(accTierName(r.req_tier))+'</span></td><td>'+d(r.requested_at)+'</td><td>'+pr(r)+'</td><td>'+sel(r,['premium','momentum','free'],r.req_tier||'premium')+'</td>'+
+      '<td><div class="acc-act"><button class="btn-sm solid" onclick="accDecide(\''+esc(r.id)+'\')">Approve</button><button class="btn-sm" onclick="editClient(\''+esc(r.id)+'\')">Open</button></div></td></tr>';}).join('')+'</tbody></table></div>';
+  if(free.length)h+='<div class="small" style="margin:12px 0 8px"><b>Free sign-ups</b> · on the free version. After their fitness strategy call, switch them to coaching here (they redo the set-up form and welcome video).</div><div class="tbl-scroll"><table class="acc-tbl"><thead><tr><th>Client</th><th>Signed up</th><th>Switch to</th><th></th></tr></thead><tbody>'+
+    free.map(function(r){return '<tr><td><b>'+esc(r.name||'')+'</b><br><span class="small">'+esc(r.email||'')+'</span></td><td>'+d(r.requested_at)+'</td><td>'+sel(r,['premium','momentum'],'premium')+'</td><td><div class="acc-act"><button class="btn-sm solid" onclick="accDecide(\''+esc(r.id)+'\')">Switch to coaching</button><button class="btn-sm" onclick="editClient(\''+esc(r.id)+'\')">Open</button></div></td></tr>';}).join('')+'</tbody></table></div>';
+  return h+'</details>';}
+async function accDecide(cid){const s=$('acc-sel-'+cid);const t=s?s.value:'premium';const r=(ACC_ADM.rows||[]).find(function(x){return x.id===cid;})||{};
+  if(!confirm((t==='free'?'Move ':'Approve ')+(r.name||'this client')+(t==='free'?' to the free version?':' as '+accTierName(t)+'?')))return;
+  try{const j=await accRpc('dp_access_decide',{p_cid:cid,p_tier:t});
+    try{DB.addAudit({client_id:cid,actor:'admin',action:t==='free'?'Account: moved to free version':'Account approved',detail:accTierName(t)});}catch(e){}
+    toast(t==='free'?'Moved to the free version':(j&&j.redo)?'Switched to '+accTierName(t)+'. They redo the set-up form and welcome video.':'Approved as '+accTierName(t)+'. Their app opens now.');}
+  catch(e){toast('Could not update: '+((e&&e.message)||'error'),true);return;}
+  ACC_ADM.at=0;accAdminLoad();}
 
 /* ═══════════ S2S FIT AGREEMENT — new sign-ups sign the GHL agreement before using the portal ═══════════
    GHL sends "S2S Fit — Coaching Terms & Conditions" automatically (workflow "Signed up"). The edge function
@@ -13652,8 +13761,8 @@ function freeNavBuild(nav,moreBtn,realBtn){
     const l=b.querySelector('.bnav-lbl');if(l)l.textContent=x[1];b.dataset.go=x[0];b.onclick=function(){navGo(x[0]);};b.classList.remove('hidden');nav.insertBefore(b,moreBtn);});
   let fb=$('bnav-free');
   if(!fb){fb=document.createElement('button');fb.type='button';fb.id='bnav-free';fb.className='bnav-btn';fb.onclick=function(){freeBook('nav');};
-    fb.innerHTML='<span class="bnav-ic">'+svgIcon('phone')+'</span><span class="bnav-lbl">'+(lc2GuestMe()?'Join S2S':'Reactivate')+'</span>';}
-  try{const l=fb.querySelector('.bnav-lbl');if(l)l.textContent=lc2GuestMe()?'Join S2S':'Reactivate';}catch(e){}
+    fb.innerHTML='<span class="bnav-ic">'+svgIcon('phone')+'</span><span class="bnav-lbl">'+(lc2GuestMe()?'Join S2S':freeNew()?'Strategy call':'Reactivate')+'</span>';}
+  try{const l=fb.querySelector('.bnav-lbl');if(l)l.textContent=lc2GuestMe()?'Join S2S':freeNew()?'Strategy call':'Reactivate';}catch(e){}
   fb.classList.remove('hidden');nav.insertBefore(fb,moreBtn);
   try{const cb=realBtn('livechal');if(cb){if(typeof LC2_FREE!=='undefined'&&LC2_FREE){const l=cb.querySelector('.bnav-lbl');if(l)l.textContent='Challenge';cb.onclick=function(){navGo('livechal');};cb.classList.remove('hidden');nav.insertBefore(cb,fb);}else cb.classList.add('hidden');}}catch(e){}   // ci: step challenge for free members
   moreBtn.style.display='none';
@@ -13669,9 +13778,9 @@ function freeHomeHTML(){
     wSub=round(+lw.value,1)+' '+(lw.unit||'kg')+' · '+(ago<=0?'today':ago===1?'yesterday':ago+' days ago');}
   return '<div id="free-home">'+
     '<div class="fh-top"><span class="fh-pill">FREE VERSION</span><button type="button" class="fh-gear" aria-label="Settings" onclick="setSection(\'settings\')">'+svgIcon('settings')+'</button></div>'+
-    '<div><h1 class="fh-hi">Hi '+esc(first)+'</h1><p class="fh-lead">'+(lc2GuestMe()?'Welcome to S2S Fit'+((PLAN.profile.guest.byName)?', '+esc(lc2First(PLAN.profile.guest.byName))+' invited you':'')+'. Your free account has the step challenge, a food log and a progress tracker.':(freePaused()?'Your membership is paused':'Your coaching has ended')+'. Keep logging food and progress for free. It is all saved.')+'</p></div>'+
+    '<div><h1 class="fh-hi">Hi '+esc(first)+'</h1><p class="fh-lead">'+(lc2GuestMe()?'Welcome to S2S Fit'+((PLAN.profile.guest.byName)?', '+esc(lc2First(PLAN.profile.guest.byName))+' invited you':'')+'. Your free account has the step challenge, a food log and a progress tracker.':freeNew()?'Welcome to S2S Fit. Your free account has a food log and a progress tracker.':(freePaused()?'Your membership is paused':'Your coaching has ended')+'. Keep logging food and progress for free. It is all saved.')+'</p></div>'+
     '<div id="dash-lc2"></div>'+
-    '<section class="free-cta"><div class="fc-t">'+(lc2GuestMe()?'Want a coach?':freePaused()?'Restart your membership':'Reactivate your membership')+'</div><p class="fc-p">'+(lc2GuestMe()?'Book a free call with the S2S team: your own training, meal plan and weekly check-ins.':'Book a quick call with the team. Your plan and history are waiting for you.')+'</p>'+
+    '<section class="free-cta"><div class="fc-t">'+(lc2GuestMe()?'Want a coach?':freeNew()?'Book your fitness strategy call':freePaused()?'Restart your membership':'Reactivate your membership')+'</div><p class="fc-p">'+(lc2GuestMe()?'Book a free call with the S2S team: your own training, meal plan and weekly check-ins.':freeNew()?'A free call with your coach. We look at your goals and map out your plan.':'Book a quick call with the team. Your plan and history are waiting for you.')+'</p>'+
       '<button type="button" class="free-btn-red" onclick="freeBook(\'home\')">Book a call</button></section>'+
     '<div class="fh-lab">Free for you</div>'+
     '<div class="fh-grid">'+
@@ -13695,16 +13804,18 @@ async function freeHomeFill(){
 function freeSheetClose(){const s=$('free-sheet');if(s)s.remove();try{document.body.style.overflow='';}catch(e){}}
 function freeSheetOpen(kind,lead){
   freeCssOnce();freeSheetClose();
-  const s=document.createElement('div');s.id='free-sheet';s.setAttribute('role','dialog');s.setAttribute('aria-modal','true');s.setAttribute('aria-label','Reactivate your membership');
-  s.onclick=function(e){if(e.target===s)freeSheetClose();};
+  const s=document.createElement('div');s.id='free-sheet';s.setAttribute('role','dialog');s.setAttribute('aria-modal','true');s.setAttribute('aria-label',freeNew()?'Book a fitness strategy call':'Reactivate your membership');
+  s.onclick=function(e){if(e.target===s)freeSheetClose();};const fn=freeNew();
   const showCal=(kind==='book');
-  s.innerHTML='<div class="fs-box"><div class="fs-head"><h2>Reactivate your membership</h2><button type="button" class="fs-x" aria-label="Close" onclick="freeSheetClose()">×</button></div>'+
+  s.innerHTML='<div class="fs-box"><div class="fs-head"><h2>'+(fn?'Fitness strategy call':'Reactivate your membership')+'</h2><button type="button" class="fs-x" aria-label="Close" onclick="freeSheetClose()">×</button></div>'+
     '<div class="fs-body">'+(lead||'')+
+      (fn?'<p class="fs-p">Everything you log here is saved and comes with you when you start coaching.</p>'+
+        '<section class="free-cta"><div class="fc-t">Book a fitness strategy call</div><p class="fc-p">A free call with your coach. We look at where you are now, agree your goal and show you how coaching works.</p></section>':
       '<p class="fs-p">Your plan, your history and everything you logged since are saved. Your coach picks up right where you left off.</p>'+
-      '<section class="free-cta"><div class="fc-t">Book a reactivation call</div><p class="fc-p">A short call with the team. We look at where you are now, agree your next goal and switch your coaching back on.</p></section>'+
-      '<div class="fs-card"><h3>What you get back</h3><ul><li>Your coach, with calls and chat</li><li>A training program built for you</li><li>A meal plan and recipes for your targets</li><li>Weekly progress reviews, rewards and challenges</li></ul></div>'+
+      '<section class="free-cta"><div class="fc-t">Book a reactivation call</div><p class="fc-p">A short call with the team. We look at where you are now, agree your next goal and switch your coaching back on.</p></section>')+
+      '<div class="fs-card"><h3>'+(fn?'What you get with coaching':'What you get back')+'</h3><ul><li>Your coach, with calls and chat</li><li>A training program built for you</li><li>A meal plan and recipes for your targets</li><li>Weekly progress reviews, rewards and challenges</li></ul></div>'+
       '<div class="fs-card" id="fs-since" hidden></div>'+
-      (showCal?'<div class="fs-cal" id="fs-cal"></div>':'<div class="fs-btns"><button type="button" class="free-btn-red" onclick="freeBook(\''+kind+'\')">Book a call to reactivate</button></div>')+
+      (showCal?'<div class="fs-cal" id="fs-cal"></div>':'<div class="fs-btns"><button type="button" class="free-btn-red" onclick="freeBook(\''+kind+'\')">'+(fn?'Book a fitness strategy call':'Book a call to reactivate')+'</button></div>')+
       '<button type="button" class="fs-not" onclick="freeSheetClose()">Not now</button>'+
     '</div></div>';
   document.body.appendChild(s);try{document.body.style.overflow='hidden';}catch(e){}
@@ -13726,21 +13837,21 @@ function freeBook(src){
     DB.addAudit({client_id:SESSION.id,actor:'client',action:'Free version: opened booking',detail:String(src||'')});}}catch(e){}
   freeSheetOpen('book','');
 }
-function freeLocked(name){freeSheetOpen('locked','<p class="fs-p"><b>'+esc(name)+'</b> comes back when you reactivate your membership.</p>');}
+function freeLocked(name){freeSheetOpen('locked','<p class="fs-p"><b>'+esc(name)+'</b> '+(freeNew()?'comes with coaching. Book a free fitness strategy call to find out more.':'comes back when you reactivate your membership.')+'</p>');}
 /* one-time welcome on the first free open (the in-app message) */
 function freeWelcome(){
   freeCssOnce();if($('free-sheet'))return;
   const s=document.createElement('div');s.id='free-sheet';s.setAttribute('role','dialog');s.setAttribute('aria-modal','true');s.setAttribute('aria-label','Your free S2S Fit account');
   s.innerHTML='<div class="fs-box"><div class="fs-head"><h2>Your free S2S Fit account</h2><button type="button" class="fs-x" aria-label="Close" onclick="freeWelcomeDone()">×</button></div>'+
-    '<div class="fs-body"><p class="fs-p">'+(freePaused()?'Your membership is paused':'Your coaching has ended')+', but your account stays open for free.</p>'+
+    '<div class="fs-body"><p class="fs-p">'+(freeNew()?'Welcome! Your free account is ready.':(freePaused()?'Your membership is paused':'Your coaching has ended')+', but your account stays open for free.')+'</p>'+
     '<div class="fs-card"><h3>You can still</h3><ul><li>Log your food (search or snap a photo)</li><li>Track your weight, measurements and photos</li><li>See everything you logged with us</li></ul></div>'+
-    '<p class="fs-p">When you are ready to come back, book a call and we will switch your coaching back on.</p>'+
+    '<p class="fs-p">'+(freeNew()?'When you want a coach, book a free fitness strategy call.':'When you are ready to come back, book a call and we will switch your coaching back on.')+'</p>'+
     '<div class="fs-btns"><button type="button" class="free-btn-red" onclick="freeWelcomeDone()">Start logging</button><button type="button" class="free-btn-ol" onclick="freeWelcomeDone();freeBook(\'welcome\')">Book a call</button></div></div></div>';
   document.body.appendChild(s);
 }
 function freeWelcomeDone(){freeSheetClose();try{if(PREVIEW)return;const f=freeVer();if(!f.welcomed){f.welcomed=new Date().toISOString();freeSave();}}catch(e){}}
 /* Food log: no plan rows on the free version; a "Book a call" strip under the meals */
-function freeFtExtrasHTML(){return '<button type="button" class="free-strip" onclick="freeBook(\'food\')"><span>Want meals planned for you? Reactivate and your coach builds them.</span><b>Book a call</b></button>';}
+function freeFtExtrasHTML(){return '<button type="button" class="free-strip" onclick="freeBook(\'food\')"><span>'+(freeNew()?'Want meals planned for you? Book a fitness strategy call.':'Want meals planned for you? Reactivate and your coach builds them.')+'</span><b>Book a call</b></button>';}
 /* Progress overview: locked rows + the nudge card */
 function freeProgressNudge(){
   const ws=(typeof weightSorted==='function')?weightSorted():[];let msg='A coach can help you keep your progress moving.';
@@ -30552,7 +30663,7 @@ const _navCheckins=()=>setSection('checkins');
 const _navTasks=()=>setSection('mytasks');
 const FULL_TOUR=[];   // replaced by the quick start (qsOpen)
 /* a new client sees the quick start once (skipped while another pop-up is on screen; it then shows on the next visit) */
-function maybeFullTour(){if(ADMIN_OK||!SESSION)return;if(guidesOff())return;const seen=guidesSeen();if(seen.fulltour||seen.quickstart)return;
+function maybeFullTour(){if(ADMIN_OK||!SESSION)return;if(accGateMaybe())return;if(guidesOff())return;const seen=guidesSeen();if(seen.fulltour||seen.quickstart)return;
   setTimeout(()=>{if(!SESSION||ADMIN_OK||TOUR)return;if(document.querySelector('.overlay.open')||$('annpop-ov')||$('ign-ov'))return;qsOpen(true);},900);}
 function startFullTour(){try{closeHelp();}catch(e){}qsOpen();}
 
@@ -36185,7 +36296,8 @@ function renderOverviewTable(){
       '</tr>';
   };
   const tableOf=list=>'<div class="tbl-scroll ov-scroll"><table class="itbl ov-table ov-status"><thead><tr>'+HEAD+'</tr></thead><tbody>'+list.map(trFor).join('')+'</tbody></table></div>';
-  let html=active.length?tableOf(active):'<div class="empty">No active clients match this filter.</div>';
+  let html='<div id="acc-admin-host">'+accAdminHTML()+'</div>'+(active.length?tableOf(active):'<div class="empty">No active clients match this filter.</div>');
+  if(!ACC_ADM.busy&&Date.now()-ACC_ADM.at>60000)setTimeout(accAdminLoad,0);
   if(paused.length)html+='<details class="paused-panel"'+(OV_PAUSED_OPEN?' open':'')+' ontoggle="OV_PAUSED_OPEN=this.open"><summary>'+eicon('pause')+' Paused clients ('+paused.length+') — separate from your active roster</summary>'+tableOf(paused)+'</details>';
   if(archived.length)html+=freeMembersPanelHTML(archived,OV_ARCH_OPEN);   // ch: archived clients = Free members (activity + WARM signal)
   host.innerHTML=html;
@@ -38817,6 +38929,7 @@ async function togglePause(clientId,paused){
   let raw=null;try{raw=await DB.getPlan(clientId);}catch(e){}
   if(!raw)raw={client_id:clientId,title:'Diet Plan'};
   raw.paused=paused;raw.updated_at=new Date().toISOString();
+  if(!paused){raw.milestones=accRedoMark(raw.milestones);if(edClient&&edClient.id===clientId&&edPlan)edPlan.milestones=JSON.parse(JSON.stringify(raw.milestones));}   // dc: resumed -> redo set-up
   try{await DB.savePlanRow(raw);await DB.addAudit({client_id:clientId,actor:'admin',action:paused?'Paused account':'Resumed account',detail:''});toast(paused?'Client paused':'Client resumed');
     const row=(OV_ROWS||[]).find(r=>r.id===clientId);if(row){row.paused=paused;renderOverviewTable();}else renderOverview();   // in-place row update
     if(edClient&&edClient.id===clientId){edPlan.paused=paused;edRenderPauseBtn();}}
@@ -38836,6 +38949,7 @@ async function doArchive(clientId,archived,opts){
   let raw=null;try{raw=await DB.getPlan(clientId);}catch(e){}
   if(!raw)raw={client_id:clientId,title:'Diet Plan'};
   raw.archived=archived;raw.archived_at=archived?new Date().toISOString():'';raw.updated_at=new Date().toISOString();
+  if(!archived){raw.milestones=accRedoMark(raw.milestones);if(typeof edClient!=='undefined'&&edClient&&edClient.id===clientId&&edPlan)edPlan.milestones=JSON.parse(JSON.stringify(raw.milestones));}   // dc: restored -> redo set-up
   try{await DB.savePlanRow(raw);await DB.addAudit({client_id:clientId,actor:'admin',action:archived?'Archived client':'Restored client',detail:''});if(!opts.silent)toast(archived?'Client archived':'Client restored');
     const row=(OV_ROWS||[]).find(r=>r.id===clientId);if(row){row.archived=archived;row.archivedAt=raw.archived_at;}
     if(typeof edClient!=='undefined'&&edClient&&edClient.id===clientId){edPlan.archived=archived;edPlan.archived_at=raw.archived_at;edRenderArchiveBtn();}
@@ -38849,7 +38963,8 @@ function momData(plan){plan=plan||edPlan;if(!plan)return {log:[]};plan.momentum=
 function momLatest(plan){const l=momData(plan).log.slice().sort((a,b)=>((a.date||'')<(b.date||'')?1:-1));return l[0]||null;}
 function momNextDueISO(plan){const last=momLatest(plan);if(!last||!last.date)return null;const d=new Date(String(last.date).slice(0,10)+'T00:00:00');if(isNaN(d))return null;d.setDate(d.getDate()+28);return d.toISOString().slice(0,10);}
 function momDaysBetween(a,b){return Math.round((new Date(b+'T00:00:00')-new Date(a+'T00:00:00'))/86400000);}
-function edSetMembership(v){if(!edPlan)return;edPlan.membership=(v==='momentum')?'momentum':'premium';edRenderMembership();momPersist();}
+function edSetMembership(v){if(!edPlan)return;const was=edPlan.membership||'premium';edPlan.membership=(v==='momentum')?'momentum':'premium';edRenderMembership();momPersist();
+  if(was!==edPlan.membership&&edClient){const cid=edClient.id;(async function(){try{const raw=await DB.getPlan(cid);const ms=accRedoMark((raw&&raw.milestones)||{});await DB.saveMilestones(cid,ms);if(edClient&&edClient.id===cid&&edPlan)edPlan.milestones=ms;toast('Account type changed. They redo the set-up form and welcome video next time they open the app.');}catch(e){}})();}}
 function edRenderMembership(){
   if(!edPlan)return;const mom=(edPlan.membership==='momentum');
   const sel=$('ed-membership');if(sel)sel.value=mom?'momentum':'premium';
