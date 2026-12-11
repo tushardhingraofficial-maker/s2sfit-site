@@ -3409,6 +3409,9 @@ body.dock-resizing{cursor:col-resize;user-select:none}
 #bottom-nav{position:fixed;left:0;right:0;bottom:0;z-index:1190;display:flex;gap:2px;padding:8px 6px calc(8px + env(safe-area-inset-bottom));background:var(--bar);backdrop-filter:blur(10px);border-top:1px solid var(--border)}
 /* cc: iPhone can leave the page panned after the keyboard closes; --vvb (set by the iOS script near iosViewportFix) moves the bottom-pinned bars/buttons to the visible bottom. Uses the separate `translate` property so their own transform animations are untouched. */
 #bottom-nav,#chat-fab,#issue-fab,#more-sheet,#wko-rest,#upd-banner,.iostip,.toast,#ca-fab,#coach-chat-fab{translate:0 var(--vvb,0px)}
+/* db: while the keyboard pans the page up, the top bar follows the visible top and a solid band sits behind the clock/notch */
+#topbar{translate:0 var(--vvt,0px)}
+html.vv-panned body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area-inset-top,0px);translate:0 var(--vvt,0px);background:var(--bar,#fff);z-index:1350;pointer-events:none}
 #bottom-nav::-webkit-scrollbar{display:none}
 /* buttons share the full width evenly — no empty space, bigger tap targets */
 .bnav-btn{position:relative;flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:none;color:var(--muted);cursor:pointer;padding:6px 2px;border-radius:12px;font-family:var(--sans)}
@@ -9493,7 +9496,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05da';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05db';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Portal" app only ever shows the client side. Coaches keep full
@@ -24106,7 +24109,7 @@ async function lc2DemoApi(action,p){
     (ch.groups||[]).forEach(x=>{x.members=(x.members||[]).filter(m=>m.id!==cid);});g.members.push({id:cid,name:nm});
     ch.players=ch.players||{};ch.players[cid]=Object.assign({},ch.players[cid]||{},{team:p.team,name:nm,consent:!!p.consent,at:(ch.players[cid]&&ch.players[cid].at)||new Date().toISOString()});}
   else if(action==='coachLeave'){(ch.groups||[]).forEach(x=>{x.members=(x.members||[]).filter(m=>m.id!==p.cid);});if(ch.players)delete ch.players[p.cid];}
-  else if(action==='submit'){const d=LC2.adl().date;ch.entries=ch.entries||{};ch.entries[cid]=ch.entries[cid]||{};const prev=ch.entries[cid][d];const at=(prev&&prev.at)||new Date().toISOString();
+  else if(action==='submit'){const d=LC2.adl().date;ch.entries=ch.entries||{};ch.entries[cid]=ch.entries[cid]||{};const prev=ch.entries[cid][d];if(!p.photo&&!(prev&&prev.ph))throw new Error('Send a screenshot of today’s steps.');const at=(prev&&prev.at)||new Date().toISOString();
     const e={t:Math.round(+p.steps||0),src:p.photo?'shot':'typed',at:at,late:(prev&&typeof prev.late==='number')?prev.late:Math.max(0,LC2.lateHours(LC2.cfg(ch),d,at)),by:'client'};
     if(p.photo)e.ph=p.photo;if(p.read!=null)e.rd=Math.round(+p.read||0);if(e.src==='typed'||(e.rd!=null&&e.rd!==e.t)||p.conf==='low')e.chk=true;ch.entries[cid][d]=e;}
   else if(action==='coachEntry'){ch.entries=ch.entries||{};ch.entries[p.cid]=ch.entries[p.cid]||{};if(p.entry)ch.entries[p.cid][p.date]=p.entry;else delete ch.entries[p.cid][p.date];}
@@ -24332,6 +24335,31 @@ function lc2ClientHTML(ch){
   if(!lc2Started(ch))return lc2PreHTML(ch,me)+lc2VideoHTML(false);
   return lc2RunHTML(ch,me)+lc2VideoHTML(false);
 }
+/* db: step proof. Every number on the board comes with its screenshot; anyone in the challenge can open a player's day-by-day proof. */
+let LC2_PROOF=null,LC2_PIMG=[];
+function lc2ProofOpen(cid){if(!cid)return;LC2_PROOF=cid;lc2ProofRender();}
+function lc2ProofClose(){LC2_PROOF=null;const el=$('lc2-proof');if(el)el.remove();if(!$('lc2-fs'))document.body.classList.remove('lc2-fs-on');}
+function lc2ProofRender(){const ch=lc2Active();const cid=LC2_PROOF;if(!ch||!cid){lc2ProofClose();return;}
+  const n=lc2Now();const upto=n.date<ch.endDate?n.date:ch.endDate;const res=LC2.compute(ch,upto);const p=res.players[cid];if(!p){lc2ProofClose();return;}
+  const c=res.cfg,F=LC2.fmt,all=LC2.dayList(ch);const t=res.teamById[p.team];LC2_PIMG=[];
+  const cells=all.filter(d=>d<=upto).reverse().map(d=>{const r=(p.d&&p.d[d])||{};const e=r.e||null;const di=all.indexOf(d)+1;let tag,cls;
+    if(!e){tag=d<n.date?'Not sent':'Not sent yet';cls='x';}
+    else if(e.by==='coach'){tag='Coach entry';cls='k';}
+    else if(e.chk){tag='Coach checking';cls='k';}
+    else if(r.lv>=0){tag=LC2.lvName(c,r.lv);cls='lv';}
+    else if((r.w||0)>=c.min){tag='Counted';cls='ok';}else{tag='Under '+F(c.min);cls='x';}
+    const ix=(e&&e.ph)?(LC2_PIMG.push(e.ph)-1):-1;
+    return '<div class="lc2-pfc">'+(ix>=0?'<button type="button" class="lc2-pfi" onclick="lc2ProofZoom('+ix+')" aria-label="Day '+di+' screenshot, full size"><img src="'+esc(e.ph)+'" alt="" loading="lazy"></button>':'<div class="lc2-pfi e">'+(e?'No picture':'–')+'</div>')+
+      '<div class="lc2-pfd"><b>Day '+di+'</b><span>'+(e?F(e.t):'')+'</span></div><span class="lc2-pft '+cls+'">'+esc(tag)+'</span>'+
+      ((e&&e.rd!=null&&e.rd!==e.t)?'<span class="lc2-pfn">App read '+F(e.rd)+'</span>':'')+'</div>';}).join('');
+  let el=$('lc2-proof');if(!el){el=document.createElement('div');el.id='lc2-proof';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','Step screenshots');document.body.appendChild(el);}
+  document.body.classList.add('lc2-fs-on');
+  el.innerHTML='<div class="lc2-pfh"><button type="button" class="lc2-back" onclick="lc2ProofClose()" aria-label="Back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>'+
+    '<div class="lc2-pfht"><b>'+esc(lc2Short(p.name))+'’s step proof</b><span>'+esc(t?t.name:'')+' · '+F(p.walked)+' steps walked · '+p.sent+' days counted</span></div></div>'+
+    '<div class="lc2-pfb">'+(cells?'<div class="lc2-pfg">'+cells+'</div>':'<div class="lc2-note">Screenshots show here from day 1.</div>')+
+    '<div class="lc2-note">Every number on the board comes with its screenshot. Tap one to see it full size. Days a coach entered are marked.</div></div>';}
+function lc2ProofZoom(i){const u=LC2_PIMG[i];const el=$('lc2-proof');if(!u||!el)return;const z=document.createElement('div');z.className='lc2-pz';z.setAttribute('role','dialog');z.setAttribute('aria-label','Screenshot, full size');
+  z.innerHTML='<img src="'+esc(u)+'" alt="Step screenshot"><button type="button" class="lc2-pzx" aria-label="Close">×</button>';z.onclick=function(){z.remove();};el.appendChild(z);}
 /* da: 1-minute explainer video on the challenge screen (open before joining, folded once in a team) */
 const LC2_VID='https://s2sfit-sections.netlify.app/sections/videos/';
 function lc2VideoHTML(open){return '<details class="lc2-card lc2-vidc"'+(open?' open':'')+'><summary><span class="lc2-vid-ic" aria-hidden="true">▶</span><span><b>Watch: how the challenge works</b><span class="lc2-vid-s">1 minute · animated</span></span></summary>'+
@@ -24416,7 +24444,8 @@ function lc2DayHTML(ch,res,me){
   if(LC2_SHOT){today=lc2ShotHTML(ch,t);}
   else if(!r||r.st==='pending'){today='<input type="file" id="lc2-shot" accept="image/*" style="display:none" onchange="lc2ShotRead(this)">'+
     '<button type="button" class="lc2-cta lc2-snap" onclick="lc2ShotPick()">'+svgIcon('camera')+'Snap your step screen</button>'+
-    '<div class="lc2-note" style="text-align:center">The app reads the number for you. Wrong read? Fix it, your coach checks it. <button type="button" class="lc2-link" onclick="LC2_SHOT={typed:true};renderLiveChallenge(true)">No screenshot? Type it</button></div>';}
+    '<div class="lc2-note" style="text-align:center">A screenshot is needed to send your steps. The app reads the number for you. Wrong read? Fix it, your coach checks it.</div>'+
+    '<div class="lc2-note" style="text-align:center">Your screenshot is shown to everyone in the challenge as proof, so crop out anything else on the screen.</div>';}
   else{const pen=r.pen;const note=lc2DayNote(c,r,t,sk);
     today='<div class="lc2-four"><div><b>'+F(r.w)+'</b><span>walked</span></div><div><b>'+F(r.counted)+'</b><span>counted</span></div><div><b class="'+(pen?'neg':'')+'">'+(pen?F(-pen):'0')+'</b><span>penalty</span></div><div class="k"><b>'+F(r.final+r.bonus)+'</b><span>for team</span></div></div>'+
       '<div class="lc2-dnote '+(note.bad?'bad':'ok')+'">'+note.t+'</div>'+
@@ -24452,7 +24481,7 @@ function lc2BoardHTML(ch,res,me,compact){
   const rows=res.teams.filter(t=>t.members.length||!lc2Build(ch)).map(t=>{const mine=me&&t.id===me.team;const pi=prev?prev.indexOf(t.id)+1:0;const mv=pi?(pi>t.rank?'▲'+(pi-t.rank):pi<t.rank?'▼'+(t.rank-pi):'–'):'';
     const open=LC2_OPEN_TEAM===t.id;
     if(compact)return '<div class="lc2-tr c'+(mine?' me':'')+'"><span class="rk r'+t.rank+'">'+t.rank+'</span><span class="nm">'+esc(t.name)+'</span><span class="mv '+(mv[0]==='▲'?'up':mv[0]==='▼'?'dn':'')+'">'+mv+'</span><b>'+LC2.k(t.total)+'</b></div>';
-    const pl=open?'<div class="lc2-pl">'+t.members.map(cid=>{const p=res.players[cid];return '<div><span>'+esc(lc2Short(p.name))+(p.streak.len>=3?' <em class="lv-'+lc2LvClass(p.streak.lv)+'">'+p.streak.len+'d '+esc(LC2.lvName(c,p.streak.lv))+'</em>':'')+'</span><span>'+p.sent+' days</span><b>'+F(p.total)+'</b></div>';}).join('')+(t.fac&&t.fac!==1?'<div class="lc2-note">'+t.members.length+' players, scored as '+c.seats+': '+F(t.raw)+' × '+c.seats+'/'+t.members.length+(t.boost?' + boosters '+F(t.boost):'')+'.</div>':'')+'</div>':'';
+    const pl=open?'<div class="lc2-pl">'+t.members.map(cid=>{const p=res.players[cid];let ph='';Object.keys(p.d||{}).sort().forEach(d=>{const x=p.d[d];if(d<=n.date&&x&&x.e&&x.e.ph)ph=x.e.ph;});return '<div class="lc2-plr" role="button" tabindex="0" aria-label="See '+esc(lc2Short(p.name))+'’s step screenshots" data-cid="'+esc(cid)+'" onclick="event.stopPropagation();lc2ProofOpen(this.dataset.cid)"><span class="lc2-pln">'+(ph?'<img class="lc2-plt" src="'+esc(ph)+'" alt="" loading="lazy">':'<span class="lc2-plt e"></span>')+'<span>'+esc(lc2Short(p.name))+(p.streak.len>=3?' <em class="lv-'+lc2LvClass(p.streak.lv)+'">'+p.streak.len+'d '+esc(LC2.lvName(c,p.streak.lv))+'</em>':'')+'</span></span><span>'+p.sent+' days ›</span><b>'+F(p.total)+'</b></div>';}).join('')+(t.fac&&t.fac!==1?'<div class="lc2-note">'+t.members.length+' players, scored as '+c.seats+': '+F(t.raw)+' × '+c.seats+'/'+t.members.length+(t.boost?' + boosters '+F(t.boost):'')+'.</div>':'')+'</div>':'';
     return '<div class="lc2-tr'+(mine?' me':'')+'" onclick="LC2_OPEN_TEAM=LC2_OPEN_TEAM===\''+t.id+'\'?null:\''+t.id+'\';renderLiveChallenge(true)"><div class="top"><span class="rk r'+t.rank+'">'+t.rank+'</span><div class="mid"><div><span class="nm">'+esc(t.name)+'</span> <span class="mv '+(mv[0]==='▲'?'up':mv[0]==='▼'?'dn':'')+'">'+mv+'</span></div><div class="sub">'+F(t.counted)+' counted steps · '+t.members.length+' players</div></div><div class="tot"><b>'+F(t.total)+'</b><span>total</span></div></div>'+
       '<div class="chips"><span class="ch-g">+'+F(t.bonus)+' streaks</span><span class="ch-r">'+(t.pen?F(-t.pen):'0')+' penalties</span>'+(lastY===t.id&&+c.comeback>0&&n.date<=ch.endDate?'<span class="ch-k">Comeback +'+Math.round(c.comeback*100)+'% today</span>':'')+(t.boost?'<span class="ch-g">+'+F(t.boost)+' boosters</span>':'')+'</div>'+pl+'</div>';}).join('');
   if(compact)return '<div class="lc2-split-b"><div class="lc2-lab2"><span>Team standings</span><span>'+(me&&res.players[me.id]&&res.players[me.id].d[n.date]&&res.players[me.id].d[n.date].st!=='pending'?'Your day: '+F(res.players[me.id].d[n.date].w):'Your day: not sent')+'</span></div>'+rows+'</div>';
@@ -24462,7 +24491,7 @@ function lc2BoardHTML(ch,res,me,compact){
   earned.sort((a,b)=>String(b.at).localeCompare(a.at));
   return '<div class="lc2-board">'+
     (mult>1&&LC2_MODE!=='day'&&window.innerWidth<900?'<div class="lc2-dbl"><b>×'+mult+'</b><div><div class="t">'+(mult===2?'Double Day today':'Final day ×'+mult)+'</div><div>Every counted step is worth '+mult+' until midnight.</div></div></div>':'')+
-    '<div class="lc2-bh"><div class="k">Day '+(res.all.indexOf(n.date)+1)+' of '+res.all.length+' · tap a team to see its players</div><h1>Team standings</h1></div>'+rows+
+    '<div class="lc2-bh"><div class="k">Day '+(res.all.indexOf(n.date)+1)+' of '+res.all.length+' · tap a team, then a player, to see their step screenshots</div><h1>Team standings</h1></div>'+rows+
     '<div class="lc2-two2"><div class="lc2-mvp"><div class="k">Yesterday’s MVP</div><div class="n">'+(mvp?esc(lc2Short(mvp.name)):'–')+'</div><div class="s">'+(mvp?F(mv.v)+' steps · '+esc((res.teamById[mvp.team]||{}).name||'')+(+c.mvpPts>0?' · +'+c.mvpPts+' S2S Points':''):'Shows from day 2')+'</div></div>'+
       '<div class="lc2-imp"><div class="k">Most improved</div><div class="n">'+(imp?esc(lc2Short(imp.name)):'–')+'</div><div class="s">'+(imp?F(res.improved.from)+' → '+F(res.improved.to)+' a day'+(+c.improvedPts>0?' · +'+c.improvedPts+' S2S Points':''):'Week 2 vs week 1, from day 10')+'</div></div></div>'+
     (earned.length?'<div class="lc2-card"><h2>Just earned</h2>'+earned.slice(0,8).map(e=>'<div class="lc2-earn"><span>'+e.t+'</span><b>'+e.v+'</b></div>').join('')+'</div>':'')+
@@ -24500,16 +24529,21 @@ async function lc2ShotRead(inp){const f=inp&&inp.files&&inp.files[0];if(!f)retur
     if(!steps)warn=(rd&&(rd.period==='week'||rd.period==='month'||rd.period==='average'))?'That looks like a weekly total or an average. Send the screen that shows today’s steps.':'Couldn’t read a step count. Type it in, your coach will check it.';
     else if(rd.date&&/^\d{4}-\d\d-\d\d$/.test(rd.date)&&rd.date!==today){warn='This screenshot looks like '+lc2DayLbl(rd.date)+'. Only today’s steps count. Your coach will check it.';conf='low';}
     LC2_SHOT={url:url,prev:img,read:steps,steps:steps,conf:conf,warn:warn};}
-  catch(e){LC2_SHOT={typed:true,warn:'Couldn’t read that picture. Type the number in.'};}
+  catch(e){LC2_SHOT={err:'Couldn’t open that picture. Try again, or pick another screenshot.'};}
+  if(LC2_SHOT&&!LC2_SHOT.err&&!LC2_SHOT.url)LC2_SHOT={err:'Couldn’t upload your screenshot. Check your connection and try again.'};
   renderLiveChallenge(true);}
 function lc2ShotHTML(ch,t){const s=LC2_SHOT;
+  const pick='<input type="file" id="lc2-shot" accept="image/*" style="display:none" onchange="lc2ShotRead(this)">';
   if(s.busy)return '<div class="lc2-busy">Reading your screenshot…</div>';
+  if(s.err)return pick+'<div class="lc2-dnote bad">'+esc(s.err)+'</div><button type="button" class="lc2-cta lc2-snap" onclick="lc2ShotPick()">'+svgIcon('camera')+'Pick a screenshot</button>'+
+    '<button type="button" class="lc2-ghost" onclick="LC2_SHOT=null;renderLiveChallenge(true)">Cancel</button>';
   return '<div class="lc2-shot">'+(s.prev?'<img src="'+esc(s.prev)+'" alt="Your step screenshot">':'')+
     '<div class="lc2-shot-r"><label class="lc2-lab" for="lc2-steps">'+(s.read?'We read':'Today’s steps')+'</label><input id="lc2-steps" type="number" inputmode="numeric" min="0" max="100000" value="'+(s.steps||'')+'" placeholder="e.g. 9500">'+
       (s.warn?'<div class="lc2-dnote bad">'+esc(s.warn)+'</div>':(s.read?'<div class="lc2-note">Wrong number? Fix it before you send. Your coach checks changed numbers.</div>':'<div class="lc2-note">Typed numbers are checked by your coach.</div>'))+'</div></div>'+
     '<button type="button" class="lc2-cta" '+(LC2_BUSY?'disabled':'')+' onclick="lc2ShotSend()">'+(LC2_BUSY?'Sending…':'Send for '+esc((t&&t.name)||'my team'))+'</button>'+
+    pick+'<button type="button" class="lc2-ghost" onclick="lc2ShotPick()">Use a different screenshot</button>'+
     '<button type="button" class="lc2-ghost" onclick="LC2_SHOT=null;renderLiveChallenge(true)">Cancel</button>';}
-async function lc2ShotSend(){const ch=lc2Active();if(!ch||!LC2_SHOT||LC2_BUSY)return;const v=Math.round(+(($('lc2-steps')||{}).value)||0);
+async function lc2ShotSend(){const ch=lc2Active();if(!ch||!LC2_SHOT||LC2_BUSY)return;if(!LC2_SHOT.url){toast('Add your step screenshot first',true);return;}const v=Math.round(+(($('lc2-steps')||{}).value)||0);
   if(!(v>0)){toast('Enter your step number',true);return;}if(v>100000){toast('Check the number',true);return;}
   LC2_BUSY=true;renderLiveChallenge(true);
   try{const pl={chId:ch.id,steps:v};if(LC2_SHOT.url){pl.photo=LC2_SHOT.url;pl.read=LC2_SHOT.read;pl.conf=LC2_SHOT.conf;}
@@ -25161,6 +25195,26 @@ em.lv-b,em.lv-s,em.lv-g{font-style:normal;border-radius:6px;padding:1px 6px;font
 .lc2-vid-ic{width:40px;height:40px;border-radius:20px;background:#E8170D;color:#fff;display:flex;align-items:center;justify-content:center;font-size:15px;flex:none;padding-left:3px;box-sizing:border-box}
 .lc2-vidc summary b{display:block;font-size:15.5px}.lc2-vid-s{display:block;font-size:12.5px;color:#5C6068}
 .lc2-vid{display:block;width:100%;max-width:240px;margin:12px auto 0;aspect-ratio:9/16;border-radius:14px;background:#121317;object-fit:cover}
+.lc2-pl>div.lc2-plr{cursor:pointer;align-items:center;border-radius:10px;padding:5px 4px;min-height:48px}.lc2-plr:active,.lc2-plr:hover{background:#F4F5F7}
+.lc2-pln{display:flex;align-items:center;gap:8px;min-width:0}.lc2-pln>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.lc2-plt{width:28px;height:40px;border-radius:6px;object-fit:cover;border:1.5px solid #121317;flex:none;background:#F4F5F7;display:block}.lc2-plt.e{border:1.5px dashed #C9CDD3}
+#lc2-proof{position:fixed;left:0;right:0;top:0;height:100%;z-index:9500;background:#fff;display:flex;flex-direction:column}
+.lc2-pfh{display:flex;align-items:center;gap:8px;padding:10px 12px;padding-top:max(10px,env(safe-area-inset-top));border-bottom:1px solid #ECEDF0}
+.lc2-pfht{min-width:0}.lc2-pfht b{display:block;font-size:16px}.lc2-pfht span{display:block;font-size:12.5px;color:#5C6068}
+.lc2-pfb{flex:1;min-height:0;overflow-y:auto;padding:12px 12px max(16px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
+.lc2-pfg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.lc2-pfc{display:flex;flex-direction:column;gap:4px;min-width:0}
+.lc2-pfi{display:block;width:100%;aspect-ratio:9/16;border-radius:10px;border:2px solid #121317;padding:0;overflow:hidden;background:#F4F5F7;cursor:pointer}
+.lc2-pfi img{width:100%;height:100%;object-fit:cover;display:block}
+.lc2-pfi.e{border:2px dashed #C9CDD3;display:flex;align-items:center;justify-content:center;font-size:12px;color:#5C6068;cursor:default}
+.lc2-pfd{display:flex;justify-content:space-between;gap:4px;font-size:12px}.lc2-pfd span{color:#33363C}
+.lc2-pft{align-self:flex-start;font-size:10.5px;font-weight:800;border-radius:6px;padding:1px 6px;background:#EEF0F3;color:#3B4250}
+.lc2-pft.x{background:#FDECEA;color:#8A1C12}.lc2-pft.ok{background:#E8F6EE;color:#14532D}.lc2-pft.lv{background:#FBF1D6;color:#6E5600}
+.lc2-pfn{font-size:11px;color:#5C6068}
+.lc2-pz{position:absolute;inset:0;background:rgba(18,19,23,.94);display:flex;align-items:center;justify-content:center;padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom));z-index:2}
+.lc2-pz img{max-width:100%;max-height:100%;border-radius:12px;object-fit:contain}
+.lc2-pzx{position:absolute;top:max(12px,env(safe-area-inset-top));right:12px;width:44px;height:44px;border-radius:22px;border:0;background:#fff;color:#121317;font-size:24px;cursor:pointer}
+@media (min-width:700px){#lc2-proof{left:50%;right:auto;width:min(560px,100vw);transform:translateX(-50%);box-shadow:0 0 0 100vmax rgba(18,19,23,.45)}}
 .lc2-ccard{display:flex;flex-direction:column;gap:10px;width:100%;text-align:left;font:inherit;color:#121317;background:#fff;border:2px solid #E8170D;border-radius:18px;padding:14px;cursor:pointer;box-sizing:border-box}
 .lc2-cc-h{display:flex;align-items:center;gap:10px}.lc2-cc-ic{width:38px;height:38px;border-radius:19px;background:#E8170D;color:#fff;display:flex;align-items:center;justify-content:center;flex:none}.lc2-cc-ic svg{width:18px;height:18px}
 .lc2-cc-mid{flex:1;min-width:0;display:flex;flex-direction:column}.lc2-cc-mid b{font-size:16px;font-weight:800}.lc2-cc-mid span{font-size:12.5px;color:#5C6068;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -41985,47 +42039,96 @@ function iosViewportFix(delay){
   document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'){q();setTimeout(q,400);}});
   q();
 }catch(e){}})();
-/* ---- Pull-to-refresh: drag down from the very top to reload & fetch the latest data ---- */
+/* db: keyboard on iPhone. While typing, iPhone pans the page up so the field sits above the keyboard, and the top bar used
+   to slide behind the clock/notch. --vvt = how far the visible top is below the layout top: the top bar follows it, a solid
+   band covers the status bar (html.vv-panned), and open pop-ups are fitted to the visible area so nothing sits under the notch. */
+(function(){try{
+  const iOS=/iP(hone|ad|od)/.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  const vv=window.visualViewport;if(!iOS||!vv)return;
+  const root=document.documentElement;let raf=0,last=-1;
+  function kb(){return (window.innerHeight-vv.height)>120;}
+  function clear(o){o.style.top='';o.style.bottom='';o.style.height='';o.style.paddingTop='';o.style.paddingBottom='';delete o.dataset.vvfit;}
+  function fit(on){document.querySelectorAll('.overlay[data-vvfit]').forEach(function(o){if(!on||!o.classList.contains('open'))clear(o);});
+    if(!on)return;document.querySelectorAll('.overlay.open').forEach(function(o){o.style.top=Math.round(vv.offsetTop)+'px';o.style.bottom='auto';o.style.height=Math.round(vv.height)+'px';o.style.paddingTop='12px';o.style.paddingBottom='12px';o.dataset.vvfit='1';});}
+  function upd(){raf=0;const t=(vv.scale||1)<=1.01?Math.max(0,Math.round(vv.offsetTop)):0;
+    if(t!==last){last=t;root.style.setProperty('--vvt',t+'px');root.classList.toggle('vv-panned',t>1);}fit(kb());}
+  function q(){if(!raf)raf=requestAnimationFrame(upd);}
+  vv.addEventListener('resize',q);vv.addEventListener('scroll',q);window.addEventListener('scroll',q,{passive:true});
+  document.addEventListener('focusin',function(e){q();setTimeout(q,250);const el=e.target;if(el&&el.closest&&el.closest('.overlay.open'))setTimeout(function(){try{el.scrollIntoView({block:'center'});}catch(_){}},350);},true);
+  document.addEventListener('focusout',function(){setTimeout(q,60);setTimeout(q,450);},true);
+  q();
+}catch(e){}})();
+/* ---- Pull to refresh (db, 11 Dec): the S2S ring fills as you pull and snaps red at the release point. Clients then get
+   the screen refreshed IN PLACE (fresh plan + challenge data, current section re-drawn): no white flash, no splash, same
+   place. Coaches, or a newer app version waiting, still get a full reload. ---- */
+async function ptrSoftRefresh(){
+  try{await logFlush();}catch(e){}
+  if(SESSION&&SESSION.id&&!(typeof WKO!=='undefined'&&WKO)){const fresh=await DB.getPlan(SESSION.id);if(fresh){PLAN=migratePlan(fresh)||PLAN;try{applyNavVisibility();}catch(e){}}}
+  try{WD2_DONE=null;WD2_LOGS=null;}catch(e){}
+  try{if(typeof lcLoad==='function')await lcLoad(true);}catch(e){}
+  setSection(CUR_SECTION||'home');
+}
 (function(){
   if(!('ontouchstart' in window))return;   // touch devices only
-  // Deliberate long-pull to refresh: must START at the very top of whatever is scrolling (the window OR the inner
-  // progress overlay) and pull PAST the big GO threshold — so normal scrolling inside an overlay never refreshes.
-  const ARM=64, GO=150, MAXP=200;let startY=0,pulling=false,dy=0,busy=false,scroller=null;
-  const ind=document.createElement('div');
-  ind.id='ptr-ind';
-  ind.style.cssText='position:fixed;top:0;left:0;right:0;display:flex;flex-direction:column;align-items:center;pointer-events:none;z-index:99999;transform:translateY(-78px);transition:transform .18s ease';
-  ind.innerHTML='<div id="ptr-spin" class="ptr-chip"><span id="ptr-ic" class="ptr-ic">'+(typeof svgIcon==='function'?svgIcon('refresh'):'↻')+'</span></div><div id="ptr-txt" class="ptr-txt"></div>';
-  function mount(){if(document.body&&!document.getElementById('ptr-ind'))document.body.appendChild(ind);}
+  // Starts only at the very top of whatever is scrolling, and only past ARM, so a normal scroll never refreshes.
+  const ARM=36,GO=118,C=113.1;let startY=0,pulling=false,dy=0,busy=false,scroller=null,wasReady=false,shown=false;
+  const RM=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const ind=document.createElement('div');ind.id='ptr-ind';ind.setAttribute('aria-hidden','true');
+  ind.innerHTML='<div class="ptr-ring"><svg viewBox="0 0 44 44" width="44" height="44"><circle class="ptr-bg" cx="22" cy="22" r="18"/><circle class="ptr-fill" cx="22" cy="22" r="18"/><circle class="ptr-arc" cx="22" cy="22" r="18" transform="rotate(-90 22 22)"/><text x="22" y="26.5" text-anchor="middle">S2S</text></svg></div><div class="ptr-txt">Let go to refresh</div>';
+  const bar=document.createElement('div');bar.id='ptr-bar';
+  const pill=document.createElement('div');pill.id='ptr-pill';pill.setAttribute('role','status');
+  function mount(){if(!document.body)return;[ind,bar,pill].forEach(function(x){if(!x.parentNode)document.body.appendChild(x);});}
   if(document.body)mount();else window.addEventListener('DOMContentLoaded',mount);
-  const chip=()=>document.getElementById('ptr-spin');
-  const ic=()=>document.getElementById('ptr-ic');
-  const txt=()=>document.getElementById('ptr-txt');
   function nearestScroller(el){for(let n=el;n&&n!==document.body&&n.nodeType===1;n=n.parentElement){const s=getComputedStyle(n);const oy=s.overflowY;if((oy==='auto'||oy==='scroll')&&n.scrollHeight>n.clientHeight+2)return n;}return null;}
   function atTop(){if(scroller)return (scroller.scrollTop||0)<=0;return (window.scrollY||document.documentElement.scrollTop||0)<=0;}
-  function blocked(){return busy||document.querySelector('.overlay.open')||document.querySelector('#wko-modal.open, #view-wkorunner:not(.hidden)');}
-  function reset(){ind.style.transform='translateY(-78px)';const c=chip();if(c){c.classList.remove('ready');c.style.transform='';}const i=ic();if(i)i.style.transform='';const t=txt();if(t)t.textContent='';}
+  function blocked(){return busy||document.querySelector('.overlay.open')||document.querySelector('#wko-modal.open, #view-wkorunner:not(.hidden)')||document.getElementById('lc2-fs')||document.getElementById('lc2-proof');}
+  function page(){const t=document.getElementById('topbar');const w=t&&t.parentElement&&t.parentElement.querySelector(':scope > .wrap');return (w&&w.offsetParent!==null)?w:null;}
+  function setProg(p){const a=ind.querySelector('.ptr-arc');if(a)a.style.strokeDashoffset=String(C*(1-p));}
+  function setPull(px,anim){shown=px>2;ind.style.transition=anim?'transform .45s cubic-bezier(.2,.9,.25,1.12),opacity .25s':'none';
+    ind.style.transform='translate(-50%,'+(px-60)+'px)';ind.style.opacity=shown?'1':'0';
+    const w=page();if(!w||RM||scroller)return;
+    w.style.transition=anim?'transform .45s cubic-bezier(.2,.9,.25,1.12)':'none';w.style.transform=px>0?'translateY('+Math.round(px*0.6)+'px)':'';
+    if(!px)setTimeout(function(){if(!pulling&&w.style.transform===''){w.style.transition='';}},480);}
+  function reset(){ind.classList.remove('ready','spin');setProg(0);setPull(0,true);wasReady=false;}
+  function done(msg,bad){pill.innerHTML=(bad?'':'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>')+msg;
+    pill.className='show'+(bad?' bad':'');setTimeout(function(){pill.className='';},bad?2600:1700);}
   window.addEventListener('touchstart',function(e){scroller=nearestScroller(e.target);if(busy||e.touches.length!==1||!atTop()||blocked()){pulling=false;return;}startY=e.touches[0].clientY;pulling=true;dy=0;},{passive:true});
   window.addEventListener('touchmove',function(e){if(!pulling)return;dy=e.touches[0].clientY-startY;
-    if(dy<ARM||!atTop()){reset();return;}   // below the arm distance, or the scroller moved off the top → treat as a normal scroll, never a refresh
-    const pull=Math.min(dy,MAXP);ind.style.transform='translateY('+Math.min(pull*0.42-56,26)+'px)';   // extra resistance so it needs a real, long pull
-    const c=chip(),i=ic(),t=txt();const ready=dy>=GO;
-    if(i)i.style.transform='rotate('+Math.min((pull-ARM)*2.2,300)+'deg)';
-    if(c){c.classList.toggle('ready',ready);c.style.transform='scale('+(0.82+Math.min((pull-ARM)/(GO-ARM),1)*0.18)+')';}
-    if(t)t.textContent=ready?'Release to refresh':'Keep pulling…';
+    if(dy<ARM||!atTop()){if(shown)reset();return;}
+    const raw=dy-ARM;const px=Math.min(104,raw*0.75/(1+raw/420));   // eases off near the end, like a rubber band
+    setPull(px,false);setProg(Math.min(1,raw/(GO-ARM)));
+    const ready=dy>=GO;if(ready!==wasReady){wasReady=ready;ind.classList.toggle('ready',ready);if(ready){try{navigator.vibrate&&navigator.vibrate(8);}catch(_){}}}
   },{passive:true});
-  window.addEventListener('touchend',function(){if(!pulling)return;pulling=false;const go=dy>=GO&&atTop();
-    if(go){busy=true;const c=chip(),i=ic(),t=txt();if(i)i.style.transform='';if(c){c.classList.add('ready','ptr-spinning');c.style.transform='scale(1)';}if(t)t.textContent='Refreshing…';ind.style.transform='translateY(18px)';
-      setTimeout(function(){try{location.reload();}catch(e){location.href=location.href;}},220);
-    }else{reset();}
-  },{passive:true});
+  window.addEventListener('touchend',function(){if(!pulling)return;pulling=false;if(!(dy>=GO&&atTop())){reset();return;}
+    busy=true;ind.classList.add('spin');setPull(64,true);run();},{passive:true});
+  window.addEventListener('touchcancel',function(){if(pulling){pulling=false;reset();}},{passive:true});
+  async function run(){
+    const coach=(typeof ADMIN_OK!=='undefined'&&ADMIN_OK)||!(typeof SESSION!=='undefined'&&SESSION&&SESSION.id)||(typeof PREVIEW!=='undefined'&&PREVIEW);
+    if(coach){setTimeout(function(){try{location.reload();}catch(e){location.href=location.href;}},260);return;}
+    bar.className='go';setTimeout(function(){ind.classList.remove('spin','ready');setPull(0,true);},280);
+    let res='ok';const probe=(typeof verProbe==='function')?Promise.race([verProbe(),new Promise(function(r){setTimeout(function(){r('');},3000);})]).catch(function(){return '';}):Promise.resolve('');
+    try{await Promise.race([ptrSoftRefresh(),new Promise(function(_,rej){setTimeout(function(){rej(new Error('slow'));},9000);})]);}catch(e){res=(e&&e.message==='slow')?'slow':'fail';}
+    let v='';try{v=await probe;}catch(e){}
+    if(res==='slow'||(v&&typeof updNewer==='function'&&updNewer(v,APP_VERSION))){try{location.reload();}catch(e){}return;}
+    bar.className='done';setTimeout(function(){bar.className='';},450);
+    busy=false;setProg(0);wasReady=false;
+    if(res==='ok')done('Updated just now');else done('Couldn’t refresh. Check your connection',true);
+  }
   try{const st=document.createElement('style');st.textContent='@keyframes ptrspin{to{transform:rotate(360deg)}}'+
-    '.ptr-chip{margin-top:10px;width:44px;height:44px;border-radius:50%;background:linear-gradient(150deg,var(--card2,#1f1f1f),#111);border:1.5px solid var(--border,#333);display:flex;align-items:center;justify-content:center;box-shadow:0 8px 22px rgba(0,0,0,.5);transition:border-color .15s,box-shadow .15s,transform .12s ease}'+
-    '.ptr-chip.ready{border-color:var(--red,#e8170d);box-shadow:0 10px 26px rgba(232,23,13,.5),0 0 0 3px rgba(232,23,13,.14)}'+
-    '.ptr-ic{display:flex;align-items:center;justify-content:center;color:var(--muted,#9a9a9a);transition:color .15s,transform .06s linear}'+
-    '.ptr-chip.ready .ptr-ic{color:#fff}'+
-    '.ptr-ic svg{width:21px;height:21px;display:block}'+
-    '.ptr-spinning .ptr-ic{animation:ptrspin .7s linear infinite;color:var(--red,#ff5a3c)}'+
-    '.ptr-txt{margin-top:6px;font-family:var(--disp,inherit);font-weight:700;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted,#9a9a9a);text-shadow:0 2px 8px rgba(0,0,0,.6)}.ptr-chip.ready + .ptr-txt{color:var(--red,#ff5a3c)}';
+    '#ptr-ind{position:fixed;left:50%;top:env(safe-area-inset-top,0px);z-index:99999;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:6px;transform:translate(-50%,-60px);opacity:0;will-change:transform}'+
+    '.ptr-ring{width:44px;height:44px;border-radius:50%;background:#fff;box-shadow:0 6px 18px rgba(18,19,23,.2);transition:transform .22s cubic-bezier(.3,1.6,.5,1)}'+
+    '.ptr-ring svg{display:block}.ptr-bg{fill:none;stroke:#E2E6EB;stroke-width:4}.ptr-fill{fill:#E8170D;opacity:0;transition:opacity .15s}'+
+    '.ptr-arc{fill:none;stroke:#121317;stroke-width:4;stroke-linecap:round;stroke-dasharray:113.1;stroke-dashoffset:113.1}'+
+    '#ptr-ind text{font-family:"Barlow Condensed",var(--disp,sans-serif);font-weight:800;font-size:12.5px;fill:#121317;transition:fill .15s}'+
+    '#ptr-ind.ready .ptr-ring{transform:scale(1.12)}#ptr-ind.ready .ptr-fill{opacity:1}#ptr-ind.ready .ptr-arc{stroke:#E8170D}#ptr-ind.ready text{fill:#fff}'+
+    '.ptr-txt{font-family:var(--disp,inherit);font-weight:700;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#B8120A;opacity:0;transition:opacity .15s;background:#fff;border-radius:999px;padding:4px 10px;box-shadow:0 4px 12px rgba(18,19,23,.14)}'+
+    '#ptr-ind.ready .ptr-txt{opacity:1}#ptr-ind.spin .ptr-txt{opacity:0}'+
+    '#ptr-ind.spin .ptr-fill,#ptr-ind.spin text{opacity:0}#ptr-ind.spin .ptr-arc{stroke:#E8170D;stroke-dasharray:30 83.1;stroke-dashoffset:0}#ptr-ind.spin svg{animation:ptrspin .8s linear infinite}'+
+    '#ptr-bar{position:fixed;left:0;top:env(safe-area-inset-top,0px);height:3px;width:0;background:#E8170D;z-index:99999;pointer-events:none;opacity:0}'+
+    '#ptr-bar.go{opacity:1;width:82%;transition:width 2.4s cubic-bezier(.1,.7,.2,1)}#ptr-bar.done{opacity:0;width:100%;transition:width .2s ease,opacity .3s .15s}'+
+    '#ptr-pill{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 70px);transform:translate(-50%,-10px);opacity:0;background:#121317;color:#fff;border-radius:999px;padding:8px 14px;font-weight:700;font-size:13px;display:flex;align-items:center;gap:6px;z-index:99999;pointer-events:none;white-space:nowrap;transition:opacity .2s,transform .3s cubic-bezier(.2,.9,.3,1.2)}'+
+    '#ptr-pill.show{opacity:1;transform:translate(-50%,0)}#ptr-pill.bad{background:#8A1C12}'+
+    '@media (prefers-reduced-motion:reduce){#ptr-ind,.ptr-ring,#ptr-pill,#ptr-bar{transition:none!important}#ptr-ind.spin svg{animation-duration:2.4s}}';
     document.head.appendChild(st);}catch(e){}
 })();
 /* ===== APP INSTALL GUIDE + "TURN ON NOTIFICATIONS" CAMPAIGN =====
