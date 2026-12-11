@@ -9493,7 +9493,7 @@ const ING_TAB   = 'Ingredients';
 const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05cy';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05cz';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Portal" app only ever shows the client side. Coaches keep full
@@ -24178,9 +24178,9 @@ function lc2HomeCard(){try{lc2NavHero();}catch(e){}const host=$('dash-lc2');if(!
     else{btn=me?'Open my team':'Pick your team';go=me?(lc2Build(ch)?'pick':'chat'):'pick';}}
   else if(!me){line='Day '+(LC2.dayList(ch).indexOf(n.date)+1)+' of '+LC2.dayList(ch).length+' · you can still join';btn='Join a team';}
   else{const res=LC2.compute(ch,n.date);const p=res.players[me.id];const t=res.teamById[me.team];const r=p&&p.d[n.date];const sent=r&&r.st!=='pending'&&r.st!=='na';
-    line='Day '+(LC2.dayList(ch).indexOf(n.date)+1)+' of '+LC2.dayList(ch).length+' · '+esc(t?t.name:'')+' '+(t?(['1st','2nd','3rd'][t.rank-1]||t.rank+'th'):'')+' · today: '+(sent?LC2.fmt(r.w)+' sent':'not sent yet');btn=sent?'Open':'Send today’s steps';go=sent?'split':'day';}
+    line='Day '+(LC2.dayList(ch).indexOf(n.date)+1)+' of '+LC2.dayList(ch).length+' · '+esc(t?t.name:'')+' '+(t?(['1st','2nd','3rd'][t.rank-1]||t.rank+'th'):'')+' · today: '+(sent?LC2.fmt(r.w)+' sent':'not sent yet');btn=sent?'Open':'Send today’s steps';go='day';}
   host.innerHTML='<button type="button" class="lc2-home" onclick="lc2Go(\''+go+'\')"><span class="lc2-home-k">Holiday Step Challenge</span><span class="lc2-home-l">'+line+'</span><span class="lc2-home-b">'+esc(btn)+'</span></button>';}
-function lc2Go(mode){LC2_MODE=(mode==='pick')?null:mode;if(mode==='pick')LC2_SWITCH=false;try{lc2PopClose();}catch(e){}try{navGo('livechal');}catch(e){try{setSection('livechal');}catch(_){}}}
+function lc2Go(mode){const wantChat=(mode==='chat');if(mode==='chat'||mode==='split')mode='day';if(wantChat)setTimeout(function(){lc2ChatOpen(0);},500);LC2_MODE=(mode==='pick')?null:mode;if(mode==='pick')LC2_SWITCH=false;try{lc2PopClose();}catch(e){}try{navGo('livechal');}catch(e){try{setSection('livechal');}catch(_){}}}
 
 /* ── cs (11 Dec 2026): team building — players type their 7-day step average, then CREATE a team (you + 3: family,
    friends or members, own name, one team link) or join the FAIR POOL (placed Sunday 8 pm with people who walk about
@@ -24387,25 +24387,23 @@ function lc2PreHTML(ch,me){const g=(ch.groups||[]).find(x=>x.id===me.team)||{};c
       '<div class="lc2-cd">'+cd.map(x=>'<div><b>'+x[0]+'</b><span>'+x[1]+'</span></div>').join('')+'</div>'+
       '<div class="lc2-mates">'+(g.members||[]).map(m=>'<span title="'+esc(m.name)+'">'+esc(lc2Init(m.name))+'</span>').join('')+'</div>'+
       (lc2Build(ch)?((!lc2IsPlaced(ch)&&!(g.own&&g.cap===me.id&&(g.members||[]).length>1))?'<button type="button" class="lc2-hbtn" onclick="LC2_SWITCH=true;renderLiveChallenge(true)">Change team</button>':''):
-      '<button type="button" class="lc2-hbtn" onclick="LC2_SWITCH=true;LC2_PICK=\''+me.team+'\';renderLiveChallenge(true)">Switch team</button>')+'</div>'+lc2InviteHTML(ch,me)+
-    '<div class="lc2-card"><b>Before '+esc(lc2Wd(ch.startDate))+':</b><ul class="lc2-ul"><li>Charge your watch, phone in your pocket.</li><li>Each day, screenshot your step count and send it here by '+lc2Clock(1320)+'.</li><li>Say hi to your team below.</li></ul></div>'+
-    lc2ChatPanelHTML(ch,me,'full')+lc2RulesHTML(ch,false)+'</div>';}
+      '<button type="button" class="lc2-hbtn" onclick="LC2_SWITCH=true;LC2_PICK=\''+me.team+'\';renderLiveChallenge(true)">Switch team</button>')+'</div>'+lc2ChatCardHTML(ch,me,false)+lc2InviteHTML(ch,me)+
+    '<div class="lc2-card"><b>Before '+esc(lc2Wd(ch.startDate))+':</b><ul class="lc2-ul"><li>Charge your watch, phone in your pocket.</li><li>Each day, screenshot your step count and send it here by '+lc2Clock(1320)+'.</li><li>Say hi in your team chat.</li></ul></div>'+
+    lc2RulesHTML(ch,false)+'</div>';}
 function lc2RunHTML(ch,me){
   const n=lc2Now();const res=LC2.compute(ch,n.date);const p=res.players[me.id];const r=p&&p.d[n.date];const sent=r&&r.st!=='pending'&&r.st!=='na';
-  if(!LC2_MODE)LC2_MODE=sent?'split':'day';
+  if(!LC2_MODE||LC2_MODE==='split'||LC2_MODE==='chat')LC2_MODE='day';
   const wide=window.innerWidth>=900;const di=LC2.dayList(ch).indexOf(n.date)+1,dn=LC2.dayList(ch).length;
   const un=lc2Unread();
   const head='<div class="lc2-top"><div class="lc2-top-r"><h1>Holiday Step Challenge</h1><span>Day '+di+' / '+dn+'</span></div>'+
-    (wide?'':'<div class="lc2-seg">'+[['day','My day'],['split','Split view'],['board','Board'],['chat','Team chat'+(un?' · '+un:'')]].map(x=>'<button type="button" class="'+(LC2_MODE===x[0]?'on':'')+'" onclick="lc2SetMode(\''+x[0]+'\')">'+x[1]+'</button>').join('')+'</div>')+'</div>';
+    (wide?'':'<div class="lc2-seg">'+[['day','My day'],['board','Board']].map(x=>'<button type="button" class="'+(LC2_MODE===x[0]?'on':'')+'" onclick="lc2SetMode(\''+x[0]+'\')">'+x[1]+'</button>').join('')+'<button type="button" class="lc2-segchat" onclick="lc2ChatOpen()">Team chat'+(un?' <span class="lc2-ub">'+un+'</span>':'')+'</button></div>')+'</div>';
   if(wide)return '<div class="lc2 lc2-w">'+head+'<div class="lc2-wgrid"><div class="lc2-wl">'+lc2DayHTML(ch,res,me)+lc2BoardHTML(ch,res,me,false)+'</div><div class="lc2-wr">'+lc2ChatPanelHTML(ch,me,'side')+'</div></div></div>';
   let body='';
-  if(LC2_MODE==='day')body=lc2DayHTML(ch,res,me);
-  else if(LC2_MODE==='board')body=lc2BoardHTML(ch,res,me,false);
-  else if(LC2_MODE==='chat')body=lc2ChatPanelHTML(ch,me,'full');
-  else body=lc2BoardHTML(ch,res,me,true)+lc2ChatPanelHTML(ch,me,'split');
+  if(LC2_MODE==='board')body=lc2BoardHTML(ch,res,me,false)+lc2ChatCardHTML(ch,me,true);
+  else body=lc2DayHTML(ch,res,me)+lc2ChatCardHTML(ch,me,true);
   const inv=(LC2_MODE==='day'&&n.date<=lc2JoinBy(ch))?lc2InviteHTML(ch,me):'';
   return '<div class="lc2 lc2-m-'+LC2_MODE+'">'+head+body+inv+'</div>';}
-function lc2SetMode(m){LC2_MODE=m;renderLiveChallenge(true);}
+function lc2SetMode(m){if(m==='chat'){lc2ChatOpen();return;}LC2_MODE=(m==='split')?'day':m;renderLiveChallenge(true);}
 function lc2DayHTML(ch,res,me){
   const c=res.cfg,F=LC2.fmt,n=lc2Now();const p=res.players[me.id];const t=res.teamById[me.team];const r=p.d[n.date];
   const all=Object.values(res.players).sort((a,b)=>b.total-a.total);const myRank=all.findIndex(x=>x.id===me.id)+1;
@@ -24471,7 +24469,7 @@ function lc2EndHTML(ch,me){const n=lc2Now();const res=LC2.compute(ch,ch.endDate)
     '<div class="lc2-hero win"><div class="k">Holiday Step Challenge · final</div><h1>'+esc(w?w.name:'')+' win!</h1><div class="lc2-three"><div><b>'+F(w?w.total:0)+'</b><span>winning total</span></div><div><b>'+Object.keys(res.players).length+'</b><span>players</span></div><div><b>'+LC2.k(Object.values(res.players).reduce((a,x)=>a+x.walked,0))+'</b><span>steps walked</span></div></div></div>'+
     (p?'<div class="lc2-card"><h2>Your challenge</h2><div class="lc2-four"><div><b>'+F(p.walked)+'</b><span>walked</span></div><div><b>'+p.sent+'</b><span>days counted</span></div><div><b>+'+F(p.bonus)+'</b><span>streak bonus</span></div><div class="k"><b>'+F(p.total)+'</b><span>for team</span></div></div></div>':'')+
     (me?lc2QuoteHTML(ch,me):'')+
-    lc2BoardHTML(ch,res,me,false)+(chatOpen?lc2ChatPanelHTML(ch,me,'full'):'')+'</div>';}
+    (chatOpen?lc2ChatCardHTML(ch,me,false):'')+lc2BoardHTML(ch,res,me,false)+'</div>';}
 function lc2QuoteHTML(ch,me){const pl=(ch.players||{})[me.id]||{};const q=pl.quote||null;
   return '<div class="lc2-card"><h2>Your challenge in one line</h2><div class="lc2-note">What did these '+LC2.dayList(ch).length+' days do for you? We may share a few lines (first name only) in our results post.</div>'+
     '<textarea id="lc2-quote" rows="2" maxlength="220" placeholder="e.g. I walked more this fortnight than all of November.">'+esc((q&&q.text)||'')+'</textarea>'+
@@ -24524,12 +24522,13 @@ function lc2ChatPanelHTML(ch,me,mode){const g=(ch.groups||[]).find(x=>x.id===me.
   if(LC2_CHAT.gid!==gid){LC2_CHAT={gid:gid,msgs:[],timer:LC2_CHAT.timer,sending:false,seen:0};}
   setTimeout(function(){lc2ChatLoad(false);lc2ChatStart();},30);
   const ro=lc2Ended(ch);
-  return '<div class="lc2-chat '+mode+'"><div class="lc2-chh"><span class="av">'+esc(lc2Init(g.name||'T'))+'</span><div class="mid"><b>'+esc(g.name||'Team')+' chat</b><span>'+(g.members||[]).length+' player'+((g.members||[]).length===1?'':'s')+' · coaches · only your team sees this</span></div>'+svgIcon('lock')+'</div>'+
+  return '<div class="lc2-chat '+mode+'"><div class="lc2-chh">'+(mode==='fs'?'<button type="button" class="lc2-back" aria-label="Back to the challenge" onclick="lc2ChatClose()">'+'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>'+'</button>':'')+'<span class="av">'+esc(lc2Init(g.name||'T'))+'</span><div class="mid"><b>'+esc(g.name||'Team')+' chat</b><span>'+(g.members||[]).length+' player'+((g.members||[]).length===1?'':'s')+' · coaches · only your team sees this</span></div>'+svgIcon('lock')+'</div>'+
     '<div class="lc2-msgs" id="lc2-msgs">'+(LC2_CHAT.msgs.length?lc2MsgsHTML(LC2_CHAT.msgs):'<div class="lc2-note" style="text-align:center;padding:18px">'+(LC2_CHAT.sig!=null?'No messages yet. Say hi to your team!':'Loading your team chat…')+'</div>')+'</div>'+
     (ro?'<div class="lc2-note" style="padding:10px 14px">The challenge has finished, so this chat is read-only. It closes 3 days after the end.</div>':lc2TeenMe(ch)?'<div class="lc2-note" style="padding:10px 14px">You can read your team chat. Posting is for players 18 and over.</div>':
     '<div class="lc2-cin"><label><span class="lc2-sr">Message your team</span><textarea id="lc2-in" rows="1" placeholder="Message '+esc(g.name||'your team')+'…" onkeydown="if(event.key===\'Enter\'&&!event.shiftKey){event.preventDefault();lc2ChatSend();}"></textarea></label><button type="button" aria-label="Send" onclick="lc2ChatSend()">'+svgIcon('send')+'</button></div>')+'</div>';}
 function lc2MsgsHTML(msgs){const me=SESSION&&SESSION.id;let out='',lastDay='';
-  msgs.forEach(m=>{const day=String(m.created_at||'').slice(0,10);let dl='';try{dl=new Date(m.created_at).toLocaleDateString('en-AU',{weekday:'long',day:'numeric',month:'short'});}catch(e){}
+  const nf=(LC2_CHAT.fs&&LC2_CHAT.newFrom!=null)?LC2_CHAT.newFrom:null;let nDone=false;const nCount=nf==null?0:msgs.filter(m=>String(m.created_at||'')>nf&&m.sender_id!==me).length;
+  msgs.forEach(m=>{if(nf!=null&&!nDone&&nCount&&String(m.created_at||'')>nf&&m.sender_id!==me){nDone=true;out+='<div class="lc2-newl"><span>'+nCount+' new</span></div>';}const day=String(m.created_at||'').slice(0,10);let dl='';try{dl=new Date(m.created_at).toLocaleDateString('en-AU',{weekday:'long',day:'numeric',month:'short'});}catch(e){}
     const ld=dl||day;if(ld!==lastDay){out+='<div class="lc2-dsep">'+esc(ld)+'</div>';lastDay=ld;}out+=lc2MsgHTML(m,me);});return out;}
 function lc2MsgHTML(m,me){const tm=(function(){try{return new Date(m.created_at).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit'});}catch(e){return '';}})();
   const md=m.media||{};const bot=md._lcbot||((md._coach&&md._coach.id==='bot')?{}:null);const txt=esc(m.text||'').replace(/\n/g,'<br>');
@@ -24548,7 +24547,7 @@ function lc2MsgHTML(m,me){const tm=(function(){try{return new Date(m.created_at)
   if(mine)return '<div class="lc2-m me"><div class="bub">'+txt+'</div><em>'+tm+'</em></div>';
   const coach=m.sender==='admin';const nm=coach?('Coach '+lc2First((md._coach&&md._coach.name)||m.sender_name||'')):(m.sender_name||'Teammate');
   return '<div class="lc2-m'+(coach?' coach':'')+'"><span class="av" style="background:'+(coach?'#4A5160':'#121317')+'">'+esc(lc2Init(nm.replace(/^Coach\s+/,'')))+'</span><div class="bub"><div class="who">'+esc(nm)+' · '+tm+'</div>'+txt+'</div></div>';}
-async function lc2ChatLoad(force){const gid=LC2_CHAT.gid;if(!gid||!SESSION)return;const box=$('lc2-msgs');if(!box&&!force)return;
+async function lc2ChatLoad(force){const gid=LC2_CHAT.gid;if(!gid||!SESSION)return;const box=$('lc2-msgs');if(!box&&!force&&!$('lc2-ccard'))return;
   let msgs=[];try{msgs=await DB.listGroupMessages(gid)||[];}catch(e){if(box&&!LC2_CHAT.msgs.length)box.innerHTML='<div class="lc2-note" style="text-align:center;padding:18px">Couldn’t load the chat. Pull down to refresh.</div>';return;}
   if(gid!==LC2_CHAT.gid)return;
   const sig=msgs.length+'|'+((msgs[msgs.length-1]||{}).id||'');const b=$('lc2-msgs');
@@ -24556,8 +24555,42 @@ async function lc2ChatLoad(force){const gid=LC2_CHAT.gid;if(!gid||!SESSION)retur
     if(b){const atEnd=b.scrollHeight-b.scrollTop-b.clientHeight<80||!LC2_CHAT.seen;b.innerHTML=msgs.length?lc2MsgsHTML(msgs):'<div class="lc2-note" style="text-align:center;padding:18px">No messages yet. Say hi to your team!</div>';if(atEnd)b.scrollTop=b.scrollHeight;LC2_CHAT.seen=1;}}
   const vis=b&&b.offsetParent!==null;
   if(vis&&msgs.length){try{localStorage.setItem(lc2SeenKey(gid),String(msgs[msgs.length-1].created_at||''));}catch(e){}try{if(DB.markGroupRead)DB.markGroupRead(gid,'client');}catch(e){}}
-  const seg=document.querySelector('.lc2-seg button:last-child');if(seg){const u=lc2Unread();seg.textContent='Team chat'+(u?' · '+u:'');}}
-function lc2ChatStart(){if(LC2_CHAT.timer)return;LC2_CHAT.timer=setInterval(function(){const v=$('view-challenge');if(!v||v.classList.contains('hidden')||!$('lc2-msgs')){clearInterval(LC2_CHAT.timer);LC2_CHAT.timer=null;return;}if(document.hidden)return;lc2ChatLoad(false);},8000);}
+  const seg=document.querySelector('.lc2-segchat');if(seg){const u=lc2Unread();seg.innerHTML='Team chat'+(u?' <span class="lc2-ub">'+u+'</span>':'');}
+  try{lc2CardFill();}catch(e){}}
+function lc2ChatStart(){if(LC2_CHAT.timer)return;LC2_CHAT.timer=setInterval(function(){const v=$('view-challenge');const fs=$('lc2-fs');
+    if(fs&&(!v||v.classList.contains('hidden'))){lc2ChatClose();}
+    if(!$('lc2-fs')&&(!v||v.classList.contains('hidden')||!($('lc2-msgs')||$('lc2-ccard')))){clearInterval(LC2_CHAT.timer);LC2_CHAT.timer=null;return;}if(document.hidden)return;lc2ChatLoad(false);},8000);}
+/* cz: team chat card on the challenge screen + full-screen chat (replaces the chat box buried down the page) */
+function lc2ChatCardHTML(ch,me,slim){if(!me||!me.team)return '';const g=(ch.groups||[]).find(x=>x.id===me.team)||{};const gid=lc2Gid(ch,me.team);
+  if(LC2_CHAT.gid!==gid){LC2_CHAT={gid:gid,msgs:[],timer:LC2_CHAT.timer,sending:false,seen:0};}
+  setTimeout(function(){lc2ChatLoad(true);lc2ChatStart();},30);
+  return '<button type="button" id="lc2-ccard" class="lc2-ccard'+(slim?' slim':'')+'" onclick="lc2ChatOpen()">'+lc2CardInner(ch,me,slim)+'</button>';}
+function lc2CardInner(ch,me,slim){const g=(ch.groups||[]).find(x=>x.id===me.team)||{};const u=lc2Unread();const n=(g.members||[]).length;
+  const msgs=(LC2_CHAT.msgs||[]).filter(m=>{const md=m.media||{};return !(md._lcbot&&md._lcbot.type==='join');});
+  const nm=function(m){const md=m.media||{};if(md._lcbot||(md._coach&&md._coach.id==='bot'))return 'Challenge Bot';if(m.sender_id&&SESSION&&m.sender_id===SESSION.id&&m.sender!=='admin')return 'You';
+    if(m.sender==='admin')return 'Coach '+lc2First((md._coach&&md._coach.name)||m.sender_name||'');return lc2First(m.sender_name||'Teammate');};
+  const line=function(m){const t=String(m.text||'').replace(/\s+/g,' ').trim();return '<div class="lc2-cc-l"><b'+(m.sender==='admin'?' class="co"':'')+'>'+esc(nm(m))+':</b> '+esc(t.length>90?t.slice(0,88)+'…':t)+'</div>';};
+  const last=msgs.slice(-2);
+  if(slim)return '<span class="lc2-cc-av">'+esc(lc2Init(g.name||'T'))+'</span><span class="lc2-cc-mid"><b>'+esc(g.name||'Team')+' chat'+(u?' · '+u+' new':'')+'</b><span>'+(last.length?esc(nm(last[last.length-1])+': '+String(last[last.length-1].text||'').replace(/\s+/g,' ').trim()):'Say hi to your team')+'</span></span><span class="lc2-cc-go" aria-hidden="true">›</span>';
+  return '<span class="lc2-cc-h"><span class="lc2-cc-ic">'+svgIcon('chat')+'</span><span class="lc2-cc-mid"><b>'+esc(g.name||'Team')+' team chat</b><span>'+n+' player'+(n===1?'':'s')+' · coaches · only your team</span></span>'+(u?'<span class="lc2-ub big">'+u+' new</span>':'')+'</span>'+
+    (last.length?'<span class="lc2-cc-p">'+last.map(line).join('')+'</span>':'<span class="lc2-cc-p"><span class="lc2-cc-l e">'+(LC2_CHAT.sig!=null?'No messages yet. Say hi to your team!':'Loading your team chat…')+'</span></span>')+
+    '<span class="lc2-cc-btn">Open team chat</span>';}
+function lc2CardFill(){const el=$('lc2-ccard');if(!el)return;const ch=lc2Active();const me=ch&&lc2Me(ch);if(!me)return;el.innerHTML=lc2CardInner(ch,me,el.classList.contains('slim'));}
+function lc2ChatOpen(tries){const ch=lc2Active();const me=ch&&lc2Me(ch);
+  if(!me||!me.team){if((tries||0)<12)setTimeout(function(){lc2ChatOpen((tries||0)+1);},300);return;}
+  lc2CssOnce();lc2ChatClose(true);
+  const gid=lc2Gid(ch,me.team);if(LC2_CHAT.gid!==gid){LC2_CHAT={gid:gid,msgs:[],timer:LC2_CHAT.timer,sending:false,seen:0};}
+  let seenTs='';try{seenTs=localStorage.getItem(lc2SeenKey(gid))||'';}catch(e){}
+  LC2_CHAT.newFrom=seenTs;LC2_CHAT.fs=true;LC2_CHAT.seen=0;
+  const el=document.createElement('div');el.id='lc2-fs';el.setAttribute('role','dialog');el.setAttribute('aria-label','Team chat');
+  el.innerHTML=lc2ChatPanelHTML(ch,me,'fs');document.body.appendChild(el);document.body.classList.add('lc2-fs-on');
+  lc2FsFit();try{if(window.visualViewport&&!window._lc2FsVV){window._lc2FsVV=1;visualViewport.addEventListener('resize',lc2FsFit);visualViewport.addEventListener('scroll',lc2FsFit);}}catch(e){}
+  const b=$('lc2-msgs');if(b)b.scrollTop=b.scrollHeight;lc2ChatLoad(true);lc2ChatStart();}
+function lc2FsFit(){const el=$('lc2-fs');if(!el)return;const vv=window.visualViewport;
+  if(vv){el.style.top=Math.round(vv.offsetTop)+'px';el.style.height=Math.round(vv.height)+'px';}else{el.style.top='0';el.style.height=window.innerHeight+'px';}
+  const b=$('lc2-msgs');const a=document.activeElement;if(b&&a&&a.id==='lc2-in')b.scrollTop=b.scrollHeight;}
+function lc2ChatClose(quiet){const el=$('lc2-fs');LC2_CHAT.fs=false;LC2_CHAT.newFrom=null;if(el)el.remove();document.body.classList.remove('lc2-fs-on');
+  if(!quiet){try{lc2CardFill();}catch(e){}const seg=document.querySelector('.lc2-segchat');if(seg){const u=lc2Unread();seg.innerHTML='Team chat'+(u?' <span class="lc2-ub">'+u+'</span>':'');}}}
 async function lc2ChatSend(){const inp=$('lc2-in');const t=((inp&&inp.value)||'').trim();if(!t||LC2_CHAT.sending||!LC2_CHAT.gid)return;LC2_CHAT.sending=true;
   try{await DB.sendGroupMessage(LC2_CHAT.gid,t);if(inp)inp.value='';await lc2ChatLoad(true);const b=$('lc2-msgs');if(b)b.scrollTop=b.scrollHeight;}
   catch(e){toast('Could not send — '+((e&&e.message)||'error'),true);}LC2_CHAT.sending=false;}
@@ -25120,6 +25153,20 @@ em.lv-b,em.lv-s,em.lv-g{font-style:normal;border-radius:6px;padding:1px 6px;font
 .lc2-cin{display:flex;gap:8px;align-items:flex-end;padding:8px 10px;border-top:1px solid #ECEDF0}.lc2-cin label{flex:1;min-width:0}.lc2-cin textarea{width:100%;resize:none;border:1.5px solid #D3D6DB;border-radius:12px;padding:9px 11px;font:inherit;font-size:15px;max-height:120px}
 .lc2-cin button{width:42px;height:42px;border-radius:21px;border:0;background:#E8170D;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none}.lc2-cin button svg{width:18px;height:18px}
 .lc2-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.lc2-ccard{display:flex;flex-direction:column;gap:10px;width:100%;text-align:left;font:inherit;color:#121317;background:#fff;border:2px solid #E8170D;border-radius:18px;padding:14px;cursor:pointer;box-sizing:border-box}
+.lc2-cc-h{display:flex;align-items:center;gap:10px}.lc2-cc-ic{width:38px;height:38px;border-radius:19px;background:#E8170D;color:#fff;display:flex;align-items:center;justify-content:center;flex:none}.lc2-cc-ic svg{width:18px;height:18px}
+.lc2-cc-mid{flex:1;min-width:0;display:flex;flex-direction:column}.lc2-cc-mid b{font-size:16px;font-weight:800}.lc2-cc-mid span{font-size:12.5px;color:#5C6068;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lc2-cc-p{display:flex;flex-direction:column;gap:6px;border-top:1px solid #ECEDF0;padding-top:10px}.lc2-cc-l{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lc2-cc-l b.co{color:#B8120A}.lc2-cc-l.e{color:#5C6068}
+.lc2-cc-btn{display:flex;align-items:center;justify-content:center;min-height:46px;background:#E8170D;color:#fff;border-radius:12px;font-family:var(--disp);font-weight:800;font-size:18px;letter-spacing:.03em;text-transform:uppercase}
+.lc2-ccard.slim{flex-direction:row;align-items:center;gap:10px;border:1px solid #E2E6EB;border-radius:16px;padding:12px 14px}.lc2-cc-av{width:34px;height:34px;border-radius:17px;background:#E8170D;color:#fff;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;flex:none}.lc2-cc-go{font-size:24px;color:#5C6068;line-height:1}
+.lc2-ub{display:inline-block;background:#E8170D;color:#fff;border-radius:9px;padding:1px 7px;font-size:12px;font-weight:800;line-height:1.4}.lc2-ub.big{border-radius:11px;padding:3px 9px;flex:none}
+.lc2-newl{display:flex;align-items:center;gap:8px;font-size:11.5px;font-weight:700;color:#B8120A}.lc2-newl::before,.lc2-newl::after{content:"";flex:1;height:1px;background:#F3B1AC}
+#lc2-fs{position:fixed;left:0;right:0;top:0;height:100%;z-index:9500;background:#fff;display:flex;flex-direction:column}
+#lc2-fs .lc2-chat{flex:1;min-height:0;border-radius:0;height:100%}#lc2-fs .lc2-msgs{flex:1;min-height:0}
+#lc2-fs .lc2-chh{padding:10px 12px;padding-top:max(10px,env(safe-area-inset-top))}#lc2-fs .lc2-cin{padding-bottom:max(10px,env(safe-area-inset-bottom))}#lc2-fs .lc2-cin textarea{font-size:16px}
+.lc2-back{width:44px;height:44px;border-radius:22px;border:0;background:transparent;color:#121317;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none;margin-left:-6px}.lc2-back svg{width:24px!important;height:24px!important;color:#121317!important}
+body.lc2-fs-on{overflow:hidden}body.lc2-fs-on #bottom-nav{display:none!important}
+@media (min-width:700px){#lc2-fs{left:50%;right:auto;width:min(560px,100vw);transform:translateX(-50%);box-shadow:0 0 0 100vmax rgba(18,19,23,.45)}}
 .lc2-home{display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;text-align:left;background:#121317;color:#fff;border:0;border-radius:16px;padding:13px 15px;margin:10px 0;cursor:pointer;font:inherit}
 .lc2-home-k{font-family:var(--disp);font-weight:800;font-size:19px;text-transform:uppercase}.lc2-home-l{font-size:13px;color:#D6D8DD}.lc2-home-b{margin-top:6px;background:#E8170D;border-radius:10px;padding:7px 12px;font-weight:800;font-size:13.5px}
 #lc2-pop{position:fixed;inset:0;z-index:9000;background:rgba(18,19,23,.62);display:flex;align-items:center;justify-content:center;padding:16px;padding-top:max(16px,env(safe-area-inset-top));overflow-y:auto}
