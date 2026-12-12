@@ -9829,7 +9829,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05ea';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05eb';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -25413,10 +25413,21 @@ function lc2TbHTML(c){const cf=LC2.cfg(c);if(cf.teamMode!=='build')return '<div 
     '<div class="lc2e-row"><label>Join by<input type="date" class="lc2e-in" value="'+esc(cf.joinBy||LC2.addDays(c.startDate,2))+'" onchange="lc2SetCfg(\'joinBy\',this.value);lcSaveAll(true)"></label>'+
       '<label>Fair pool placed at<input class="lc2e-in" style="width:150px" value="'+esc(cf.placeAt||(LC2.addDays(c.startDate,-1)+' 20:00'))+'" aria-label="Placement time YYYY-MM-DD HH:MM (Adelaide)" onchange="if(/^\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d$/.test(this.value)){lc2SetCfg(\'placeAt\',this.value);lcSaveAll(true);}else toast(\'Use YYYY-MM-DD HH:MM\',true)"></label></div>'+
     '<div class="lc2e-note">'+own.length+' created team'+(own.length===1?'':'s')+' · '+pool.length+' in the fair pool · '+guests+' family/friend guest'+(guests===1?'':'s')+' · '+(placed?'<b>placed</b> (new pool joiners are placed straight away)':'placed automatically at the time above')+'</div>'+
-    ownRows+
+    ownRows+lc2PoolRowsHTML(c,pool)+
     '<div class="lc2e-row" style="margin-top:10px"><button class="btn-sm" onclick="lc2TbPreview()">Preview fair teams</button>'+
       '<button class="btn-sm" style="background:#121317;color:#fff;border-color:#121317" onclick="lc2TbPlace()">Place now & lock teams</button></div>'+prev+
     '<div class="lc2e-note">Team sizes follow sign-ups: with '+(+LC2.cfg(c).seats||4)+' places, fair-pool teams get '+Math.max(1,(+LC2.cfg(c).seats||4)-1)+' to '+((+LC2.cfg(c).seats||4)+1)+' players, and a late joiner who can’t make a team is added to one as an extra. Scores are per player, so team size doesn’t help or hurt. You can Move or Add a player into a full team (one extra) under Teams. Step averages are private: only coaches see them here. Guests (family and friends) have free accounts and never appear in client lists.</div></div>';}
+/* fair pool: coach puts each waiting player into a team by hand (eb) */
+function lc2PoolRowsHTML(c,pool){const pl=c.players||{};const cf=LC2.cfg(c);const seats=+cf.seats||4;const av=(LC2_TB&&LC2_TB.chId===c.id&&LC2_TB.avgs)||{};
+  const head='<div class="lc2e-t" style="margin-top:12px">Fair pool · waiting for a team ('+pool.length+')</div>';
+  if(!pool.length)return head+'<div class="lc2e-note">Nobody is waiting. Everyone who picked the fair pool is in a team.</div>';
+  const gs=(c.groups||[]).slice().sort((x,y)=>(x.members||[]).length-(y.members||[]).length);
+  const opts=gs.map(g=>{const n=(g.members||[]).length;return '<option value="'+g.id+'"'+(n>=seats+2?' disabled':'')+'>'+esc(g.name||'Team')+' · '+n+'/'+seats+(n>=seats?' (extra)':'')+'</option>';}).join('');
+  return head+'<div class="lc2e-mem lc2e-pool">'+pool.map(id=>{const p=pl[id]||{};const a=av[id]?LC2.fmt(av[id])+' steps/day':(p.avg?LC2.fmt(+p.avg)+' steps/day':'');
+    return '<div><span>'+esc(p.name||'Player')+' <em>'+(p.guest?'invited by '+esc(p.inv||'?'):'member')+(a?' · '+a:'')+'</em></span>'+
+      '<select aria-label="Put '+esc(p.name||'player')+' in a team" onchange="if(this.value)lc2PoolPut(\''+id+'\',this.value)"><option value="">Put in team…</option>'+opts+'</select></div>';}).join('')+'</div>'+
+    '<div class="lc2e-note">Smallest teams are listed first. Putting someone in a team takes them out of the pool straight away; the rest are still placed automatically at the time above.</div>';}
+async function lc2PoolPut(cid,team){const r=await lc2CoachCall('coachJoin',{cid:cid,team:team},null);if(r){const c=lcCur();const g=c&&(c.groups||[]).find(x=>x.id===team);toast('Put in '+((g&&g.name)||'team'));if(LC2_TB)LC2_TB.plan=null;lcRenderEditor();}}
 async function lc2TbCall(action,payload,msg){const r=await lc2CoachCall(action,payload,msg);if(r&&LC2_TB)LC2_TB=null;return r;}
 function lc2TbRename(gid){const c=lcCur();const g=c&&(c.groups||[]).find(x=>x.id===gid);const n=prompt('New team name (up to 18 letters):',g?g.name:'');if(n&&n.trim().length>=2)lc2TbCall('coachRename',{team:gid,name:n.trim()},'Renamed');}
 async function lc2TbPreview(){const c=lcCur();if(!c)return;try{if(!(await lc2EnsureSaved(c)))return;const r=await lc2Api('coachTeams',{chId:c.id});LC2_TB={chId:c.id,plan:r.plan,avgs:r.avgs};lcRenderEditor();}catch(e){toast(e.message||'Could not load',true);}}
@@ -25859,7 +25870,7 @@ body.lc2-fs-on{overflow:hidden}body.lc2-fs-on #bottom-nav{display:none!important
 .lc2e-dd button small{font-size:10px;font-weight:600;opacity:.7}.lc2e-dd button.on{background:#FBF1D6;border-color:#D4A20F;color:#6E5600}
 .lc2e-teams{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}.lc2e-team{border:1px solid var(--line,#E3E5E9);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px;min-width:0}
 .lc2e-tn{display:flex;gap:6px;align-items:center}.lc2e-seat{font-size:12px;font-weight:800;white-space:nowrap}
-.lc2e-mem{display:flex;flex-direction:column;gap:3px}.lc2e-mem>div{display:flex;justify-content:space-between;gap:6px;align-items:center;font-size:13px}.lc2e-mem>div>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lc2e-mem{display:flex;flex-direction:column;gap:3px}.lc2e-pool select{flex:none;min-width:150px;max-width:60%}.lc2e-mem>div{display:flex;justify-content:space-between;gap:6px;align-items:center;font-size:13px}.lc2e-mem>div>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lc2e-mem em{font-style:normal;font-size:10.5px;font-weight:700;background:#ECEDF0;color:#4A4E56;border-radius:5px;padding:0 5px}.lc2e-mem select{font-size:12px;max-width:110px}
 .lc2e-tb{width:100%;border-collapse:collapse;font-size:13px}.lc2e-tb th{text-align:left;font-size:11px;letter-spacing:.06em;color:var(--muted,#5C6068);padding:6px;border-bottom:1px solid var(--line,#E3E5E9)}.lc2e-tb td{padding:6px;border-bottom:1px solid var(--line,#EEF0F3);vertical-align:top}
 .lc2e-tb tr.chk{background:rgba(251,241,214,.45)}.lc2e-ph{width:44px;height:66px;object-fit:cover;border-radius:6px;display:block}
