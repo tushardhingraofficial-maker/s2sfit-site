@@ -9762,7 +9762,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05dm';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05dn';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -13460,7 +13460,7 @@ async function enterPortal(restore){
   $('log-date').value=todayISO();$('gro-start').value=todayISO();
   quickRangeInit();
   renderPlan();
-  try{var _wp=(PLAN&&PLAN.milestones&&PLAN.milestones.onboardPending&&!PLAN.milestones.onboardDone);if(!ADMIN_OK&&!_wp&&!FREE_MODE)setTimeout(function(){try{pushMaybePrompt();}catch(e){}},1800);}catch(e){}
+  try{var _wp=(PLAN&&PLAN.milestones&&PLAN.milestones.onboardPending&&!PLAN.milestones.onboardDone);if(!ADMIN_OK)setTimeout(function(){try{pushAutoOn();}catch(e){}},1800);}catch(e){}
   try{if(!ADMIN_OK&&!FREE_MODE)setTimeout(function(){try{wkoDraftRecover();}catch(e){}},5000);}catch(e){}
   try{if(!ADMIN_OK)setTimeout(function(){try{igNudgeMaybe();}catch(e){}},3200);}catch(e){}   // one-time soft nudge to turn on reminders — NOT over the first-login wizard (it fires on onbWizClose instead)
   // On a page refresh (auto-restore), return the client to the screen they were on; otherwise land on Home.
@@ -42261,18 +42261,38 @@ async function pushTurnOn(){try{toast('Turning on reminders…');await pushEnabl
 async function pushTurnOff(){await pushDisable();toast('Reminders turned off');pushCloseCard();}
 
 /* ── one-time soft prompt after a client logs in ── */
-function pushMaybePrompt(){
-  if(ADMIN_OK||!pushSupported())return;
-  if(Notification.permission!=='default')return;
-  if(pushIsIOS()&&!pushIsStandalone())return;
-  try{if(igCampaign())return;}catch(e){}
-  try{if(localStorage.getItem('s2s_push_prompted'))return;}catch(e){}
-  if(document.getElementById('push-prompt'))return;
-  var b=document.createElement('div');b.id='push-prompt';
-  b.style.cssText='position:fixed;left:10px;right:10px;bottom:calc(92px + env(safe-area-inset-bottom));z-index:3500;max-width:460px;margin:0 auto;background:var(--card);border:1px solid var(--prot);border-radius:14px;padding:13px 14px;box-shadow:0 10px 30px rgba(0,0,0,.4)';
-  b.innerHTML='<div style="display:flex;gap:10px;align-items:flex-start"><div style="font-size:22px">'+eicon('bell')+'</div><div style="flex:1"><div style="font-weight:800;font-size:14px">Turn on reminders?</div><div style="font-size:12px;color:var(--muted);margin:2px 0 9px">A nudge to log your meals, your check-in and coach replies — so you never fall behind.</div><div style="display:flex;gap:8px"><button class="btn-sm solid" onclick="pushPromptYes()">Turn on</button><button class="btn-sm" onclick="pushPromptNo()">Not now</button></div></div></div>';
-  document.body.appendChild(b);
-}
+/* dn (12 Dec 2026): notifications on automatically for every client (members, free members, challenge guests).
+   Phones never let an app switch them on by itself, so: where they are already allowed, reconnect silently on every open;
+   where the phone hasn't been asked yet, show the phone's own "Allow notifications" prompt on the first tap (once a day at most,
+   so Chrome doesn't start blocking it); never during set-up. iPhone only allows it in the installed app. */
+function pushMaybePrompt(){pushAutoOn();}
+function pushAutoOn(){try{
+  if(ADMIN_OK||(typeof PREVIEW!=='undefined'&&PREVIEW)||!SESSION||!SESSION.id||!pushSupported())return;
+  const perm=Notification.permission;
+  if(perm==='granted'){pushAutoSync();return;}
+  if(perm!=='default')return;                                       // blocked: the daily install guide explains how to unblock
+  if(pushIsIOS()&&!pushIsStandalone())return;                         // iPhone: only once the app is on the home screen
+  try{const t=+localStorage.getItem('s2s_push_ask')||0;if(t&&Date.now()-t<20*3600000)return;}catch(e){}
+  if(window.__pushAskArmed)return;window.__pushAskArmed=true;
+  const ask=function(){if(window.__pushAskBusy)return;
+    try{const ms=(PLAN&&PLAN.milestones)||{};if((ms.onboardPending&&!ms.onboardDone)||document.body.classList.contains('onb-wiz-open')||document.querySelector('#onb-wizard.open,#agr-gate.open'))return;}catch(e){}
+    if(Notification.permission!=='default'){document.removeEventListener('click',ask,true);window.__pushAskArmed=false;return;}
+    document.removeEventListener('click',ask,true);window.__pushAskArmed=false;window.__pushAskBusy=true;setTimeout(function(){window.__pushAskBusy=false;},3000);
+    try{localStorage.setItem('s2s_push_ask',String(Date.now()));}catch(e){}
+    pushEnable(pushPrefsGet()).then(function(){toast('Notifications are on');try{localStorage.setItem('s2s_push_sync',String(Date.now()));}catch(e){}try{igReport(igEnv(),true);}catch(e){}}).catch(function(){});
+  };
+  document.addEventListener('click',ask,true);
+}catch(e){}}
+async function pushAutoSync(){try{
+  let last=0;try{last=+localStorage.getItem('s2s_push_sync')||0;}catch(e){}
+  let sub=await pushCurrentSub();
+  if(sub&&last&&Date.now()-last<20*3600000)return;                    // checked in the last day
+  if(!sub){const reg=await Promise.race([navigator.serviceWorker.ready,new Promise(function(r){setTimeout(function(){r(null);},4000);})]);if(!reg)return;
+    sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:pushB64ToU8(VAPID_PUBLIC)});}
+  await pushApi('subscribe',{sub:sub.toJSON(),prefs:pushPrefsGet(),ua:navigator.userAgent});
+  try{localStorage.setItem('s2s_push_sync',String(Date.now()));}catch(e){}
+  try{igReport(igEnv(),true);}catch(e){}
+}catch(e){}}
 function pushPromptDismiss(){try{localStorage.setItem('s2s_push_prompted','1');}catch(e){}var b=document.getElementById('push-prompt');if(b)b.remove();}
 async function pushPromptYes(){pushPromptDismiss();try{await pushEnable(pushPrefsGet());toast('Reminders are on');}catch(e){pushOpenCard();}}
 function pushPromptNo(){pushPromptDismiss();}
