@@ -6574,6 +6574,8 @@ html.no-pay .mmx-up,html.no-pay #inv-pop{display:none!important}
 .legal-links{text-align:center;margin-top:10px;color:var(--muted)}
 .legal-links a{color:var(--muted);text-decoration:underline}
 a.set-item{text-decoration:none;color:inherit}
+.pwr-in{width:100%;min-height:46px;border:1.5px solid #D4D7DD;border-radius:12px;padding:0 12px;font:inherit;font-size:16px;margin-bottom:10px;background:#fff;color:#121317}
+#pwr-ov .err-msg{min-height:0;margin:0 0 4px;color:#C8102E;font-size:13.5px}
 </style>
 <style id="m2-css">
 /* bo · round-2 merged coach pages */
@@ -6861,6 +6863,7 @@ a.set-item{text-decoration:none;color:inherit}
       <div class="field"><label class="lab">Password</label><input id="login-pass" type="password" autocomplete="current-password" placeholder="••••••••" onkeydown="if(event.key==='Enter')doLogin()"></div>
       <button class="btn btn-primary" style="width:100%" onclick="doLogin()">Sign in</button>
       <div class="err-msg" id="login-err"></div>
+      <p class="small" style="text-align:center;margin-top:12px"><a href="#" onclick="pwrOpen();return false" style="color:var(--ink,#121317);font-weight:700;text-decoration:underline">Forgot password?</a></p>
       <p class="small" style="text-align:center;margin-top:14px">New client? <a href="#register" onclick="showRegister();return false" style="color:var(--red);font-weight:700;cursor:pointer">Create your account</a></p>
       <p class="small legal-links"><a href="https://s2sfit.com/privacy-policy" target="_blank" rel="noopener">Privacy policy</a> · <a href="https://s2sfit.com/terms" target="_blank" rel="noopener">Terms</a></p>
     </div></div>
@@ -8168,7 +8171,7 @@ textarea.annb-in{min-height:58px;resize:vertical}
             </div>
             <div class="row">
               <div class="field"><label class="lab">Password <span class="small" style="text-transform:none;font-weight:400">— hidden; blank keeps the current one</span></label>
-                <div style="display:flex;gap:6px"><input id="ed-pass" type="text" placeholder="Type a new one to reset" style="flex:1"><button class="btn-sm" style="flex:none;white-space:nowrap" onclick="genPassword()" title="Generate / reset password">↻ Generate</button></div>
+                <div style="display:flex;gap:6px"><input id="ed-pass" type="text" placeholder="Type a new one to reset" style="flex:1"><button class="btn-sm" style="flex:none;white-space:nowrap" onclick="genPassword()" title="Generate / reset password">↻ Generate</button><button class="btn-sm" style="flex:none;white-space:nowrap" id="ed-pwr-btn" onclick="pwrCoachSend()" title="Email the client a link to set their own password">✉ Email reset link</button></div>
                 <div id="ed-pw-reveal" class="small" style="display:none;margin-top:5px"></div></div>
               <div class="field"><label class="lab">Plan title</label><input id="ed-title" type="text" placeholder="e.g. Cut — Phase 1"></div>
             </div>
@@ -9792,7 +9795,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05ds';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05dt';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -13432,9 +13435,11 @@ async function myPasswordGo(){
   closeMyPassword();toast('Password changed ✓');
 }
 /* deep-link from the S2S Fit Coach mobile app: #coach-edit=<clientId> (or ?gotoClient=…) → after admin login, jump into that client's editor */
+let PWR_CODE=(function(){try{var m=(location.hash||'').match(/reset=([A-Za-z0-9_\-]{30,80})/);return m?m[1]:null;}catch(e){return null;}})();   // dt: forgot-password link
 (function(){try{var m=(location.hash||'').match(/join=([A-Za-z0-9]{4,10})/i);if(m)localStorage.setItem('s2s_lc2_code',m[1].toUpperCase());}catch(e){}})();   // cs: step challenge team link
 let DEEPLINK_CLIENT=(function(){try{var m=(location.hash||'').match(/coach-edit=([A-Za-z0-9_\-]+)/)||(location.search||'').match(/[?&]gotoClient=([A-Za-z0-9_\-]+)/);return m?m[1]:null;}catch(e){return null;}})();
-function routeHash(){
+function routeHash(){try{var pm=(location.hash||'').match(/reset=([A-Za-z0-9_\-]{30,80})/);if(pm&&pm[1]!==PWR_CODE){PWR_CODE=pm[1];setTimeout(pwrResetOpen,600);}}catch(e){}   // dt: reset link opened in an already-open tab
+  
   if(!$('portal').classList.contains('hidden')||$('admin').classList.contains('open'))return;   // already signed in
   const route=(location.hash||'').replace(/^#\/?/,'').toLowerCase();
   if(route==='register')showRegister();else if(!CLIENT_ONLY&&(route==='admin'||route==='coach'||route.indexOf('coach-edit=')===0))showAdminLogin();else showLogin();
@@ -42824,6 +42829,52 @@ function acctDelAdminHTML(){const rows=(ACCT_ADM.rows||[]).filter(function(r){re
 async function acctDelDecide(id,op){if(!confirm(op==='confirm'?'Close this account and delete its data? Only do this once you are sure the request came from the client.':'Mark this request as not from the client?'))return;
   try{await acctApi(op,{id:id});toast(op==='confirm'?'Account closed. Data is deleted on schedule.':'Request rejected');}catch(e){toast('Could not update: '+((e&&e.message)||'error'),true);}
   ACCT_ADM.at=0;ACCT_ADM.rows=null;acctDelAdminLoad();}
+
+
+/* ═══ dt (12 Dec 2026): FORGOT PASSWORD — one-time link by email (HighLevel), 30 minutes, via edge fn s2s-account ═══ */
+function pwrSheet(html){let el=document.getElementById('pwr-ov');if(el)el.remove();el=document.createElement('div');el.id='pwr-ov';el.className='ai-ok';
+  el.innerHTML='<div class="ai-ok-c" role="dialog" aria-modal="true" aria-labelledby="pwr-h" style="text-align:left">'+html+'</div>';document.body.appendChild(el);requestAnimationFrame(function(){el.classList.add('show');});return el;}
+function pwrClose(){const el=document.getElementById('pwr-ov');if(el)el.remove();}
+function pwrOpen(){const em=(($('login-email')||{}).value||'').trim();
+  pwrSheet('<h3 id="pwr-h">Forgot your password?</h3><p>Type the email you use for S2S Fit. We’ll email you a link to set a new password.</p>'+
+    '<label class="acct-del-lab" for="pwr-email">Email</label><input id="pwr-email" class="pwr-in" type="email" autocomplete="email" inputmode="email" value="'+esc(em)+'" onkeydown="if(event.key===\'Enter\')pwrSend()">'+
+    '<div class="err-msg" id="pwr-err"></div><button type="button" class="ai-ok-y" id="pwr-go" onclick="pwrSend()">Email me a link</button><button type="button" class="ai-ok-n" onclick="pwrClose()">Back to sign in</button>');
+  setTimeout(function(){const i=$('pwr-email');if(i&&!i.value)i.focus();},250);}
+async function pwrSend(){const em=(($('pwr-email')||{}).value||'').trim().toLowerCase(),er=$('pwr-err'),b=$('pwr-go');
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)){if(er)er.textContent='Please enter a valid email address.';return;}
+  if(b){b.disabled=true;b.textContent='Sending…';}
+  try{if(DB.mode==='api')await acctApi('resetRequest',{email:em});else await new Promise(function(r){setTimeout(r,400);});
+    pwrSheet('<h3 id="pwr-h">Check your email</h3><p>If there’s an S2S Fit account for <b>'+esc(em)+'</b>, we’ve sent a link to set a new password. It works once, for 30 minutes.</p><p class="ai-ok-s">Can’t see it? Check your spam or junk folder, or message your coach.</p><button type="button" class="ai-ok-y" onclick="pwrClose()">Back to sign in</button>');}
+  catch(e){if(er)er.textContent=(e&&e.message)||'Something went wrong. Please try again.';if(b){b.disabled=false;b.textContent='Email me a link';}}}
+async function pwrResetOpen(){const code=PWR_CODE;if(!code)return;
+  pwrSheet('<h3 id="pwr-h">Set a new password</h3><p class="ai-ok-s">Checking your link…</p>');
+  let v={valid:false};try{if(DB.mode==='api'){const j=await acctApi('resetCheck',{code:code});v=(j&&j.data)||j||{};}else v={valid:true,first:'there'};}catch(e){}
+  if(!v.valid){PWR_CODE=null;pwrSheet('<h3 id="pwr-h">This link has expired</h3><p>Reset links work once, for 30 minutes. Ask for a new one and use it straight away.</p><button type="button" class="ai-ok-y" onclick="pwrOpen()">Send a new link</button><button type="button" class="ai-ok-n" onclick="pwrClose()">Back to sign in</button>');return;}
+  pwrSheet('<h3 id="pwr-h">Set a new password</h3><p>Hi '+esc(v.first||'there')+', choose a new password for your S2S Fit account.</p>'+
+    '<label class="acct-del-lab" for="pwr-p1">New password <span class="ai-ok-s">(at least 8 characters)</span></label><input id="pwr-p1" class="pwr-in" type="password" autocomplete="new-password">'+
+    '<label class="acct-del-lab" for="pwr-p2">Type it again</label><input id="pwr-p2" class="pwr-in" type="password" autocomplete="new-password" onkeydown="if(event.key===\'Enter\')pwrResetDo()">'+
+    '<div class="err-msg" id="pwr-err"></div><button type="button" class="ai-ok-y" id="pwr-go" onclick="pwrResetDo()">Save new password</button><button type="button" class="ai-ok-n" onclick="PWR_CODE=null;pwrClose()">Cancel</button>');}
+async function pwrResetDo(){const a=(($('pwr-p1')||{}).value||''),b2=(($('pwr-p2')||{}).value||''),er=$('pwr-err'),b=$('pwr-go');
+  if(a.length<8){if(er)er.textContent='Use at least 8 characters.';return;}
+  if(a!==b2){if(er)er.textContent='The two passwords don’t match.';return;}
+  if(b){b.disabled=true;b.textContent='Saving…';}
+  try{let email='';if(DB.mode==='api'){const j=await acctApi('resetDo',{code:PWR_CODE,password:a});email=((j&&j.data)||j||{}).email||'';}
+    PWR_CODE=null;
+    if(typeof SESSION!=='undefined'&&SESSION){try{logout();}catch(e){}}   // every old sign-in was ended on the server
+    else{try{showLogin();}catch(e){}}
+    setTimeout(function(){const i=$('login-email');if(i&&email)i.value=email;const p=$('login-pass');if(p)p.focus();},300);
+    pwrSheet('<h3 id="pwr-h">Password changed</h3><p>Sign in with your new password. You’ve been signed out on your other devices.</p><button type="button" class="ai-ok-y" onclick="pwrClose();var p=$(\'login-pass\');if(p)p.focus();">Sign in</button>');}
+  catch(e){if(er)er.textContent=(e&&e.message)||'Something went wrong. Please try again.';if(b){b.disabled=false;b.textContent='Save new password';}}}
+async function pwrCoachSend(){if(!edClient||!edClient.id){toast('Save the client first',true);return;}
+  const em=(($('ed-email')||{}).value||edClient.email||'').trim();if(!/@/.test(em)){toast('Add the client’s email first',true);return;}
+  if(!confirm('Email '+(edClient.name||'this client')+' a link to set a new password?\n\nIt goes to '+em+' and works for 30 minutes.'))return;
+  const b=$('ed-pwr-btn');if(b){b.disabled=true;b.textContent='Sending…';}
+  try{if(DB.mode==='api')await acctApi('resetCoach',{clientId:edClient.id});
+    try{DB.addAudit&&DB.addAudit({client_id:edClient.id,actor:'admin',action:'Password reset link emailed',detail:em});}catch(e){}
+    toast(DB.mode==='api'?'Reset link emailed to '+em:'Demo: no email sent');}
+  catch(e){toast((e&&e.message)||'Could not send the email',true);}
+  if(b){b.disabled=false;b.textContent='✉ Email reset link';}}
+(function(){const go=function(){if(PWR_CODE)setTimeout(pwrResetOpen,900);};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',go);else go();})();
 
 /* ---- Pull to refresh (db, 11 Dec): the S2S Fit ring fills as you pull and snaps red at the release point. Clients then get
    the screen refreshed IN PLACE (fresh plan + challenge data, current section re-drawn): no white flash, no splash, same
