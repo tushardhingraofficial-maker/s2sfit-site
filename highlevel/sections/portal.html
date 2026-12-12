@@ -9762,7 +9762,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05dn';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05do';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -42274,7 +42274,7 @@ function pushAutoOn(){try{
   if(pushIsIOS()&&!pushIsStandalone())return;                         // iPhone: only once the app is on the home screen
   try{const t=+localStorage.getItem('s2s_push_ask')||0;if(t&&Date.now()-t<20*3600000)return;}catch(e){}
   if(window.__pushAskArmed)return;window.__pushAskArmed=true;
-  const ask=function(){if(window.__pushAskBusy)return;
+  const ask=function(ev){if(window.__pushAskBusy)return;try{if(ev&&ev.target&&ev.target.closest&&ev.target.closest('#ign-ov,#ig-ov,#push-modal'))return;}catch(e){}
     try{const ms=(PLAN&&PLAN.milestones)||{};if((ms.onboardPending&&!ms.onboardDone)||document.body.classList.contains('onb-wiz-open')||document.querySelector('#onb-wizard.open,#agr-gate.open'))return;}catch(e){}
     if(Notification.permission!=='default'){document.removeEventListener('click',ask,true);window.__pushAskArmed=false;return;}
     document.removeEventListener('click',ask,true);window.__pushAskArmed=false;window.__pushAskBusy=true;setTimeout(function(){window.__pushAskBusy=false;},3000);
@@ -42666,7 +42666,7 @@ async function ptrSoftRefresh(){
 })();
 /* ===== APP INSTALL GUIDE + "TURN ON NOTIFICATIONS" CAMPAIGN =====
    igOpen()            step-by-step picture guide (iPhone / Android), opened from the nudge, the Install button and Settings
-   igNudgeMaybe()      client pop-up, at most once a day, until one of the client's phones has notifications on
+   igNudgeMaybe()      client pop-up every time the app is opened (30 min gap), until one of the client's phones has notifications on
                        (switched on/off by coaches: config._installNudge.active)
    igReport()          writes this device's state to milestones.appInstall.dev[<device id>] so coaches can see who has done it
    openInstallBoard()  coach list: installed / notifications on, per client, with a Remind button
@@ -42842,11 +42842,11 @@ async function igNudgeMaybe(n){
     if(!igCampaign())return;
     const moved=!e.hostOk;                                       // still opening the old page on the website: ask them to switch, every few hours
     if(!moved&&(on||igMine().push))return;                       // done on this phone, or on another of the client's phones
-    if(FREE_MODE&&!moved&&(e.standalone||igMine().inst))return;   // dj: free members only need the app installed
+    /* do (12 Dec 2026): free members are asked to turn notifications on too, not only to install */
     const ms=PLAN.milestones||{};if(ms.onboardPending&&!ms.onboardDone)return;
     const cant=!moved&&(e.iosOld||(e.standalone&&e.hostOk&&!e.pushSup));   // this phone can never get them: explain once, then stop
     if(cant){try{if(localStorage.getItem('s2s_ig_old'))return;}catch(_){}}
-    else if(igSnoozed(moved?4:20))return;
+    else if(igSnoozed(0.5))return;                               // do: every time the app is opened (not within 30 min)
     if(igBusy()){if(n<8)setTimeout(function(){igNudgeMaybe(n+1);},6000);return;}
     igNudgeShow(e,cant);
   }catch(err){}
@@ -42858,18 +42858,19 @@ function igNudgeShow(e,cant){
     p=e.iosOld?('Notifications need iOS 16.4 or later, and this iPhone is on iOS '+esc(e.iosVer)+'. Update it in Settings, then General, then Software Update. Everything else in the app works as normal.')
               :'This phone cannot show notifications from the app. Everything else works as normal, and your messages are always in the Coaching tab.';
     btns='<button type="button" class="ig-btn" onclick="igNudgeOld()">OK</button>';}
-  else if(FREE_MODE&&e.hostOk){h='Put S2S Fit on your home screen';p='Install the app once and it opens straight to your food log, your progress and the step challenge.';
+  else if(FREE_MODE&&e.hostOk&&!ready){h='Put S2S Fit on your home screen';p='Install the app once and it opens straight to your food log, your progress and the step challenge.';
     why='<div class="ign-why"><div>One tap from your home screen</div><div>Send your daily step screenshot faster</div><div>Takes about one minute</div></div>';
-    btns='<button type="button" class="ig-btn" onclick="igOpen()">Show me how</button><button type="button" class="ig-btn ghost" onclick="igNudgeClose()">Remind me tomorrow</button>';}
+    btns='<button type="button" class="ig-btn" onclick="igOpen()">Show me how</button><button type="button" class="ig-btn ghost" onclick="igNudgeClose()">Not now</button>';}
   else if(!e.hostOk){h='The S2S Fit app has moved';p='You are on the old page. The app now lives at <b>app.s2sfit.com</b>. Open it, sign in with the same email and password, and install it from there.';
     why='<div class="ign-why"><div>Same account, nothing is lost</div><div>'+(FREE_MODE?'Your food log, progress and the step challenge':'Notifications when your coach messages you')+'</div><div>Takes about one minute</div></div>';
     btns='<a class="ig-btn" href="'+IG_URL+'" target="_blank" rel="noopener" onclick="igNudgeClose()">Open app.s2sfit.com</a>'+igUrlBox()+'<button type="button" class="ig-btn ghost" onclick="igOpen()">Show me how to install it</button><button type="button" class="ig-btn ghost" onclick="igNudgeClose()">Remind me later</button>';}
-  else if(ready){h='Never miss a message from your coach';p='The app is installed. Turn on notifications for this phone, it takes one tap.';
-    why='<div class="ign-why"><div>Messages from your coach pop up straight away</div><div>Your weekly progress update, the moment it is ready</div></div>';
-    btns='<button type="button" class="ig-btn" onclick="igEnable(this)">Turn on notifications</button><button type="button" class="ig-btn ghost" onclick="igNudgeClose()">Remind me tomorrow</button>';}
+  else if(ready){h=FREE_MODE?'Turn on your reminders':'Never miss a message from your coach';p='The app is installed. Turn on notifications for this phone, it takes one tap.';
+    why=FREE_MODE?'<div class="ign-why"><div>Step challenge updates and your team’s news</div><div>A nudge before the daily step deadline</div></div>'
+                 :'<div class="ign-why"><div>Messages from your coach pop up straight away</div><div>Your weekly progress update, the moment it is ready</div></div>';
+    btns='<button type="button" class="ig-btn" onclick="igEnable(this)">Turn on notifications</button><button type="button" class="ig-btn ghost" onclick="igNudgeClose()">Not now</button>';}
   else{h='Never miss a message from your coach';p='We have upgraded the S2S Fit app. Reinstall it once to get notifications on your phone.';
     why='<div class="ign-why"><div>Messages from your coach pop up straight away</div><div>Your weekly progress update, the moment it is ready</div><div>Takes about one minute</div></div>';
-    btns='<button type="button" class="ig-btn" onclick="igOpen()">Show me how</button><button type="button" class="ig-btn ghost" onclick="igNudgeClose()">Remind me tomorrow</button>';}
+    btns='<button type="button" class="ig-btn" onclick="igOpen()">Show me how</button><button type="button" class="ig-btn ghost" onclick="igNudgeClose()">Not now</button>';}
   const ov=document.createElement('div');ov.id='ign-ov';ov.className='ig-ov ign';
   ov.innerHTML='<div class="ign-pop"><div class="ign-ic">'+IG_BELL+'</div><h3>'+h+'</h3><p>'+p+'</p><div id="ign-msg"></div>'+why+btns+'</div>';
   document.body.appendChild(ov);requestAnimationFrame(function(){ov.classList.add('show');});
