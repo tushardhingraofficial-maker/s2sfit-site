@@ -9797,7 +9797,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05dw';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05dx';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -36026,17 +36026,16 @@ function defaultPw(name,phone){const first=(name||'').trim().split(/\s+/)[0]||''
 /* TP-005: reveal the current password on demand (server call is admin-only + audited); falls back to a
    still-cached value on older builds. Replaces the always-visible password field. */
 async function edRevealPw(){toast('Client passwords are no longer kept in readable form. Type a new one to reset it.',true);}
+function strongPw(){const A='ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';const r=new Uint32Array(12);crypto.getRandomValues(r);let o='';for(let i=0;i<12;i++)o+=A[r[i]%A.length];return o.slice(0,4)+'-'+o.slice(4,8)+'-'+o.slice(8);}
 function genPassword(){
   const name=$('ed-name').value, email=($('ed-email').value||'').trim().toLowerCase();
   const a=(ACTIVE_CLIENTS||[]).find(x=>(x.email||'').toLowerCase()===email||(x.name||'').toLowerCase()===name.trim().toLowerCase());
-  let pw=a&&a.phone?defaultPw(name,a.phone):'';
-  if(!pw||pw.length<5){const first=(name||'').trim().split(/\s+/)[0]||'Client';pw=first+Math.floor(1000+Math.random()*9000);}
+  const pw=strongPw();   // dx: random, not guessable (was first name + phone digits)
   $('ed-pass').value=pw;
   toast('New password: '+pw+' — click Save plan to apply');
 }
 function acNamePick(i){const a=ACTIVE_CLIENTS[i];if(!a)return;
   $('ed-name').value=a.name;if(a.email)$('ed-email').value=a.email.toLowerCase();
-  $('ed-pass').value=defaultPw(a.name,a.phone);      // default = first name + last 4 phone digits
   $('ac-name').classList.remove('open');
   checkDuplicateClient(a.email,a.name);
 }
@@ -39662,7 +39661,7 @@ async function editClient(id){
 function fillEditor(plan){
   $('admin-list').classList.add('hidden');$('admin-editor').classList.remove('hidden');
   try{if(edPlan){const ep=effectivePhase(edPlan);if(ep)edPlan.phase=ep;}}catch(e){}   // current phase auto-syncs to the roadmap block covering today
-  $('ed-name').value=edClient.name||'';$('ed-email').value=edClient.email||'';$('ed-pass').value='';$('ed-title').value=plan.title||'';   // passwords are never shown; a coach can only set a new one
+  $('ed-name').value=edClient.name||'';$('ed-email').value=edClient.email||'';$('ed-pass').value='';try{$('ed-pass').placeholder=edClient.created_at?'Type a new one to reset':'Leave blank: we email a set-password link';}catch(e){}$('ed-title').value=plan.title||'';   // passwords are never shown; a coach can only set a new one
   {const _pr=$('ed-pw-reveal');if(_pr){_pr.style.display='none';_pr.innerHTML='';}}
   {const bn=$('ed-banner-name');if(bn)bn.textContent=edClient.name||edClient.email||'New client';}
   {const fn=$('ed-feedback-notes');if(fn){fn.value=edPlan.feedback_notes||plan.feedback_notes||'';setTimeout(()=>taGrow(fn),0);}
@@ -41985,9 +41984,12 @@ async function savePlan(){
   edClient.email=email;edClient.name=$('ed-name').value.trim();
   const newPass=$('ed-pass').value,isNew=!edClient.created_at;
   const passChanged=!!newPass&&newPass!==(edClient.pw||'');   // field is pre-filled with the current pw, so only a real edit counts
+  let welcomeMail=false;
+  if(isNew&&!newPass){welcomeMail=true;}   // dx: no password typed for a new client → random one now, and they get an email link to set their own
+  const passFinal=welcomeMail?strongPw()+strongPw():newPass;
   if(DB.mode==='api'){
-    if(isNew&&!newPass){toast('Set a password for this new client',true);return;}
   }else{
+    if(welcomeMail){edClient.password=await sha256(passFinal);}
     if(passChanged){edClient.password=await sha256(newPass);edClient.pw=newPass;}
     if(!edClient.password){toast('Set a password for this new client',true);return;}
   }
@@ -42053,7 +42055,7 @@ async function savePlan(){
     if(oa.nutritionReviewed&&String(oa.nutritionReviewed)>String(na.nutritionReviewed||''))na.nutritionReviewed=oa.nutritionReviewed;
     edPlan.alloc_status=na;}catch(e){}
   try{
-    await DB.saveClient(edClient,passChanged?newPass:'');await DB.savePlanRow(plan);ED_OPENED_AT=new Date().toISOString();ED_MS0=edMsSnap(plan.milestones);try{tkGenSoon();}catch(e){}
+    await DB.saveClient(edClient,welcomeMail?passFinal:(passChanged?newPass:''));await DB.savePlanRow(plan);ED_OPENED_AT=new Date().toISOString();ED_MS0=edMsSnap(plan.milestones);try{tkGenSoon();}catch(e){}
     if(isNew){try{ensureAllMembersGroup();}catch(e){}try{ensureCoachGroups();}catch(e){}}   // a brand-new client joins the All-Members chat + gets a 1:1 DM with each coach
     // record training / nutrition version snapshots (of the OLD program) so the coach & client can view past versions
     if(oldPlan&&!isNew){
@@ -42069,10 +42071,11 @@ async function savePlan(){
     await DB.addAudit({client_id:edClient.id,actor:'admin',action:isNew?'Created client & plan':'Updated plan',detail});
     const wasNew=isNew;edClient.created_at=edClient.created_at||new Date().toISOString();
     toast('✓ Saved '+(edClient.name||email));
+    if(welcomeMail){try{if(DB.mode==='api'){await acctApi('resetCoach',{clientId:edClient.id,welcome:true});toast('✓ Saved. '+(edClient.name||'The client')+' was emailed a link to set their password (lasts 7 days).');}else toast('Demo: no email sent. In the live app the client gets a set-password link.');}catch(e){toast('Saved, but the set-password email didn’t send: '+((e&&e.message)||'error')+'. Use “Email reset link”.',true);}}
     // stay on the editor; just refresh the pieces that depend on the saved state
     renderAuditAdmin(edClient.id);if(typeof edRenderClientTasks==='function')edRenderClientTasks();
     edRenderVersions('training','ed-tr-history',true);edRenderVersions('nutrition','ed-nutri-history',true);
-    if(wasNew&&$('ed-pass'))$('ed-pass').value=edClient.pw||$('ed-pass').value;
+    if(wasNew&&$('ed-pass')){$('ed-pass').value=welcomeMail?'':(edClient.pw||$('ed-pass').value);$('ed-pass').placeholder='Type a new one to reset';}
     // Offer to notify the client of what changed (existing clients only, when something actually changed)
     if(!wasNew){const changes=diffPlan(oldPlan,plan);if(changes&&changes!=='saved (no field changes)')openNotifyModal(plan,(edClient.name||email),changes);}
     // Plan-updates automation: a diet and/or training change auto-stamps its update date + prompts for the next review cycle → auto follow-up task
