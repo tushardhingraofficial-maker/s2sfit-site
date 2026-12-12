@@ -9829,7 +9829,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05ec';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05ed';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -24668,6 +24668,7 @@ async function lc2DemoApi(action,p){
     (ch.groups||[]).forEach(x=>{x.members=(x.members||[]).filter(m=>m.id!==cid);});g.members.push({id:cid,name:nm});
     ch.players=ch.players||{};ch.players[cid]=Object.assign({},ch.players[cid]||{},{team:p.team,name:nm,consent:!!p.consent,at:(ch.players[cid]&&ch.players[cid].at)||new Date().toISOString()});}
   else if(action==='coachLeave'){(ch.groups||[]).forEach(x=>{x.members=(x.members||[]).filter(m=>m.id!==p.cid);});if(ch.players)delete ch.players[p.cid];}
+  else if(action==='coachDelTeam'){const g=(ch.groups||[]).find(x=>x.id===p.team);if(!g)throw new Error('Team not found');if((g.members||[]).length)throw new Error('Team is not empty');ch.groups=ch.groups.filter(x=>x.id!==p.team);}
   else if(action==='submit'){const d=LC2.adl().date;ch.entries=ch.entries||{};ch.entries[cid]=ch.entries[cid]||{};const prev=ch.entries[cid][d];if(!p.photo&&!(prev&&prev.ph))throw new Error('Send a screenshot of today’s steps.');const at=(prev&&prev.at)||new Date().toISOString();
     const e={t:Math.round(+p.steps||0),src:p.photo?'shot':'typed',at:at,late:(prev&&typeof prev.late==='number')?prev.late:Math.max(0,LC2.lateHours(LC2.cfg(ch),d,at)),by:'client'};
     if(p.photo)e.ph=p.photo;if(p.read!=null)e.rd=Math.round(+p.read||0);if(e.src==='typed'||(e.rd!=null&&e.rd!==e.t)||p.conf==='low')e.chk=true;ch.entries[cid][d]=e;}
@@ -25359,7 +25360,7 @@ function lc2EdHTML(c){
     '<div class="lc2e-t" style="margin-top:10px">Double Days (tap to switch on, revealed on the morning)</div><div class="lc2e-dd">'+days.map((d,i)=>'<button type="button" class="'+(cf.doubleDays.indexOf(d)>=0?'on':'')+'" onclick="lc2DblToggle(\''+d+'\')" title="'+esc(lc2DayLbl(d))+'">D'+(i+1)+'<small>'+esc(lc2Wd(d).slice(0,3))+'</small></button>').join('')+'</div></div>';
   const teamRows=(c.groups||[]).map(g=>{const mem=(g.members||[]);
     return '<div class="lc2e-team"><div class="lc2e-tn"><input class="lc2e-in" style="width:46px;text-align:center" value="'+esc(g.emoji||'')+'" aria-label="Team emoji" onchange="lcSetGroup(\''+g.id+'\',\'emoji\',this.value);lcTouch(lcCur())">'+
-      '<input class="lc2e-in" style="flex:1;min-width:0" value="'+esc(g.name||'')+'" aria-label="Team name" onchange="lcSetGroup(\''+g.id+'\',\'name\',this.value);lcTouch(lcCur())"><span class="lc2e-seat">'+mem.length+'/'+cf.seats+'</span></div>'+
+      '<input class="lc2e-in" style="flex:1;min-width:0" value="'+esc(g.name||'')+'" aria-label="Team name" onchange="lcSetGroup(\''+g.id+'\',\'name\',this.value);lcTouch(lcCur())"><span class="lc2e-seat">'+mem.length+'/'+cf.seats+'</span><button type="button" class="btn-sm lc2e-del" onclick="lc2DelTeam(\''+g.id+'\')" aria-label="Delete team '+esc(g.name||'')+'">Delete</button></div>'+
       '<div class="lc2e-mem">'+(mem.length?mem.map(m=>{const pl=(c.players||{})[m.id]||{};return '<div><span>'+esc(m.name||'')+(pl.guest?' <em>'+esc(pl.teen?'teen · ':'')+'invited by '+esc(pl.inv||'?')+'</em>':pl.free?' <em>free</em>':'')+(pl.cap?' <em>captain</em>':'')+(pl.consent?'':' <em title="No consent to show the name in posts">no name in posts</em>')+'</span>'+
         '<select aria-label="Move '+esc(m.name||'')+'" onchange="if(this.value===\'__x\')lc2CoachLeave(\''+m.id+'\');else if(this.value)lc2CoachMove(\''+m.id+'\',this.value)"><option value="">Move…</option>'+(c.groups||[]).filter(x=>x.id!==g.id).map(x=>'<option value="'+x.id+'">→ '+esc(x.name)+'</option>').join('')+'<option value="__x">Remove from challenge</option></select></div>';}).join(''):'<div class="lc2e-note">Nobody yet</div>')+'</div></div>';}).join('');
   const inIds={};ros.forEach(m=>inIds[m.id]=1);
@@ -25440,6 +25441,11 @@ function lc2PoolRowsHTML(c,pool){const pl=c.players||{};const cf=LC2.cfg(c);cons
       '<select aria-label="Put '+esc(p.name||'player')+' in a team" onchange="if(this.value)lc2PoolPut(\''+id+'\',this.value)"><option value="">Put in team…</option>'+opts+'</select></div>';}).join('')+'</div>'+
     '<div class="lc2e-note">Smallest teams are listed first. Putting someone in a team takes them out of the pool straight away; the rest are still placed automatically at the time above.</div>';}
 async function lc2PoolPut(cid,team){const r=await lc2CoachCall('coachJoin',{cid:cid,team:team},null);if(r){const c=lcCur();const g=c&&(c.groups||[]).find(x=>x.id===team);toast('Put in '+((g&&g.name)||'team'));if(LC2_TB)LC2_TB.plan=null;lcRenderEditor();}}
+/* coach deletes a team (ed): the server only deletes empty teams, so players are moved first */
+async function lc2DelTeam(gid){const c=lcCur();const g=c&&(c.groups||[]).find(x=>x.id===gid);if(!g)return;const n=(g.members||[]).length;
+  if(n){toast('“'+(g.name||'This team')+'” still has '+n+' player'+(n===1?'':'s')+'. Move '+(n===1?'them':'each one')+' to another team first (Move… next to each name), then delete.',true);return;}
+  if(!confirm('Delete the team “'+(g.name||'Team')+'”? Its team chat is removed too. This can’t be undone.'))return;
+  const r=await lc2CoachCall('coachDelTeam',{team:gid},null);if(r){toast('Team deleted');if(LC2_TB)LC2_TB=null;lcRenderEditor();}}
 async function lc2TbCall(action,payload,msg){const r=await lc2CoachCall(action,payload,msg);if(r&&LC2_TB)LC2_TB=null;return r;}
 function lc2TbRename(gid){const c=lcCur();const g=c&&(c.groups||[]).find(x=>x.id===gid);const n=prompt('New team name (up to 18 letters):',g?g.name:'');if(n&&n.trim().length>=2)lc2TbCall('coachRename',{team:gid,name:n.trim()},'Renamed');}
 async function lc2TbPreview(){const c=lcCur();if(!c)return;try{if(!(await lc2EnsureSaved(c)))return;const r=await lc2Api('coachTeams',{chId:c.id});LC2_TB={chId:c.id,plan:r.plan,avgs:r.avgs};lcRenderEditor();}catch(e){toast(e.message||'Could not load',true);}}
@@ -25883,7 +25889,7 @@ body.lc2-fs-on{overflow:hidden}body.lc2-fs-on #bottom-nav{display:none!important
 .lc2e-dd button small{font-size:10px;font-weight:600;opacity:.7}.lc2e-dd button.on{background:#FBF1D6;border-color:#D4A20F;color:#6E5600}
 .lc2e-teams{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}.lc2e-team{border:1px solid var(--line,#E3E5E9);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px;min-width:0}
 .lc2e-tn{display:flex;gap:6px;align-items:center}.lc2e-seat{font-size:12px;font-weight:800;white-space:nowrap}
-.lc2e-mem{display:flex;flex-direction:column;gap:3px}.lc2e-pool select{flex:none;min-width:150px;max-width:60%}.lc2e-mem>div{display:flex;justify-content:space-between;gap:6px;align-items:center;font-size:13px}.lc2e-mem>div>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lc2e-mem{display:flex;flex-direction:column;gap:3px}.lc2e-pool select{flex:none;min-width:150px;max-width:60%}.lc2e-del{flex:none;background:#fff;color:#121317;border:1.5px solid #121317}.lc2e-mem>div{display:flex;justify-content:space-between;gap:6px;align-items:center;font-size:13px}.lc2e-mem>div>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lc2e-mem em{font-style:normal;font-size:10.5px;font-weight:700;background:#ECEDF0;color:#4A4E56;border-radius:5px;padding:0 5px}.lc2e-mem select{font-size:12px;max-width:110px}
 .lc2e-tb{width:100%;border-collapse:collapse;font-size:13px}.lc2e-tb th{text-align:left;font-size:11px;letter-spacing:.06em;color:var(--muted,#5C6068);padding:6px;border-bottom:1px solid var(--line,#E3E5E9)}.lc2e-tb td{padding:6px;border-bottom:1px solid var(--line,#EEF0F3);vertical-align:top}
 .lc2e-tb tr.chk{background:rgba(251,241,214,.45)}.lc2e-ph{width:44px;height:66px;object-fit:cover;border-radius:6px;display:block}
