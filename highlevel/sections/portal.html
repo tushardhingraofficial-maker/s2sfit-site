@@ -39,7 +39,7 @@ window.addEventListener('appinstalled',function(){window.__s2sBIP=null;try{if(ty
        grocery-list PDF, issue flagging, update logs.
      • Admin panel:  visible "Admin" button  (login/codes added last)
      • Backend: Supabase if configured below, else browser demo mode
-     • Ingredients + Supplements: live from the S2S Fit sheet
+     • Ingredients + Supplements: live from the S2S Fit database
      ============================================================ -->
 <!-- supabase-js removed: production uses the Edge Function (DB.mode 'api'); window.supabase was only the demo/dev fallback and DB.init guards on it. jsPDF is now lazy-loaded on first PDF export via loadJsPDF() — see below. Both were render-blocking in <head>. -->
 
@@ -9737,12 +9737,9 @@ const ADMIN_PASSWORD    = 'demo-only';   // demo mode (this device) only — the
 /* Weekly check-in call booking widget (LeadConnector/GHL). Paste a different booking URL here to change it. */
 const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYkv1cBHGjyLedOVPVE';
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
-const SHEET_ID  = '1GEJW3Vfw9HozW6Of54gQq5UQiU2P7U6Cd4XeCSsZtc0';
-const ING_TAB   = 'Ingredients';
-const SUPP_TAB  = 'Supplementations';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05dk';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05dl';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -10133,6 +10130,18 @@ const DB={
   ptDelete(ids){return this.pt('deletePt',{ids:Array.isArray(ids)?ids:[ids]});},
   /* editable in-app ingredient library — client app reads it via the dedicated public read fn (s2s-ingredients);
      admin reads/writes the master via getKV/setKV('ingredient_library'). */
+  async supplementLibrary(){
+    if(this.mode==='api'){
+      const url=API_URL.replace(/\/[^\/]+$/,'/s2s-ingredients');
+      const headers={'Content-Type':'application/json'};
+      if(SUPABASE_ANON_KEY){headers['apikey']=SUPABASE_ANON_KEY;headers['Authorization']='Bearer '+SUPABASE_ANON_KEY;}
+      const res=await fetch(url,{method:'POST',headers,body:JSON.stringify({action:'supplements'})});
+      let j={};try{j=await res.json();}catch(e){}
+      if(!res.ok||(j&&j.error))throw new Error((j&&j.error)||('supplement library ('+res.status+')'));
+      return (j.data&&j.data.supplements)||[];
+    }
+    try{return (await this.getKV('supplement_library'))||[];}catch(e){return [];}
+  },
   async ingredientLibrary(){
     if(this.mode==='api'){
       const url=API_URL.replace(/\/[^\/]+$/,'/s2s-ingredients');
@@ -10644,8 +10653,6 @@ const FALLBACK_INGREDIENTS=[
 ];
 function num(cell){return cell&&cell.v!=null&&!isNaN(cell.v)?Number(cell.v):0;}
 function sval(cell){return cell&&cell.v!=null?String(cell.v).trim():'';}
-function gvizUrl(tab,handler){return 'https://docs.google.com/spreadsheets/d/'+SHEET_ID+'/gviz/tq?tqx=out:json;responseHandler:'+handler+'&sheet='+encodeURIComponent(tab)+'&_='+Date.now();}
-function injectJsonp(id,url,onerr){const old=$(id);if(old)old.remove();const s=document.createElement('script');s.id=id;s.src=url;s.onerror=onerr;document.head.appendChild(s);}
 
 window.s2sIngredients=function(resp){
   try{const rows=(resp.table&&resp.table.rows)||[];const parsed=[];
@@ -10662,11 +10669,10 @@ async function loadIngredients(force){
   ingState='loading';syncIng();
   if(DB.mode==='api'){                                   // fetch via Edge Function (CSP/ad-block proof)
     try{const lib=await DB.ingredientLibrary();if(Array.isArray(lib)&&lib.length){INGREDIENTS=lib;ingState='live';syncIng();return;}}catch(e){console.warn('ing library',e);}   // editable in-app library takes precedence
-    try{const rows=await DB._api('ingredients');if(rows&&rows.length){INGREDIENTS=rows;ingState='live';syncIng();return;}}catch(e){console.warn('ingredients',e);}   // fall back to the Google Sheet
     ingFail();return;
   }
-  injectJsonp('gviz-ing',gvizUrl(ING_TAB,'s2sIngredients'),ingFail);
-  if(ingTimer)clearTimeout(ingTimer);ingTimer=setTimeout(()=>{if(ingState!=='live')ingFail();},9000);
+  try{const lib=await DB.ingredientLibrary();if(Array.isArray(lib)&&lib.length){INGREDIENTS=lib;ingState='live';syncIng();return;}}catch(e){}
+  ingFail();
 }
 function syncIng(){const dot=$('sync-dot'),txt=$('sync-text');if(!dot)return;
   if(ingState==='live'){dot.className='dot live';txt.textContent=INGREDIENTS.length+' ingredients · synced';}
@@ -10919,8 +10925,7 @@ window.s2sActiveClients=function(resp){
 };
 async function loadActiveClients(force){
   if(ACTIVE_CLIENTS.length&&!force)return;
-  if(DB.mode==='api'){try{const rows=await DB._api('activeClients');if(rows)ACTIVE_CLIENTS=rows;}catch(e){console.warn('activeClients',e);}return;}
-  injectJsonp('gviz-ac',gvizUrl('Active Clients List','s2sActiveClients'),()=>{});
+  return;   // the old Google Sheet client list was retired on 12 Dec 2026 (privacy); name suggestions are off
 }
 let SUPP_LIB=[], suppState='loading';
 window.s2sSupps=function(resp){
@@ -10936,17 +10941,13 @@ let suppTimer=null;
 async function loadSupplements(force){
   if(suppState==='live'&&!force){syncSupp();return;}
   suppState='loading';syncSupp();
-  if(DB.mode==='api'){
-    try{const rows=await DB._api('supplements');if(rows&&rows.length){SUPP_LIB=rows;suppState='live';syncSupp();return;}}catch(e){console.warn('supplements',e);}
-    suppFail();return;
-  }
-  injectJsonp('gviz-supp',gvizUrl(SUPP_TAB,'s2sSupps'),suppFail);
-  if(suppTimer)clearTimeout(suppTimer);suppTimer=setTimeout(()=>{if(suppState!=='live')suppFail();},9000);
+  try{const rows=await DB.supplementLibrary();if(Array.isArray(rows)&&rows.length){SUPP_LIB=rows;suppState='live';syncSupp();return;}}catch(e){console.warn('supplements',e);}
+  suppFail();
 }
 function syncSupp(){const dot=$('supp-dot'),txt=$('supp-text');if(!dot)return;
-  if(suppState==='live'){dot.className='dot live';txt.textContent=SUPP_LIB.length+' from sheet';}
+  if(suppState==='live'){dot.className='dot live';txt.textContent=SUPP_LIB.length+' supplements';}
   else if(suppState==='loading'){dot.className='dot loading';txt.textContent='Loading…';}
-  else{dot.className='dot err';txt.textContent='Sheet unavailable';}}
+  else{dot.className='dot err';txt.textContent='Couldn\'t load';}}
 
 /* ═══════════════ 4 · SESSION ═══════════════ */
 let SESSION=null, PLAN=null, curView='plan', selDayType=null, JOURNAL_DAYS=30;
@@ -39879,7 +39880,7 @@ function edSchedSet(dow,id){edPlan.schedule[dow]=id;}
 /* ---- supplements admin ---- */
 function suppAcInput(){
   const inp=$('supp-search'),menu=$('supp-ac'),q=inp.value.trim().toLowerCase();
-  if(!SUPP_LIB.length){menu.innerHTML='<div class="ac-empty">'+(suppState==='loading'?'Loading supplements…':'Sheet unavailable — tap ↻')+'</div>';menu.classList.add('open');return;}
+  if(!SUPP_LIB.length){menu.innerHTML='<div class="ac-empty">'+(suppState==='loading'?'Loading supplements…':'Couldn\'t load supplements — tap ↻')+'</div>';menu.classList.add('open');return;}
   const list=[];for(let i=0;i<SUPP_LIB.length&&list.length<80;i++){if(!q||SUPP_LIB[i].name.toLowerCase().indexOf(q)>=0)list.push(SUPP_LIB[i]);}
   if(!list.length){menu.innerHTML='<div class="ac-empty">No match.</div>';menu.classList.add('open');return;}
   menu.innerHTML=list.map(s=>{const idx=SUPP_LIB.indexOf(s);return '<div class="ac-item" onmousedown="suppPick('+idx+')"><span>'+esc(s.name)+'</span><span class="macros">'+esc(s.qty||'')+'</span></div>';}).join('');
