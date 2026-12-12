@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-version="v2026-12-12a">
+<html lang="en" data-version="v2026-12-12b">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -1211,6 +1211,7 @@ p{font-size:15px;line-height:1.7;color:var(--muted);font-weight:400}
         <div class="admin-row">
           <label>Onboarding<input type="number" id="adm-onboard" min="0" step="5"></label>
           <label>Weekly<input type="number" id="adm-weekly" min="0" step="5"></label>
+          <label>Online weekly (0 = same)<input type="number" id="adm-onlineweekly" min="0" step="5"></label>
           <label>Min weeks<input type="number" id="adm-weeks" min="1" step="1"></label>
           <label>VSL discount<input type="number" id="adm-vsl" min="0" step="5"></label>
         </div>
@@ -1237,7 +1238,7 @@ p{font-size:15px;line-height:1.7;color:var(--muted);font-weight:400}
         <div class="admin-note">Returning members: credit off coaching + free foundation weeks. Onboarding &amp; the 16-week commitment still apply. (No % discount, no VSL checkbox for them.)</div>
         <div class="admin-sec">Alt-plan prices ($) — Momentum &amp; Blueprint</div>
         <div class="admin-row">
-          <label>Momentum $/month<input type="number" id="adm-mommonthly" min="0" step="5"></label>
+          <label>Momentum $ / 4 weeks<input type="number" id="adm-mommonthly" min="0" step="5"></label>
           <label>Blueprint price<input type="number" id="adm-bpprice" min="0" step="10"></label>
           <label>Blueprint months<input type="number" id="adm-bpmonths" min="1" step="1"></label>
         </div>
@@ -1368,9 +1369,9 @@ async function sbPatch(table,id,body){return sec('table.update',{table,id,patch:
 async function sbDelete(table,id){await sec('table.delete',{table,id});}
 
 /* ═══════════ PRICING CONFIG ═══════════ */
-const DEFAULT_CFG={onboard:200,weekly:125,weeks:16,vsl:500,one2one:70,ptRate:80,ptPerWeek:3,ptDeliverCost:15,ptMonth:8,wasteMonthly:120,rewardPct:20,
-  momMonthly:250, bpPrice:600, bpMonths:6, reactCredit:500, reactFreeWeeks:4,
-  fb1Title:'Momentum Plan',fb1Desc:'Our full app + community on your own schedule, with a once-a-month check-in from your coach. More freedom, lower cost — less hands-on than full coaching.',fb1Bullets:'Full app + community access\nOnce-a-month 1:1 follow-up\nYour training & nutrition in the app\nLighter updates than full coaching\n16-week plan · paid in 2 instalments',fb1Cta:'Start Momentum →',fb1Url:'',
+const DEFAULT_CFG={onboard:150,weekly:135,onlineWeekly:0,weeks:16,vsl:500,one2one:70,ptRate:80,ptPerWeek:3,ptDeliverCost:15,ptMonth:8,wasteMonthly:120,rewardPct:20,
+  momMonthly:150, bpPrice:600, bpMonths:6, reactCredit:500, reactFreeWeeks:4,
+  fb1Title:'Momentum Plan',fb1Desc:'Our full app + community on your own schedule, with a once-a-month check-in from your coach. More freedom, lower cost — less hands-on than full coaching.',fb1Bullets:'Full app + community access\nOnce-a-month 1:1 follow-up\nYour training & nutrition in the app\nLighter updates than full coaching\n16-week plan · paid every 4 weeks',fb1Cta:'Start Momentum →',fb1Url:'',
   fb2Title:'6-Month Blueprint',fb2Desc:'We design your complete 6-month training + nutrition plan up front and load it into the app with your allocation. Yours to run independently — no check-ins, no ongoing updates.',fb2Bullets:'Your full 6-month plan, built up front\nTraining + nutrition, done for you\nApp access with your allocation\nNo follow-ups or updates\nOne-time payment',fb2Cta:'Get the Blueprint →',fb2Url:''};
 const CFG_TXT=['fb1Title','fb1Desc','fb1Bullets','fb1Cta','fb1Url','fb2Title','fb2Desc','fb2Bullets','fb2Cta','fb2Url'];
 let CLIENT_MODE='new';   // 'new' | 'returning' — chosen on the start slide; returning gets the loyalty discount
@@ -1381,7 +1382,7 @@ function loadCFG(){
   let c={...DEFAULT_CFG};
   try{const s=JSON.parse(localStorage.getItem('s2s_cfg2'));if(s)c={...c,...s};}catch(e){}
   const p=new URLSearchParams(location.search);
-  ['onboard','weekly','weeks','vsl','one2one','ptRate','ptPerWeek','wasteMonthly','rewardPct','momMonthly','bpPrice','bpMonths','reactCredit','reactFreeWeeks'].forEach(k=>{if(p.has(k))c[k]=clampN(p.get(k),0,99999);});
+  ['onboard','weekly','onlineWeekly','weeks','vsl','one2one','ptRate','ptPerWeek','wasteMonthly','rewardPct','momMonthly','bpPrice','bpMonths','reactCredit','reactFreeWeeks'].forEach(k=>{if(p.has(k))c[k]=clampN(p.get(k),0,99999);});
   return c;
 }
 let CFG=loadCFG();
@@ -1396,7 +1397,7 @@ async function loadCloud(){
   try{
     const rows=await sbGet('pricing_config?id=eq.1&select=data');
     const d=rows&&rows[0]&&rows[0].data;
-    if(d){['onboard','weekly','weeks','vsl','one2one','ptRate','ptPerWeek','ptDeliverCost','ptMonth','wasteMonthly','rewardPct','momMonthly','bpPrice','bpMonths','reactCredit','reactFreeWeeks'].forEach(k=>{if(typeof d[k]==='number')CFG[k]=d[k];});CFG_TXT.forEach(k=>{if(typeof d[k]==='string')CFG[k]=d[k];});saveCFG();}
+    if(d){['onboard','weekly','onlineWeekly','weeks','vsl','one2one','ptRate','ptPerWeek','ptDeliverCost','ptMonth','wasteMonthly','rewardPct','momMonthly','bpPrice','bpMonths','reactCredit','reactFreeWeeks'].forEach(k=>{if(typeof d[k]==='number')CFG[k]=d[k];});CFG_TXT.forEach(k=>{if(typeof d[k]==='string')CFG[k]=d[k];});saveCFG();}
   }catch(e){}
   syncPTfromCFG();renderPricing();renderFinal();renderWait();   // refresh every page once cloud prices load
 }
@@ -1461,8 +1462,10 @@ function renderSolutions(){
 
 /* ═══════════ PRICING (guide) ═══════════ */
 function isReturning(){return CLIENT_MODE==='returning';}
+/* weekly coaching price for the chosen coaching type: online uses its own price when one is set */
+function weeklyRate(){const o=Number(CFG.onlineWeekly)||0;return (COACH_PREF==='online'&&o>0)?o:CFG.weekly;}
 function pricing(){
-  const coachingFull=CFG.weekly*CFG.weeks;
+  const coachingFull=weeklyRate()*CFG.weeks;
   let coaching=coachingFull, creditOff=0, creditLabel='';
   if(isReturning()){
     // Reactivation: a $credit split across the program. Onboarding + the full commitment still apply.
@@ -1481,7 +1484,7 @@ function pricing(){
 const VSL_STEPS=[
   {k:'video', ic:'▶️', label:'Watch the welcome video', w:20},
   {k:'proof', ic:'⭐', label:'See real client results', w:20},
-  {k:'assess',ic:'📊', label:'Complete your 7-Level assessment', w:20}
+  {k:'assess',ic:'📊', label:'Fill in your pre-call form', w:20}
 ];
 function vslShares(){
   const V=Number(CFG.vsl)||0; let o={}, sum=0;
@@ -1499,7 +1502,7 @@ function renderPricing(){
   const applied=vslApplied();
   const set=(id,v)=>{const e=document.getElementById(id);if(e)e.innerHTML=v;};
   set('pc-onboard',money(CFG.onboard));
-  set('pc-weekly',money(pr.creditOff>0?pr.effWeekly:CFG.weekly)+'<small>/wk</small>');
+  set('pc-weekly',money(pr.creditOff>0?pr.effWeekly:weeklyRate())+'<small>/wk</small>');
   set('pc-weeks-k','Coaching ('+CFG.weeks+' wks)');
   set('pc-coaching',money(pr.coaching));
   set('pc-total',money(pr.total));
@@ -1618,6 +1621,9 @@ function renderO2OBreak(){
 let WAIT_MONTHS=3;
 function selectWait(m){WAIT_MONTHS=m;renderWait();}
 /* price-objection page: break the price down, prove the saving, show the cost of delay */
+/* Momentum is billed every 4 weeks across the program (matches the Stripe Momentum plan) */
+function momPayments(){return Math.max(1,Math.round((CFG.weeks||16)/4));}
+function momentumTotal(){return CFG.onboard+(Number(CFG.momMonthly)||0)*momPayments();}
 function renderWait(){
   const set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v;};
   const W=CFG.weeks||16, m=WAIT_MONTHS;
@@ -1660,8 +1666,8 @@ function renderWait(){
         +(desc?'<p class="fb-desc">'+esc(desc)+'</p>':'')
         +(bl?'<ul class="fb-list">'+bl+'</ul>':'')+ctaHtml+'</div>';
     };
-    const momMonths=Math.max(1,Math.round((CFG.weeks||16)*12/52)), momTotal=CFG.onboard+(Number(CFG.momMonthly)||0)*momMonths;
-    const momPrice=money(CFG.onboard)+' onboarding + '+money(CFG.momMonthly)+'/mo × '+momMonths+' mo = '+money(momTotal)+' · 2 payments';
+    const momPays=momPayments(), momTotal=momentumTotal();
+    const momPrice=money(CFG.onboard)+' onboarding + '+money(CFG.momMonthly)+' every 4 weeks × '+momPays+' = '+money(momTotal)+' · '+momPays+' payments';
     const bpPrice=money(CFG.bpPrice)+' · '+CFG.bpMonths+'-month plan (one-time)';
     let fhtml='';
     if(String(CFG.fb1Title||'').trim())fhtml+=card(CFG.fb1Title,momPrice,CFG.fb1Desc,CFG.fb1Bullets,CFG.fb1Cta,CFG.fb1Url,'paid');
@@ -1692,7 +1698,7 @@ function renderPlanGrid(){
   const rows=[
     ['Investment',
       onlineInvest,
-      money(CFG.onboard+(Number(CFG.momMonthly)||0)*Math.max(1,Math.round((CFG.weeks||16)*12/52)))+' · 16 wks (2 pay)',
+      money(momentumTotal())+' · '+W+' wks ('+momPayments()+' pay)',
       money(CFG.bpPrice)+' / '+CFG.bpMonths+' months'],
     ['Onboarding fee','✓ '+money(CFG.onboard)+' <span class="pg-sub">(in total)</span>','✓ '+money(CFG.onboard),'✗ none'],
     ['Coach follow-ups','Every week','Once a month','None'],
@@ -1875,6 +1881,7 @@ async function openAdmin(){
   if(!(await pgEnsureAdmin()))return;
   document.getElementById('adm-onboard').value=CFG.onboard;
   document.getElementById('adm-weekly').value=CFG.weekly;
+  document.getElementById('adm-onlineweekly').value=CFG.onlineWeekly||0;
   document.getElementById('adm-weeks').value=CFG.weeks;
   document.getElementById('adm-vsl').value=CFG.vsl;
   document.getElementById('adm-o2o').value=CFG.one2one;
@@ -1898,6 +1905,7 @@ function closeAdmin(){document.getElementById('admin-overlay').classList.remove(
 function livePricing(){
   CFG.onboard=clampN(document.getElementById('adm-onboard').value,0,99999);
   CFG.weekly=clampN(document.getElementById('adm-weekly').value,0,99999);
+  CFG.onlineWeekly=clampN(document.getElementById('adm-onlineweekly').value,0,99999);
   CFG.weeks=clampN(document.getElementById('adm-weeks').value,1,520);
   CFG.vsl=clampN(document.getElementById('adm-vsl').value,0,99999);
   CFG.one2one=clampN(document.getElementById('adm-o2o').value,0,99999);
@@ -1936,10 +1944,10 @@ function renderMargin(){
 }
 function resetPricing(){CFG={...DEFAULT_CFG};saveCFG();openAdmin();renderPricing();syncURL();}
 function syncURL(){try{const p=new URLSearchParams(location.search);
-  ['onboard','weekly','weeks','vsl','one2one','ptRate','ptPerWeek','wasteMonthly','rewardPct','momMonthly','bpPrice','bpMonths','reactCredit','reactFreeWeeks'].forEach(k=>{CFG[k]!==DEFAULT_CFG[k]?p.set(k,CFG[k]):p.delete(k);});
+  ['onboard','weekly','onlineWeekly','weeks','vsl','one2one','ptRate','ptPerWeek','wasteMonthly','rewardPct','momMonthly','bpPrice','bpMonths','reactCredit','reactFreeWeeks'].forEach(k=>{CFG[k]!==DEFAULT_CFG[k]?p.set(k,CFG[k]):p.delete(k);});
   const qs=p.toString();history.replaceState(null,'',location.pathname+(qs?'?'+qs:'')+location.hash);}catch(e){}}
 function copyAdminLink(){const p=new URLSearchParams();
-  ['onboard','weekly','weeks','vsl','one2one','ptRate','ptPerWeek','wasteMonthly','rewardPct','momMonthly','bpPrice','bpMonths','reactCredit','reactFreeWeeks'].forEach(k=>{if(CFG[k]!==DEFAULT_CFG[k])p.set(k,CFG[k]);});
+  ['onboard','weekly','onlineWeekly','weeks','vsl','one2one','ptRate','ptPerWeek','wasteMonthly','rewardPct','momMonthly','bpPrice','bpMonths','reactCredit','reactFreeWeeks'].forEach(k=>{if(CFG[k]!==DEFAULT_CFG[k])p.set(k,CFG[k]);});
   const qs=p.toString(),url=location.href.split('#')[0].split('?')[0]+(qs?'?'+qs:'');
   const b=document.getElementById('adm-copy');
   const fallback=()=>{try{prompt('Copy this link:',url);}catch(e){const m=document.getElementById('adm-cloudmsg');if(m){m.textContent=url;m.style.color='var(--text)';}}};
@@ -1954,7 +1962,7 @@ async function saveCloud(){
 }
 async function mergeCfg(){
   let cur={};try{const r=await sbGet('pricing_config?id=eq.1&select=data');cur=(r[0]&&r[0].data)||{};}catch(e){}
-  const out={...cur,onboard:CFG.onboard,weekly:CFG.weekly,weeks:CFG.weeks,vsl:CFG.vsl,one2one:CFG.one2one,ptRate:CFG.ptRate,ptPerWeek:CFG.ptPerWeek,ptDeliverCost:CFG.ptDeliverCost,ptMonth:CFG.ptMonth,wasteMonthly:CFG.wasteMonthly,rewardPct:CFG.rewardPct,momMonthly:CFG.momMonthly,bpPrice:CFG.bpPrice,bpMonths:CFG.bpMonths,reactCredit:CFG.reactCredit,reactFreeWeeks:CFG.reactFreeWeeks};
+  const out={...cur,onboard:CFG.onboard,weekly:CFG.weekly,onlineWeekly:CFG.onlineWeekly,weeks:CFG.weeks,vsl:CFG.vsl,one2one:CFG.one2one,ptRate:CFG.ptRate,ptPerWeek:CFG.ptPerWeek,ptDeliverCost:CFG.ptDeliverCost,ptMonth:CFG.ptMonth,wasteMonthly:CFG.wasteMonthly,rewardPct:CFG.rewardPct,momMonthly:CFG.momMonthly,bpPrice:CFG.bpPrice,bpMonths:CFG.bpMonths,reactCredit:CFG.reactCredit,reactFreeWeeks:CFG.reactFreeWeeks};
   CFG_TXT.forEach(k=>out[k]=CFG[k]);return out;
 }
 
@@ -2237,7 +2245,7 @@ async function delClient(id){if(!confirm('Delete this client record?'))return;tr
 
 /* ----- admin triggers ----- */
 function initAdmin(){
-  ['adm-onboard','adm-weekly','adm-weeks','adm-vsl','adm-o2o','adm-ptrate','adm-ptweek','adm-ptcost','adm-ptmonth','adm-reactcredit','adm-reactweeks','adm-mommonthly','adm-bpprice','adm-bpmonths','adm-fb1title','adm-fb1desc','adm-fb1bul','adm-fb1cta','adm-fb1url','adm-fb2title','adm-fb2desc','adm-fb2bul','adm-fb2cta','adm-fb2url'].forEach(id=>{const e=document.getElementById(id);if(e)e.addEventListener('input',livePricing);});
+  ['adm-onboard','adm-weekly','adm-onlineweekly','adm-weeks','adm-vsl','adm-o2o','adm-ptrate','adm-ptweek','adm-ptcost','adm-ptmonth','adm-reactcredit','adm-reactweeks','adm-mommonthly','adm-bpprice','adm-bpmonths','adm-fb1title','adm-fb1desc','adm-fb1bul','adm-fb1cta','adm-fb1url','adm-fb2title','adm-fb2desc','adm-fb2bul','adm-fb2cta','adm-fb2url'].forEach(id=>{const e=document.getElementById(id);if(e)e.addEventListener('input',livePricing);});
   let taps=0,timer=null;
   document.getElementById('admin-hotspot').addEventListener('click',()=>{taps++;clearTimeout(timer);timer=setTimeout(()=>taps=0,2500);if(taps>=5){taps=0;openAdmin();}});
   document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.shiftKey&&(e.key==='E'||e.key==='e')){e.preventDefault();openAdmin();}});
