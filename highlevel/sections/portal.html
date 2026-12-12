@@ -6797,6 +6797,15 @@ a.set-item{text-decoration:none;color:inherit}
 .tut-h b{display:block;font-size:16px;line-height:1.25}
 .tut-h span{display:block;font-size:13px;color:var(--muted);margin-top:3px;line-height:1.4}
 .tut-h .tut-tag{display:inline-block;flex:none;background:#E8170D;color:#fff;font:800 11px Barlow,sans-serif;letter-spacing:.06em;text-transform:uppercase;border-radius:6px;padding:4px 7px;margin-top:2px;line-height:1.2}
+.tut-tog{cursor:pointer;margin-bottom:0;-webkit-tap-highlight-color:transparent}
+.tut-tog>div{flex:1;min-width:0}
+.tut-h .tut-chev{flex:none;align-self:center;display:inline-flex;align-items:center;gap:4px;margin-top:0;font:700 13px Barlow,sans-serif;color:#121317;border:1.5px solid #121317;border-radius:999px;padding:6px 11px;min-height:34px;white-space:nowrap}
+.tut-chev i{font-style:normal;display:inline-block;transition:transform .2s}
+.tut-card:not(.tut-shut) .tut-chev i{transform:rotate(180deg)}
+#tut-prog-body{margin-top:10px}
+.tut-card.tut-shut #tut-prog-body,.tut-card.tut-shut .tut-sub{display:none}
+.tut-tog:focus-visible{outline:3px solid #E8170D;outline-offset:3px;border-radius:8px}
+@media(prefers-reduced-motion:reduce){.tut-chev i{transition:none}}
 .tut-err{margin-top:10px;padding:10px 12px;border-radius:10px;background:#fff4e0;color:#8a4b00;font-size:13px;line-height:1.45}
 .tut-err .btn-sm{margin:8px 8px 0 0}
 .ed-tut-row{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:4px 14px;align-items:center;padding:10px 0;border-bottom:1px solid var(--border)}
@@ -9797,7 +9806,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05dx';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05dy';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -14835,11 +14844,19 @@ function tutProgRender(){const view=$('overview-host');if(!view)return;let h=TUT
   if(!h){h=TUT_PROG_EL=document.createElement('div');h.id='tut-prog-host';}
   if(view.firstChild!==h)view.insertBefore(h,view.firstChild);
   if(h._bound)return;h._bound=1;const V=TUT_VIDS.progress;
-  h.innerHTML='<div class="card tut-card" style="margin:14px auto"><div class="card-body"><div class="tut-h"><span class="tut-tag">Watch</span><div><b>'+esc(V.t)+'</b><span>'+esc(V.s)+' Once you’ve watched it, this card goes away. It stays in Settings → How to use.</span></div></div>'+tutPlayerHTML('progress','tut-prog-v')+'</div></div>';
+  const shut=tutProgShut();
+  h.innerHTML='<div class="card tut-card'+(shut?' tut-shut':'')+'" style="margin:14px auto"><div class="card-body"><div class="tut-h tut-tog" role="button" tabindex="0" aria-expanded="'+(!shut)+'" aria-controls="tut-prog-body" onclick="tutProgToggle()" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();tutProgToggle();}"><span class="tut-tag">Watch</span><div><b>'+esc(V.t)+'</b><span class="tut-sub">'+esc(V.s)+' Once you’ve watched it, this card goes away. It stays in Settings → How to use.</span></div><span class="tut-chev" aria-hidden="true">'+(shut?'Show':'Hide')+' <i>▾</i></span></div><div id="tut-prog-body">'+tutPlayerHTML('progress','tut-prog-v')+'</div></div></div>';
   tutBind('tut-prog-v','progress',{onDone:()=>{const m=$('tut-prog-v-meta');if(m)m.innerHTML='<b>✓ Watched.</b> You can watch it again any time in Settings → How to use.';
       setTimeout(()=>{if(tutDone('progress')){const x=$('tut-prog-host');if(x)x.remove();TUT_PROG_EL=null;}},6000);},
     onError:()=>'<div class="tut-err">The video didn’t load. Check your internet and open Progress again.</div>'});}
 
+/* dy (12 Dec): the Progress video card folds away; each phone remembers the choice */
+function tutProgShut(){try{return localStorage.getItem(tutLocalKey('progress')+'_shut')==='1';}catch(e){return false;}}
+function tutProgToggle(){const c=document.querySelector('#tut-prog-host .tut-card');if(!c)return;const shut=!c.classList.contains('tut-shut');
+  c.classList.toggle('tut-shut',shut);const t=c.querySelector('.tut-tog');if(t)t.setAttribute('aria-expanded',String(!shut));
+  const ch=c.querySelector('.tut-chev');if(ch)ch.innerHTML=(shut?'Show':'Hide')+' <i>▾</i>';
+  if(shut){const v=$('tut-prog-v');try{if(v&&!v.paused)v.pause();}catch(e){}}
+  try{localStorage.setItem(tutLocalKey('progress')+'_shut',shut?'1':'0');}catch(e){}}
 /* ── Settings → How to use: both videos at the top ── */
 function tutHelpHTML(){return '<div class="help-grp">Video guides</div>'+['welcome','progress'].map(k=>{const V=TUT_VIDS[k];const st=tutState(k);
   return '<details class="help-item" ontoggle="tutHelpToggle(this,\''+k+'\')"><summary><span class="help-ic">'+eicon('play')+'</span> <b>'+esc(V.t)+'</b>'+(st.done?' <span class="small" style="color:var(--good)">✓ watched</span>':'')+'</summary><div class="tut-help-body" data-k="'+k+'"></div></details>';}).join('');}
