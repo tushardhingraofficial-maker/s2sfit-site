@@ -9946,7 +9946,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05ei';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05ej';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -24917,7 +24917,7 @@ async function lc2DemoApi(action,p){
     else if(action==='pool'){leave();ch.players[cid]=Object.assign(base,{team:'',pool:true});if((ch.bot&&ch.bot.placed)||lc2Started(ch))lc2DemoPlace(ch,[cid]);}
     else{const g=lc2CodeTeam(ch,p.code);if(!g)throw new Error('That team link isn’t valid any more. Ask for a new one.');if((g.members||[]).length>=seats)throw new Error(g.name+' is full.');leave();g.members.push({id:cid,name:nm});ch.players[cid]=Object.assign(base,{team:g.id,pool:false});}}
   else if(action==='capRemove'||action==='capAdd'){const me=SESSION&&SESSION.id;const g=(ch.groups||[]).find(x=>(x.members||[]).some(m=>m.id===me));if(!g||!g.own||g.cap!==me)throw new Error('Only the team captain can do this.');
-    if(lc2Started(ch))throw new Error('The challenge has started, so teams are set.');ch.players=ch.players||{};const who=p.cid;
+    if(lc2TeamsLocked(ch))throw new Error('Teams are locked now.');ch.players=ch.players||{};const who=p.cid;
     if(action==='capRemove'){if(!(g.members||[]).some(m=>m.id===who))throw new Error('They’re not in your team.');g.members=g.members.filter(m=>m.id!==who);ch.players[who]=Object.assign({},ch.players[who]||{},{team:'',pool:true,capOut:{by:me,team:g.id,at:new Date().toISOString()}});
       if(ch.bot&&ch.bot.placed){const o=(ch.groups||[]).filter(x=>x.id!==g.id&&(x.members||[]).length).sort((a,b)=>(a.members||[]).length-(b.members||[]).length)[0];if(o){o.members.push({id:who,name:ch.players[who].name||'Player'});ch.players[who].team=o.id;ch.players[who].pool=false;}}}
     else{const w=ch.players[who];if(!w||!w.pool||w.team)throw new Error('They’re not waiting for a team any more.');if((g.members||[]).length>=(LC2.cfg(ch).seats||4))throw new Error(g.name+' is full. Remove someone first.');
@@ -24939,6 +24939,11 @@ function lc2Adopt(sch){if(!sch||!sch.id)return;LC_DATA=LC_DATA||{challenges:[]};
 function lc2Now(){return LC2.adl();}
 function lc2StartMs(ch){const base=Date.parse(ch.startDate+'T06:00:00+10:30');for(const off of [0,3600000,-3600000]){const t=base+off;const a=LC2.adl(new Date(t).toISOString());if(a.date===ch.startDate&&a.min===360)return t;}return base;}
 function lc2Started(ch){return Date.now()>=lc2StartMs(ch);}
+/* teams stay changeable until cfg.lockAt (13 Dec: Sun 20 Dec 8 pm), default = the start, 6 am */
+function lc2LockAt(ch){return LC2.cfg(ch).lockAt||(ch.startDate+' 06:00');}
+function lc2LockMs(ch){const p=String(lc2LockAt(ch)).split(' ');const hm=(p[1]||'06:00').split(':');for(const off of ['+10:30','+09:30']){const t=Date.parse(p[0]+'T'+String(hm[0]).padStart(2,'0')+':'+(hm[1]||'00')+':00'+off);const a=LC2.adl(t);if(a.date===p[0]&&a.min===(+hm[0])*60+(+hm[1]||0))return t;}return lc2StartMs(ch);}
+function lc2TeamsLocked(ch){return Date.now()>=lc2LockMs(ch);}
+function lc2LockLbl(ch){const p=String(lc2LockAt(ch)).split(' ');const hm=(p[1]||'06:00').split(':');return lc2DayLbl(p[0])+', '+lc2Clock((+hm[0])*60+(+hm[1]||0));}
 function lc2Ended(ch){return lc2Now().date>ch.endDate;}
 function lc2Active(){const chs=((LC_DATA&&LC_DATA.challenges)||[]).filter(c=>c&&c.v2&&c.startDate&&c.endDate&&(c.live||(ADMIN_OK&&!PREVIEW)));
   const t=lc2Now().date;const ok=chs.filter(c=>t<=LC2.addDays(c.endDate,3));ok.sort((a,b)=>(b.live?1:0)-(a.live?1:0)||String(a.startDate).localeCompare(b.startDate));return ok[0]||null;}
@@ -24971,7 +24976,7 @@ async function lc2Boot(){
 }
 /* dm (12 Dec 2026): countdown to team lock (Sun 8 pm). Live timer on Home + red Challenge button tag + pop-up at most every 3 h.
    Only while teams can still be picked (build mode, not placed yet, before the lock time). */
-function lc2LockOn(ch){try{return !!(ch&&ch.live&&lc2Build(ch)&&!lc2IsPlaced(ch)&&!lc2Started(ch)&&Date.now()<lc2PlaceMs(ch)&&!(ADMIN_OK&&!PREVIEW));}catch(e){return false;}}
+function lc2LockOn(ch){return false;}   // 13 Dec: lock moved to cfg.lockAt and pop-ups cut back, so the 'teams lock tonight' countdown is off
 function lc2Stage(ch){const me=lc2Me(ch);if(me){const g=(ch.groups||[]).find(x=>x.id===me.team)||{};const n=(g.members||[]).length;return (g.own&&n<LC2.cfg(ch).seats)?'notfull':'team';}return lc2InPool(ch)?'pool':'none';}
 function lc2HMS(ms){ms=Math.max(0,ms);const t=Math.floor(ms/1000);return [Math.floor(t/3600),Math.floor(t%3600/60),t%60].map(v=>String(v).padStart(2,'0'));}
 function lc2TickHTML(ch){const end=lc2PlaceMs(ch);const t=lc2HMS(end-Date.now());return '<div class="lc2-tick" data-end="'+end+'" role="timer" aria-label="Time left to pick your team"><span><b>'+t[0]+'</b><i>hours</i></span><em>:</em><span><b>'+t[1]+'</b><i>min</i></span><em>:</em><span class="s"><b>'+t[2]+'</b><i>sec</i></span></div>';}
@@ -25109,8 +25114,8 @@ async function lc2DoPool(){const r=await lc2Call('pool',{},'You’re in the fair
 async function lc2DoJoinCode(code){code=String(code||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(code.length<4){toast('Type the team code (6 letters and numbers).',true);return;}
   const r=await lc2Call('joinCode',{code:code},'You’re in the team!');if(r){lc2ClearCode();LC2_CODE_IN='';LC2_MODE=null;}}
 async function lc2TeenOk(cid){await lc2Call('teenOk',{cid:cid},'Thanks, they can send steps now.');}
-/* captain: remove members (they move to another team) and add people waiting in the fair pool, until the challenge starts (ee, 13 Dec) */
-function lc2CapHTML(ch,me){const g=(ch.groups||[]).find(x=>x.id===me.team);if(!g||!g.own||g.cap!==me.id||lc2Started(ch))return '';
+/* captain: remove members (they move to another team) and add people waiting in the fair pool, until teams lock (ee/ej, 13 Dec) */
+function lc2CapHTML(ch,me){const g=(ch.groups||[]).find(x=>x.id===me.team);if(!g||!g.own||g.cap!==me.id||lc2TeamsLocked(ch))return '';
   const seats=+LC2.cfg(ch).seats||4;const m=g.members||[];const left=seats-m.length;const pl=ch.players||{};const inT={};LC2.roster(ch).forEach(x=>inT[x.id]=1);
   const wait=Object.keys(pl).filter(id=>pl[id]&&pl[id].pool&&!inT[id]&&!(pl[id].capOut&&pl[id].capOut.team===g.id)).map(id=>({id:id,name:pl[id].name||'Player'})).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
   const rows=m.map(x=>'<div class="lc2-cap-row"><span class="nm">'+esc(x.id===me.id?'You (captain)':lc2Short(x.name))+'</span>'+(x.id===me.id?'':'<button type="button" class="lc2-cap-rm" onclick="lc2CapRemove(\''+esc(x.id)+'\')">Remove</button>')+'</div>').join('');
@@ -25248,14 +25253,14 @@ function lc2PickHTML(ch,me){
   const pg=groups.find(g=>g.id===LC2_PICK);
   return '<div class="lc2">'+
     (free?'<div class="lc2-inv"><div class="k">You’re invited back</div><div class="t">Holiday Step Challenge</div><div class="s">'+esc(lc2DayLbl(ch.startDate))+' – '+esc(lc2DayLbl(ch.endDate))+' · free for S2S Fit members past and present</div></div>':'')+
-    '<div class="lc2-ph"><h1>'+(me?'Switch team':'Pick your team')+'</h1><div>Holiday Step Challenge · '+c.seats+' per team · '+(started?'started '+esc(lc2DayLbl(ch.startDate)):'teams lock '+esc(lc2DayLbl(ch.startDate))+', 6 am')+'</div></div>'+
+    '<div class="lc2-ph"><h1>'+(me?'Switch team':'Pick your team')+'</h1><div>Holiday Step Challenge · '+c.seats+' per team · '+(started?'started '+esc(lc2DayLbl(ch.startDate)):'teams lock '+esc(lc2LockLbl(ch)))+'</div></div>'+
     (c.fairHint?'<div class="lc2-fair">'+svgIcon('people')+'<div><b>Fair teams:</b> “avg” is the team’s daily steps from the last challenge. Join a lower one to keep the race close. New members have no average yet.</div></div>':'')+
     lc2RulesHTML(ch,false)+
     '<div class="lc2-tps">'+(cards||'<div class="lc2-note">Teams are being set up. Check back soon.</div>')+'</div>'+
     '<div class="lc2-pfoot'+(pg?' stick':'')+'"><label class="lc2-consent"><input type="checkbox" '+(LC2_CONSENT?'checked':'')+' onchange="LC2_CONSENT=this.checked"><span>OK to show my first name in S2S Fit results posts on social media and the website</span></label>'+
       '<button type="button" class="lc2-cta" '+(pg&&!LC2_BUSY?'':'disabled')+' onclick="lc2Join()">'+(LC2_BUSY?'Joining…':pg?('Join '+esc(pg.name||'team')):'Pick a team above')+'</button>'+
       (me?'<button type="button" class="lc2-ghost" onclick="LC2_SWITCH=false;renderLiveChallenge(true)">Keep '+esc(((groups.find(g=>g.id===me.team)||{}).name)||'my team')+'</button>':'')+
-      '<div class="lc2-note" style="text-align:center">'+(started?'Teams are locked once the challenge starts. You join from today, earlier days don’t count against you.':'You can switch team until the start, '+esc(lc2DayLbl(ch.startDate))+' 6 am.')+'</div></div></div>';}
+      '<div class="lc2-note" style="text-align:center">'+(lc2TeamsLocked(ch)?'Teams are locked now. You join from today, earlier days don’t count against you.':'You can switch team until '+esc(lc2LockLbl(ch))+'.'+(started?' You join from today, earlier days don’t count against you.':''))+'</div></div></div>';}
 function lc2PickSet(id){LC2_PICK=id;renderLiveChallenge(true);}
 async function lc2Join(){const ch=lc2Active();if(!ch||!LC2_PICK||LC2_BUSY)return;LC2_BUSY=true;renderLiveChallenge(true);
   try{const r=await lc2Api('join',{chId:ch.id,team:LC2_PICK,consent:!!LC2_CONSENT});if(r&&r.ch)lc2Adopt(r.ch);LC2_SWITCH=false;LC2_MODE=lc2Started(ch)?'day':null;
@@ -25279,7 +25284,7 @@ function lc2PreHTML(ch,me){const g=(ch.groups||[]).find(x=>x.id===me.team)||{};c
     '<div class="lc2-hero"><div class="k">Holiday Step Challenge · starts '+esc(lc2DayLbl(ch.startDate))+', 6 am</div><h1>You’re in '+esc(g.name||'your team')+'</h1>'+
       '<div class="lc2-cd">'+cd.map(x=>'<div><b>'+x[0]+'</b><span>'+x[1]+'</span></div>').join('')+'</div>'+
       '<div class="lc2-mates">'+(g.members||[]).map(m=>'<span title="'+esc(m.name)+'">'+esc(lc2Init(m.name))+'</span>').join('')+'</div>'+
-      (lc2Build(ch)?((!lc2IsPlaced(ch)&&!(g.own&&g.cap===me.id&&(g.members||[]).length>1))?'<button type="button" class="lc2-hbtn" onclick="LC2_SWITCH=true;renderLiveChallenge(true)">Change team</button>':''):
+      (lc2Build(ch)?((!lc2TeamsLocked(ch)&&!(g.own&&g.cap===me.id&&(g.members||[]).length>1))?'<button type="button" class="lc2-hbtn" onclick="LC2_SWITCH=true;renderLiveChallenge(true)">Change team</button>':''):
       '<button type="button" class="lc2-hbtn" onclick="LC2_SWITCH=true;LC2_PICK=\''+me.team+'\';renderLiveChallenge(true)">Switch team</button>')+'</div>'+lc2CapHTML(ch,me)+lc2ChatCardHTML(ch,me,false)+lc2InviteHTML(ch,me)+
     lc2SoFarHTML(ch,me)+'<div class="lc2-card"><b>Before '+esc(lc2Wd(ch.startDate))+':</b><ul class="lc2-ul"><li>Charge your watch, phone in your pocket.</li><li>Each day, screenshot your step count and send it here by '+lc2Clock(1320)+'.</li><li>Say hi in your team chat.</li></ul></div>'+
     lc2RulesHTML(ch,false)+'</div>';}
