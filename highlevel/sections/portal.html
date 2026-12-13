@@ -9829,7 +9829,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05ed';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05ee';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -24686,6 +24686,12 @@ async function lc2DemoApi(action,p){
       const g={id:uid(),name:n,emoji:'',own:true,cap:cid,code:code,members:[{id:cid,name:nm}]};ch.groups.push(g);ch.players[cid]=Object.assign(base,{team:g.id,pool:false,cap:true});}
     else if(action==='pool'){leave();ch.players[cid]=Object.assign(base,{team:'',pool:true});if((ch.bot&&ch.bot.placed)||lc2Started(ch))lc2DemoPlace(ch,[cid]);}
     else{const g=lc2CodeTeam(ch,p.code);if(!g)throw new Error('That team link isn’t valid any more. Ask for a new one.');if((g.members||[]).length>=seats)throw new Error(g.name+' is full.');leave();g.members.push({id:cid,name:nm});ch.players[cid]=Object.assign(base,{team:g.id,pool:false});}}
+  else if(action==='capRemove'||action==='capAdd'){const me=SESSION&&SESSION.id;const g=(ch.groups||[]).find(x=>(x.members||[]).some(m=>m.id===me));if(!g||!g.own||g.cap!==me)throw new Error('Only the team captain can do this.');
+    if(lc2Started(ch))throw new Error('The challenge has started, so teams are set.');ch.players=ch.players||{};const who=p.cid;
+    if(action==='capRemove'){if(!(g.members||[]).some(m=>m.id===who))throw new Error('They’re not in your team.');g.members=g.members.filter(m=>m.id!==who);ch.players[who]=Object.assign({},ch.players[who]||{},{team:'',pool:true,capOut:{by:me,team:g.id,at:new Date().toISOString()}});
+      if(ch.bot&&ch.bot.placed){const o=(ch.groups||[]).filter(x=>x.id!==g.id&&(x.members||[]).length).sort((a,b)=>(a.members||[]).length-(b.members||[]).length)[0];if(o){o.members.push({id:who,name:ch.players[who].name||'Player'});ch.players[who].team=o.id;ch.players[who].pool=false;}}}
+    else{const w=ch.players[who];if(!w||!w.pool||w.team)throw new Error('They’re not waiting for a team any more.');if((g.members||[]).length>=(LC2.cfg(ch).seats||4))throw new Error(g.name+' is full. Remove someone first.');
+      g.members.push({id:who,name:w.name||'Player'});w.team=g.id;w.pool=false;}}
   else if(action==='teenOk'){if(ch.players&&ch.players[p.cid])ch.players[p.cid].teenOk=true;}
   else if(action==='coachTeams'){const av=lc2DemoAvgs();return {avgs:av,plan:lc2PlanLocal(ch,av),placed:!!(ch.bot&&ch.bot.placed)};}
   else if(action==='coachPlace'){const pl=lc2DemoPlace(ch);ch.bot=ch.bot||{};ch.bot.placed=true;lcTouch(ch);await DB.setKV('live_challenges',LC_DATA);return {ok:true,ch:ch,placedN:Object.keys(pl.assign).length,spread:pl.spread};}
@@ -24873,6 +24879,22 @@ async function lc2DoPool(){const r=await lc2Call('pool',{},'You’re in the fair
 async function lc2DoJoinCode(code){code=String(code||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(code.length<4){toast('Type the team code (6 letters and numbers).',true);return;}
   const r=await lc2Call('joinCode',{code:code},'You’re in the team!');if(r){lc2ClearCode();LC2_CODE_IN='';LC2_MODE=null;}}
 async function lc2TeenOk(cid){await lc2Call('teenOk',{cid:cid},'Thanks, they can send steps now.');}
+/* captain: remove members (they move to another team) and add people waiting in the fair pool, until the challenge starts (ee, 13 Dec) */
+function lc2CapHTML(ch,me){const g=(ch.groups||[]).find(x=>x.id===me.team);if(!g||!g.own||g.cap!==me.id||lc2Started(ch))return '';
+  const seats=+LC2.cfg(ch).seats||4;const m=g.members||[];const left=seats-m.length;const pl=ch.players||{};const inT={};LC2.roster(ch).forEach(x=>inT[x.id]=1);
+  const wait=Object.keys(pl).filter(id=>pl[id]&&pl[id].pool&&!inT[id]&&!(pl[id].capOut&&pl[id].capOut.team===g.id)).map(id=>({id:id,name:pl[id].name||'Player'})).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+  const rows=m.map(x=>'<div class="lc2-cap-row"><span class="nm">'+esc(x.id===me.id?'You (captain)':lc2Short(x.name))+'</span>'+(x.id===me.id?'':'<button type="button" class="lc2-cap-rm" onclick="lc2CapRemove(\''+esc(x.id)+'\')">Remove</button>')+'</div>').join('');
+  let add='';
+  if(left<=0)add='<div class="lc2-note">Your team is full. Remove someone to make room.</div>';
+  else if(wait.length)add='<div class="lc2-cap-add"><select id="lc2-cap-pick" aria-label="Someone waiting for a team"><option value="">Add someone waiting for a team…</option>'+wait.map(w=>'<option value="'+esc(w.id)+'">'+esc(lc2Short(w.name))+'</option>').join('')+'</select><button type="button" class="lc2-cap-go" onclick="lc2CapAdd()">Add</button></div>';
+  else add='<div class="lc2-note">No one is waiting for a team right now. Share your team link below to invite family or friends.</div>';
+  return '<div class="lc2-card lc2-cap"><div class="lc2-sf-top"><h2>Manage your team</h2><span>'+m.length+'/'+seats+(left>0?' · '+left+' open':' · full')+'</span></div>'+rows+add+
+    '<div class="lc2-note">Anyone you remove moves to another team and keeps playing. You can make changes until '+esc(lc2Wd(ch.startDate))+', 6 am.</div></div>';}
+async function lc2CapRemove(cid){const ch=lc2Active();if(!ch)return;const m=LC2.roster(ch).find(x=>x.id===cid);const n=lc2First(m&&m.name);
+  if(!confirm('Remove '+n+' from your team? They’ll move to another team and keep playing.'))return;
+  await lc2Call('capRemove',{cid:cid},n+' moved to another team.');}
+async function lc2CapAdd(){const s=$('lc2-cap-pick');const cid=s&&s.value;if(!cid){toast('Pick someone from the list first.',true);return;}
+  const ch=lc2Active();const p=ch&&(ch.players||{})[cid];await lc2Call('capAdd',{cid:cid},lc2First(p&&p.name)+' is in your team!');}
 function lc2GuestMe(){try{return !!(PLAN&&PLAN.profile&&PLAN.profile.guest);}catch(e){return false;}}
 function lc2TeenMe(ch){const p=lc2MyPl(ch);return !!(p&&p.teen);}
 /* after sign-in with a team link waiting: open the challenge so they can join that team */
@@ -25028,7 +25050,7 @@ function lc2PreHTML(ch,me){const g=(ch.groups||[]).find(x=>x.id===me.team)||{};c
       '<div class="lc2-cd">'+cd.map(x=>'<div><b>'+x[0]+'</b><span>'+x[1]+'</span></div>').join('')+'</div>'+
       '<div class="lc2-mates">'+(g.members||[]).map(m=>'<span title="'+esc(m.name)+'">'+esc(lc2Init(m.name))+'</span>').join('')+'</div>'+
       (lc2Build(ch)?((!lc2IsPlaced(ch)&&!(g.own&&g.cap===me.id&&(g.members||[]).length>1))?'<button type="button" class="lc2-hbtn" onclick="LC2_SWITCH=true;renderLiveChallenge(true)">Change team</button>':''):
-      '<button type="button" class="lc2-hbtn" onclick="LC2_SWITCH=true;LC2_PICK=\''+me.team+'\';renderLiveChallenge(true)">Switch team</button>')+'</div>'+lc2ChatCardHTML(ch,me,false)+lc2InviteHTML(ch,me)+
+      '<button type="button" class="lc2-hbtn" onclick="LC2_SWITCH=true;LC2_PICK=\''+me.team+'\';renderLiveChallenge(true)">Switch team</button>')+'</div>'+lc2CapHTML(ch,me)+lc2ChatCardHTML(ch,me,false)+lc2InviteHTML(ch,me)+
     lc2SoFarHTML(ch,me)+'<div class="lc2-card"><b>Before '+esc(lc2Wd(ch.startDate))+':</b><ul class="lc2-ul"><li>Charge your watch, phone in your pocket.</li><li>Each day, screenshot your step count and send it here by '+lc2Clock(1320)+'.</li><li>Say hi in your team chat.</li></ul></div>'+
     lc2RulesHTML(ch,false)+'</div>';}
 function lc2RunHTML(ch,me){
@@ -25704,7 +25726,11 @@ function lc2CssOnce(){if($('lc2-css'))return;const st=document.createElement('st
 .lc2 h1,.lc2 h2{font-family:var(--disp);text-transform:uppercase;margin:0;line-height:1}
 .lc2 h2{font-size:22px;font-weight:800}
 .lc2-card{background:#fff;border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;box-shadow:0 1px 0 rgba(18,19,23,.06)}
-.lc2-sfw{gap:8px}.lc2-sf-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}.lc2-sf-top h2{margin:0}.lc2-sf-top span{font-size:13px;color:#5B606A}.lc2-sf{border:1.5px solid #E6E7EA;border-radius:12px;padding:9px 11px;display:flex;flex-direction:column;gap:6px}.lc2-sf.me{border-color:#121317}.lc2-sf-h{display:flex;align-items:center;gap:8px;min-width:0}.lc2-sf-h .nm{flex:1;min-width:0;font-weight:800;color:#121317;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lc2-sf-you{flex:none;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;background:#121317;color:#fff;border-radius:999px;padding:3px 8px}.lc2-sf-n{flex:none;font-size:12px;font-weight:700;color:#5B606A}.lc2-sf-n.full{color:#121317}.lc2-sf-m{display:flex;flex-wrap:wrap;gap:5px}.lc2-sf-m span{font-size:13px;background:#F1F2F4;color:#121317;border-radius:999px;padding:3px 9px}.lc2-sf-m span.me{background:#E8170D;color:#fff;font-weight:700}
+.lc2-sfw{gap:8px}
+.lc2-cap{gap:4px}.lc2-cap-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--border)}.lc2-cap-row .nm{flex:1;min-width:0;font-weight:700;font-size:15px;overflow-wrap:anywhere}
+.lc2-cap-rm{flex:none;background:#fff;color:#121317;border:1.5px solid #121317;border-radius:10px;padding:7px 12px;font:inherit;font-weight:700;font-size:13px;cursor:pointer}
+.lc2-cap-add{display:flex;gap:8px;margin-top:10px}.lc2-cap-add select{flex:1;min-width:0;font:inherit;font-size:15px;padding:10px;border:1px solid var(--border);border-radius:10px;background:#fff;color:var(--text)}
+.lc2-cap-go{flex:none;background:#121317;color:#fff;border:0;border-radius:10px;padding:0 18px;font:inherit;font-weight:700;font-size:15px;cursor:pointer}.lc2-sf-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}.lc2-sf-top h2{margin:0}.lc2-sf-top span{font-size:13px;color:#5B606A}.lc2-sf{border:1.5px solid #E6E7EA;border-radius:12px;padding:9px 11px;display:flex;flex-direction:column;gap:6px}.lc2-sf.me{border-color:#121317}.lc2-sf-h{display:flex;align-items:center;gap:8px;min-width:0}.lc2-sf-h .nm{flex:1;min-width:0;font-weight:800;color:#121317;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lc2-sf-you{flex:none;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;background:#121317;color:#fff;border-radius:999px;padding:3px 8px}.lc2-sf-n{flex:none;font-size:12px;font-weight:700;color:#5B606A}.lc2-sf-n.full{color:#121317}.lc2-sf-m{display:flex;flex-wrap:wrap;gap:5px}.lc2-sf-m span{font-size:13px;background:#F1F2F4;color:#121317;border-radius:999px;padding:3px 9px}.lc2-sf-m span.me{background:#E8170D;color:#fff;font-weight:700}
 .lc2-ch{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
 .lc2-ch .due{font-size:12.5px;font-weight:700;color:#B8120A}
 .lc2-note{font-size:13px;color:#5C6068;line-height:1.4}
