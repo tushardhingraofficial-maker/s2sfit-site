@@ -6837,6 +6837,11 @@ body.cb-on #knowledge-host .kn-top:not(:has(.kn-qcount)){display:none}
 .ed-tut-st b.ok{color:var(--good)}.ed-tut-st b.part{color:#b45309}
 </style>
 <style id="ugc-css">
+.stf-fp{margin-top:12px;padding:14px;border:1px solid var(--border);border-radius:12px;text-align:left}
+.stf-fp b{display:block;font-size:15px;margin-bottom:4px}.stf-fp p{font-size:14px;line-height:1.5;color:var(--muted);margin:0 0 12px}
+.stf-fp-x{background:none;border:0;padding:10px 0 0;font:inherit;font-size:14px;font-weight:700;color:#121317;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.stf-fp-row{display:flex;justify-content:space-between;gap:12px}
+
 /* Report & block sheet (el) */
 .ugc-ov{position:fixed;inset:0;z-index:9800;background:rgba(18,19,23,.5);display:flex;align-items:flex-end;justify-content:center}
 .ugc-sh{background:#fff;width:100%;max-width:520px;border-radius:20px 20px 0 0;padding:16px max(18px,env(safe-area-inset-left)) calc(18px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto;box-shadow:0 -8px 30px rgba(0,0,0,.18)}
@@ -7109,6 +7114,8 @@ html.calm #portal #view-checkins .pill.muted{text-transform:none;letter-spacing:
       <div class="field"><label class="lab">Password</label><input id="admin-login-pass" type="password" autocomplete="current-password" placeholder="your password" onkeydown="if(event.key==='Enter')doAdminLogin()"></div>
       <button class="btn btn-primary" style="width:100%" onclick="doAdminLogin()">Sign in</button>
       <div class="err-msg" id="admin-login-err"></div>
+      <p class="small" style="text-align:center;margin-top:12px"><a href="#" id="stf-fp-link" onclick="stfForgotOpen();return false" style="color:#121317;font-weight:700;text-decoration:underline;text-underline-offset:3px">Forgot password?</a></p>
+      <div id="stf-fp" style="display:none"></div>
       <p class="small" style="text-align:center;margin-top:14px">Stay signed in for 30 days on this device.</p>
       <p class="small" style="text-align:center;margin-top:6px"><a href="#login" onclick="showLogin();return false" style="color:var(--muted);cursor:pointer">← Client login</a></p>
     </div></div>
@@ -9971,7 +9978,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05el';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05em';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -11290,6 +11297,45 @@ function staffNewPwShow(){const w=staffNewPwWrap();if(w){w.style.display='';setT
 function staffNewPwHide(){const w=$('admin-newpw-wrap');if(w){w.style.display='none';['admin-newpw','admin-newpw2'].forEach(function(i){const e=$(i);if(e)e.value='';});}}
 function staffNewPwOpen(){const w=$('admin-newpw-wrap');return !!(w&&w.style.display!=='none');}
 let ADMIN_LOGIN_BUSY=false;
+
+/* em (14 Dec 2026): coach / owner "Forgot password?" on the Coach access screen. The server emails a one-time code
+   (20 min) through HighLevel; with no email on file a coach's request becomes a task for the owner. */
+function stfWho(){const sel=$('coach-select');const id=(sel&&sel.value)||'owner';const nm=sel&&sel.selectedOptions&&sel.selectedOptions[0]?sel.selectedOptions[0].textContent.replace(/^[^A-Za-z]+/,'').trim():'';return {id:id,name:nm||'you'};}
+function stfForgotOpen(){const box=$('stf-fp');if(!box)return;const w=stfWho();box.style.display='';
+  box.innerHTML='<div class="stf-fp"><b>Reset the password for '+esc(w.name)+'</b><p>We’ll email a one-time code to the address on file. It lasts 20 minutes.</p>'+
+    '<button type="button" class="btn btn-primary" style="width:100%" id="stf-fp-send" onclick="stfForgotSend()">Email me a code</button>'+
+    '<div class="small" id="stf-fp-msg" style="margin-top:8px"></div>'+
+    '<button type="button" class="stf-fp-x" onclick="stfForgotClose()">Cancel</button></div>';}
+function stfForgotClose(){const box=$('stf-fp');if(box){box.style.display='none';box.innerHTML='';}}
+async function stfForgotSend(){const w=stfWho();const b=$('stf-fp-send'),msg=$('stf-fp-msg');
+  if(!staffOn()){if(msg)msg.textContent='Password reset works on the live app only.';return;}
+  if(b){b.disabled=true;b.textContent='Sending…';}
+  const r=await staffApi('forgot',{staffId:w.id});
+  if(b){b.disabled=false;b.textContent='Email me a code';}
+  if(!r.ok){if(msg){msg.textContent=r.error;msg.style.color='var(--crit)';}return;}
+  const box=$('stf-fp');if(!box)return;const d=r.data||{};
+  if(d.via==='email'){
+    box.innerHTML='<div class="stf-fp"><b>Check your email</b><p>We sent a code to '+esc(d.to||'your email')+'. Type it below with your new password.</p>'+
+      '<div class="field"><label class="lab">Code</label><input id="stf-fp-code" autocomplete="one-time-code" inputmode="text" maxlength="12" placeholder="8 letters and numbers" style="text-transform:uppercase;letter-spacing:.12em"></div>'+
+      '<div class="field"><label class="lab">New password</label><input id="stf-fp-pw" type="password" autocomplete="new-password" placeholder="at least 10 characters"></div>'+
+      '<div class="field"><label class="lab">New password again</label><input id="stf-fp-pw2" type="password" autocomplete="new-password" placeholder="type it again" onkeydown="if(event.key===\'Enter\')stfForgotReset()"></div>'+
+      '<button type="button" class="btn btn-primary" style="width:100%" id="stf-fp-go" onclick="stfForgotReset()">Set new password &amp; sign in</button>'+
+      '<div class="small" id="stf-fp-msg" style="margin-top:8px"></div>'+
+      '<div class="stf-fp-row"><button type="button" class="stf-fp-x" onclick="stfForgotOpen()">Send a new code</button><button type="button" class="stf-fp-x" onclick="stfForgotClose()">Cancel</button></div></div>';
+    setTimeout(function(){try{$('stf-fp-code').focus();}catch(e){}},60);return;}
+  if(d.via==='owner'){box.innerHTML='<div class="stf-fp"><b>Your owner has been asked</b><p>There’s no email on file for you, so we’ve asked the owner to reset your password. They’ll give you a temporary one, and you’ll choose your own when you sign in.</p><button type="button" class="stf-fp-x" onclick="stfForgotClose()">Close</button></div>';return;}
+  box.innerHTML='<div class="stf-fp"><b>We couldn’t send a code</b><p>There’s no email on file for this sign-in. Contact S2S Fit support to reset it.</p><button type="button" class="stf-fp-x" onclick="stfForgotClose()">Close</button></div>';}
+async function stfForgotReset(){const w=stfWho();const code=(($('stf-fp-code')||{}).value||'').trim(),a=(($('stf-fp-pw')||{}).value||''),b2=(($('stf-fp-pw2')||{}).value||'');const msg=$('stf-fp-msg');
+  const say=function(t,bad){if(msg){msg.textContent=t;msg.style.color=bad?'var(--crit)':'var(--muted)';}};
+  if(!code){say('Type the code from the email.',true);return;}
+  if(a.length<10){say('Use at least 10 characters.',true);return;}
+  if(a!==b2){say('The two passwords don’t match.',true);return;}
+  const g=$('stf-fp-go');if(g){g.disabled=true;g.textContent='Saving…';}
+  const r=await staffApi('forgotReset',{staffId:w.id,code:code,password:a});
+  if(g){g.disabled=false;g.innerHTML='Set new password &amp; sign in';}
+  if(!r.ok){say(r.error,true);return;}
+  stfForgotClose();const p=$('admin-login-pass');if(p)p.value=a;toast('Password changed. Signing you in…');
+  try{await doAdminLogin();}catch(e){}}
 async function doAdminLogin(){
   const err=$('admin-login-err');err.textContent='';
   if(ADMIN_LOGIN_BUSY)return;
