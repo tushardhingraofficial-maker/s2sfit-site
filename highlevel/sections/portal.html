@@ -9981,7 +9981,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05et';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05eu';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -25229,7 +25229,7 @@ var LC2=(function(){
     if(e&&e.fake){r.st='fake';r.pen=(+c.fakePen||0)+extra;}
     else if(e&&w>=+c.min){var lt=Math.max(0,+e.late||0);r.counted=Math.round(Math.min(w,+c.max)*r.mult);r.pen=lt*(+c.latePer||0)+extra;r.lv=level(c,w);
       r.st=w>+c.max?'capped':(lt>0?'late':'ok');}
-    else if(e&&w>0){r.st='under';r.pen=(+c.missPen||0)+extra;}
+    else if(e&&w>0){var nw=adl(null);if(date===nw.date&&nw.min<hm(c.due)){r.st='sofar';r.pen=extra;}else{r.st='under';r.pen=(+c.missPen||0)+extra;}}
     else if(date<today){r.st='miss';r.pen=(+c.missPen||0)+extra;}
     else {r.st='pending';r.pen=extra;}
     r.final=r.counted-r.pen;return r;}
@@ -25242,7 +25242,7 @@ var LC2=(function(){
     ros.forEach(function(m){var run=c.levels.map(function(){return 0;});
       var p={id:m.id,name:m.name,team:m.team,d:{},total:0,walked:0,counted:0,pen:0,bonus:0,sent:0,miss:0,streak:{lv:-1,len:0},awards:[]};
       days.forEach(function(d){var r=day(ch,c,m.id,d,today);
-        if(r.st!=='pending'&&r.st!=='na'){for(var i=0;i<run.length;i++)run[i]=(r.lv>=i)?run[i]+1:0;
+        if(r.st!=='pending'&&r.st!=='na'&&r.st!=='sofar'){for(var i=0;i<run.length;i++)run[i]=(r.lv>=i)?run[i]+1:0;
           MS.forEach(function(k){var best=-1;for(var i=0;i<run.length;i++)if(run[i]===k)best=i;
             if(best>=0){var pts=+c.levels[best]['b'+k]||0;r.bonus+=pts;p.awards.push({date:d,lv:best,len:k,pts:pts});}});}
         else if(r.st==='na'){for(var j=0;j<run.length;j++)run[j]=0;}
@@ -25750,6 +25750,7 @@ function lc2DayHTML(ch,res,me){
     lc2RulesHTML(ch,false)+'</div>';}
 function lc2DayNote(c,r,t,sk){const F=LC2.fmt;const lv=LC2.lvName(c,r.lv);
   if(r.st==='capped')return {t:'Capped at '+F(c.max)+'. Great effort, but extra steps past the cap don’t count, so rest up.',bad:false};
+  if(r.st==='sofar')return {t:'So far: '+F(r.w)+' steps. Send a new screenshot once you pass '+F(c.min)+' (by '+esc(c.due||'22:00')+'). If today ends under '+F(c.min)+', '+esc(t.name)+' loses '+F(c.missPen)+'.',bad:false};
   if(r.st==='under')return {t:'Under '+F(c.min)+', so the day doesn’t count and '+esc(t.name)+' loses '+F(c.missPen)+'.'+(sk.len?'':' Your streak resets.'),bad:true};
   if(r.st==='fake')return {t:'Your coach didn’t accept this screenshot: 0 for the day and −'+F(c.fakePen)+'.',bad:true};
   if(r.st==='late')return {t:'Sent late: '+F(-r.pen)+' for the late hour'+(r.pen>c.latePer?'s':'')+'.'+(lv?' Still a '+lv+' day.':''),bad:true};
@@ -26288,7 +26289,7 @@ function lc2CvWrap(ctx,text,x,y,maxW,lh){const words=String(text).split(/\s+/);l
 async function lc2MakeSlides(){const c=lcCur();if(!c)return;const host=$('lc2e-slides');if(!host)return;host.innerHTML='<div class="lc2e-note">Drawing slides…</div>';
   try{await Promise.all(['900 120px Barlow Condensed','800 40px Barlow','700 30px Barlow'].map(f=>document.fonts.load(f)));}catch(e){}
   const end=lc2Now().date<c.endDate?lc2Now().date:c.endDate;const res=LC2.compute(c,end);const F=LC2.fmt;const cf=res.cfg;const P=Object.values(res.players);
-  const walked=P.reduce((a,p)=>a+p.walked,0);const counted=P.reduce((a,p)=>a+p.counted,0);let gold=0,lvDays=0,daysSent=0;P.forEach(p=>Object.values(p.d).forEach(r=>{if(r.st!=='na'&&r.st!=='pending'&&r.st!=='miss')daysSent++;if(r.lv>=0&&r.counted>0)lvDays++;if(r.lv===cf.levels.length-1&&r.counted>0)gold++;}));
+  const walked=P.reduce((a,p)=>a+p.walked,0);const counted=P.reduce((a,p)=>a+p.counted,0);let gold=0,lvDays=0,daysSent=0;P.forEach(p=>Object.values(p.d).forEach(r=>{if(r.st!=='na'&&r.st!=='pending'&&r.st!=='miss'&&r.st!=='sofar')daysSent++;if(r.lv>=0&&r.counted>0)lvDays++;if(r.lv===cf.levels.length-1&&r.counted>0)gold++;}));
   const bonus=P.reduce((a,p)=>a+p.bonus,0);const final=end>=c.endDate;const dn=res.days.length;
   const slides=[];const mk=(fn)=>{const cv=document.createElement('canvas');cv.width=LC2_CV_W;cv.height=LC2_CV_H;const ctx=cv.getContext('2d');fn(ctx);slides.push(cv);};
   const w=res.teams[0];
