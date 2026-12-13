@@ -6551,6 +6551,8 @@ html,body{overscroll-behavior-y:none}
 /* de: native app shell */
 html.is-app #install-btn,html.is-app #a2hs-top,html.is-app #a2hs-modal,html.is-app #ios-install-tip,html.is-app #admin-install-btn{display:none!important}
 html.no-pay .mmx-up,html.no-pay #inv-pop{display:none!important}
+html.no-mpay .mmx-up,html.no-mpay .mmx-rates,html.no-mpay #inv-pop{display:none!important}
+html.no-mpay .mmx-list::after{content:"Plan changes are arranged with your coach.";display:block;padding:10px 4px 0;font-size:13px;color:var(--muted)}
 #app-offline{position:fixed;left:0;right:0;top:0;z-index:6000;padding:calc(env(safe-area-inset-top,0px) + 7px) 16px 8px;background:#121317;color:#fff;font-size:13px;font-weight:700;text-align:center;transform:translateY(-110%);transition:transform .25s ease}
 #app-offline.show{transform:none}
 .ai-ok{position:fixed;inset:0;z-index:5200;background:rgba(18,19,23,.55);display:flex;align-items:flex-end;justify-content:center;padding:16px 12px calc(16px + env(safe-area-inset-bottom,0px));opacity:0;transition:opacity .2s}
@@ -9978,7 +9980,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05em';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05en';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -13991,7 +13993,7 @@ function invDate(x){try{return new Date(x).toLocaleDateString('en-AU',{day:'nume
 function invLink(x){const u=String((x&&x.link)||'');return /^https:\/\//.test(u)?u:'';}
 function invCardIc(){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M6.5 15h4"/></svg>';}
 function invList(){const d=INV.d;return (d&&Array.isArray(d.invoices))?d.invoices.filter(invLink):[];}
-function invOn(){return !appPayOff()&&!ADMIN_OK&&!PREVIEW&&!!SESSION&&!!INV.cid&&INV.cid===SESSION.id&&invList().length>0;}   // strict: only the invoices fetched for THIS signed-in client
+function invOn(){return !appMemberPayOff()&&!ADMIN_OK&&!PREVIEW&&!!SESSION&&!!INV.cid&&INV.cid===SESSION.id&&invList().length>0;}   // strict: only the invoices fetched for THIS signed-in client
 async function invCheck(popup){
   if(ADMIN_OK||PREVIEW||!SESSION||INV.busy)return;INV.busy=true;
   const sid=SESSION.id;let d=null;
@@ -14007,7 +14009,9 @@ async function invCheck(popup){
 }
 function invRenderBar(){
   const bar=$('inv-bar');if(!bar)return;
-  if(appPayOff()&&!ADMIN_OK&&SESSION&&INV.cid===SESSION.id&&invList().length){bar.innerHTML='<div class="inv-tx"><b>Payment due</b>'+APP_PAY_MSG+'</div>';document.body.classList.add('inv-on');return;}
+  if(appMemberPayOff()&&!ADMIN_OK&&SESSION&&INV.cid===SESSION.id&&invList().length){
+    bar.innerHTML=appPayOff()?'<div class="inv-tx"><b>Payment due</b>'+APP_PAY_MSG+'</div>':'<div class="inv-tx"><b>Invoice emailed</b>Your invoice for your 1:1 coaching has been emailed to you.</div>'+(sectionLive('chat')?'<button type="button" class="btn btn-primary" onclick="navGo(\'chat\')">Message my coach</button>':'');
+    document.body.classList.add('inv-on');try{document.documentElement.style.setProperty('--invh',bar.offsetHeight+'px');}catch(e){}return;}
   if(!invOn()){document.body.classList.remove('inv-on');bar.innerHTML='';invPopClose();return;}
   const d=INV.d,list=invList(),n=list.length,failed=list.some(function(x){return x.failed;});
   bar.innerHTML='<div class="inv-ic">'+invCardIc()+'</div><div class="inv-tx" onclick="invPopOpen(\'bar\')"><b>'+esc(invMoney(d.total,d.currency))+(n>1?' due · '+n+' invoices':' invoice due')+'</b>'+(failed?'Your card didn’t go through. Tap to pay.':'For your 1:1 coaching. Pay securely with Stripe.')+'</div><a class="btn btn-primary" href="'+esc(invLink(list[0]))+'" target="_blank" rel="noopener" onclick="invWent(\''+esc(list[0].id)+'\',\'bar\')">Pay now</a>';
@@ -16844,6 +16848,7 @@ function setSection(sec){try{tutPauseAll();}catch(e){}try{setTimeout(cbRender,0)
   try{renderGroupNav(sec);}catch(e){}
   const live=sectionLive(sec);
   $('nutri-nav').classList.toggle('hidden',!(sec==='nutrition'&&live));
+  if(!live&&IS_APP&&sec!=='home'){setSection('home');return;}
   if(!live){SHELL_CUR=null;showViewOnly('soon');const t=$('soon-title');if(t)t.textContent=(SECTION_TITLES[sec]||'This section')+' — coming soon';window.scrollTo(0,0);return;}
   if(sec==='home'){$('nutri-nav').classList.add('hidden');showViewOnly('dashboard');shellEnter('view-dashboard','home');try{renderDashboard();}catch(e){}window.scrollTo(0,0);return;}
   if(sec==='nutrition'){SHELL_CUR=null;setNutri(NUTRI_SUB||'plan');return;}
@@ -17425,9 +17430,9 @@ function momentumLockHTML(title,blurbHTML){
   const chat=(typeof sectionLive==='function'&&sectionLive('chat'));
   return '<div class="rw-lock"><div class="rw-lock-bg ml-bg" aria-hidden="true"><div class="ml-bg-row"></div><div class="ml-bg-row short"></div><div class="ml-bg-row"></div><div class="ml-bg-row short"></div><div class="ml-bg-row"></div></div>'+
     '<div class="rw-lock-fg"><div class="rw-lock-card">'+
-      '<div class="rw-lock-ic">'+eicon('lock')+'</div><div class="rw-lock-h">'+esc(title)+' is a Premium feature</div>'+
+      '<div class="rw-lock-ic">'+eicon('lock')+'</div><div class="rw-lock-h">'+esc(title)+' is included with Premium coaching</div>'+
       '<p class="rw-lock-p">'+(blurbHTML||'')+'</p>'+
-      (chat?'<button class="rw-lock-btn" onclick="navGo(\'chat\')">'+eicon('chat')+' Ask your coach about upgrading</button>':'')+
+      (chat?'<button class="rw-lock-btn" onclick="navGo(\'chat\')">'+eicon('chat')+' Ask your coach about Premium coaching</button>':'')+
     '</div></div></div>';
 }
 function rwMomentumLockHTML(){
@@ -17442,7 +17447,7 @@ function rwMomentumLockHTML(){
       '<div class="rw-lock-ic">'+eicon('lock')+'</div>'+
       '<div class="rw-lock-h">Rewards are a Premium feature</div>'+
       '<p class="rw-lock-p">You’re on the <b>Momentum</b> plan. Upgrade to <b>Premium</b> to earn <b>S2S Fit Points</b> for your check-ins, photos, workouts and more — and redeem them for real rewards.</p>'+
-      (chat?'<button class="rw-lock-btn" onclick="navGo(\'chat\')">'+eicon('chat')+' Ask your coach about upgrading</button>':'')+
+      (chat?'<button class="rw-lock-btn" onclick="navGo(\'chat\')">'+eicon('chat')+' Ask your coach about Premium coaching</button>':'')+
     '</div></div></div>';
 }
 async function renderRewardsLegacy(){   /* the old points screen — used only while the new rewards are switched off */
@@ -17509,7 +17514,7 @@ async function renderRewardsLegacy(){   /* the old points screen — used only w
       negCats.map(c=>'<div class="rw-catbox neg"><div class="rw-catbox-h">'+esc(c.name||'Category')+'</div>'+catRuleHTML(c)+'<div class="rw-chips">'+(c.items||[]).map(it=>'<span class="rw-chip neg">'+esc(it.name||'')+' <b>−'+Math.abs(+it.points||0)+'</b></span>').join('')+'</div></div>').join('')+
       '</div></div>';
   }
-  if(!rd.ledger.length&&!allCats.length&&!(limit>0))h='<div class="card"><div class="card-body" style="text-align:center;padding:44px 20px"><div style="font-size:44px">'+eicon('trophy')+'</div><h2 style="text-transform:uppercase;letter-spacing:.02em;margin:8px 0 0">S2S Fit Points coming soon</h2><p class="small" style="max-width:420px;margin:8px auto 0">Your coach is setting up the S2S Fit Points programme — check back soon.</p></div></div>';
+  if(!rd.ledger.length&&!allCats.length&&!(limit>0))h='<div class="card"><div class="card-body" style="text-align:center;padding:44px 20px"><div style="font-size:44px">'+eicon('trophy')+'</div><h2 style="letter-spacing:.01em;margin:8px 0 0">S2S Fit Points</h2><p class="small" style="max-width:420px;margin:8px auto 0">Your coach hasn’t set up S2S Fit Points for you yet.</p></div></div>';
   host.innerHTML=h;
   try{rwReqCatChange();}catch(e){}
 }
@@ -17775,7 +17780,7 @@ function gwShopHTML(){const g=GW.g;const pts=gwPoints(),avail=Math.max(0,pts-gwP
     (function(){const pm=gwPtsMoney(avail);return pm?'<div class="gw-ptsbig"><div class="gw-ptsn">'+avail.toLocaleString()+' <span>points</span></div><div class="gw-ptsv">Worth <b>'+esc(pm.dollars)+'</b> · '+esc(pm.cents)+'</div></div>':'';})()+
     '<div class="gw-15" style="color:#4A5159;line-height:1.5">Spend points on treats. Your coach confirms each one.</div>'+items+(done?'<div class="gw-card" style="gap:4px">'+done+'</div>':'')+'</div>';}
 function gwMomentumHTML(){const chat=(typeof sectionLive==='function'&&sectionLive('chat'));
-  return '<div class="gw"><h1 class="gw-h1">Rewards</h1><div class="gw-card" style="align-items:center;text-align:center;padding:28px 18px">'+GWI.lock+'<h2 class="gw-h2">Rewards are a Premium feature</h2><p class="gw-sm" style="margin:0;color:#4A5159">You’re on the Momentum plan. Upgrade to Premium to earn good weeks, money off your payments and points.</p>'+(chat?'<button class="gw-btn red" onclick="navGo(\'chat\')">Ask your coach about upgrading</button>':'')+'</div></div>';}
+  return '<div class="gw"><h1 class="gw-h1">Rewards</h1><div class="gw-card" style="align-items:center;text-align:center;padding:28px 18px">'+GWI.lock+'<h2 class="gw-h2">Rewards are included with Premium coaching</h2><p class="gw-sm" style="margin:0;color:#4A5159">You’re on Momentum coaching. Good weeks, points and rewards come with Premium coaching.</p>'+(chat?'<button class="gw-btn red" onclick="navGo(\'chat\')">Ask your coach about Premium coaching</button>':'')+'</div></div>';}
 async function renderRewards(){
   const host=$('rewards-host');if(!host||!PLAN)return;
   const cfg=await rewardsCfg(true);
@@ -25311,6 +25316,7 @@ function lc2RulesHTML(ch,open){const c=LC2.cfg(ch);const L=c.levels;const F=LC2.
       (+c.comeback>0?'<li><b>Comeback:</b> the last team gets +'+Math.round(c.comeback*100)+'% of its counted steps the next day.</li>':'')+
       '<li><b>MVP of the day</b> every morning'+(+c.mvpPts>0?' (+'+c.mvpPts+' S2S Fit Points)':'')+'.</li>'+
       (c.scoreBy!=='total'?'<li>Smaller teams are scored as a full team of '+c.seats+' (average per player × '+c.seats+'), so every team has a fair shot.</li>':'')+
+      '<li>This challenge is run by S2S Fit and prizes are S2S Fit Points. Apple and Google are not sponsors of this challenge and are not involved with it in any way.</li>'+
     '</ul>'+(ch.rules?'<div class="lc2-note" style="white-space:pre-line">'+esc(ch.rules)+'</div>':'')+'</details>';}
 function lc2PrizeTxt(ch){const F=LC2.fmt,w=+ch.rewardPoolWinner||0,r=+ch.rewardPoolRunnerUp||0,t=+ch.rewardPoolThird||0,m=+ch.rewardMotm||0,p=+ch.rewardParticipation||0,out=[];
   if(w||r||t)out.push([w?F(w)+' S2S Fit Points for the winning team':'',r?F(r)+' for 2nd':'',t?F(t)+' for 3rd':''].filter(Boolean).join(', ')+', shared by how much each player adds');
@@ -28449,7 +28455,7 @@ function mealExclusiveBlock(name,existing){   // existing: 'journal' | 'ingredie
 }
 function closeMealExcl(){const m=$('meal-excl-modal');if(m)m.classList.remove('open');}
 function foodAddJournal(mealName,focus){
-  if(isMomentumMember()){try{const h=$('as-cap-host');if(h)h.innerHTML=momentumLockHTML('Food journaling','Snap a photo or describe a meal and we estimate the calories &amp; macros for you. <b>Upgrade to Premium</b> to use food journaling.');}catch(e){}return;}   // Momentum: journaling is Premium
+  if(isMomentumMember()){try{const h=$('as-cap-host');if(h)h.innerHTML=momentumLockHTML('Food journaling','Snap a photo or describe a meal and we estimate the calories &amp; macros for you. It comes with Premium coaching.');}catch(e){}return;}   // Momentum: journaling is Premium
   /* relaxed: a meal can now hold a photo AND tracked ingredients together (macros already sum both) */
   const cap=$('jr-capture');if(!cap)return;
   JR_PHOTOS=[];JR_NUTRI=null;JR_NUTRI_SKIPPED=false;JR_NUTRI_SKIP_RECO='';
@@ -28759,7 +28765,7 @@ function addSheetTab(tab){
     setTimeout(function(){try{$('logadd-as').focus();}catch(e){}},70);
   }else{
     if(sp)sp.style.display='none';
-    if(isMomentumMember()){try{asCaptureHome();}catch(e){}if(host)host.innerHTML=momentumLockHTML('Food journaling','Snap a photo or describe a meal and we estimate the calories &amp; macros for you. <b>Upgrade to Premium</b> to use food journaling — on Momentum you can still track meals by ingredients.');return;}
+    if(isMomentumMember()){try{asCaptureHome();}catch(e){}if(host)host.innerHTML=momentumLockHTML('Food journaling','Snap a photo or describe a meal and we estimate the calories &amp; macros for you. It comes with Premium coaching. On Momentum you can still track meals by ingredients.');return;}
     const cap=$('jr-capture');if(cap&&host&&cap.parentNode!==host)host.appendChild(cap);   // bring the photo/describe capture into the sheet
     try{foodAddJournal(ADDSHEET_MEAL,tab==='desc'?'desc':'none');}catch(e){}   // merged "Photo / describe" tab: show the capture without auto-opening the camera or keyboard
   }
@@ -32608,7 +32614,7 @@ function renderCardio(){
   {const flh=$('cardio-fl-host');let cxh=$('cardio-cx-host');if(!cxh){cxh=document.createElement('div');cxh.id='cardio-cx-host';}if(flh&&cxh.nextSibling!==flh)host.insertBefore(cxh,flh);else if(!flh&&!cxh.parentNode)host.insertBefore(cxh,host.firstChild);
    let show=!!CX_FROM;if(!show&&flOn&&(CARDIO_TAB!=='performance'||!perfOn)){show=true;}try{cxh.innerHTML=show?cxCardHTML(false):'';}catch(e){cxh.innerHTML='';}}
   const tabsEl=$('cardio-tabs'),flHost=$('cardio-fl-host'),perfHost=$('cardio-perf-host'),empty=$('cardio-empty');
-  if(!flOn&&!perfOn){tabsEl.style.display='none';flHost.style.display='none';perfHost.style.display='none';empty.innerHTML='<div class="card"><div class="card-body" style="text-align:center;padding:44px 20px"><div style="font-size:44px">'+eicon('run')+'</div><h2 style="text-transform:uppercase;letter-spacing:.02em;margin:8px 0 0">Cardio coming soon</h2><p class="small" style="max-width:420px;margin:8px auto 0">Your coach is setting up your cardio plan — check back soon.</p></div></div>';if(CX_FROM)empty.innerHTML='';return;}
+  if(!flOn&&!perfOn){tabsEl.style.display='none';flHost.style.display='none';perfHost.style.display='none';empty.innerHTML='<div class="card"><div class="card-body" style="text-align:center;padding:44px 20px"><div style="font-size:44px">'+eicon('run')+'</div><h2 style="letter-spacing:.01em;margin:8px 0 0">Cardio</h2><p class="small" style="max-width:420px;margin:8px auto 0">Your coach will add your cardio plan here.</p></div></div>';if(CX_FROM)empty.innerHTML='';return;}
   empty.innerHTML='';
   if(CARDIO_TAB==='fatloss'&&!flOn)CARDIO_TAB='performance';
   if(CARDIO_TAB==='performance'&&!perfOn)CARDIO_TAB='fatloss';
@@ -35234,7 +35240,7 @@ function fcPopOpenEnc(s){let nm=s;try{nm=decodeURIComponent(s);}catch(e){}fcPopO
 function fcPopClose(){const ov=$('fcp-overlay');if(!ov)return;try{ov.querySelectorAll('video').forEach(function(v){try{v.pause();}catch(e){}});}catch(e){}ov.classList.remove('open');}
 function renderFormCheck(){
   const host=$('formcheck-host');if(!host)return;
-  if(isMomentumMember()){host.innerHTML=momentumLockHTML('Form Check','Record a clip of your lifts and your coach reviews your technique, leaves corrections and gives you a '+eicon('dotgreen')+' green flag. <b>Upgrade to Premium</b> to unlock Form Check.');return;}
+  if(isMomentumMember()){host.innerHTML=momentumLockHTML('Form Check','Record a clip of your lifts and your coach reviews your technique, leaves corrections and gives you a '+eicon('dotgreen')+' green flag. It comes with Premium coaching.');return;}
   const fc=fcData(PLAN);const threads=fc.threads.slice().sort((a,b)=>((a.updatedAt||'')<(b.updatedAt||'')?1:-1));
   const exNames=fcPlanExercises(PLAN);
   let h='<div class="card"><div class="card-head"><span class="step-no">'+eicon('camera')+'</span><h2>Form check</h2></div><div class="card-body">'+
@@ -42703,8 +42709,8 @@ async function pushEnable(prefs){
   await pushApi('subscribe',{sub:sub.toJSON(),prefs:p,ua:navigator.userAgent});
   return true;
 }
-async function pushDisable(){if(IS_APP){try{if(NPUSH_TOKEN)await pushApi('unsubscribeNative',{token:NPUSH_TOKEN});}catch(e){}try{const PN=capP('PushNotifications');if(PN&&PN.unregister)await PN.unregister();}catch(e){}NPUSH_TOKEN=null;try{localStorage.removeItem('s2s_native_token');}catch(e){}return;}try{const s=await pushCurrentSub();if(s){try{await pushApi('unsubscribe',{endpoint:s.endpoint});}catch(e){}await s.unsubscribe();}}catch(e){}}
-async function pushSavePrefs(p){pushPrefsSave(p);try{const s=await pushCurrentSub();if(s)await pushApi('prefs',{prefs:p,endpoint:s.endpoint});}catch(e){}}
+async function pushDisable(){if(IS_APP){try{if(NPUSH_TOKEN)await npushApi('unsubscribe',{deviceToken:NPUSH_TOKEN});}catch(e){}try{const PN=capP('PushNotifications');if(PN&&PN.unregister)await PN.unregister();}catch(e){}NPUSH_TOKEN=null;try{localStorage.removeItem('s2s_native_token');}catch(e){}return;}try{const s=await pushCurrentSub();if(s){try{await pushApi('unsubscribe',{endpoint:s.endpoint});}catch(e){}await s.unsubscribe();}}catch(e){}}
+async function pushSavePrefs(p){pushPrefsSave(p);if(IS_APP){try{if(NPUSH_TOKEN)await npushApi('prefs',{prefs:p,deviceToken:NPUSH_TOKEN});}catch(e){}return;}try{const s=await pushCurrentSub();if(s)await pushApi('prefs',{prefs:p,endpoint:s.endpoint});}catch(e){}}
 
 /* ── client opt-in card (modal built on the fly) ── */
 async function pushOpenCard(){
@@ -43097,16 +43103,21 @@ async function s2sSaveFile(blob,filename,title){
 /* ── payments safety switch: dp_config kv:app_flags {payments:false} hides payment in the APP only (website unchanged) ── */
 let APP_FLAGS={payments:true};
 function appPayOff(){return !!(IS_APP&&APP_FLAGS&&APP_FLAGS.payments===false);}
+function appMemberPayOff(){return appPayOff()||!!(IS_APP&&typeof capPlatform==='function'&&capPlatform()==='android'&&!(APP_FLAGS&&APP_FLAGS.androidMemberPay===true));}
 const APP_PAY_MSG='Your coach will send your payment link by SMS or email.';
-function appPayApply(){try{document.documentElement.classList.toggle('no-pay',appPayOff());if(appPayOff()){try{invPopClose();}catch(e){}try{invRenderBar();}catch(e){}}}catch(e){}}
+function appPayApply(){try{document.documentElement.classList.toggle('no-pay',appPayOff());document.documentElement.classList.toggle('no-mpay',appMemberPayOff());if(appMemberPayOff()){try{invPopClose();}catch(e){}try{invRenderBar();}catch(e){}}}catch(e){}}
 async function appFlagsLoad(){if(!IS_APP)return;try{const f=await kvLoad('app_flags',null);if(f&&typeof f==='object')APP_FLAGS=Object.assign({payments:true},f);}catch(e){}appPayApply();}
 
 /* ── notifications inside the app go through the phone's own system (Apple / Google), not web push ── */
+const NPUSH_URL=API_URL?API_URL.replace(/\/[^\/]+$/,'/s2s-push-native'):'';
+async function npushApi(action,payload){const headers={'Content-Type':'application/json'};if(SUPABASE_ANON_KEY){headers['apikey']=SUPABASE_ANON_KEY;headers['Authorization']='Bearer '+SUPABASE_ANON_KEY;}
+  const res=await fetch(NPUSH_URL,{method:'POST',headers:headers,body:JSON.stringify(Object.assign({action:action},payload||{},{token:DB.token}))});
+  let j={};try{j=await res.json();}catch(e){}if(!res.ok||j.error)throw new Error(j.error||('npush '+res.status));return j.data;}
 let NPUSH_TOKEN=null;try{NPUSH_TOKEN=localStorage.getItem('s2s_native_token')||null;}catch(e){}
 let NPUSH_WAIT=null;
 function npushInit(){const PN=capP('PushNotifications');if(!PN||npushInit.done)return;npushInit.done=true;
   try{PN.addListener('registration',function(t){const tok=t&&t.value;if(!tok)return;NPUSH_TOKEN=tok;try{localStorage.setItem('s2s_native_token',tok);}catch(e){}
-    pushApi('subscribeNative',{platform:capPlatform(),token:tok,prefs:pushPrefsGet(),ua:navigator.userAgent})
+    npushApi('subscribe',{platform:capPlatform(),deviceToken:tok,prefs:pushPrefsGet(),ua:navigator.userAgent})
       .then(function(){try{igReport(igEnv(),true);}catch(e){}if(NPUSH_WAIT){NPUSH_WAIT.res(true);NPUSH_WAIT=null;}})
       .catch(function(e){if(NPUSH_WAIT){NPUSH_WAIT.rej(e);NPUSH_WAIT=null;}});});
   PN.addListener('registrationError',function(){if(NPUSH_WAIT){NPUSH_WAIT.rej(new Error('register'));NPUSH_WAIT=null;}});
@@ -43123,7 +43134,7 @@ function npushAuto(){try{const PN=capP('PushNotifications');if(!PN||ADMIN_OK||!S
     if(r==='granted'){PN.register();return;}                                  // already allowed: refresh the token quietly
     if(r!=='prompt'&&r!=='prompt-with-rationale')return;                       // turned off in phone settings: the pop-up explains
     try{const ms=(PLAN&&PLAN.milestones)||{};if(ms.onboardPending&&!ms.onboardDone)return;}catch(e){}
-    let t=0;try{t=+localStorage.getItem('s2s_push_ask')||0;}catch(e){}if(t&&Date.now()-t<20*3600000)return;
+    let t=0;try{t=+localStorage.getItem('s2s_push_ask')||0;}catch(e){}if(t&&Date.now()-t<7*864e5)return;   // app: at most once a week
     try{localStorage.setItem('s2s_push_ask',String(Date.now()));}catch(e){}
     npushEnable(pushPrefsGet()).then(function(){toast('Notifications are on');}).catch(function(){});}).catch(function(){});}catch(e){}}
 
@@ -43687,7 +43698,7 @@ async function igNudgeMaybe(n){
     const ms=PLAN.milestones||{};if(ms.onboardPending&&!ms.onboardDone)return;
     const cant=!moved&&(e.iosOld||(e.standalone&&e.hostOk&&!e.pushSup));   // this phone can never get them: explain once, then stop
     if(cant){try{if(localStorage.getItem('s2s_ig_old'))return;}catch(_){}}
-    else if(igSnoozed(0.5))return;                               // do: every time the app is opened (not within 30 min)
+    else if(igSnoozed(IS_APP?168:0.5))return;                   // website: every time the app is opened (not within 30 min); phone app: at most once a week
     if(igBusy()){if(n<8)setTimeout(function(){igNudgeMaybe(n+1);},6000);return;}
     igNudgeShow(e,cant);
   }catch(err){}
