@@ -9981,7 +9981,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05eq';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05er';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -17976,6 +17976,18 @@ async function pwLoad(force){if(PW.st&&!force&&Date.now()-PW.at<5*60000)return P
   try{PW.st=await pwApi('state');PW.at=Date.now();}catch(e){if(!PW.st)PW.st=null;}return PW.st;}
 function pwCssOnce(){if(document.getElementById('pw-css'))return;const s=document.createElement('style');s.id='pw-css';s.textContent=
 '#pw-ov [hidden]{display:none!important}'+
+'#pwg{position:absolute;inset:0;z-index:5;background:rgba(18,19,23,.55);display:flex;align-items:flex-end;justify-content:center;padding:16px 12px calc(16px + env(safe-area-inset-bottom));animation:pwgIn .2s ease-out}'+
+'@keyframes pwgIn{from{opacity:0}to{opacity:1}}'+
+'.pwg-card{background:#fff;border-radius:22px;width:100%;max-width:480px;max-height:100%;overflow:auto;padding:20px 18px 18px;display:flex;flex-direction:column;gap:14px;box-shadow:0 20px 50px rgba(0,0,0,.3)}'+
+'.pwg-top{display:flex;justify-content:space-between;align-items:center}.pwg-k{font:700 13px Barlow,sans-serif;letter-spacing:.12em;color:#C21409}'+
+'.pwg-x{border:0;background:#F3F4F7;width:36px;height:36px;border-radius:50%;font-size:22px;line-height:1;color:#121317;cursor:pointer}'+
+'.pwg-h{margin:0;font:800 28px/1.05 "Barlow Condensed",Barlow,sans-serif;color:#121317}'+
+'.pwg-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}.pwg-list li{display:flex;gap:12px;align-items:flex-start;font-size:16px;line-height:1.4;color:#3A3E46}'+
+'.pwg-ic,.pwg-num{width:36px;height:36px;flex:none;border-radius:50%;background:#FDECEA;color:#E8170D;display:grid;place-items:center}.pwg-ic svg{width:20px;height:20px}'+
+'.pwg-num{background:#121317;color:#fff;font:800 18px "Barlow Condensed",Barlow,sans-serif}'+
+'.pwg-dots{display:flex;gap:6px;justify-content:center}.pwg-dots span{width:8px;height:8px;border-radius:50%;background:#D5D8DE}.pwg-dots span.on{background:#121317;width:22px;border-radius:4px}'+
+'.pwg-btns{display:flex;gap:10px}.pwg-btns .pw-btn{flex:1}'+
+'.pw-how-b{border:0;background:none;font:600 15px Barlow,sans-serif;color:#121317;text-decoration:underline;text-underline-offset:3px;padding:8px;cursor:pointer;align-self:center}'+
 '#pw-ov{position:fixed;inset:0;z-index:9400;background:#F3F4F7;color:#121317;font-family:Barlow,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}'+
 '.pw-bar{flex:none;min-height:56px;box-sizing:border-box;padding:max(8px,env(safe-area-inset-top)) 14px 8px;background:#fff;box-shadow:0 1px 0 #E2E5EA,0 6px 16px rgba(18,19,23,.07);display:flex;align-items:center;gap:12px}'+
 '.pw-bar h1{margin:0;min-width:0;font:800 24px/1.05 "Barlow Condensed",Barlow,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'+
@@ -18025,11 +18037,45 @@ function pwStatus(g){const s=g.status;
   return [g.kind==='coach'?'Not started yet':'Not booked yet',''];}
 function pwRing(frac,on){const C=213.6,d=Math.max(0,Math.min(1,frac))*C;
   return '<div class="pw-ring"><svg class="r" width="76" height="76" viewBox="0 0 76 76" aria-hidden="true"><circle cx="38" cy="38" r="34" fill="none" stroke="'+(on?'#F3D3D0':'#E9EBEF')+'" stroke-width="7"/><circle cx="38" cy="38" r="34" fill="none" stroke="'+(on?'#E8170D':'#121317')+'" stroke-width="7" stroke-linecap="round" stroke-dasharray="'+d.toFixed(1)+' 214" transform="rotate(-90 38 38)"/></svg><span style="width:30px;height:30px;color:'+(on?'#E8170D':'#9AA0AA')+'">'+PW_BOLT+'</span></div>';}
-async function pwOpen(){if(!SESSION)return;pwCssOnce();PW.screen='main';PW.sent=null;try{closeMoreSheet();}catch(e){}
+/* first-time guide (shown once per device the first time Power opens; "How it works" reopens it) */
+const PW_GUIDE_KEY='s2s_pw_guide_v1';
+function pwGuideSlides(){const st=PW.st||{},m=st.ptMins||45,u=(st.usePts||1000).toLocaleString(),j=(st.joinPts||10000).toLocaleString(),bw=st.blockWeeks||16;
+  return [
+   {k:'WELCOME TO S2S FIT POWER',h:'Gifts for the people you care about',items:[
+     ['power','Every 4 weeks your Power charges with 2 gifts.'],
+     ['pt','Each gift is a free '+m+'-minute PT session or 2 weeks of free Premium coaching. Mix and match.'],
+     ['clock','Give them within 14 days. Gifts you don’t give run out.'],
+     ['call','A free fitness strategy session is always available. Gift it as often as you like.']]},
+   {k:'HOW TO SEND A GIFT',h:'Three quick steps',items:[
+     ['n1','Tap a gift, then enter their full name and mobile. For 2 weeks of coaching, add their email too.'],
+     ['n2','Tick that they’re happy for S2S Fit to contact them, then tap Send gift.'],
+     ['n3','Copy the message we write for you and send it from your phone. Someone from S2S Fit contacts them within a day.']]},
+   {k:'THE RULES',h:'Keep it fair',items:[
+     ['user','They can’t already be an S2S Fit member.'],
+     ['two','Your 2 gifts go to 2 different people.'],
+     ['cal','Each person can get a PT or coaching gift once every '+bw+' weeks. Their gift is held for 14 days.'],
+     ['star','You earn '+u+' points when they use your gift, and '+j+' if they join S2S Fit.']]}];}
+function pwGuideIcon(k){const n={n1:'1',n2:'2',n3:'3'}[k];if(n)return '<span class="pwg-num">'+n+'</span>';
+  if(k==='power')return '<span class="pwg-ic">'+svgIcon('power')+'</span>';
+  if(PW_IC[k])return '<span class="pwg-ic">'+PW_IC[k]+'</span>';
+  const p={clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',two:'<circle cx="8" cy="9" r="3.2"/><circle cx="16.5" cy="9" r="3.2"/><path d="M2.5 20a5.5 5.5 0 0 1 11 0M11 20a5.5 5.5 0 0 1 11 0"/>',cal:'<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',star:'<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>'}[k]||'';
+  return '<span class="pwg-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+p+'</svg></span>';}
+function pwGuideOpen(i){PW.guide=Math.max(0,i||0);pwGuidePaint();}
+function pwGuideClose(){PW.guide=null;try{localStorage.setItem(PW_GUIDE_KEY,'1');}catch(e){}const g=document.getElementById('pwg');if(g)g.remove();}
+function pwGuidePaint(){const o=document.getElementById('pw-ov');if(!o||PW.guide==null)return;const S=pwGuideSlides(),i=Math.min(PW.guide,S.length-1),s=S[i],last=i===S.length-1;
+  let g=document.getElementById('pwg');if(!g){g=document.createElement('div');g.id='pwg';g.setAttribute('role','dialog');g.setAttribute('aria-modal','true');g.setAttribute('aria-label','How S2S Fit Power works');o.appendChild(g);}
+  g.innerHTML='<div class="pwg-card"><div class="pwg-top"><span class="pwg-k">'+esc(s.k)+'</span><button type="button" class="pwg-x" aria-label="Close guide" onclick="pwGuideClose()">×</button></div>'+
+    '<h2 class="pwg-h">'+esc(s.h)+'</h2><ul class="pwg-list">'+s.items.map(x=>'<li>'+pwGuideIcon(x[0])+'<span>'+esc(x[1])+'</span></li>').join('')+'</ul>'+
+    '<div class="pwg-dots" aria-hidden="true">'+S.map((_,j)=>'<span'+(j===i?' class="on"':'')+'></span>').join('')+'</div>'+
+    '<div class="pwg-btns">'+(i>0?'<button type="button" class="pw-btn out" onclick="pwGuideOpen('+(i-1)+')">Back</button>':'')+
+    '<button type="button" class="pw-btn" onclick="'+(last?'pwGuideClose()':'pwGuideOpen('+(i+1)+')')+'">'+(last?'Start gifting':'Next')+'</button></div></div>';
+  const b=g.querySelector('.pwg-btns .pw-btn:last-child');if(b)try{b.focus({preventScroll:true});}catch(e){}}
+function pwGuideMaybe(){try{if(localStorage.getItem(PW_GUIDE_KEY))return;}catch(e){return;}const st=PW.st;if(!st||!st.on||!st.member)return;pwGuideOpen(0);}
+async function pwOpen(){if(!SESSION)return;pwCssOnce();PW.screen='main';PW.sent=null;PW.guide=null;try{closeMoreSheet();}catch(e){}
   let o=document.getElementById('pw-ov');if(!o){o=document.createElement('div');o.id='pw-ov';o.setAttribute('role','dialog');o.setAttribute('aria-label','S2S Fit Power');document.body.appendChild(o);}
-  document.body.classList.add('fl-noscroll');pwPaint();await pwLoad(true);pwPaint();}
+  document.body.classList.add('fl-noscroll');pwPaint();await pwLoad(true);pwPaint();pwGuideMaybe();}
 function pwClose(){const o=document.getElementById('pw-ov');if(o)o.remove();if(!document.querySelector('.fl-ov'))document.body.classList.remove('fl-noscroll');try{pwHomeCard();}catch(e){}}
-function pwBack(){if(PW.screen==='form'||PW.screen==='sent'){PW.screen='main';pwPaint();return;}pwClose();}
+function pwBack(){if(PW.guide!=null){pwGuideClose();return;}if(PW.screen==='form'||PW.screen==='sent'){PW.screen='main';pwPaint();return;}pwClose();}
 function pwPaint(){const o=document.getElementById('pw-ov');if(!o)return;const st=PW.st;
   const title=PW.screen==='form'?'Send a gift':PW.screen==='sent'?'Gift sent':'S2S Fit Power';
   const back=PW.screen==='main'?(typeof CUR_SECTION!=='undefined'&&CUR_SECTION==='rewards'?'Rewards':'Back'):'Power';
@@ -18057,13 +18103,7 @@ function pwMainHTML(st){const cy=st.cycle||{};let h='';
   if(gs.length){h+='<h2 class="pw-h2">Your gifts</h2><div class="pw-list">';
     gs.slice(0,15).forEach(g=>{const s=pwStatus(g);h+='<div class="pw-row"><div style="min-width:0"><b>'+esc(g.name)+'</b><small>'+pwKindShort(g.kind)+' · gifted '+esc(pwFmtD(g.created))+'</small></div><span class="pw-chip '+s[1]+'">'+esc(s[0])+'</span></div>';});
     h+='</div>';}
-  h+='<details class="pw-how"><summary>How S2S Fit Power works</summary><ul>'+
-    '<li>Every 4 weeks you get 2 gifts. Give them within 14 days or they’re gone.</li>'+
-    '<li>Each gift is a '+(st.ptMins||45)+'-minute PT session or 2 weeks of free Premium coaching. Mix and match, but each gift goes to a different person.</li>'+
-    '<li>They can’t already be an S2S Fit member, and each person can get one of these gifts every '+(st.blockWeeks||16)+' weeks.</li>'+
-    '<li>A free fitness strategy session is always available. Gift it to as many people as you like, any time.</li>'+
-    '<li>Someone from S2S Fit contacts them to book. Their gift is held for '+(st.holdDays||14)+' days.</li>'+
-    '<li>You earn '+(st.usePts||1000).toLocaleString()+' points when they use it, and '+(st.joinPts||10000).toLocaleString()+' if they join S2S Fit.</li></ul></details>';
+  h+='<button type="button" class="pw-how-b" onclick="pwGuideOpen(0)">How S2S Fit Power works</button>';
   return h;}
 function pwStart(k){PW.kind=k==='coach'?'coach':k==='call'?'call':'pt';PW.screen='form';PW.err='';pwPaint();setTimeout(()=>{const e=document.getElementById('pw-name');if(e&&!e.value)try{e.focus();}catch(_){}},60);}
 function pwPick(k){PW.kind=k;document.querySelectorAll('#pw-ov .pw-opt').forEach(el=>el.classList.toggle('on',el.dataset.k===k));document.querySelectorAll('#pw-ov input[name=pw-kind]').forEach(el=>{el.checked=el.value===k;});const r=document.getElementById('pw-emailrow');if(r)r.hidden=k!=='coach';const n=document.getElementById('pw-note');if(n)n.textContent=pwNoteText(k,PW.st);}
