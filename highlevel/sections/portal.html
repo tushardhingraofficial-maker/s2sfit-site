@@ -9981,7 +9981,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05ev';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05ew';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -25637,7 +25637,7 @@ function lc2RulesHTML(ch,open){const c=LC2.cfg(ch);const L=c.levels;const F=LC2.
     '<div class="lc2-note">You get the highest level you kept every day of the run. One day below it and that streak starts again.</div>'+
     '<div class="lc2-lab">Penalties</div>'+
     row('Screenshot after '+lc2Clock((function(s){const m=/^(\d\d?):(\d\d)$/.exec(s||'');return m?(+m[1])*60+(+m[2]):1320;})(c.due)),'−'+F(c.latePer)+' / hour')+row('After midnight · not accepted','day = 0')+
-    row('Missed day or under '+F(c.min)+' (team loses)','−'+F(c.missPen))+row('Edited or someone else’s screenshot','0 and −'+F(c.fakePen))+
+    (+c.missPen>0?row('Missed day or under '+F(c.min)+' (team loses)','−'+F(c.missPen)):row('Missed day or under '+F(c.min),'day = 0, no penalty'))+row('Edited or someone else’s screenshot','0 and −'+F(c.fakePen))+
     (lc2PrizeTxt(ch).length?'<div class="lc2-lab">Prizes</div><ul class="lc2-ul">'+lc2PrizeTxt(ch).map(x=>'<li>'+esc(x)+'.</li>').join('')+'</ul>':'')+
     '<div class="lc2-lab">Extras</div><ul class="lc2-ul">'+
       ((c.doubleDays||[]).length?'<li><b>Double Days:</b> surprise days where counted steps count ×2. Revealed on the morning.</li>':'')+
@@ -25750,8 +25750,8 @@ function lc2DayHTML(ch,res,me){
     lc2RulesHTML(ch,false)+'</div>';}
 function lc2DayNote(c,r,t,sk){const F=LC2.fmt;const lv=LC2.lvName(c,r.lv);
   if(r.st==='capped')return {t:'Capped at '+F(c.max)+'. Great effort, but extra steps past the cap don’t count, so rest up.',bad:false};
-  if(r.st==='sofar')return {t:'So far: '+F(r.w)+' steps. Send a new screenshot once you pass '+F(c.min)+' (by '+esc(c.due||'22:00')+'). If today ends under '+F(c.min)+', '+esc(t.name)+' loses '+F(c.missPen)+'.',bad:false};
-  if(r.st==='under')return {t:'Under '+F(c.min)+', so the day doesn’t count and '+esc(t.name)+' loses '+F(c.missPen)+'.'+(sk.len?'':' Your streak resets.'),bad:true};
+  if(r.st==='sofar')return {t:'So far: '+F(r.w)+' steps. Send a new screenshot once you pass '+F(c.min)+' (by '+esc(c.due||'22:00')+'). If today ends under '+F(c.min)+', '+(+c.missPen>0?esc(t.name)+' loses '+F(c.missPen)+'.':'the day doesn’t count (no penalty).'),bad:false};
+  if(r.st==='under')return {t:'Under '+F(c.min)+', so the day doesn’t count'+(+c.missPen>0?' and '+esc(t.name)+' loses '+F(c.missPen):' (no penalty)')+'.'+(sk.len?'':' Your streak resets.'),bad:true};
   if(r.st==='fake')return {t:'Your coach didn’t accept this screenshot: 0 for the day and −'+F(c.fakePen)+'.',bad:true};
   if(r.st==='late')return {t:'Sent late: '+F(-r.pen)+' for the late hour'+(r.pen>c.latePer?'s':'')+'.'+(lv?' Still a '+lv+' day.':''),bad:true};
   let s=lv?lv+' day ✓':'Counted ✓';if(sk.len>1)s+=' Streak now '+sk.len+' days.';if(r.bonus)s+=' Streak bonus +'+F(r.bonus)+'!';if(r.mult>1)s+=' Counted ×'+r.mult+'.';return {t:s,bad:false};}
@@ -26257,7 +26257,7 @@ async function lc2PlaceUnpicked(){const c=lcCur();if(!c)return;const plans=await
   const list=(LC_CLIENTS||[]).filter(cl=>!inIds[cl.id]&&plans[cl.id]&&!plans[cl.id].archived&&!plans[cl.id].paused);
   if(!list.length){toast('Every active member already has a team');return;}
   const free=(c.groups||[]).reduce((a,g)=>a+Math.max(0,cf.seats-(g.members||[]).length),0);
-  if(!confirm('Put '+Math.min(list.length,free)+' active member'+(list.length===1?'':'s')+' who haven’t picked into the smallest teams?\n\nThey’ll get the missed-day penalty if they don’t send steps, so only do this for people who are in.'))return;
+  if(!confirm('Put '+Math.min(list.length,free)+' active member'+(list.length===1?'':'s')+' who haven’t picked into the smallest teams?\n\nThey’ll be expected to send steps every day, so only do this for people who are in.'))return;
   let ok=0;for(const cl of list){const g=(lcCur().groups||[]).filter(x=>(x.members||[]).length<cf.seats).sort((a,b)=>(a.members||[]).length-(b.members||[]).length)[0];if(!g)break;
     try{const r=await lc2Api('coachJoin',{chId:c.id,cid:cl.id,team:g.id});if(r&&r.ch)lc2Adopt(r.ch);ok++;}catch(e){}}
   toast('Placed '+ok+' member'+(ok===1?'':'s'));lcRenderEditor();}
