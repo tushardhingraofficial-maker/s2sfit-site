@@ -9981,7 +9981,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05ex';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05ey';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -10298,7 +10298,8 @@ const DB={
       if(this.mode==='api')data=await this._api('listClients');
       else if(this.mode==='cloud'){const{data:d,error}=await this.sb.from('dp_clients').select('*').order('name');if(error)throw error;data=d||[];}
       else data=this._get('clients');
-      data=(data||[]).filter(c=>!(c&&/^g/.test(String(c.id||''))));   // cs: challenge guests (family/friends) are not clients
+      if(this.mode==='api'){try{await faPromotedLoad();}catch(e){}}
+      data=(data||[]).filter(c=>!(c&&/^g/.test(String(c.id||''))&&!faPromoted(c.id)));   // cs: challenge guests (family/friends) are not clients — unless switched to coaching (ey)
       this._clientsCache=data;this._clientsCacheAt=Date.now();this._clientsInflight=null;return data;
     })();
     this._clientsInflight=run;
@@ -13871,6 +13872,9 @@ function accDemo(fn,a){let m={};try{m=JSON.parse(localStorage.getItem('s2s_acc_d
     if(r.status==='pending'&&!r.decided_at){r.req_tier=a.p_tier;if(a.p_tier==='free'){r.status='free';r.tier='free';}}save();return {status:r.status,req_tier:r.req_tier,tier:r.tier};}
   if(fn==='dp_access_admin_list')return {rows:Object.keys(m).filter(function(k){return m[k].status==='pending'||m[k].status==='free';}).map(function(k){const r=m[k];return {id:k,name:r.name,email:r.email,status:r.status,req_tier:r.req_tier,tier:r.tier,requested_at:r.requested_at,setup:!!r.setup,video:!!r.video,agrReq:!!r.agrReq,agr:!!r.agr};})};
   if(fn==='dp_access_decide'){const r=m[a.p_cid];if(!r)throw new Error('not found');const redo=r.status==='free'&&a.p_tier!=='free';r.status=a.p_tier==='free'?'free':'approved';r.tier=a.p_tier;r.decided_at=new Date().toISOString();save();return {ok:true,status:r.status,tier:r.tier,redo:redo};}
+  if(fn==='dp_free_accounts')return {rows:(window.__FA_DEMO||[]).slice(),promoted:window.__FA_PROM||[]};
+  if(fn==='dp_promoted_guests')return {ids:window.__FA_PROM||[]};
+  if(fn==='dp_free_activate'){window.__FA_DEMO=(window.__FA_DEMO||[]).filter(function(x){return x.id!==a.p_cid;});window.__FA_PROM=(window.__FA_PROM||[]).concat([a.p_cid]);return {ok:true,tier:a.p_tier};}
   throw new Error('unknown');}
 async function accLoad(){
   if(ADMIN_OK||(typeof PREVIEW!=='undefined'&&PREVIEW)||!SESSION||!SESSION.id){ACC={status:'approved'};return ACC;}
@@ -14523,6 +14527,69 @@ function freeMembersPanelHTML(archived,open){
     '<div class="tbl-scroll ov-scroll"><table class="itbl ov-table"><thead><tr><th style="text-align:left">Client</th><th style="text-align:left">Archived</th><th style="text-align:left">Last 7 days</th><th style="text-align:left">Weight since</th><th style="text-align:left">Signal</th><th style="text-align:left">Actions</th></tr></thead><tbody>'+
     rows.map(tr).join('')+'</tbody></table></div></details>';
 }
+/* ═══════════ FREE ACCOUNTS tab (ey, 14 Dec 2026): everyone on the free version — free sign-ups, challenge friends & family,
+   former clients. Open their account or switch them to Premium / Momentum (they redo the set-up form + welcome video).
+   Server: dp_free_accounts / dp_free_activate / dp_promoted_guests (staff session only). ═══════════ */
+var FA={rows:null,err:'',tab:'all',q:'',busy:''};var FA_PROM={ids:[],at:0};
+const FA_IC='<svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M19 8v6M16 11h6"/></svg>';
+async function faPromotedLoad(){if(DB.mode!=='api'||!DB.token||Date.now()-FA_PROM.at<600000)return;FA_PROM.at=Date.now();
+  try{const j=await accRpc('dp_promoted_guests');FA_PROM.ids=(j&&j.ids)||[];}catch(e){FA_PROM.at=0;}}
+function faPromoted(id){return (FA_PROM.ids||[]).indexOf(id)>=0;}
+function faNavBtn(){try{const nav=document.querySelector('.adash-nav');if(!nav)return;let b=$('fa-navbtn');
+  if(!b){b=document.createElement('button');b.id='fa-navbtn';b.className='adash-navbtn';b.type='button';
+    b.title='Free accounts: free sign-ups, step-challenge friends & family and former clients on the free version. Open their account or switch them to coaching';
+    b.onclick=function(){faOpen();};nav.appendChild(b);}
+  const fc=$('fc-navbtn');if(fc&&fc.parentNode===nav&&b.previousElementSibling!==fc)nav.insertBefore(b,fc.nextSibling);   // keep it right under Form checks
+  b.innerHTML=FA_IC+' Free accounts';}catch(e){}}
+function faOpen(){let m=$('fa-board');
+  if(!m){m=document.createElement('div');m.className='overlay';m.id='fa-board';
+    m.innerHTML='<div class="modal" style="max-width:920px"><div class="modal-head"><div class="brand-logo admin-logo" role="img" aria-label="S2S Fit"></div><h2>Free accounts</h2><span class="sync fa-sub"><span class="small">everyone on the free version</span></span><style>@media(max-width:600px){.fa-sub{display:none!important}}.fa-tbl{width:100%;border-collapse:collapse;font-size:13.5px}.fa-tbl th{text-align:left;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--border)}.fa-tbl td{padding:9px 8px;border-bottom:1px solid var(--border);vertical-align:top}.fa-tag{display:inline-block;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px;border:1px solid var(--border);white-space:nowrap}.fa-tag.g{background:#141414;color:#fff;border-color:#141414}.fa-tag.s{background:#C8102E;color:#fff;border-color:#C8102E}.fa-act{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.fa-act select{width:auto;min-width:0;padding:6px 8px;border:1px solid var(--border);border-radius:8px;font:inherit;font-size:13px;background:var(--card);color:var(--text)}.fa-tbl th{white-space:nowrap}@media(max-width:640px){.fa-tbl thead{display:none}.fa-tbl,.fa-tbl tbody,.fa-tbl tr,.fa-tbl td{display:block;width:auto}.fa-tbl tr{border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:10px}.fa-tbl td{border:0;padding:3px 0}.fa-tbl td[data-l]:before{content:attr(data-l) ": ";color:var(--muted);font-size:12px}.fa-act{margin-top:6px}}.fa-q{width:100%;padding:9px 12px;border:1px solid var(--border);border-radius:10px;font:inherit;margin-bottom:10px;background:var(--card);color:var(--text)}</style><span class="sp"></span><button class="btn-sm" style="flex:none;margin-right:8px" onclick="faLoad()">Refresh</button><button class="icon-x" onclick="faClose()">×</button></div><div class="modal-body" id="fa-host"></div></div>';
+    document.body.appendChild(m);m.addEventListener('click',function(e){if(e.target===m)faClose();});}
+  m.classList.add('open');faRender(true);faLoad();}
+function faClose(){const m=$('fa-board');if(m)m.classList.remove('open');}
+async function faLoad(){FA.err='';
+  try{const j=await accRpc('dp_free_accounts');FA.rows=(j&&j.rows)||[];FA_PROM.ids=(j&&j.promoted)||FA_PROM.ids;FA_PROM.at=Date.now();}
+  catch(e){FA.err=String((e&&e.message)||e);}
+  faRender();}
+function faKind(k){return k==='signup'?'<span class="fa-tag s">Free sign-up</span>':k==='guest'?'<span class="fa-tag g">Challenge friend / family</span>':'<span class="fa-tag">Former client</span>';}
+function faRender(loading){const h=$('fa-host');if(!h)return;const all=FA.rows||[];
+  const cnt=function(k){return all.filter(function(r){return r.kind===k;}).length;};
+  const tabs=[['all','Everyone',all.length],['signup','Free sign-ups',cnt('signup')],['guest','Challenge friends & family',cnt('guest')],['former','Former clients',cnt('former')]];
+  let out='<div class="small" style="margin:0 0 10px;color:var(--muted);line-height:1.5">People using the free version of the app. <b>Open</b> shows their account. <b>Activate</b> switches them to Premium or Momentum: their full app opens, and they do the set-up form and welcome video first. Check they have paid or signed up before activating.</div>';
+  out+='<div class="fcb-tabs">'+tabs.map(function(t){return '<button type="button" class="'+(FA.tab===t[0]?'on':'')+'" onclick="FA.tab=\''+t[0]+'\';faRender()">'+t[1]+' · '+t[2]+'</button>';}).join('')+'</div>';
+  out+='<input class="fa-q" type="search" placeholder="Search name or email" value="'+esc(FA.q)+'" oninput="FA.q=this.value;faRenderRows()" aria-label="Search free accounts">';
+  out+='<div id="fa-rows">'+faRowsHTML(loading)+'</div>';
+  h.innerHTML=out;}
+function faRenderRows(){const el=$('fa-rows');if(el)el.innerHTML=faRowsHTML(false);}
+function faRowsHTML(loading){
+  if(FA.err)return '<div class="empty" style="color:var(--red)">Couldn’t load: '+esc(FA.err)+'</div>';
+  if(!FA.rows)return '<div class="empty">'+(loading?'Loading…':'Nothing loaded yet.')+'</div>';
+  const q=String(FA.q||'').trim().toLowerCase();
+  const rows=FA.rows.filter(function(r){return (FA.tab==='all'||r.kind===FA.tab)&&(!q||String(r.name||'').toLowerCase().indexOf(q)>=0||String(r.email||'').toLowerCase().indexOf(q)>=0);});
+  if(!rows.length)return '<div class="empty">'+(q?'No one matches that search.':FA.tab==='signup'?'No free sign-ups yet. New people who pick the free version when they sign up appear here.':'No one here yet.')+'</div>';
+  const d=function(x){try{return new Date(x).toLocaleDateString('en-AU',{day:'numeric',month:'short',timeZone:'Australia/Adelaide'});}catch(e){return '';}};
+  const last=function(r){const o=r.opens||[];return o.length?d(o[o.length-1]+'T12:00:00Z'):'<span class="funit">Not yet</span>';};
+  return '<div class="tbl-scroll"><table class="fa-tbl"><thead><tr><th>Person</th><th>Type</th><th>Joined</th><th>Last opened</th><th>Food logged (7 days)</th><th></th></tr></thead><tbody>'+
+    rows.map(function(r){const id=esc(r.id);const busy=FA.busy===r.id;
+      const sub=r.kind==='guest'&&r.invitedBy?'invited by '+esc(r.invitedBy):r.kind==='former'?('was '+(r.was==='momentum'?'Momentum':'Premium')+(r.paused?' · paused':'')):'';
+      return '<tr><td><b>'+esc(r.name||'(no name)')+'</b><br><span class="small">'+esc(r.email||'')+'</span>'+(r.delReq?'<br><span class="small" style="color:var(--red)">asked to delete account</span>':'')+'</td>'+
+        '<td>'+faKind(r.kind)+(sub?'<div class="small" style="margin-top:4px">'+sub+'</div>':'')+(r.book?'<div class="small" style="margin-top:4px;color:#C8102E;font-weight:700">tapped Book a call</div>':'')+'</td>'+
+        '<td data-l="Joined">'+d(r.created_at)+'</td><td data-l="Last opened">'+last(r)+'</td><td data-l="Food logged, 7 days">'+(r.food7?r.food7+' day'+(r.food7===1?'':'s'):'<span class="funit">—</span>')+'</td>'+
+        '<td><div class="fa-act"><button class="btn-sm" onclick="faOpenAcct(\''+id+'\')">Open</button><select id="fa-sel-'+id+'" aria-label="Coaching type for '+esc(r.name||'')+'"><option value="premium">Premium</option><option value="momentum">Momentum</option></select><button class="btn-sm solid"'+(busy?' disabled':'')+' onclick="faActivate(\''+id+'\')">'+(busy?'Activating…':'Activate')+'</button></div></td></tr>';}).join('')+'</tbody></table></div>';}
+async function faOpenAcct(id){const r=(FA.rows||[]).find(function(x){return x.id===id;});
+  if(r&&!(ALL_CLIENTS||[]).some(function(c){return c.id===id;}))ALL_CLIENTS=(ALL_CLIENTS||[]).concat([{id:r.id,name:r.name,email:r.email,created_at:r.created_at}]);   // challenge friends/family are not in the client list
+  faClose();try{await editClient(id);}catch(e){toast('Could not open this account',true);}}
+async function faActivate(id){const r=(FA.rows||[]).find(function(x){return x.id===id;})||{};const s=$('fa-sel-'+id);const t=s?s.value:'premium';
+  if(!confirm('Switch '+(r.name||'this person')+' to '+accTierName(t)+'?\n\nTheir full app opens. They do the set-up form and welcome video first. Make sure they have paid or signed up.'))return;
+  FA.busy=id;faRenderRows();
+  try{await accRpc('dp_free_activate',{p_cid:id,p_tier:t});
+    try{DB.addAudit({client_id:id,actor:'admin',action:'Account: switched from free to coaching',detail:accTierName(t)});}catch(e){}
+    if(r.kind==='guest')FA_PROM.ids=(FA_PROM.ids||[]).concat([id]);
+    toast((r.name||'Client')+' is now on '+accTierName(t)+'. They do the set-up form and welcome video next.');
+    try{DB._clientsCacheAt=0;}catch(e){}FA.rows=(FA.rows||[]).filter(function(x){return x.id!==id;});
+    try{if($('admin-list')&&!$('admin-list').classList.contains('hidden'))renderOverview();}catch(e){}}
+  catch(e){toast('Could not activate: '+((e&&e.message)||'error'),true);}
+  FA.busy='';faRender();}
 /* ═══════════ OWNER: Payment reminders log — who saw which invoice pop-up, what they tapped, problems ═══════════ */
 const PB_IC='<svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M6.5 15h4"/></svg>';
 let PB={rows:null,tab:'all',days:30,err:'',meta:null,open:null};
@@ -37372,7 +37439,7 @@ async function notifDismissSusp(cid,kind){
   toast('Dismissed ✓');renderNotifications();
 }
 function notifIcon(t){return t==='claim'?'🙋':t==='redeem'?'🎁':t==='msg'?'💬':t==='comment'?'💬':t==='suspend'?'⏸':t==='retain'?'🎉':t==='strategy'?'📞':t==='onboard'?'⏰':t==='prog'?'📈':t==='roadmap'?'🧭':'🔔';}
-function renderNotifications(){try{ovlNavBtn();}catch(e){}try{fcNavBtn();}catch(e){}try{pbNavBtn();}catch(e){}try{tpbNavBtn();}catch(e){}try{payNavBtn();}catch(e){}try{ownerToolBtns();}catch(e){}
+function renderNotifications(){try{ovlNavBtn();}catch(e){}try{faNavBtn();}catch(e){}try{fcNavBtn();}catch(e){}try{pbNavBtn();}catch(e){}try{tpbNavBtn();}catch(e){}try{payNavBtn();}catch(e){}try{ownerToolBtns();}catch(e){}
   const card=$('notif-card'),host=$('notif-host'),badge=$('notif-count');if(!card||!host)return;
   try{caDeskBtns();}catch(e){}
   const items=notifBuild().filter(n=>!NOTIF_DISMISSED[n.key]);
