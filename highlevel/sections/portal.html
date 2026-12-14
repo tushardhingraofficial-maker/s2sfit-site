@@ -9981,7 +9981,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05ew';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05ex';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -25226,7 +25226,8 @@ var LC2=(function(){
     var e=((ch.entries||{})[cid]||{})[date];var r={date:date,w:0,counted:0,pen:0,bonus:0,final:0,lv:-1,st:'pending',mult:mult(ch,c,date),e:e||null};
     if(date<joinDate(ch,cid)){r.st='na';return r;}
     var w=e&&typeof e==='object'?(+e.t||0):(+e||0),extra=e&&typeof e==='object'?(+e.p||0):0;r.w=w;
-    if(e&&e.fake){r.st='fake';r.pen=(+c.fakePen||0)+extra;}
+    if(e&&e.hold&&!e.fake){r.st='hold';r.pen=extra;}
+    else if(e&&e.fake){r.st='fake';r.pen=(+c.fakePen||0)+extra;}
     else if(e&&w>=+c.min){var lt=Math.max(0,+e.late||0);r.counted=Math.round(Math.min(w,+c.max)*r.mult);r.pen=lt*(+c.latePer||0)+extra;r.lv=level(c,w);
       r.st=w>+c.max?'capped':(lt>0?'late':'ok');}
     else if(e&&w>0){var nw=adl(null);if(date===nw.date&&nw.min<hm(c.due)){r.st='sofar';r.pen=extra;}else{r.st='under';r.pen=(+c.missPen||0)+extra;}}
@@ -25242,7 +25243,7 @@ var LC2=(function(){
     ros.forEach(function(m){var run=c.levels.map(function(){return 0;});
       var p={id:m.id,name:m.name,team:m.team,d:{},total:0,walked:0,counted:0,pen:0,bonus:0,sent:0,miss:0,streak:{lv:-1,len:0},awards:[]};
       days.forEach(function(d){var r=day(ch,c,m.id,d,today);
-        if(r.st!=='pending'&&r.st!=='na'&&r.st!=='sofar'){for(var i=0;i<run.length;i++)run[i]=(r.lv>=i)?run[i]+1:0;
+        if(r.st!=='pending'&&r.st!=='na'&&r.st!=='sofar'&&r.st!=='hold'){for(var i=0;i<run.length;i++)run[i]=(r.lv>=i)?run[i]+1:0;
           MS.forEach(function(k){var best=-1;for(var i=0;i<run.length;i++)if(run[i]===k)best=i;
             if(best>=0){var pts=+c.levels[best]['b'+k]||0;r.bonus+=pts;p.awards.push({date:d,lv:best,len:k,pts:pts});}});}
         else if(r.st==='na'){for(var j=0;j<run.length;j++)run[j]=0;}
@@ -25608,6 +25609,7 @@ function lc2ProofRender(){const ch=lc2Active();const cid=LC2_PROOF;if(!ch||!cid)
   const cells=all.filter(d=>d<=upto).reverse().map(d=>{const r=(p.d&&p.d[d])||{};const e=r.e||null;const di=all.indexOf(d)+1;let tag,cls;
     if(!e){tag=d<n.date?'Not sent':'Not sent yet';cls='x';}
     else if(e.by==='coach'){tag='Coach entry';cls='k';}
+    else if(e.hold){tag='Waiting for coach';cls='k';}
     else if(e.chk){tag='Coach checking';cls='k';}
     else if(r.lv>=0){tag=LC2.lvName(c,r.lv);cls='lv';}
     else if((r.w||0)>=c.min){tag='Counted';cls='ok';}else{tag='Under '+F(c.min);cls='x';}
@@ -25728,7 +25730,7 @@ function lc2DayHTML(ch,res,me){
   else{const pen=r.pen;const note=lc2DayNote(c,r,t,sk);
     today='<div class="lc2-four"><div><b>'+F(r.w)+'</b><span>walked</span></div><div><b>'+F(r.counted)+'</b><span>counted</span></div><div><b class="'+(pen?'neg':'')+'">'+(pen?F(-pen):'0')+'</b><span>penalty</span></div><div class="k"><b>'+F(r.final+r.bonus)+'</b><span>for team</span></div></div>'+
       '<div class="lc2-dnote '+(note.bad?'bad':'ok')+'">'+note.t+'</div>'+
-      ((r.e&&r.e.chk)?'<div class="lc2-note">Your coach will check this number.</div>':'')+
+      ((r.e&&r.e.chk&&!r.e.hold)?'<div class="lc2-note">Your coach will check this number.</div>':'')+
       '<input type="file" id="lc2-shot" accept="image/*" style="display:none" onchange="lc2ShotRead(this)"><button type="button" class="lc2-link" onclick="lc2ShotPick()">Send a newer screenshot</button>';}
   const mult=LC2.mult(ch,c,n.date);
   const nextK=[3,7,14].find(k=>k>sk.len);let skMsg,bars='';
@@ -25751,6 +25753,7 @@ function lc2DayHTML(ch,res,me){
 function lc2DayNote(c,r,t,sk){const F=LC2.fmt;const lv=LC2.lvName(c,r.lv);
   if(r.st==='capped')return {t:'Capped at '+F(c.max)+'. Great effort, but extra steps past the cap don’t count, so rest up.',bad:false};
   if(r.st==='sofar')return {t:'So far: '+F(r.w)+' steps. Send a new screenshot once you pass '+F(c.min)+' (by '+esc(c.due||'22:00')+'). If today ends under '+F(c.min)+', '+(+c.missPen>0?esc(t.name)+' loses '+F(c.missPen)+'.':'the day doesn’t count (no penalty).'),bad:false};
+  if(r.st==='hold')return {t:'Waiting for your coach to approve this screenshot'+(r.e&&r.e.why?' ('+esc(r.e.why)+')':'')+'. It counts once they approve it.',bad:true};
   if(r.st==='under')return {t:'Under '+F(c.min)+', so the day doesn’t count'+(+c.missPen>0?' and '+esc(t.name)+' loses '+F(c.missPen):' (no penalty)')+'.'+(sk.len?'':' Your streak resets.'),bad:true};
   if(r.st==='fake')return {t:'Your coach didn’t accept this screenshot: 0 for the day and −'+F(c.fakePen)+'.',bad:true};
   if(r.st==='late')return {t:'Sent late: '+F(-r.pen)+' for the late hour'+(r.pen>c.latePer?'s':'')+'.'+(lv?' Still a '+lv+' day.':''),bad:true};
@@ -25827,7 +25830,7 @@ async function lc2ShotSend(){const ch=lc2Active();if(!ch||!LC2_SHOT||LC2_BUSY)re
   if(!(v>0)){toast('Enter your step number',true);return;}if(v>100000){toast('Check the number',true);return;}
   LC2_BUSY=true;renderLiveChallenge(true);
   try{const pl={chId:ch.id,steps:v};if(LC2_SHOT.url){pl.photo=LC2_SHOT.url;pl.read=LC2_SHOT.read;pl.conf=LC2_SHOT.conf;}
-    const r=await lc2Api('submit',pl);if(r&&r.ch)lc2Adopt(r.ch);LC2_SHOT=null;toast('Sent! '+LC2.fmt(v)+' steps for today');
+    const r=await lc2Api('submit',pl);if(r&&r.ch)lc2Adopt(r.ch);LC2_SHOT=null;if(r&&r.notice)toast(r.notice);else toast('Sent! '+LC2.fmt(v)+' steps for today');
     try{DB.addAudit&&DB.addAudit({client_id:SESSION.id,actor:'client',action:'Step challenge',detail:'Sent '+v+' steps'});}catch(e){}}
   catch(e){toast(e.message||'Could not send',true);}
   LC2_BUSY=false;renderLiveChallenge(true);try{lc2HomeCard();}catch(e){}setTimeout(function(){lc2ChatLoad(true);},1200);}
@@ -26055,13 +26058,13 @@ function lc2EdHTML(c){
   const res=LC2.compute(c,n.date>=c.startDate?n.date:c.startDate);const d=LC2_ED_DATE;
   let sent=0,check=0,notyet=0;
   const rows=ros.map(m=>{const e=((c.entries||{})[m.id]||{})[d];const p=res.players[m.id];const r=p&&p.d[d];
-    let st,cls;if(!e){st=(d<n.date)?'Missed':'Not yet';cls=d<n.date?'m':'w';notyet++;}else if(e.fake){st='Fake';cls='m';sent++;}else if(e.chk){st='Check';cls='w';check++;sent++;}else{st=r?({late:'Late',capped:'Capped',under:'Under',ok:'OK'}[r.st]||'OK'):'OK';cls=st==='OK'||st==='Capped'?'g':'w';sent++;}
+    let st,cls;if(!e){st=(d<n.date)?'Missed':'Not yet';cls=d<n.date?'m':'w';notyet++;}else if(e.fake){st='Fake';cls='m';sent++;}else if(e.hold){st='Approve?';cls='w';check++;sent++;}else if(e.chk){st='Check';cls='w';check++;sent++;}else{st=r?({late:'Late',capped:'Capped',under:'Under',ok:'OK'}[r.st]||'OK'):'OK';cls=st==='OK'||st==='Capped'?'g':'w';sent++;}
     const at=e&&e.at?new Date(e.at).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit',timeZone:'Australia/Adelaide'}):'';
     return {cls:cls,h:'<tr class="'+(e&&e.chk?'chk':'')+'"><td>'+esc(m.name)+'<div class="lc2e-note">'+esc(((c.groups||[]).find(g=>g.id===m.team)||{}).name||'')+'</div></td>'+
       '<td>'+(e&&e.ph?'<a href="'+esc(e.ph)+'" target="_blank" rel="noopener"><img class="lc2e-ph" src="'+esc(e.ph)+'" alt="Screenshot" loading="lazy"></a>':'')+(e&&e.rd!=null?'<div class="lc2e-note">read '+F(e.rd)+'</div>':'')+'</td>'+
       '<td><input class="lc2e-in" style="width:84px" aria-label="Steps for '+esc(m.name)+'" value="'+(e?F(e.t):'')+'" placeholder="steps" onchange="lc2CoachSet(\''+m.id+'\',\''+d+'\',this.value)">'+(e&&e.src?'<div class="lc2e-note">'+esc(e.src==='shot'?'screenshot':e.src)+(at?' · '+at:'')+(e.late?' · '+e.late+'h late':'')+'</div>':'')+'</td>'+
-      '<td><span class="lc2e-st '+cls+'">'+st+'</span></td>'+
-      '<td class="lc2e-btns">'+(e?((e.chk?'<button class="btn-sm" onclick="lc2CoachOk(\''+m.id+'\',\''+d+'\')">Accept</button>':'')+'<button class="btn-sm" onclick="lc2CoachFake(\''+m.id+'\',\''+d+'\')">'+(e.fake?'Undo fake':'Mark fake')+'</button><button class="btn-sm" onclick="lc2CoachClear(\''+m.id+'\',\''+d+'\')">Clear</button>'):'')+'</td></tr>'};});
+      '<td><span class="lc2e-st '+cls+'">'+st+'</span>'+(e&&(e.chk||e.hold)&&lc2WhyTxt(e)?'<div class="lc2e-note">'+esc(lc2WhyTxt(e))+'</div>':'')+'</td>'+
+      '<td class="lc2e-btns">'+(e?((e.chk||e.hold?'<button class="btn-sm" onclick="lc2CoachOk(\''+m.id+'\',\''+d+'\')">'+(e.hold?'Approve':'Accept')+'</button>':'')+'<button class="btn-sm" onclick="lc2CoachFake(\''+m.id+'\',\''+d+'\')">'+(e.fake?'Undo fake':'Mark fake')+'</button><button class="btn-sm" onclick="lc2CoachClear(\''+m.id+'\',\''+d+'\')">Clear</button>'):'')+'</td></tr>'};});
   rows.sort((x,y)=>({w:0,m:1,g:2}[x.cls]-{w:0,m:1,g:2}[y.cls]));
   const today='<div class="lc2e-card"><div class="lc2e-row" style="justify-content:space-between"><div class="lc2e-t">Steps · Day '+(days.indexOf(d)+1)+'</div>'+
     '<select class="lc2e-in" onchange="LC2_ED_DATE=this.value;lcRenderEditor()">'+days.map((x,i)=>'<option value="'+x+'"'+(x===d?' selected':'')+'>D'+(i+1)+' · '+esc(lc2DayLbl(x))+'</option>').join('')+'</select>'+
@@ -26249,9 +26252,12 @@ function lc2CoachLeave(cid){if(!confirm('Remove this player from the challenge? 
 function lc2CoachAdd(){const cid=($('lc2e-add')||{}).value,team=($('lc2e-addt')||{}).value;if(!cid||!team){toast('Pick a member and a team',true);return;}lc2CoachCall('coachJoin',{cid:cid,team:team},'Added');}
 function lc2Ent(cid,d){const c=lcCur();return Object.assign({},(((c&&c.entries)||{})[cid]||{})[d]||{});}
 function lc2CoachSet(cid,d,v){const n=lc2Num(v);if(!v||!n){if(confirm('Clear this day’s steps?'))lc2CoachClear(cid,d,true);return;}const e=lc2Ent(cid,d);
-  if(e.rd==null&&!e.ph)e.src='coach';e.t=n;delete e.chk;e.by='coach';if(!e.at){e.at=new Date().toISOString();e.late=0;}lc2CoachCall('coachEntry',{cid:cid,date:d,entry:e},'Saved '+LC2.fmt(n));}
-function lc2CoachOk(cid,d){const e=lc2Ent(cid,d);delete e.chk;lc2CoachCall('coachEntry',{cid:cid,date:d,entry:e},'Accepted');}
-function lc2CoachFake(cid,d){const e=lc2Ent(cid,d);if(!e.fake&&!confirm('Mark this screenshot as fake or edited? The day scores 0 and the team loses '+LC2.fmt(LC2.cfg(lcCur()).fakePen)+'.'))return;e.fake=!e.fake;delete e.chk;lc2CoachCall('coachEntry',{cid:cid,date:d,entry:e},e.fake?'Marked fake':'Fake mark removed');}
+  if(e.rd==null&&!e.ph)e.src='coach';e.t=n;delete e.chk;delete e.hold;e.by='coach';if(!e.at){e.at=new Date().toISOString();e.late=0;}lc2CoachCall('coachEntry',{cid:cid,date:d,entry:e},'Saved '+LC2.fmt(n));}
+function lc2CoachOk(cid,d){const e=lc2Ent(cid,d);const was=!!e.hold;delete e.chk;delete e.hold;lc2CoachCall('coachEntry',{cid:cid,date:d,entry:e},was?'Approved':'Accepted');}
+/* why a screenshot is waiting / flagged (coach view) */
+function lc2WhyTxt(e){if(!e)return '';if(e.why)return e.why;const M={nodate:'No date on the screen',edited:'May be edited','date?':'Date unclear','notsteps?':'May not be a step screen','period?':'May be a weekly or average screen',unchecked:'Auto-check unavailable',lowconf:'Hard to read',noai:'AI off: check the picture'};
+  const f=((e.v&&e.v.flags)||[]).map(x=>M[x]).filter(Boolean);if(e.rd!=null&&e.t!=null&&Math.abs(e.rd-e.t)>Math.max(50,e.t*0.02))f.unshift('Typed '+LC2.fmt(e.t)+', screen shows '+LC2.fmt(e.rd));if(e.src==='typed')f.unshift('Typed, no screenshot');return f.join(' · ');}
+function lc2CoachFake(cid,d){const e=lc2Ent(cid,d);if(!e.fake&&!confirm('Mark this screenshot as fake or edited? The day scores 0 and the team loses '+LC2.fmt(LC2.cfg(lcCur()).fakePen)+'.'))return;e.fake=!e.fake;delete e.chk;delete e.hold;lc2CoachCall('coachEntry',{cid:cid,date:d,entry:e},e.fake?'Marked fake':'Fake mark removed');}
 function lc2CoachClear(cid,d,ok){if(!ok&&!confirm('Clear this day’s steps for this player?'))return;lc2CoachCall('coachEntry',{cid:cid,date:d,entry:null},'Cleared');}
 async function lc2PlaceUnpicked(){const c=lcCur();if(!c)return;const plans=await lc2Plans();const cf=LC2.cfg(c);const inIds={};LC2.roster(c).forEach(m=>inIds[m.id]=1);
   const list=(LC_CLIENTS||[]).filter(cl=>!inIds[cl.id]&&plans[cl.id]&&!plans[cl.id].archived&&!plans[cl.id].paused);
