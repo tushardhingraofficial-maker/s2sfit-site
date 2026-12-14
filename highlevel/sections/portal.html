@@ -5271,6 +5271,7 @@ tr.tr-gr td:first-child{border-left:3px solid var(--red)}
 .exvid-inline{margin:8px 0 12px}
 .exvid-card{border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--card2);max-width:640px}
 .exvid-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;font-family:var(--disp);font-weight:800;font-size:13px}
+.exvid-file{border-radius:10px;overflow:hidden;background:#000;margin:0 10px 8px}
 .exvid-frame{position:relative;width:100%;aspect-ratio:16/9;background:#000}
 .exvid-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:none}
 .exvid-instr{padding:10px 12px;border-top:1px solid var(--border)}
@@ -9984,7 +9985,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05fe';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05ff';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -10792,6 +10793,7 @@ const DB={
     if(this.mode==='cloud'){const{data}=await this.sb.from('dp_config').select('value').eq('key','exercise_library').maybeSingle();return (data&&data.value)||[];}
     const a=this._get('exlib');return a.length?a[0]:[];},
   async saveExercises(exercises){
+    if(this.mode!=='demo'){try{const fresh=await this.getExercises();if(Array.isArray(fresh)&&fresh.length)exMergeVideoFields(exercises,fresh);}catch(e){}}
     if(this.mode==='api')return this._api('saveExercises',{exercises});
     if(this.mode==='cloud'){const{error}=await this.sb.from('dp_config').upsert({key:'exercise_library',value:exercises},{onConflict:'key'});if(error)throw error;return;}
     this._set('exlib',[exercises]);},
@@ -22304,6 +22306,18 @@ function repColShort(t){return {reps:'Reps',time:'Time',distance:'Dist',calories
 function ytId(url){if(!url)return '';const m=String(url).match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/|v\/))([\w-]{11})/);return m?m[1]:'';}
 function ytEmbed(url){const id=ytId(url);return id?'https://www.youtube.com/embed/'+id:'';}
 function ytThumb(url){const id=ytId(url);return id?'https://img.youtube.com/vi/'+id+'/mqdefault.jpg':'';}
+/* ff (15 Dec 2026): our own uploaded tutorial (videoFile) wins over YouTube everywhere; videoThumb = its poster image. */
+function exFileOf(e){return String((e&&e.videoFile)||'').trim();}
+function exThumbOf(e){if(!e)return '';const f=exFileOf(e),t=String(e.videoThumb||'').trim();if(f&&t)return t;if(f&&!e.video&&Array.isArray(e.images)&&e.images[0])return e.images[0];return e.video?(ytThumb(e.video)||''):'';}
+function exFileVideoHTML(e,style){const f=exFileOf(e);if(!f)return '';const t=String(e.videoThumb||'').trim();
+  return '<video src="'+esc(f)+'" controls playsinline preload="metadata"'+(t?' poster="'+esc(t)+'"':'')+' style="'+(style||'width:100%;display:block;background:#000')+'"></video>';}
+/* Keep uploaded videos safe when a coach saves an older copy of the library: if the copy being saved has no videoFile for an
+   exercise but the stored library does, keep the stored videoFile/videoThumb. A new upload (different videoFile) still wins. */
+function exMergeVideoFields(out,fresh){if(!Array.isArray(out)||!Array.isArray(fresh))return out;const byId={};fresh.forEach(function(f){if(f&&f.id)byId[f.id]=f;});
+  out.forEach(function(e){const f=e&&e.id&&byId[e.id];if(!f)return;const ff=exFileOf(f),ef=exFileOf(e);
+    if(!ef&&ff){e.videoFile=f.videoFile;if(f.videoThumb)e.videoThumb=f.videoThumb;else delete e.videoThumb;}
+    else if(ef&&ef===ff&&!e.videoThumb&&f.videoThumb)e.videoThumb=f.videoThumb;});
+  return out;}
 /* Exercise demos should be SHORT tutorials (under ~1 min). Search links bias to Shorts + the
    "under 4 minutes" filter (YouTube has no native <1-min filter; Shorts are ≤60s). */
 function exSearchUrl(name){return 'https://www.youtube.com/results?search_query='+encodeURIComponent(((name||'')+' proper form technique #shorts'))+'&sp=EgIYAQ%3D%3D';}
@@ -22453,15 +22467,18 @@ async function exUploadVideo(){
     if($('ex-videofile'))$('ex-videofile').value=d.publicUrl;if(st)st.textContent='✓ Uploaded — save the exercise to keep it';renderExVideoPreview();
   }catch(e){if(st)st.textContent='';toast(e.message||'Upload failed',true);}
 }
-function renderExVideoPreview(){const host=$('ex-video-preview');if(!host)return;const emb=ytEmbed($('ex-video').value);host.innerHTML=emb?'<iframe width="100%" height="180" style="border-radius:10px;border:none;margin:6px 0" src="'+emb+'" allowfullscreen></iframe>':'';}
+function renderExVideoPreview(){const host=$('ex-video-preview');if(!host)return;const vf=(($('ex-videofile')&&$('ex-videofile').value)||'').trim();
+  if(vf){const cur=exById(($('ex-id')&&$('ex-id').value)||'')||{};host.innerHTML=exFileVideoHTML({videoFile:vf,videoThumb:(exFileOf(cur)===vf?cur.videoThumb:'')},'width:100%;max-height:260px;border-radius:10px;margin:6px 0;display:block;background:#000');return;}
+  const emb=ytEmbed($('ex-video').value);host.innerHTML=emb?'<iframe width="100%" height="180" style="border-radius:10px;border:none;margin:6px 0" src="'+emb+'" allowfullscreen></iframe>':'';}
 async function saveExForm(){
   const name=($('ex-name').value||'').trim();if(!name){toast('Name the exercise',true);return;}
   const id=$('ex-id').value||uid();
   const images=(($('ex-images')&&$('ex-images').value)||'').split(/[\n,]+/).map(s=>s.trim()).filter(Boolean);
   let vid=($('ex-video').value||'').trim();
   if(vid&&!ytId(vid)){toast('That video isn’t a real YouTube video link (looks like a search/other URL) — not saved. Paste a youtube.com/watch or youtu.be link.',true);vid='';try{if($('ex-video')){$('ex-video').value='';renderExVideoPreview();}}catch(e){}}
-  const _prevBT=((EX_LIB.find(x=>x.id===id)||{}).breathType)||'';
+  const _prevEx=EX_LIB.find(x=>x.id===id)||{};const _prevBT=_prevEx.breathType||'';
   const ex={id,name,bodyPart:$('ex-body').value,category:$('ex-cat').value,equipment:$('ex-equip').value,video:vid,videoFile:(($('ex-videofile')&&$('ex-videofile').value)||'').trim(),images:images,howto:($('ex-howto').value||'').trim(),mistakes:($('ex-mistakes').value||'').trim(),cues:($('ex-cues').value||'').trim(),breathing:(($('ex-breathing')&&$('ex-breathing').value)||'').trim(),breathType:(EXGEN_BT||_prevBT||'')};
+  if(_prevEx.videoThumb&&ex.videoFile&&ex.videoFile===exFileOf(_prevEx))ex.videoThumb=_prevEx.videoThumb;
   EXGEN_BT='';
   const i=EX_LIB.findIndex(x=>x.id===id);if(i>=0)EX_LIB[i]=ex;else EX_LIB.push(ex);
   try{await DB.saveExercises(EX_LIB);refreshExNameList();
@@ -22483,9 +22500,9 @@ function renderExList(){
   const cnt=$('ex-count');if(cnt)cnt.textContent=list.length+' / '+EX_LIB.length+' exercises';
   if(!EX_LIB.length){host.innerHTML='<div class="empty">No exercises yet — add one above, or click “Add starter pack”.</div>';return;}
   if(!list.length){host.innerHTML='<div class="empty">No exercises match.</div>';return;}
-  host.innerHTML=list.map(e=>{const thumb=ytThumb(e.video);
+  host.innerHTML=list.map(e=>{const thumb=exThumbOf(e);
     const actions=EX_PICK_TARGET?'<button class="btn-sm solid" onclick="exPick(\''+e.id+'\')">Add</button>':'<button class="btn-sm" onclick="editEx(\''+e.id+'\')">Edit</button> <button class="icon-x" style="font-size:17px" onclick="deleteEx(\''+e.id+'\')">×</button>';
-    return '<div class="ex-row"><div class="ex-thumb">'+(thumb?'<img src="'+thumb+'" alt="">':'<span>'+eicon('dumbbell')+'</span>')+(e.video?'<span class="ex-play">'+eicon('play')+'</span>':'')+'</div>'+
+    return '<div class="ex-row"><div class="ex-thumb">'+(thumb?'<img src="'+thumb+'" alt="">':'<span>'+eicon('dumbbell')+'</span>')+((e.video||exFileOf(e))?'<span class="ex-play">'+eicon('play')+'</span>':'')+'</div>'+
       '<div style="flex:1;min-width:0"><div style="font-weight:800">'+esc(e.name)+'</div><div class="small">'+[e.bodyPart,e.equipment,e.category].filter(Boolean).map(esc).join(' · ')+'</div>'+((e.howto||e.instructions)?'<div class="small" style="color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:340px">'+esc(e.howto||e.instructions)+'</div>':'')+'</div>'+
       '<div style="white-space:nowrap;flex:none">'+actions+'</div></div>';
   }).join('');
@@ -22571,7 +22588,6 @@ function exPick(id){const e=exById(id);if(!e||!EX_PICK_TARGET)return;
 async function seedExStarter(){
   if(!confirm('Load / refresh the full starter library? This adds any missing exercises and updates the how-to, mistakes, cues & videos on the ones that match by name. Your own custom exercises are untouched.'))return;
   const V=id=>'https://youtu.be/'+id;                                   // verified inline-playable demos
-  const Q=q=>exSearchUrl(q);  // always-relevant search link (short/Shorts tutorials)
   const E=(name,bodyPart,equipment,category,video,howto,mistakes,cues)=>({name,bodyPart,equipment,category,video,howto,mistakes,cues});
   const pack=[
     // ── Chest ──
@@ -22583,19 +22599,19 @@ async function seedExStarter(){
       'Set the bench to 30–45°, start with the dumbbells at upper-chest level, press up and together, then lower slowly to a deep stretch.',
       'Bench too upright (turns it into a shoulder press), pressing toward the belly, and clanking the bells together at the top.',
       'Keep the wrists stacked over the elbows, control the negative, and stop just short of lockout to keep the chest under tension.'),
-    E('Flat Dumbbell Bench Press','Chest','Dumbbell','Hypertrophy',Q('flat dumbbell bench press'),
+    E('Flat Dumbbell Bench Press','Chest','Dumbbell','Hypertrophy','https://www.youtube.com/shorts/mTaiQemkEpU',
       'Lie flat with dumbbells beside the chest, press up and slightly together, then lower under control to a full stretch.',
       'Losing shoulder-blade retraction, over-arching the back, and cutting the range short.',
       'Squeeze the bells inward as you press, keep the forearms vertical, and own the stretch at the bottom.'),
-    E('Push-up','Chest','Bodyweight','Strength',Q('push up'),
+    E('Push-up','Chest','Bodyweight','Strength','https://www.youtube.com/shorts/pKZ-lkKKMws',
       'Hands slightly wider than the shoulders, body in one straight line, lower the chest to just above the floor and press back up.',
       'Sagging or piking the hips, flaring the elbows straight out, and cutting the range short.',
       'Brace the abs and squeeze the glutes, keep the elbows ~45°, lock out fully, and "screw" the hands into the floor.'),
-    E('Chest Dip','Chest','Bodyweight','Hypertrophy',Q('chest dip'),
+    E('Chest Dip','Chest','Bodyweight','Hypertrophy','https://youtu.be/cz6IAayKzNA',
       'Support yourself on parallel bars, lean the torso forward, lower until you feel a chest stretch, then press back up.',
       'Staying too upright (all triceps), dropping too deep and stressing the shoulders, and kipping.',
       'Lean the torso forward, tuck the chin, control the descent, and stop when the upper arms reach parallel.'),
-    E('Cable Chest Fly','Chest','Cable','Hypertrophy',Q('cable chest fly'),
+    E('Cable Chest Fly','Chest','Cable','Hypertrophy','https://www.youtube.com/shorts/I-Ue34qLxc4',
       'Set the pulleys about shoulder height, take a slight forward lean with softly bent arms, and bring the hands together in an arc in front of the chest.',
       'Turning it into a press by bending the elbows, using too much weight, and shrugging.',
       'Keep a fixed soft-elbow angle, think "hug a tree," squeeze at the midline, and control the stretch back.'),
@@ -22604,7 +22620,7 @@ async function seedExStarter(){
       'Bar over mid-foot, hinge down and grip just outside the knees with a flat back and chest up. Push the floor away and stand tall, locking the hips and knees together.',
       'Rounding the lower back, letting the bar drift away from the body, jerking it off the floor, and hyperextending at the top.',
       'Take the slack out of the bar first, brace hard, drag the bar up the legs, and squeeze the glutes to finish tall.'),
-    E('Barbell Bent-over Row','Back','Barbell','Hypertrophy',Q('barbell bent over row'),
+    E('Barbell Bent-over Row','Back','Barbell','Hypertrophy','https://www.youtube.com/shorts/phVtqawIgbk',
       'Hinge to about 45° with a flat back, let the bar hang, row it to the lower ribs/belly, then lower under control.',
       'Standing too upright, using body English to heave the weight, and rounding the back.',
       'Brace the core, lead with the elbows, pull to the hips, squeeze the lats, and keep a neutral neck.'),
@@ -22612,11 +22628,11 @@ async function seedExStarter(){
       'Hang from a bar slightly wider than the shoulders, pull the chest toward the bar, then lower to a full hang.',
       'Kipping or swinging, doing half reps, and shrugging up toward the ears.',
       'Start each rep by depressing the shoulder blades, drive the elbows down and back, and control the descent.'),
-    E('Lat Pulldown','Back','Cable','Hypertrophy',Q('lat pulldown'),
+    E('Lat Pulldown','Back','Cable','Hypertrophy','https://www.youtube.com/watch?v=bNmvKpJSWKM',
       'Grip wider than the shoulders with a slight lean back, pull the bar to the upper chest, then control it back up.',
       'Leaning too far back, yanking with the arms, and pulling behind the neck.',
       'Depress the shoulders first, drive the elbows to the ribs, squeeze the lats, and allow a full stretch at the top.'),
-    E('Seated Cable Row','Back','Cable','Hypertrophy',Q('seated cable row'),
+    E('Seated Cable Row','Back','Cable','Hypertrophy','https://youtu.be/qD1WZ5pSuvk',
       'Sit tall with a slight knee bend, pull the handle to the belly while keeping the torso still, then return under control.',
       'Rowing with the lower back by rocking, rounding forward on the stretch, and shrugging.',
       'Chest up, elbows close to the body, squeeze the mid-back, and reach forward without slumping.'),
@@ -22624,11 +22640,11 @@ async function seedExStarter(){
       'With one hand and knee on a bench and a flat back, row the dumbbell to the hip, then lower to a full stretch.',
       'Twisting the torso to heave the weight, shrugging, and rounding the back.',
       'Keep a flat back, pull to the hip (not the shoulder), lead with the elbow, and squeeze the lat.'),
-    E('Chest-Supported Row','Back','Dumbbell','Hypertrophy',Q('chest supported dumbbell row incline'),
+    E('Chest-Supported Row','Back','Dumbbell','Hypertrophy','https://www.youtube.com/shorts/Mw8tSs8FyOo',
       'Lie chest-down on an incline bench, row the dumbbells to your sides, squeeze, then lower slowly.',
       'Peeling the chest off the pad, using momentum, and cutting the range short.',
       'Keep the chest glued to the pad, drive the elbows back, and pause to squeeze at the top.'),
-    E('Face Pull','Back','Cable','Hypertrophy',Q('face pull rear delt'),
+    E('Face Pull','Back','Cable','Hypertrophy','https://www.youtube.com/watch?v=IeOqdw9WI90',
       'Set a rope at face height, pull it toward the forehead while flaring the elbows high and rotating the hands back.',
       'Using too much weight, pulling too low, and shrugging with the traps.',
       'Keep the elbows high, finish like a "double-biceps" pose, squeeze the rear delts, and return slowly.'),
@@ -22637,15 +22653,15 @@ async function seedExStarter(){
       'Start with the bar on the front delts, grip just outside the shoulders, brace, and press overhead in a straight line, shrugging slightly at the top.',
       'Over-arching the lower back, pressing the bar around the face, and leaning back excessively.',
       'Squeeze the glutes and abs, tuck the chin as the bar passes, and finish with the bar stacked over the mid-foot.'),
-    E('Dumbbell Shoulder Press','Shoulders','Dumbbell','Hypertrophy',Q('dumbbell shoulder press'),
+    E('Dumbbell Shoulder Press','Shoulders','Dumbbell','Hypertrophy','https://www.youtube.com/watch?v=k6tzKisR3NY',
       'Seated or standing, start with the dumbbells at ear height and press up and slightly together, then lower under control.',
       'Over-arching the back, clanking the bells at the top, and doing half reps.',
       'Keep the ribs down and braced, press in a slight arc, and stop just short of lockout for constant tension.'),
-    E('Dumbbell Lateral Raise','Shoulders','Dumbbell','Hypertrophy',Q('dumbbell lateral raise'),
+    E('Dumbbell Lateral Raise','Shoulders','Dumbbell','Hypertrophy','https://www.youtube.com/watch?v=Kl3LEzQ5Zqs',
       'With a slight forward lean and soft elbows, raise the dumbbells out to shoulder height, then lower slowly.',
       'Swinging with momentum, shrugging with the traps, and going well above shoulder height.',
       'Lead with the elbows, "pour the water" slightly at the top, control the negative, and keep the traps relaxed.'),
-    E('Rear Delt Fly','Shoulders','Dumbbell','Hypertrophy',Q('bent over rear delt fly'),
+    E('Rear Delt Fly','Shoulders','Dumbbell','Hypertrophy','https://www.youtube.com/shorts/ixnpnA6Tmss',
       'Hinge forward with soft elbows and raise the dumbbells out to the sides, squeezing the rear delts, then lower slowly.',
       'Using the traps and momentum, standing too upright, and bending the elbows into a row.',
       'Keep the chest down, lead with the pinkies, squeeze the rear delts, and control the return.'),
@@ -22654,27 +22670,27 @@ async function seedExStarter(){
       'With the bar on your upper back, brace, sit back and down until the hips pass parallel, then drive up through the mid-foot.',
       'Knees caving in, heels lifting, rounding the lower back ("butt wink"), and folding too far forward.',
       'Take a big breath and brace, spread the floor with your feet, track the knees over the toes, and drive up out of the hole.'),
-    E('Front Squat','Quads','Barbell','Strength',Q('front squat'),
+    E('Front Squat','Quads','Barbell','Strength','https://www.youtube.com/shorts/_qv0m3tPd3s',
       'Rack the bar on the front delts with high elbows, brace, squat down with an upright torso, then drive up.',
       'Elbows dropping (the bar rolls forward), heels rising, and collapsing forward.',
       'Keep the elbows up and the chest tall, brace hard, and stay balanced over the mid-foot.'),
-    E('Leg Press','Quads','Machine','Hypertrophy',Q('leg press'),
+    E('Leg Press','Quads','Machine','Hypertrophy','https://www.youtube.com/watch?v=nDh_BlnLCGc',
       'Place the feet shoulder-width on the platform, lower until the knees reach about 90°, then press through the whole foot without locking out hard.',
       'Letting the lower back round off the pad, bouncing at the bottom, and slamming the knees into lockout.',
       'Keep the hips planted, control the descent, drive through the mid-foot, and leave a soft knee at the top.'),
-    E('Goblet Squat','Quads','Dumbbell','Hypertrophy',Q('goblet squat'),
+    E('Goblet Squat','Quads','Dumbbell','Hypertrophy','https://www.youtube.com/watch?v=lRYBbchqxtI',
       'Hold a dumbbell at the chest, squat down between the knees keeping the torso tall, then stand back up.',
       'Rounding forward, heels lifting, and stopping short of depth.',
       'Keep the elbows inside the knees at the bottom, chest up, push the knees out, and hit full depth.'),
-    E('Walking Lunge','Legs (full)','Dumbbell','Hypertrophy',Q('walking lunge'),
+    E('Walking Lunge','Legs (full)','Dumbbell','Hypertrophy','https://youtu.be/eFWCn5iEbTU',
       'Step forward and lower the back knee toward the floor, then drive through the front heel to stand and step through.',
       'Front knee caving in, steps too short, and leaning the torso forward.',
       'Take long controlled steps, keep the torso tall, drive through the front heel, and track the knee over the toes.'),
-    E('Bulgarian Split Squat','Quads','Dumbbell','Hypertrophy',Q('bulgarian split squat'),
+    E('Bulgarian Split Squat','Quads','Dumbbell','Hypertrophy','https://www.youtube.com/watch?v=or1frhkjBDc',
       'With the rear foot elevated on a bench, lower straight down until the front thigh is about parallel, then drive up.',
       'Front foot too close (knee stress), bouncing out of the bottom, and the torso collapsing forward.',
       'Set the front foot so the shin stays fairly vertical, control the descent, and drive through the front heel.'),
-    E('Leg Extension','Quads','Machine','Hypertrophy',Q('leg extension'),
+    E('Leg Extension','Quads','Machine','Hypertrophy','https://www.youtube.com/watch?v=uM86QE59Tgc',
       'Set the pad on the lower shin, extend the knees fully, squeeze the quads, then lower under control.',
       'Swinging with momentum, half reps, and banging the weight stack down.',
       'Pause and squeeze at the top, slow the negative, and keep the hips planted in the seat.'),
@@ -22687,21 +22703,21 @@ async function seedExStarter(){
       'With the upper back on a bench and the bar over the hips, drive the hips up until the torso is parallel to the floor, squeeze, then lower.',
       'Overextending the lower back at the top, pushing through the toes, and letting the chin drift up.',
       'Tuck the chin and keep the ribs down, drive through the heels, and squeeze the glutes hard at the top.'),
-    E('Lying Leg Curl','Hamstrings','Machine','Hypertrophy',Q('lying leg curl'),
+    E('Lying Leg Curl','Hamstrings','Machine','Hypertrophy','https://www.youtube.com/watch?v=lGNeJsdqJwg',
       'Set the pad on the lower calves, curl the heels toward the glutes, squeeze, then lower slowly.',
       'Lifting the hips off the pad, using momentum, and cutting the range short.',
       'Keep the hips down, curl fully, and control the negative for maximum hamstring tension.'),
-    E('Glute Bridge','Glutes','Bodyweight','Warm-up',Q('glute bridge'),
+    E('Glute Bridge','Glutes','Bodyweight','Warm-up','https://www.youtube.com/shorts/X_IGw8U_e38',
       'Lie on your back with the feet flat, drive the hips up while squeezing the glutes, then lower under control.',
       'Over-arching the lower back and pushing through the toes.',
       'Keep the ribs down, tuck the pelvis slightly, and squeeze the glutes at the top.'),
     // ── Calves ──
-    E('Standing Calf Raise','Calves','Machine','Hypertrophy',Q('standing calf raise'),
+    E('Standing Calf Raise','Calves','Machine','Hypertrophy','https://www.youtube.com/watch?v=baEXLy09Ncc',
       'With the balls of the feet on the platform, rise up as high as possible, pause, then lower to a deep stretch.',
       'Bouncing, short range of motion, and bending the knees to cheat.',
       'Get a full stretch at the bottom, a big squeeze at the top, and keep the knees straight with a controlled tempo.'),
     // ── Biceps ──
-    E('Barbell Curl','Biceps','Barbell','Hypertrophy',Q('barbell biceps curl'),
+    E('Barbell Curl','Biceps','Barbell','Hypertrophy','https://www.youtube.com/shorts/54x2WF1_Suc',
       'With a shoulder-width grip and the elbows pinned to the sides, curl the bar up, then lower under control.',
       'Swinging the torso, letting the elbows drift forward, and doing half reps.',
       'Keep the elbows still, curl with the biceps rather than the shoulders, squeeze at the top, and fully stretch at the bottom.'),
@@ -22709,11 +22725,11 @@ async function seedExStarter(){
       'With the elbows at your sides, curl the dumbbells up (optionally supinating the wrists), then lower slowly.',
       'Swinging the weight, using the shoulders, and cutting the range short.',
       'Pin the elbows, control the negative, squeeze at the top, and reach full extension at the bottom.'),
-    E('Hammer Curl','Biceps','Dumbbell','Hypertrophy',Q('hammer curl'),
+    E('Hammer Curl','Biceps','Dumbbell','Hypertrophy','https://www.youtube.com/shorts/EXzrRuekzLU',
       'With a neutral (palms-facing) grip, curl the dumbbells up keeping the thumbs up, then lower slowly.',
       'Swinging, flaring the elbows out, and using momentum.',
       'Keep the elbows pinned and the wrists neutral, use a controlled tempo, and squeeze at the top.'),
-    E('Incline Dumbbell Curl','Biceps','Dumbbell','Hypertrophy',Q('incline dumbbell curl'),
+    E('Incline Dumbbell Curl','Biceps','Dumbbell','Hypertrophy','https://youtu.be/XVQBeug_9LU',
       'Lie back on an incline bench, let the arms hang, curl the dumbbells up, then lower to a full stretch.',
       'Cutting the stretch short and swinging the elbows forward.',
       'Keep the upper arms back for a deep stretch, curl without moving the elbows, and control the descent.'),
@@ -22722,15 +22738,15 @@ async function seedExStarter(){
       'With the elbows tucked at your sides, push the rope down and split it apart at the bottom, then control it back up.',
       'Elbows flaring or drifting, using the shoulders, and doing half reps.',
       'Pin the elbows, lock out fully, spread the rope at the bottom, and control the stretch at the top.'),
-    E('Overhead Triceps Extension','Triceps','Dumbbell','Hypertrophy',Q('overhead triceps extension'),
+    E('Overhead Triceps Extension','Triceps','Dumbbell','Hypertrophy','https://www.youtube.com/watch?v=9Ark9S11uXw',
       'Hold a dumbbell overhead with both hands, lower it behind the head to a deep stretch, then extend back up.',
       'Elbows flaring wide, arching the lower back, and cutting the range short.',
       'Keep the elbows in and pointed up, ribs down, get a full stretch, and lock out at the top.'),
-    E('Close-Grip Bench Press','Triceps','Barbell','Strength',Q('close grip bench press'),
+    E('Close-Grip Bench Press','Triceps','Barbell','Strength','https://youtu.be/btrCQonIHKA',
       'With about a shoulder-width grip, tuck the elbows, lower the bar to the lower chest, then press up.',
       'Grip too narrow (wrist pain), elbows flaring out, and bouncing the bar.',
       'Keep the elbows tucked and the wrists stacked, press through the triceps, and use a controlled tempo.'),
-    E('Skull Crusher','Triceps','EZ bar','Hypertrophy',Q('skull crusher ez bar'),
+    E('Skull Crusher','Triceps','EZ bar','Hypertrophy','https://youtu.be/tj81tVq3wLo',
       'Lie flat with the bar over the chest, bend at the elbows to lower it toward the forehead, then extend back up.',
       'Flaring the elbows, moving the upper arms, and going too heavy.',
       'Keep the upper arms still and angled slightly back, lower under control, and lock out with the triceps.'),
@@ -22739,24 +22755,24 @@ async function seedExStarter(){
       'With the forearms under the shoulders, hold the body in one straight line from head to heels while breathing steadily.',
       'Hips sagging or piking, holding the breath, and looking up.',
       'Brace the abs and squeeze the glutes, tuck the chin, keep a neutral spine, and breathe.'),
-    E('Hanging Leg Raise','Core / Abs','Bodyweight','Hypertrophy',Q('hanging leg raise'),
+    E('Hanging Leg Raise','Core / Abs','Bodyweight','Hypertrophy','https://youtu.be/_jLskVdzS4o',
       'Hang from a bar and raise the legs (straight or tucked) toward the chest, then lower slowly.',
       'Swinging with momentum, using only the hip flexors, and dropping down fast.',
       'Posterior-tilt the pelvis to curl the hips up, control the descent, and keep the swing out of it.'),
-    E('Cable Crunch','Core / Abs','Cable','Hypertrophy',Q('cable crunch'),
+    E('Cable Crunch','Core / Abs','Cable','Hypertrophy','https://youtu.be/3qjoXDTuyOE',
       'Kneel below a rope, hold it by the head, crunch the ribs toward the pelvis, then return under control.',
       'Pulling with the arms, hinging at the hips instead of flexing the spine, and using the lower back.',
       'Keep the hips fixed, round the spine to crunch, squeeze the abs, and slow the return.'),
-    E('Ab Wheel Rollout','Core / Abs','Other','Strength',Q('ab wheel rollout'),
+    E('Ab Wheel Rollout','Core / Abs','Other','Strength','https://www.youtube.com/shorts/MinlHnG7j4k',
       'Kneel holding the wheel and roll out as far as you can control while bracing, then pull back with the abs.',
       'Letting the lower back sag and rolling out too far too soon.',
       'Posterior-tilt and brace hard, keep the ribs down, and only roll as far as you can keep a flat back.'),
     // ── Full body / conditioning ──
-    E('Kettlebell Swing','Full body','Kettlebell','Power / Olympic',Q('kettlebell swing hardstyle'),
+    E('Kettlebell Swing','Full body','Kettlebell','Power / Olympic','https://www.youtube.com/shorts/moK1eINw7NY',
       'Hinge and hike the bell back between the legs, then snap the hips forward to float it to about chest height and let it swing back down.',
       'Squatting instead of hinging, lifting with the arms and shoulders, and over-arching at the top.',
       'It is a hip hinge, not a squat — snap the hips, keep the arms relaxed, squeeze the glutes at the top, and keep the ribs down.'),
-    E('Farmer’s Carry','Full body','Dumbbell','Strength',Q('farmers carry'),
+    E('Farmer’s Carry','Full body','Dumbbell','Strength','https://www.youtube.com/watch?v=1uOs1hP3u4A',
       'Hold heavy dumbbells at your sides, stand tall, and walk with controlled steps.',
       'Shrugging up toward the ears, leaning to one side, and holding the breath.',
       'Keep the chest up and shoulders down and back, brace the core, and take short controlled steps.')
@@ -22892,7 +22908,7 @@ function exDetailHTML(e,tempo){
 }
 function openExVideo(exId){const e=exById(exId);if(!e){toast('Exercise details not found',true);return;}
   $('exv-title').textContent=e.name||'Exercise';const emb=ytEmbed(e.video);
-  $('exv-embed').innerHTML=emb?'<iframe width="100%" height="230" style="border:none;border-radius:10px" src="'+emb+'" allowfullscreen></iframe>':(e.video?'<a class="btn-sm solid" href="'+esc(e.video)+'" target="_blank" rel="noopener">▶ Watch tutorial ↗</a>':'<div class="small">No video linked for this exercise.</div>');
+  $('exv-embed').innerHTML=exFileOf(e)?exFileVideoHTML(e,'width:100%;max-height:60vh;border-radius:10px;display:block;background:#000'):emb?'<iframe width="100%" height="230" style="border:none;border-radius:10px" src="'+emb+'" allowfullscreen></iframe>':(e.video?'<a class="btn-sm solid" href="'+esc(e.video)+'" target="_blank" rel="noopener">▶ Watch tutorial ↗</a>':'<div class="small">No video linked for this exercise.</div>');
   $('exv-instr').innerHTML=fcBtnHTML(e.name)+exDetailHTML(e);
   $('ex-video-modal').classList.add('open');}
 function closeExVideo(){$('ex-video-modal').classList.remove('open');$('exv-embed').innerHTML='';}
@@ -22908,7 +22924,7 @@ function exVidPlay(btn,exId){
   host.setAttribute('data-ex',exId);
   const instr=exDetailHTML(e);
   host.innerHTML='<div class="exvid-card"><div class="exvid-head"><span>'+eicon('play')+' '+esc(e.name||'Exercise')+'</span><button class="icon-x" title="Close video" onclick="this.closest(\'.exvid-inline\').innerHTML=\'\';">×</button></div>'+
-    (emb?'<div class="exvid-frame"><iframe src="'+emb+'?rel=0&modestbranding=1&playsinline=1" allow="autoplay; fullscreen; encrypted-media" allowfullscreen loading="lazy"></iframe></div>':(e.video?'<div class="small" style="padding:10px 12px">This link can’t play inline — <a href="'+esc(e.video)+'" target="_blank" rel="noopener">open it ↗</a></div>':'<div class="small" style="padding:10px 12px">No video linked for this exercise.</div>'))+
+    (exFileOf(e)?'<div class="exvid-file">'+exFileVideoHTML(e,'width:100%;max-height:60vh;display:block;background:#000')+'</div>':emb?'<div class="exvid-frame"><iframe src="'+emb+'?rel=0&modestbranding=1&playsinline=1" allow="autoplay; fullscreen; encrypted-media" allowfullscreen loading="lazy"></iframe></div>':(e.video?'<div class="small" style="padding:10px 12px">This link can’t play inline — <a href="'+esc(e.video)+'" target="_blank" rel="noopener">open it ↗</a></div>':'<div class="small" style="padding:10px 12px">No video linked for this exercise.</div>'))+
     fcBtnHTML(e.name)+
     (instr?'<div class="exvid-instr">'+instr+'</div>':'')+
     '</div>';
@@ -24046,7 +24062,7 @@ function renderWorkout(){
 /* ── one exercise ── */
 function wk2ThumbHTML(en,ei){
   const lib=en.exId&&exById(en.exId);if(!lib)return '';
-  let img='';if(lib.video){img=ytThumb(lib.video)||'';}if(!img&&Array.isArray(lib.images)&&lib.images[0])img=lib.images[0];
+  let img=exThumbOf(lib);if(!img&&Array.isArray(lib.images)&&lib.images[0])img=lib.images[0];
   if(!img&&!lib.video&&!lib.videoFile)return '';
   return '<button type="button" class="wk2-th" onclick="wk2HowTo('+ei+')" aria-label="Watch how to do '+esc(en.name)+'">'+(img?'<img src="'+esc(img)+'" alt="" loading="lazy" onerror="this.remove()">':'')+'<span class="wk2-pl">'+wk2Ic('play')+'Watch</span></button>';
 }
@@ -24354,8 +24370,8 @@ function wkoToggleRepType(ei){const en=WKO.entries[ei];if(!en)return;en.repType=
 function wkoToggleEffort(ei){const en=WKO.entries[ei];if(!en)return;en.effort=(en.effort==='rpe')?'rir':'rpe';renderWorkout();}
 /* ---- media carousel (video + images) ---- */
 function wkoMediaHTML(en){const lib=en.exId&&exById(en.exId);if(!lib)return '';const slides=[];
-  if(lib.videoFile)slides.push('<div class="wko-media-slide"><video src="'+esc(lib.videoFile)+'" controls preload="metadata" playsinline style="width:100%;height:100%;object-fit:contain;background:#000"></video></div>');
-  if(lib.video){const emb=ytEmbed(lib.video);if(emb){const th=ytThumb(lib.video);slides.push('<div class="wko-media-slide">'+(th?'<img src="'+th+'" alt="">':'')+'<button class="wko-media-play" onclick="wkoPlaySlide(this,\''+encodeURIComponent(emb)+'\')"><span>▶</span></button></div>');}else{slides.push('<div class="wko-media-slide"><video src="'+esc(lib.video)+'" controls preload="metadata" playsinline style="width:100%;height:100%;object-fit:contain;background:#000"></video></div>');}}
+  if(exFileOf(lib))slides.push('<div class="wko-media-slide">'+exFileVideoHTML(lib,'width:100%;height:100%;object-fit:contain;background:#000')+'</div>');
+  if(lib.video&&!exFileOf(lib)){const emb=ytEmbed(lib.video);if(emb){const th=ytThumb(lib.video);slides.push('<div class="wko-media-slide">'+(th?'<img src="'+th+'" alt="">':'')+'<button class="wko-media-play" onclick="wkoPlaySlide(this,\''+encodeURIComponent(emb)+'\')"><span>▶</span></button></div>');}else{slides.push('<div class="wko-media-slide"><video src="'+esc(lib.video)+'" controls preload="metadata" playsinline style="width:100%;height:100%;object-fit:contain;background:#000"></video></div>');}}
   (Array.isArray(lib.images)?lib.images:[]).forEach(u=>{if(u)slides.push('<div class="wko-media-slide"><img src="'+esc(u)+'" alt="" loading="lazy"></div>');});
   if(!slides.length)return '';
   return '<div class="wko-media">'+slides.join('')+'</div>'+(slides.length>1?'<div class="wko-media-dots">'+slides.map(()=>'<i></i>').join('')+'</div>':'');
@@ -31784,7 +31800,7 @@ function renderTraining(){
         return head+meta+(weekly?('<div class="small" style="margin-bottom:4px"><b style="color:var(--text)">Weekly cardio target:</b> '+weekly+' kcal</div><div class="tbl-scroll"><table class="itbl"><thead><tr><th style="text-align:left">Days / week</th><th>Calories / day</th><th>Step count / day</th></tr></thead><tbody>'+rows+'</tbody></table></div>'):'');
       }
       if(!(s.exercises||[]).length)return head+meta;
-      const vids=(s.exercises||[]).map(x=>{const lib=x.exId&&exById(x.exId);return (lib&&lib.video)?{name:x.name||lib.name,exId:x.exId,thumb:ytThumb(lib.video)}:null;}).filter(Boolean);
+      const vids=(s.exercises||[]).map(x=>{const lib=x.exId&&exById(x.exId);return (lib&&(lib.video||exFileOf(lib)))?{name:x.name||lib.name,exId:x.exId,thumb:exThumbOf(lib)}:null;}).filter(Boolean);
       const vidStrip=vids.length?'<div class="ex-vidstrip-lbl">'+eicon('play')+' Watch the movements first</div><div class="ex-vidstrip">'+vids.map(v=>'<button class="ex-vidthumb" onclick="exVidPlay(this,\''+v.exId+'\')" title="Watch: '+esc(v.name)+'">'+(v.thumb?'<img src="'+v.thumb+'" alt="">':'<span class="ex-vidph">'+eicon('play')+'</span>')+'<span class="ex-vidname">'+esc(v.name)+'</span></button>').join('')+'</div>':'';
       return head+meta+vidStrip+trExTable(s.exercises||[]);
     }).join('');
@@ -41747,7 +41763,7 @@ function edTrExVidHTML(x){
   const e=exById(x.exId);if(!e)return '';
   const vid=(e.video||'').trim();const yid=(typeof ytId==='function')?ytId(vid):'';
   if(!yid&&!(e.videoFile||'').trim())return '';
-  const thumb=yid?ytThumb(vid):'';
+  const thumb=exThumbOf(e);
   return '<a class="tr-exvid" href="#" onclick="event.preventDefault();openExVideo(\''+esc(x.exId)+'\')" title="Play the demo video for this exercise">'+
     (thumb?'<img src="'+thumb+'" alt="">':'<span class="tr-exvid-ph">'+svgIcon('formcheck')+'</span>')+
     '<span class="tr-exvid-play">'+svgIcon('play','ic-sm')+' Demo video</span></a>';
