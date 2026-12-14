@@ -7875,7 +7875,7 @@ textarea.annb-in{min-height:58px;resize:vertical}
           <input id="rcp-search" placeholder="Search recipes" oninput="rcpSetSearch(this.value)" autocomplete="off" style="width:100%">
           <div id="rcp-filters"></div>
           <div id="recipe-host"><div class="empty">Loading recipes…</div></div>
-          <div class="rc2-own"><button class="btn-sm" onclick="openRecipeEdit()">＋ Add your own recipe</button><button class="btn-sm" onclick="rcpFindOnline()">Find a recipe online</button></div>
+          <div class="rc2-own"><button class="btn-sm" onclick="openRecipeEdit()">＋ Add your own recipe</button><button class="btn-sm" onclick="rcpFindOnline()">Find a recipe with AI</button></div>
         </div></div>
     </section>
 
@@ -9984,7 +9984,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05fa';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05fb';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -10262,7 +10262,12 @@ const DB={
     let res;
     const _ns=(typeof NET_SILENT_ACTIONS!=='undefined')&&NET_SILENT_ACTIONS[action];   // silent background heartbeat → no top pill
     try{if(!_ns&&typeof netBusy==='function')netBusy(1);}catch(_){}
-    try{res=await fetch(API_URL,{method:'POST',headers,body:JSON.stringify(Object.assign({action,token:this.token},payload||{}))});}
+    const _body=JSON.stringify(Object.assign({action,token:this.token},payload||{}));
+    /* fb: chat reads get a time limit + one retry. After an iPhone wakes the app, the first request can hang for minutes on a
+       dead connection, so new messages only showed 3-4 minutes after the notification. Writes are never retried. */
+    const _fast=(typeof API_FAST_READS!=='undefined')&&API_FAST_READS[action];
+    try{if(_fast){res=await apiFetchTimed(API_URL,headers,_body,9000).catch(function(e1){return apiFetchTimed(API_URL,headers,_body,12000);});}
+      else res=await fetch(API_URL,{method:'POST',headers,body:_body});}
     catch(e){try{if(!_ns&&typeof netBusy==='function')netBusy(-1);}catch(_){}try{if(typeof logError==='function')logError('api:'+action,(e&&e.message)||'Network request failed');}catch(_){}throw e;}
     try{if(!_ns&&typeof netBusy==='function')netBusy(-1);}catch(_){}
     let j={};try{j=await res.json();}catch(e){}
@@ -34739,6 +34744,17 @@ async function sendBroadcast(){const t=($('bc-text').value||'').trim();const med
   if(!t&&!media){toast('Type a message',true);return;}if(media&&media.uploading){toast('Still uploading. Tap send when it reaches 100%.',true);return;}if(!ids.length){toast('Pick at least one recipient',true);return;}
   $('bc-note').textContent='Sending…';
   try{await DB.broadcast(ids,t,media);toast('Broadcast sent to '+ids.length+' client'+(ids.length===1?'':'s'));closeBroadcast();renderChatThreadsList();}catch(e){$('bc-note').textContent='';toast('Broadcast failed — '+((e&&e.message)||'error'),true);}}
+const API_FAST_READS={listMessages:1,listGroupMessages:1,chatUnread:1,listMyGroups:1,listGroups:1,chatThreads:1,chatGroupThreads:1,listChatMeta:1};
+function apiFetchTimed(url,headers,body,ms){const ac=(typeof AbortController!=='undefined')?new AbortController():null;let t=null;
+  const p=fetch(url,{method:'POST',headers:headers,body:body,signal:ac?ac.signal:undefined,cache:'no-store'});
+  const to=new Promise(function(_,rej){t=setTimeout(function(){try{ac&&ac.abort();}catch(e){}rej(new Error('timeout'));},ms);});
+  return Promise.race([p,to]).finally(function(){clearTimeout(t);});}
+/* fb: when the app comes back to the front (tapped notification, switched apps), refresh the inbox straight away */
+let CHAT_RESUME_AT=0;
+function chatOnResume(){if(document.hidden||!SESSION||(typeof ADMIN_OK!=='undefined'&&ADMIN_OK))return;const n=Date.now();if(n-CHAT_RESUME_AT<1500)return;CHAT_RESUME_AT=n;
+  try{chatClientBadge();}catch(e){}try{msgPopCheck();}catch(e){}
+  try{if(CHAT_OPEN&&!(typeof CHAT_THREAD_OPEN!=='undefined'&&CHAT_THREAD_OPEN))renderChatList();}catch(e){}}
+try{document.addEventListener('visibilitychange',chatOnResume);window.addEventListener('pageshow',chatOnResume);window.addEventListener('focus',chatOnResume);window.addEventListener('online',chatOnResume);}catch(e){}
 function startChatPolling(){if(CHAT_POLL)clearInterval(CHAT_POLL);
   const tick=()=>{if(ADMIN_OK)chatAdmPoll();else if(SESSION){chatClientBadge();try{msgPopCheck();}catch(e){}if(CHAT_OPEN&&!(typeof CHAT_THREAD_OPEN!=='undefined'&&CHAT_THREAD_OPEN)){try{renderChatList();}catch(e){}}}};   // keep the client inbox re-sorted by recency while it's open
   tick();CHAT_POLL=setInterval(tick,15000);}
@@ -36391,7 +36407,7 @@ function recipeNormLocal(rc,existing){const ings=(Array.isArray(rc.ingredients)?
 async function loadRecipes(force){if(RCP_LOADED&&!force)return RECIPES;try{RECIPES=await DB.recipes();}catch(e){RECIPES=[];}if(!Array.isArray(RECIPES))RECIPES=[];RCP_LOADED=true;return RECIPES;}
 async function renderRecipes(){const host=$('recipe-host');if(host)host.innerHTML='<div class="empty">Loading recipes…</div>';await loadRecipes(true);
   if(!RCP_DIET_DEFAULTED){RCP_DIET_DEFAULTED=true;if(!ADMIN_OK){const c=dietNorm(clientDiet());if(c==='vegan'||c==='veg')RCP_DIET='veg';}}   // default a veg/vegan client to their own diet (they can tap "All")
-  rcpRenderFilters();recipeHostRender();}
+  rcpRenderFilters();recipeHostRender();try{raiCardRender();}catch(e){}}
 function rcpSetDiet(d){RCP_DIET=d;rcpRenderFilters();recipeHostRender();}
 function rcpSetSearch(v){RCP_SEARCH=(v||'').toLowerCase();recipeHostRender();}
 function rcpDietChip(d){const map={veg:['Veg','var(--good)'],vegan:['Vegan','var(--good)'],nonveg:['Non-veg','var(--red)'],any:['',null]};const m=map[d||'any'];return m&&m[0]?'<span class="rcp-diet" style="color:'+m[1]+';border-color:'+m[1]+'">'+m[0]+'</span>':'';}
@@ -36599,7 +36615,7 @@ async function rcpeAddAllMissing(){
   const left=RCP_EDIT_INGS.filter(x=>x.needsAdd).length;const st=$('rcpe-online-status');
   if(st)st.textContent=left?('Still '+left+' to add — tap ＋ Add on each'):'✓ All ingredients are now in your database';
   if(!left)toast('✓ All ingredients added to your database');}
-async function rcpeOnlineSearch(){const dish=(($('rcpe-dish')||{}).value||'').trim();if(!dish){toast('Type a dish name first',true);return;}
+async function rcpeOnlineSearch(){const dish=(($('rcpe-dish')||{}).value||'').trim();if(!ADMIN_OK){try{closeRecipeEdit();}catch(e){}if(raiAllowed())raiOpen(dish);else toast('The AI recipe finder is part of Premium coaching.',true);return;}if(!dish){toast('Type a dish name first',true);return;}
   const hook=ingWebhookGet();const st=$('rcpe-online-status');
   if(!hook){if(st)st.textContent='Online search needs the ingredient automation — build it manually below.';toast('Online search isn’t set up yet',true);return;}
   if(IREQ_BUSY)return;IREQ_BUSY=true;if(st)st.textContent='Finding “'+dish+'” online…';
@@ -36643,12 +36659,208 @@ async function rcpDelete(id){const r=RECIPES.find(x=>x.id===id);if(!r)return;
   if(!confirm('Delete “'+(r.name||'this recipe')+'”? This removes it for everyone.'))return;
   try{await DB.deleteRecipe(id,(SESSION&&SESSION.id)||'');RECIPES=RECIPES.filter(x=>x.id!==id);closeRecipeView();toast('Recipe deleted');recipeHostRender();}
   catch(err){toast('Could not delete — '+((err&&err.message)||'error'),true);}}
-function rcpFindOnline(){openRecipeEdit();setTimeout(()=>{try{$('rcpe-dish').focus();}catch(e){}},80);}
+function rcpFindOnline(){if(raiAllowed())raiOpen();else toast('The AI recipe finder is part of Premium coaching.',true);}
 /* ---- coach moderation: review & remove any community recipe ---- */
 let RCPMOD_LIST=[];
+/* ═══ fb (15 Dec 2026): AI recipe finder. Premium clients ask the AI for 3 recipes (edge s2s-recipes ai_find), check one
+   (ingredients matched to the S2S Fit food list), and send it to a coach. Any coach approves it into the shared recipe book
+   (review) or declines it. Momentum / free / guests see the card locked. ═══ */
+let RAI={screen:'ask',q:'',prefs:null,res:null,pick:null,ings:null,busy:false,err:'',sent:null},RAI_MINE=null,RAI_PEND=null;
+const RAI_IDEAS=['Quick lunch under 500 kcal','Veg high protein','Meal-prep for 4','Healthy butter chicken','High-protein breakfast'];
+function raiAllowed(){if(ADMIN_OK||!SESSION)return false;try{if(freeOnSafe())return false;}catch(e){}if(/^g/.test(SESSION.id||''))return false;
+  try{if(PLAN&&(PLAN.archived||PLAN.paused))return false;}catch(e){}return memberTier()==='premium';}
+async function raiApi(action,payload){
+  if(DB.mode!=='api')return raiDemo(action,payload||{});
+  const res=await fetch(DB._recipeUrl(),{method:'POST',headers:DB._recipeHeaders(),body:JSON.stringify(Object.assign({action:action,token:DB.token},payload||{}))});
+  let j={};try{j=await res.json();}catch(e){}
+  if(!res.ok||(j&&j.error))throw new Error((j&&j.error)||('Something went wrong ('+res.status+')'));
+  return j.data||{};}
+/* demo stand-in (no AI): 3 fixed recipes shaped like the server's answer */
+function raiDemo(action,p){const K='s2s_rai_demo_pend';let pend=[];try{pend=JSON.parse(localStorage.getItem(K)||'[]');}catch(e){}
+  const save=()=>{try{localStorage.setItem(K,JSON.stringify(pend));}catch(e){}};
+  if(action==='ai_find'){const q=(p.q||'').trim();if(/bomb|poison|kill/i.test(q))return Promise.resolve({ok:false,reason:'That doesn’t look like a recipe request.',recipes:[]});
+    const I=(n,a,g,pp,c,f,k)=>({name:n,amount:a,grams:g,p:pp,carb:c,f:f,cal:k});const sv=(p.prefs&&p.prefs.serves)||2;
+    const r=[{name:'Lighter '+(q||'butter chicken').toLowerCase(),cuisine:'Indian',mins:35,servings:sv,diet:'nonveg',summary:'Greek yoghurt instead of cream keeps it creamy with half the fat.',
+      ingredients:[I('Chicken breast, raw','400 g',400,23,0,1.8,110),I('Greek yoghurt, low fat','150 g',150,10,4,0.4,59),I('Tomato passata','200 g',200,1.4,6,0.2,32),I('Butter','10 g',10,0.9,0.1,81,717),I('Onion','1 medium',110,1.1,9,0.1,40),I('Garam masala','1 tbsp',6,10,45,15,380)],
+      steps:['Mix the chicken with half the yoghurt and the spices. Leave 10 minutes.','Brown the chicken in a hot pan, then set aside.','Soften the onion in the butter.','Add the passata and simmer 10 minutes.','Stir in the chicken and the rest of the yoghurt off the heat.']},
+     {name:(q||'Butter chicken')+' rice bowl',cuisine:'Indian',mins:40,servings:sv,diet:'nonveg',summary:'A training-day lunch with basmati and a crunchy cucumber salad.',
+      ingredients:[I('Chicken breast, raw','350 g',350,23,0,1.8,110),I('Basmati rice, uncooked','150 g',150,8,78,0.6,355),I('Tomato passata','200 g',200,1.4,6,0.2,32),I('Cucumber','1',200,0.7,3.6,0.1,15),I('Greek yoghurt, low fat','100 g',100,10,4,0.4,59)],
+      steps:['Cook the rice.','Cook the chicken in the sauce for 15 minutes.','Slice the cucumber.','Serve in bowls with a spoon of yoghurt.']},
+     {name:'Tandoori chicken tray bake',cuisine:'Indian',mins:30,servings:sv,diet:'nonveg',summary:'Same flavours, no sauce to watch. Easy meal prep.',
+      ingredients:[I('Chicken thigh fillet, raw','400 g',400,19,0,6,130),I('Greek yoghurt, low fat','120 g',120,10,4,0.4,59),I('Capsicum, red','2',300,1,6,0.3,31),I('Red onion','1',150,1.1,9,0.1,40)],
+      steps:['Coat the chicken in the yoghurt and spices.','Spread on a tray with the vegetables.','Bake at 220°C for 25 minutes.']}];
+    return Promise.resolve({ok:true,recipes:r,serves:sv});}
+  if(action==='submit'){const rc=Object.assign({},p.recipe,{id:'rd'+Date.now().toString(36),status:'pending',submittedAt:new Date().toISOString(),author:((SESSION&&SESSION.name)||'You').split(' ')[0],authorId:SESSION&&SESSION.id,source:'online',ai:true});
+    rc.macros=recipeNormLocal(rc).macros;pend.push(rc);save();return Promise.resolve({recipe:rc});}
+  if(action==='mine')return Promise.resolve({items:pend.filter(x=>x.authorId===(SESSION&&SESSION.id)).map(x=>({id:x.id,name:x.name,status:x.status,note:x.note||'',submittedAt:x.submittedAt}))});
+  if(action==='pending')return Promise.resolve({items:pend.filter(x=>x.status==='pending')});
+  if(action==='review'){const i=pend.findIndex(x=>x.id===p.id&&x.status==='pending');if(i<0)return Promise.reject(new Error('Already checked by another coach'));
+    if(p.decision==='approve'){const arr=DB._get('recipe_book');const rec=recipeNormLocal(Object.assign({},pend[i],{status:undefined}));rec.ai=true;rec.cuisine=pend[i].cuisine;rec.mins=pend[i].mins;rec.approvedBy=p.by;arr.push(rec);DB._set('recipe_book',arr);pend[i].status='approved';pend[i].bookId=rec.id;}
+    else{pend[i].status='declined';pend[i].note=p.note||'';}
+    pend[i].decidedAt=new Date().toISOString();save();return Promise.resolve({item:pend[i]});}
+  return Promise.resolve({});}
+
+/* per-serving numbers from AI lines (per 100 g × grams) */
+function raiPer(r){let P=0,C=0,F=0,K=0;(r.ingredients||[]).forEach(function(it){const k=(+it.grams||0)/100;P+=(+it.p||0)*k;C+=(+it.carb||0)*k;F+=(+it.f||0)*k;K+=((+it.cal||0)||((+it.p||0)*4+(+it.carb||0)*4+(+it.f||0)*9))*k;});
+  const s=Math.max(1,+r.servings||1);return {p:Math.round(P/s),carb:Math.round(C/s),f:Math.round(F/s),cal:Math.round(K/s)};}
+function raiMacHTML(m){return '<div class="rai-mac"><span>'+(m.cal||0)+' kcal</span><span class="p">P '+(m.p||0)+'g</span><span>C '+(m.carb||0)+'g</span><span>F '+(m.f||0)+'g</span></div>';}
+function raiDefaults(){let kcal=0,prot=0;try{const dt=dayTypeForDate(PLAN,todayISO());const t=(dt&&dt.target)||{};const n=Math.max(1,((dt&&dt.meals)||[]).length||4);
+    const cal=+t.cal||((+t.p||0)*4+(+t.c||0)*4+(+t.f||0)*9);if(cal)kcal=Math.round(cal/n/10)*10;if(+t.p)prot=Math.round((+t.p)/n/5)*5;}catch(e){}
+  let diet=dietNorm(clientDiet())||'';diet=diet==='vegan'?'vegan':(diet==='veg'?'veg':(diet?'nonveg':'any'));
+  const pr=(PLAN&&PLAN.profile)||{};return {diet:diet,kcal:kcal,protein:prot,mins:0,serves:2,avoid:String(pr.allergies||pr.avoid||'').slice(0,120),useK:!!kcal,useP:!!prot};}
+
+/* Recipes tab card (+ the client's own AI recipes and where they are) */
+function raiCardRender(){const sec=$('view-recipes');if(!sec)return;let h=$('rai-card');
+  if(!h){h=document.createElement('div');h.id='rai-card';const body=sec.querySelector('.card-body');if(body)body.insertBefore(h,body.firstChild);else return;}
+  raiCssOnce();
+  if(ADMIN_OK){h.innerHTML='';return;}
+  if(!raiAllowed()){h.innerHTML='<div class="rai-cta lock"><div class="rai-cta-top"><span class="rai-cta-ic">'+eicon('sparkle')+'</span><div><div class="rai-cta-h">Find a recipe with AI</div><div class="rai-cta-s">Part of Premium coaching</div></div><span class="rai-lock" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span></div>'+
+    '<p class="rai-cta-p">Ask for any dish and get 3 recipes made to fit your plan, with the macros worked out for you.</p>'+
+    ((typeof freeOnSafe==='function'&&freeOnSafe())?'':'<button type="button" class="rai-cta-btn" onclick="try{mmOpen()}catch(e){}">See Premium coaching</button>')+'</div>';return;}
+  h.innerHTML='<div class="rai-cta"><div class="rai-cta-top"><span class="rai-cta-ic">'+eicon('sparkle')+'</span><div><div class="rai-cta-h">Find a recipe with AI</div><div class="rai-cta-s">Any dish, made to fit your plan</div></div></div>'+
+    '<button type="button" class="rai-cta-q" onclick="raiOpen()"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>What do you feel like eating?</button></div><div id="rai-mine"></div>';
+  raiMineLoad();}
+async function raiMineLoad(){try{const d=await raiApi('mine',{});RAI_MINE=d.items||[];}catch(e){RAI_MINE=[];}raiMineRender();}
+function raiMineRender(){const h=$('rai-mine');if(!h)return;const now=Date.now();
+  const list=(RAI_MINE||[]).filter(x=>x.status==='pending'||(Date.parse(x.decidedAt||x.submittedAt||'')>now-14*864e5)).slice(-4).reverse();
+  if(!list.length){h.innerHTML='';return;}
+  h.innerHTML='<div class="rai-mine"><div class="rai-mine-h">Your AI recipes</div>'+list.map(function(x){
+    const st=x.status==='approved'?'<span class="rai-st ok">In the recipe book</span>':x.status==='declined'?'<span class="rai-st no">Not added</span>':'<span class="rai-st wait">Coach checking</span>';
+    return '<div class="rai-mine-r"><span class="n">'+esc(x.name||'')+(x.status==='declined'&&x.note?'<small>'+esc(x.note)+'</small>':'')+'</span>'+st+'</div>';}).join('')+'</div>';}
+
+/* full-screen flow */
+async function raiOpen(q){if(!raiAllowed()){toast('The AI recipe finder is part of Premium coaching.',true);return;}
+  const okAi=await aiConsentAsk();if(!okAi)return;
+  raiCssOnce();RAI={screen:'ask',q:q||'',prefs:raiDefaults(),res:null,pick:null,ings:null,busy:false,err:'',sent:null};
+  let o=$('rai-ov');if(!o){o=document.createElement('div');o.id='rai-ov';o.setAttribute('role','dialog');o.setAttribute('aria-label','Find a recipe with AI');document.body.appendChild(o);}
+  document.body.classList.add('fl-noscroll');raiPaint();setTimeout(function(){const i=$('rai-q');if(i&&!RAI.q)i.focus();},120);}
+function raiClose(){const o=$('rai-ov');if(o)o.remove();if(!document.querySelector('.fl-ov,#pw-ov'))document.body.classList.remove('fl-noscroll');try{raiMineLoad();}catch(e){}}
+function raiBack(){if(RAI.busy)return;if(RAI.screen==='check'){RAI.screen='pick';raiPaint();return;}if(RAI.screen==='pick'){RAI.screen='ask';raiPaint();return;}raiClose();}
+function raiPaint(){const o=$('rai-ov');if(!o)return;const s=RAI.screen;
+  const title=s==='pick'?'Pick a recipe':s==='check'?'Check the recipe':s==='done'?'Sent to your coach':'Find with AI';
+  const back=s==='pick'?'Search':s==='check'?'Results':'Recipes';
+  let h=s==='pick'?raiPickHTML():s==='check'?raiCheckHTML():s==='done'?raiDoneHTML():raiAskHTML();
+  o.innerHTML='<div class="pw-bar rai-bar">'+cbPillHTML(back,'raiBack()')+'<h1>'+esc(title)+'</h1></div><div class="rai-body"><div class="rai-in">'+h+'</div></div>';
+  const b=o.querySelector('.rai-body');if(b)b.scrollTop=0;}
+function raiChip(label,on,fn){return '<button type="button" class="rai-chip'+(on?' on':'')+'" aria-pressed="'+(on?'true':'false')+'" onclick="'+fn+'">'+esc(label)+'</button>';}
+function raiAskHTML(){const p=RAI.prefs||raiDefaults();
+  if(RAI.busy)return '<div class="rai-card rai-wait"><span class="rai-spin" aria-hidden="true"></span><div class="rai-h2">Writing 3 recipes for you…</div><p class="rai-p">This takes about 20 seconds.</p></div>';
+  return '<div class="rai-card"><label for="rai-q" class="rai-h2">What do you feel like eating?</label>'+
+    '<input id="rai-q" class="rai-inp" maxlength="120" placeholder="e.g. high-protein butter chicken" value="'+esc(RAI.q||'')+'" oninput="RAI.q=this.value" onkeydown="if(event.key===\'Enter\'){event.preventDefault();raiFind();}">'+
+    '<div class="rai-lbl">Ideas</div><div class="rai-chips">'+RAI_IDEAS.map(function(t){return raiChip(t,false,"RAI.q=\'"+t.replace(/'/g,"")+"\';raiPaint()");}).join('')+'</div></div>'+
+    '<div class="rai-card"><div class="rai-h2">Made to fit you <span class="rai-sub">· from your plan</span></div><div class="rai-chips">'+
+      raiChip({veg:'Vegetarian',vegan:'Vegan',nonveg:'Non-veg',any:'Any diet'}[p.diet]||'Any diet',true,'raiCycleDiet()')+
+      (p.kcal?raiChip('About '+p.kcal+' kcal',p.useK,'RAI.prefs.useK=!RAI.prefs.useK;raiPaint()'):'')+
+      (p.protein?raiChip(p.protein+' g+ protein',p.useP,'RAI.prefs.useP=!RAI.prefs.useP;raiPaint()'):'')+'</div>'+
+    '<div class="rai-lbl">Time to cook</div><div class="rai-chips">'+[[0,'Any'],[20,'Under 20 min'],[40,'Under 40 min']].map(function(t){return raiChip(t[1],p.mins===t[0],'RAI.prefs.mins='+t[0]+';raiPaint()');}).join('')+'</div>'+
+    '<div class="rai-lbl">Serves</div><div class="rai-chips">'+[1,2,4,6].map(function(n){return raiChip(String(n),p.serves===n,'RAI.prefs.serves='+n+';raiPaint()');}).join('')+'</div>'+
+    '<label class="rai-lbl" for="rai-avoid">Leave out (allergies, foods you don’t eat)</label><input id="rai-avoid" class="rai-inp sm" maxlength="120" placeholder="e.g. nuts, mushrooms" value="'+esc(p.avoid||'')+'" oninput="RAI.prefs.avoid=this.value"></div>'+
+    (RAI.err?'<div class="rai-err" role="alert">'+esc(RAI.err)+'</div>':'')+
+    '<button type="button" class="rai-btn red" onclick="raiFind()">'+eicon('sparkle')+'Find 3 recipes</button>';}
+function raiCycleDiet(){const o=['nonveg','veg','vegan','any'];const p=RAI.prefs;p.diet=o[(o.indexOf(p.diet)+1)%o.length];raiPaint();}
+async function raiFind(){if(RAI.busy)return;const q=(RAI.q||'').trim();if(q.length<2){RAI.err='Type the dish you feel like first.';raiPaint();return;}
+  const p=RAI.prefs;RAI.busy=true;RAI.err='';raiPaint();
+  try{const d=await raiApi('ai_find',{q:q,prefs:{diet:p.diet,kcal:p.useK?p.kcal:0,protein:p.useP?p.protein:0,mins:p.mins,serves:p.serves,avoid:p.avoid}});
+    RAI.busy=false;if(d.ok===false||!(d.recipes||[]).length){RAI.err=d.reason||'The AI couldn’t make that one. Try different words.';RAI.screen='ask';raiPaint();return;}
+    RAI.res=d.recipes;RAI.screen='pick';raiPaint();
+    try{DB.addAudit&&DB.addAudit({client_id:SESSION.id,actor:SESSION.email,action:'AI recipe search',detail:q.slice(0,100)});}catch(e){}}
+  catch(e){RAI.busy=false;RAI.err=(e&&e.message)||'Something went wrong. Please try again.';RAI.screen='ask';raiPaint();}}
+function raiPickHTML(){const p=RAI.prefs;return '<p class="rai-p dim">“'+esc(RAI.q)+'” · serves '+p.serves+' · per serving</p>'+
+  (RAI.res||[]).map(function(r,i){const m=raiPer(r);const inBook=r.inBook&&(RECIPES||[]).find(x=>x.id===r.inBook);
+    return '<div class="rai-card rai-opt'+(i===0?' first':'')+'"><div class="rai-opt-top"><div class="rai-opt-n">'+esc(r.name)+'</div><span class="rai-opt-t">'+(r.mins?r.mins+' min':'')+'</span></div>'+raiMacHTML(m)+
+      (r.summary?'<p class="rai-p dim">'+esc(r.summary)+'</p>':'')+
+      (inBook?'<button type="button" class="rai-btn white" onclick="raiClose();openRecipeView(\''+esc(r.inBook)+'\')">Already in the recipe book · open it</button>':
+       r.inReview?'<div class="rai-note">A coach is already checking this one.</div>':
+       '<button type="button" class="rai-btn '+(i===0?'red':'white')+'" onclick="raiOpenPick('+i+')">Open this recipe</button>')+'</div>';}).join('')+
+  '<button type="button" class="rai-link" onclick="RAI.screen=\'ask\';raiPaint()">Not quite? Search again</button>';}
+async function raiOpenPick(i){const r=(RAI.res||[])[i];if(!r)return;RAI.pick=r;RAI.ings=null;RAI.screen='check';raiPaint();
+  try{if(typeof loadIngredients==='function')await loadIngredients(false);}catch(e){}
+  const out=[];for(const it of r.ingredients||[]){const g=+it.grams||ilParseGrams(it.amount)||100;let line=null;
+    try{const ms=await ilFindMatches(it.name);const good=ilBestExact(it.name,ms);
+      if(good){const sc=recipeScaleIng({name:good.name,units:good.units||'100 g',p:+good.p||0,carb:+(good.carb||good.c)||0,f:+good.f||0,cal:+good.cal||0},g);line=Object.assign(sc,{qty:it.amount||sc.qty,db:true});}}catch(e){}
+    if(!line){const k=g/100;line={name:it.name,qty:it.amount||(g+' g'),units:g+' g',p:Math.round((+it.p||0)*k*10)/10,carb:Math.round((+it.carb||0)*k*10)/10,f:Math.round((+it.f||0)*k*10)/10,cal:Math.round(((+it.cal||0)||((+it.p||0)*4+(+it.carb||0)*4+(+it.f||0)*9))*k),db:false};}
+    out.push(line);}
+  if(RAI.pick!==r)return;RAI.ings=out;raiPaint();}
+function raiTotals(){const t=recipeTotals(RAI.ings||[]);const s=Math.max(1,+(RAI.pick&&RAI.pick.servings)||1);return {p:Math.round(t.p/s),carb:Math.round((t.carb!=null?t.carb:t.c)/s),f:Math.round(t.f/s),cal:Math.round(t.cal/s)};}
+function raiCheckHTML(){const r=RAI.pick;if(!r)return '';const dietL={veg:'Vegetarian',vegan:'Vegan',nonveg:'Non-veg'}[r.diet]||'';
+  if(!RAI.ings)return '<div class="rai-card rai-wait"><span class="rai-spin" aria-hidden="true"></span><div class="rai-h2">Matching ingredients to the S2S Fit food list…</div></div>';
+  const est=RAI.ings.filter(x=>!x.db).length;
+  return '<div class="rai-card"><div class="rai-title">'+esc(r.name)+'</div><p class="rai-p dim">Serves '+r.servings+(r.mins?' · '+r.mins+' min':'')+(dietL?' · '+dietL:'')+' · per serving:</p>'+raiMacHTML(raiTotals())+'</div>'+
+    '<div class="rai-card tight"><div class="rai-h2">Ingredients</div>'+RAI.ings.map(function(x){return '<div class="rai-ing"><span class="q">'+esc(x.qty||'')+'</span><span class="n">'+esc(x.name)+'</span>'+(x.db?'<span class="rai-tag ok">S2S Fit food</span>':'<span class="rai-tag est">AI estimate</span>')+'</div>';}).join('')+'</div>'+
+    '<div class="rai-card tight"><div class="rai-h2">Method</div><ol class="rai-steps">'+(r.steps||[]).map(function(s){return '<li>'+esc(s)+'</li>';}).join('')+'</ol></div>'+
+    (est?'<div class="rai-note">'+est+' ingredient'+(est===1?' is an AI estimate':'s are AI estimates')+'. Your coach checks '+(est===1?'it':'them')+' before the recipe goes live.</div>':'')+
+    (RAI.err?'<div class="rai-err" role="alert">'+esc(RAI.err)+'</div>':'')+
+    '<button type="button" class="rai-btn red" onclick="raiSubmit()"'+(RAI.busy?' disabled':'')+'>'+(RAI.busy?'Sending…':'Send to my coach to publish')+'</button>'+
+    '<p class="rai-p dim c">A coach checks every AI recipe. Once approved it goes into the recipe book for every S2S Fit member, as “AI · added by '+esc(((SESSION&&SESSION.name)||'you').split(' ')[0])+'”.</p>';}
+async function raiSubmit(){const r=RAI.pick;if(!r||!RAI.ings||RAI.busy)return;RAI.busy=true;RAI.err='';raiPaint();
+  const instr=(r.steps||[]).map(function(s,i){return (i+1)+'. '+s;}).join('\n');
+  const payload={name:r.name,servings:r.servings,diet:r.diet==='any'?recipeGuessDiet(RAI.ings,r.name):r.diet,cuisine:r.cuisine||'',mins:r.mins||0,summary:r.summary||'',instructions:instr,tags:['ai'].concat(r.cuisine?[r.cuisine.toLowerCase()]:[]),
+    ingredients:RAI.ings.map(function(x){return {name:x.name,qty:x.qty,units:x.units,p:x.p,carb:x.carb,f:x.f,cal:x.cal};})};
+  try{const d=await raiApi('submit',{recipe:payload});RAI.busy=false;
+    if(d.dupe){RAI.err='“'+(d.name||r.name)+'” is already in the recipe book.';raiPaint();return;}
+    RAI.sent=d.recipe||payload;RAI.screen='done';raiPaint();
+    try{DB.addAudit&&DB.addAudit({client_id:SESSION.id,actor:SESSION.email,action:'Sent an AI recipe for approval',detail:(r.name||'').slice(0,100)});}catch(e){}}
+  catch(e){RAI.busy=false;RAI.err=(e&&e.message)||'Couldn’t send it. Please try again.';raiPaint();}}
+function raiDoneHTML(){const n=(RAI.sent&&RAI.sent.name)||'';return '<div class="rai-card rai-done"><span class="rai-ok" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>'+
+  '<div class="rai-title">Thanks for sharing!</div><p class="rai-p">A coach will check “'+esc(n)+'” and add it to the recipe book for every S2S Fit member. You’ll see it under Your AI recipes.</p></div>'+
+  '<button type="button" class="rai-btn red" onclick="RAI.screen=\'ask\';RAI.q=\'\';RAI.err=\'\';raiPaint()">Find another recipe</button>'+
+  '<button type="button" class="rai-btn white" onclick="raiClose()">Back to recipes</button>';}
+function raiCssOnce(){if($('rai-css'))return;const s=document.createElement('style');s.id='rai-css';s.textContent=
+'#rai-ov{position:fixed;inset:0;z-index:9400;background:#F3F4F7;color:#121317;font-family:Barlow,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}'+
+'.rai-bar{flex:none;min-height:56px;box-sizing:border-box;padding:max(8px,env(safe-area-inset-top)) 14px 8px;background:#fff;box-shadow:0 1px 0 #E2E5EA,0 6px 16px rgba(18,19,23,.07);display:flex;align-items:center;gap:12px}'+
+'.rai-bar h1{margin:0;min-width:0;font:800 24px/1.05 "Barlow Condensed",Barlow,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'+
+'.rai-body{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;padding:14px 16px calc(28px + env(safe-area-inset-bottom))}'+
+'.rai-in{max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:12px}'+
+'.rai-card{background:#fff;border:1px solid #E2E5EA;border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:10px}.rai-card.tight{padding:12px 14px;gap:0}.rai-card.tight .rai-h2{padding:2px 0 8px}'+
+'.rai-h2{font:700 17px Barlow,sans-serif;color:#121317}.rai-sub{font-weight:400;color:#4A4F58}.rai-title{font:800 26px/1.05 "Barlow Condensed",Barlow,sans-serif}'+
+'.rai-p{margin:0;font-size:15px;line-height:1.45;color:#3A3E46}.rai-p.dim{color:#4A4F58;font-size:14px}.rai-p.c{text-align:center}'+
+'.rai-inp{height:50px;box-sizing:border-box;padding:0 14px;border:2px solid #121317;border-radius:12px;font:500 17px Barlow,sans-serif;color:#121317;background:#fff;width:100%}.rai-inp.sm{height:44px;font-size:16px;border-width:1.5px;border-color:#C9CDD4}'+
+'.rai-lbl{font:600 14px Barlow,sans-serif;color:#4A4F58;margin-top:2px}.rai-chips{display:flex;gap:8px;flex-wrap:wrap}'+
+'.rai-chip{min-height:36px;padding:6px 13px;border-radius:999px;border:1px solid #D5D9DF;background:#fff;color:#3A3E46;font:600 14px Barlow,sans-serif;cursor:pointer}.rai-chip.on{background:#121317;border-color:#121317;color:#fff}'+
+'.rai-btn{min-height:48px;border-radius:12px;font:700 16px Barlow,sans-serif;display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;padding:0 16px;width:100%}.rai-btn svg{width:20px;height:20px}'+
+'.rai-btn.red{border:0;background:#E8170D;color:#fff}.rai-btn.red:disabled{opacity:.6}.rai-btn.white{border:1.5px solid #121317;background:#fff;color:#121317;min-height:46px}'+
+'.rai-link{align-self:center;border:0;background:none;font:600 15px Barlow,sans-serif;color:#121317;text-decoration:underline;text-underline-offset:3px;padding:8px;cursor:pointer}'+
+'.rai-mac{display:flex;gap:6px;flex-wrap:wrap;font:600 13px Barlow,sans-serif}.rai-mac span{padding:3px 8px;border-radius:8px;background:#F3F4F7}.rai-mac .p{background:#FDECEA;color:#A8150B}'+
+'.rai-opt.first{border:2px solid #121317}.rai-opt-top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.rai-opt-n{font:700 18px/1.2 Barlow,sans-serif}.rai-opt-t{flex:none;font:600 13px Barlow,sans-serif;color:#4A4F58}'+
+'.rai-ing{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #EEF0F3;font-size:15px}.rai-ing .q{flex:none;width:70px;font-weight:700}.rai-ing .n{flex:1;min-width:0}'+
+'.rai-tag{flex:none;font:700 12px Barlow,sans-serif;padding:2px 8px;border-radius:999px}.rai-tag.ok{color:#1E7A44;background:#E5F4EA}.rai-tag.est{color:#8A4B00;background:#FFF1DC}'+
+'.rai-steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:15px;line-height:1.45;color:#3A3E46}'+
+'.rai-note{background:#FFF8EC;border:1px solid #F2D9AE;border-radius:14px;padding:10px 12px;font-size:14px;line-height:1.4;color:#5A3A00}'+
+'.rai-err{background:#FDECEA;border:1px solid #F3C2BE;border-radius:14px;padding:10px 12px;font-size:14px;line-height:1.4;color:#8E120A}'+
+'.rai-wait{align-items:center;text-align:center;padding:28px 16px}.rai-spin{width:34px;height:34px;border-radius:50%;border:4px solid #F3D3D0;border-top-color:#E8170D;animation:raiSpin .9s linear infinite}@keyframes raiSpin{to{transform:rotate(360deg)}}'+
+'.rai-done{align-items:center;text-align:center}.rai-ok{width:56px;height:56px;border-radius:50%;background:#E5F4EA;color:#1E7A44;display:grid;place-items:center}'+
+'.rai-cta{background:#121317;color:#fff;border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:12px;margin-bottom:12px}.rai-cta-top{display:flex;gap:12px;align-items:center}'+
+'.rai-cta-ic{width:44px;height:44px;flex:none;border-radius:12px;background:#E8170D;display:grid;place-items:center}.rai-cta-ic svg{width:24px;height:24px;color:#fff}'+
+'.rai-cta-h{font:800 22px/1.05 "Barlow Condensed",Barlow,sans-serif}.rai-cta-s{font-size:14px;color:#C9CCD2}'+
+'.rai-cta-q{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 14px;border-radius:12px;border:0;background:#fff;color:#5A5F68;font:500 16px Barlow,sans-serif;text-align:left;cursor:pointer;width:100%}'+
+'.rai-cta.lock .rai-cta-ic{background:#3A3E46}.rai-lock{margin-left:auto;color:#C9CCD2}.rai-cta-p{margin:0;font-size:14px;line-height:1.4;color:#C9CCD2}'+
+'.rai-cta-btn{min-height:44px;border:1.5px solid #fff;border-radius:12px;background:transparent;color:#fff;font:700 15px Barlow,sans-serif;cursor:pointer}'+
+'.rai-mine{background:#fff;border:1px solid #E2E5EA;border-radius:16px;padding:10px 14px;margin-bottom:12px}.rai-mine-h{font:700 15px Barlow,sans-serif;padding-bottom:4px}'+
+'.rai-mine-r{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:7px 0;border-top:1px solid #EEF0F3;font-size:14px}.rai-mine-r .n{min-width:0;display:flex;flex-direction:column}.rai-mine-r small{color:#4A4F58}'+
+'.rai-st{flex:none;font:700 12px Barlow,sans-serif;padding:2px 8px;border-radius:999px}.rai-st.ok{color:#1E7A44;background:#E5F4EA}.rai-st.no{color:#4A4F58;background:#EEF0F3}.rai-st.wait{color:#8A4B00;background:#FFF1DC}'+
+'.rcpmod-pend{border:2px solid #E8170D;border-radius:14px;padding:12px;margin-bottom:14px;background:#FFF7F6}.rcpmod-pend h4{margin:0 0 8px;font-size:15px}'+
+'.rcpmod-pr{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 0;border-top:1px solid #F1D9D6}.rcpmod-pr .n{flex:1;min-width:180px}.rcpmod-pr .n small{display:block;color:#4A4F58}';
+document.head.appendChild(s);}
+
+/* coach side: approve / decline (any coach) */
+async function raiPendLoad(){if(!ADMIN_OK)return [];try{const d=await raiApi('pending',{});RAI_PEND=d.items||[];}catch(e){RAI_PEND=RAI_PEND||[];}raiCoachBadge();return RAI_PEND;}
+function raiCoachBadge(){try{const b=document.querySelector('button.adash-navbtn[onclick="openRecipeMod()"]');if(!b)return;let s=b.querySelector('.rai-badge');const n=(RAI_PEND||[]).length;
+  if(!n){if(s)s.remove();return;}if(!s){s=document.createElement('span');s.className='rai-badge';s.style.cssText='margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#E8170D;color:#fff;font:700 12px/20px Barlow,sans-serif;text-align:center';b.appendChild(s);}s.textContent=n;}catch(e){}}
+function raiPendHTML(){const L=RAI_PEND||[];if(!L.length)return '';raiCssOnce();
+  return '<div class="rcpmod-pend"><h4>Waiting for approval ('+L.length+') · AI recipes from clients</h4>'+L.map(function(r){const m=r.macros||{};const est=(r.ingredients||[]).length;
+    return '<div class="rcpmod-pr"><span class="n"><b>'+esc(r.name||'')+'</b><small>by '+esc(r.author||'A member')+' · serves '+(r.servings||1)+' · '+(m.cal||0)+' kcal · P '+Math.round(m.p||0)+'g per serving · '+est+' ingredients</small></span>'+
+      '<button class="btn-sm" onclick="raiPendView(\''+esc(r.id)+'\')">View</button><button class="btn-sm primary" onclick="raiReview(\''+esc(r.id)+'\',\'approve\')">Approve</button><button class="btn-sm" onclick="raiReview(\''+esc(r.id)+'\',\'decline\')">Decline</button></div>';}).join('')+'</div>';}
+function raiPendView(id){const r=(RAI_PEND||[]).find(x=>x.id===id);if(!r)return;if(typeof RCPMOD_LIST!=='undefined'&&!RCPMOD_LIST.find(x=>x.id===id))RCPMOD_LIST.push(Object.assign({},r,{_pend:true}));openRecipeView(id);}
+async function raiReview(id,decision){let note='';if(decision==='decline'){note=prompt('Decline this recipe? Add a short reason for the client (optional):','');if(note===null)return;}
+  const by=(function(){try{return coachAuthorName();}catch(e){return 'Coach';}})();
+  try{await raiApi('review',{id:id,decision:decision,note:note,by:by});toast(decision==='approve'?'✓ Added to the recipe book':'Declined');}
+  catch(e){toast((e&&e.message)||'Couldn’t save that',true);}
+  if(typeof RCPMOD_LIST!=='undefined')RCPMOD_LIST=RCPMOD_LIST.filter(x=>!x._pend);
+  await raiPendLoad();try{RCPMOD_LIST=await DB.recipes();}catch(e){}rcpModRender();try{loadRecipes&&loadRecipes(true);}catch(e){}}
+let RAI_PEND_AT=0;function raiPendTick(){if(!ADMIN_OK||Date.now()-RAI_PEND_AT<90000)return;RAI_PEND_AT=Date.now();raiPendLoad();}
 async function openRecipeMod(){if(!ADMIN_OK){toast('Admins only',true);return;}
   $('recipe-mod-modal').classList.add('open');const host=$('rcpmod-host');if(host)host.innerHTML='<div class="empty">Loading recipes…</div>';
-  try{RCPMOD_LIST=await DB.recipes();}catch(e){RCPMOD_LIST=[];}if(!Array.isArray(RCPMOD_LIST))RCPMOD_LIST=[];
+  try{RCPMOD_LIST=await DB.recipes();}catch(e){RCPMOD_LIST=[];}if(!Array.isArray(RCPMOD_LIST))RCPMOD_LIST=[];try{await raiPendLoad();}catch(e){}
   const q=$('rcpmod-q');if(q)q.value='';rcpModRender();}
 function closeRecipeMod(){$('recipe-mod-modal').classList.remove('open');}
 function rcpModRender(){const host=$('rcpmod-host');if(!host)return;
@@ -36656,9 +36868,9 @@ function rcpModRender(){const host=$('rcpmod-host');if(!host)return;
   let list=RCPMOD_LIST.slice();
   if(q)list=list.filter(r=>((r.name||'')+' '+(r.author||'')+' '+(r.tags||[]).join(' ')+' '+(r.ingredients||[]).map(i=>i.name).join(' ')).toLowerCase().includes(q));
   list.sort((a,b)=>((b.updatedAt||b.createdAt||'')<(a.updatedAt||a.createdAt||'')?-1:1));
-  if(!RCPMOD_LIST.length){host.innerHTML='<div class="empty">No recipes have been shared yet.</div>';return;}
+  if(!RCPMOD_LIST.length){host.innerHTML=raiPendHTML()+'<div class="empty">No recipes have been shared yet.</div>';return;}
   if(!list.length){host.innerHTML='<div class="empty">No recipes match that search.</div>';return;}
-  host.innerHTML='<div class="small" style="color:var(--muted);margin-bottom:8px">'+RCPMOD_LIST.length+' recipe'+(RCPMOD_LIST.length===1?'':'s')+' in the community cookbook</div>'+
+  host.innerHTML=raiPendHTML()+'<div class="small" style="color:var(--muted);margin-bottom:8px">'+RCPMOD_LIST.filter(x=>!x._pend).length+' recipe'+(RCPMOD_LIST.length===1?'':'s')+' in the community cookbook</div>'+
     list.map(r=>{const m=r.macros||{};const dietLbl=({veg:'Veg',vegan:'Vegan',nonveg:'Non-veg',any:'Any'})[r.diet||'any']||'Any';
     return '<div class="rcpmod-row"><div class="rcpmod-main">'+
       '<div class="rcpmod-n">'+esc(r.name||'Untitled')+' <span class="rcp-tag src'+(r.source==='official'?' official':'')+'" style="margin-left:4px">'+(r.source==='official'?''+eicon('fork')+' S2S Fit':r.source==='online'?''+eicon('sparkle')+' Smart':''+eicon('pencil')+' Personal')+'</span></div>'+
@@ -37449,7 +37661,7 @@ async function notifDismissSusp(cid,kind){
   toast('Dismissed ✓');renderNotifications();
 }
 function notifIcon(t){return t==='claim'?'🙋':t==='redeem'?'🎁':t==='msg'?'💬':t==='comment'?'💬':t==='suspend'?'⏸':t==='retain'?'🎉':t==='strategy'?'📞':t==='onboard'?'⏰':t==='prog'?'📈':t==='roadmap'?'🧭':'🔔';}
-function renderNotifications(){try{ovlNavBtn();}catch(e){}try{faNavBtn();}catch(e){}try{fcNavBtn();}catch(e){}try{pbNavBtn();}catch(e){}try{tpbNavBtn();}catch(e){}try{payNavBtn();}catch(e){}try{ownerToolBtns();}catch(e){}
+function renderNotifications(){try{ovlNavBtn();}catch(e){}try{raiPendTick();}catch(e){}try{faNavBtn();}catch(e){}try{fcNavBtn();}catch(e){}try{pbNavBtn();}catch(e){}try{tpbNavBtn();}catch(e){}try{payNavBtn();}catch(e){}try{ownerToolBtns();}catch(e){}
   const card=$('notif-card'),host=$('notif-host'),badge=$('notif-count');if(!card||!host)return;
   try{caDeskBtns();}catch(e){}
   const items=notifBuild().filter(n=>!NOTIF_DISMISSED[n.key]);
@@ -43599,11 +43811,11 @@ window.addEventListener('popstate',function(e){try{if(IS_APP||!CB_ARMED)return;i
 /* ── Android back button: close the top pop-up, else go back a screen, else leave the app in the background ── */
 let NAV_HIST=[];
 function appBackCloseTop(){
-  const cands=[].slice.call(document.querySelectorAll('#ai-ok,#acct-del,#lc2-pop,#ign-ov,#ig-ov,#push-modal,#free-sheet,#inv-pop.open,#more-sheet.open,.overlay.open,.modal.open,.annb-ov.open,#annpop-ov,#gw-pop.open,#wk2-sheet.open,.wko-sm-back,#ugc-ov,#pw-ov'))
+  const cands=[].slice.call(document.querySelectorAll('#ai-ok,#acct-del,#lc2-pop,#ign-ov,#ig-ov,#push-modal,#free-sheet,#inv-pop.open,#more-sheet.open,.overlay.open,.modal.open,.annb-ov.open,#annpop-ov,#gw-pop.open,#wk2-sheet.open,.wko-sm-back,#ugc-ov,#pw-ov,#rai-ov'))
     .filter(function(el){const s=getComputedStyle(el);return s.display!=='none'&&s.visibility!=='hidden';});
   if(!cands.length)return false;
   cands.sort(function(a,b){return (+getComputedStyle(b).zIndex||0)-(+getComputedStyle(a).zIndex||0);});const top=cands[0];
-  if(top.id==='pw-ov'&&typeof pwBack==='function'){pwBack();return true;}
+  if(top.id==='pw-ov'&&typeof pwBack==='function'){pwBack();return true;}if(top.id==='rai-ov'&&typeof raiBack==='function'){raiBack();return true;}
   if(top.id==='wk2-sheet'&&typeof wk2SheetClose==='function'){wk2SheetClose();return true;}
   if(top.id==='wko-finprompt'&&typeof wkoFinishPromptClose==='function'){wkoFinishPromptClose();return true;}
   if(top.classList.contains('wko-sm-back')){const lb=top.querySelector('.wko-sm-back-btn');if(lb){lb.click();return true;}}
