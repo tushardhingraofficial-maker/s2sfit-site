@@ -5228,6 +5228,10 @@ body.coach-mode .master-only{display:none !important}   /* owner-only tools hidd
 .ex-row{display:flex;align-items:center;gap:12px;padding:9px 10px;border:1px solid var(--border);border-radius:10px;margin-bottom:8px;background:var(--card2)}
 .ex-thumb{position:relative;width:72px;height:48px;flex:none;border-radius:8px;overflow:hidden;background:var(--card);display:grid;place-items:center;font-size:20px}
 .ex-thumb img{width:100%;height:100%;object-fit:cover}
+.ex-thumb video.ex-frame{width:100%;height:100%;object-fit:cover;display:block;background:#000;pointer-events:none}
+.tr-exvid video.ex-frame{width:54px;height:32px;object-fit:cover;border-radius:6px;flex:none;background:#000;pointer-events:none}
+.ex-vidthumb video.ex-frame{width:140px;height:80px;object-fit:cover;display:block;background:#000;pointer-events:none}
+.wk2-th video.ex-frame{width:100%;height:100%;object-fit:cover;display:block;background:#000;pointer-events:none}
 .ex-play{position:absolute;inset:0;display:grid;place-items:center;color:#fff;background:rgba(0,0,0,.3);font-size:16px}
 .wk-ex{border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:12px;background:var(--card2)}
 .wk-set{display:flex;align-items:center;gap:8px;padding:5px 0;flex-wrap:wrap}
@@ -9985,7 +9989,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05ff';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05fg';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -22308,9 +22312,13 @@ function ytEmbed(url){const id=ytId(url);return id?'https://www.youtube.com/embe
 function ytThumb(url){const id=ytId(url);return id?'https://img.youtube.com/vi/'+id+'/mqdefault.jpg':'';}
 /* ff (15 Dec 2026): our own uploaded tutorial (videoFile) wins over YouTube everywhere; videoThumb = its poster image. */
 function exFileOf(e){return String((e&&e.videoFile)||'').trim();}
-function exThumbOf(e){if(!e)return '';const f=exFileOf(e),t=String(e.videoThumb||'').trim();if(f&&t)return t;if(f&&!e.video&&Array.isArray(e.images)&&e.images[0])return e.images[0];return e.video?(ytThumb(e.video)||''):'';}
+function exThumbOf(e){if(!e)return '';const f=exFileOf(e),t=String(e.videoThumb||'').trim();if(f&&t)return t;
+  if(f)return (Array.isArray(e.images)&&e.images[0])||'';   /* our own video: never a YouTube picture (still frame via exFrameHTML instead) */
+  return e.video?(ytThumb(e.video)||''):'';}
+/* still frame from our own video, for thumbnails when no videoThumb image is set */
+function exFrameHTML(e){const f=exFileOf(e);return f?'<video class="ex-frame" src="'+esc(f)+'#t=1" muted playsinline preload="metadata" disablepictureinpicture tabindex="-1" aria-hidden="true"></video>':'';}
 function exFileVideoHTML(e,style){const f=exFileOf(e);if(!f)return '';const t=String(e.videoThumb||'').trim();
-  return '<video src="'+esc(f)+'" controls playsinline preload="metadata"'+(t?' poster="'+esc(t)+'"':'')+' style="'+(style||'width:100%;display:block;background:#000')+'"></video>';}
+  return '<video src="'+esc(f)+(t?'':'#t=0.1')+'" controls playsinline preload="metadata"'+(t?' poster="'+esc(t)+'"':'')+' style="'+(style||'width:100%;display:block;background:#000')+'"></video>';}
 /* Keep uploaded videos safe when a coach saves an older copy of the library: if the copy being saved has no videoFile for an
    exercise but the stored library does, keep the stored videoFile/videoThumb. A new upload (different videoFile) still wins. */
 function exMergeVideoFields(out,fresh){if(!Array.isArray(out)||!Array.isArray(fresh))return out;const byId={};fresh.forEach(function(f){if(f&&f.id)byId[f.id]=f;});
@@ -22502,7 +22510,7 @@ function renderExList(){
   if(!list.length){host.innerHTML='<div class="empty">No exercises match.</div>';return;}
   host.innerHTML=list.map(e=>{const thumb=exThumbOf(e);
     const actions=EX_PICK_TARGET?'<button class="btn-sm solid" onclick="exPick(\''+e.id+'\')">Add</button>':'<button class="btn-sm" onclick="editEx(\''+e.id+'\')">Edit</button> <button class="icon-x" style="font-size:17px" onclick="deleteEx(\''+e.id+'\')">×</button>';
-    return '<div class="ex-row"><div class="ex-thumb">'+(thumb?'<img src="'+thumb+'" alt="">':'<span>'+eicon('dumbbell')+'</span>')+((e.video||exFileOf(e))?'<span class="ex-play">'+eicon('play')+'</span>':'')+'</div>'+
+    return '<div class="ex-row"><div class="ex-thumb">'+(thumb?'<img src="'+thumb+'" alt="">':exFileOf(e)?exFrameHTML(e):'<span>'+eicon('dumbbell')+'</span>')+((e.video||exFileOf(e))?'<span class="ex-play">'+eicon('play')+'</span>':'')+'</div>'+
       '<div style="flex:1;min-width:0"><div style="font-weight:800">'+esc(e.name)+'</div><div class="small">'+[e.bodyPart,e.equipment,e.category].filter(Boolean).map(esc).join(' · ')+'</div>'+((e.howto||e.instructions)?'<div class="small" style="color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:340px">'+esc(e.howto||e.instructions)+'</div>':'')+'</div>'+
       '<div style="white-space:nowrap;flex:none">'+actions+'</div></div>';
   }).join('');
@@ -24064,7 +24072,7 @@ function wk2ThumbHTML(en,ei){
   const lib=en.exId&&exById(en.exId);if(!lib)return '';
   let img=exThumbOf(lib);if(!img&&Array.isArray(lib.images)&&lib.images[0])img=lib.images[0];
   if(!img&&!lib.video&&!lib.videoFile)return '';
-  return '<button type="button" class="wk2-th" onclick="wk2HowTo('+ei+')" aria-label="Watch how to do '+esc(en.name)+'">'+(img?'<img src="'+esc(img)+'" alt="" loading="lazy" onerror="this.remove()">':'')+'<span class="wk2-pl">'+wk2Ic('play')+'Watch</span></button>';
+  return '<button type="button" class="wk2-th" onclick="wk2HowTo('+ei+')" aria-label="Watch how to do '+esc(en.name)+'">'+(img?'<img src="'+esc(img)+'" alt="" loading="lazy" onerror="this.remove()">':exFrameHTML(lib))+'<span class="wk2-pl">'+wk2Ic('play')+'Watch</span></button>';
 }
 function wk2SsHTML(ei){
   const gr=wkoGroupRange(ei);if(gr[1]<=gr[0])return '';
@@ -31800,8 +31808,8 @@ function renderTraining(){
         return head+meta+(weekly?('<div class="small" style="margin-bottom:4px"><b style="color:var(--text)">Weekly cardio target:</b> '+weekly+' kcal</div><div class="tbl-scroll"><table class="itbl"><thead><tr><th style="text-align:left">Days / week</th><th>Calories / day</th><th>Step count / day</th></tr></thead><tbody>'+rows+'</tbody></table></div>'):'');
       }
       if(!(s.exercises||[]).length)return head+meta;
-      const vids=(s.exercises||[]).map(x=>{const lib=x.exId&&exById(x.exId);return (lib&&(lib.video||exFileOf(lib)))?{name:x.name||lib.name,exId:x.exId,thumb:exThumbOf(lib)}:null;}).filter(Boolean);
-      const vidStrip=vids.length?'<div class="ex-vidstrip-lbl">'+eicon('play')+' Watch the movements first</div><div class="ex-vidstrip">'+vids.map(v=>'<button class="ex-vidthumb" onclick="exVidPlay(this,\''+v.exId+'\')" title="Watch: '+esc(v.name)+'">'+(v.thumb?'<img src="'+v.thumb+'" alt="">':'<span class="ex-vidph">'+eicon('play')+'</span>')+'<span class="ex-vidname">'+esc(v.name)+'</span></button>').join('')+'</div>':'';
+      const vids=(s.exercises||[]).map(x=>{const lib=x.exId&&exById(x.exId);return (lib&&(lib.video||exFileOf(lib)))?{name:x.name||lib.name,exId:x.exId,thumb:exThumbOf(lib),frame:exThumbOf(lib)?'':exFrameHTML(lib)}:null;}).filter(Boolean);
+      const vidStrip=vids.length?'<div class="ex-vidstrip-lbl">'+eicon('play')+' Watch the movements first</div><div class="ex-vidstrip">'+vids.map(v=>'<button class="ex-vidthumb" onclick="exVidPlay(this,\''+v.exId+'\')" title="Watch: '+esc(v.name)+'">'+(v.thumb?'<img src="'+v.thumb+'" alt="">':v.frame?v.frame:'<span class="ex-vidph">'+eicon('play')+'</span>')+'<span class="ex-vidname">'+esc(v.name)+'</span></button>').join('')+'</div>':'';
       return head+meta+vidStrip+trExTable(s.exercises||[]);
     }).join('');
     const anyContent=secs.some(s=>(s.exercises||[]).length||(s.type==='Endurance / Cardio'&&trNum(s.weeklyTarget)));
@@ -41765,7 +41773,7 @@ function edTrExVidHTML(x){
   if(!yid&&!(e.videoFile||'').trim())return '';
   const thumb=exThumbOf(e);
   return '<a class="tr-exvid" href="#" onclick="event.preventDefault();openExVideo(\''+esc(x.exId)+'\')" title="Play the demo video for this exercise">'+
-    (thumb?'<img src="'+thumb+'" alt="">':'<span class="tr-exvid-ph">'+svgIcon('formcheck')+'</span>')+
+    (thumb?'<img src="'+thumb+'" alt="">':exFileOf(e)?exFrameHTML(e):'<span class="tr-exvid-ph">'+svgIcon('formcheck')+'</span>')+
     '<span class="tr-exvid-play">'+svgIcon('play','ic-sm')+' Demo video</span></a>';
 }
 function edTrExSet(di,si,xi,k,v){const s=edTrSecs(di)[si];if(!s||!s.exercises[xi])return;const x=s.exercises[xi];x[k]=v;
