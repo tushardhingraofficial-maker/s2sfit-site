@@ -9981,7 +9981,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05ey';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05ez';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -25277,13 +25277,16 @@ var LC2=(function(){
   function addDays(iso,n){var d=new Date(iso+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);}
   function dayList(ch){var out=[];if(!ch||!ch.startDate||!ch.endDate)return out;var d=ch.startDate;for(var i=0;i<60&&d<=ch.endDate;i++){out.push(d);d=addDays(d,1);}return out;}
   /* Adelaide wall-clock for a moment: {date:'YYYY-MM-DD', min: minutes since midnight} */
-  function adl(at){var dt=at?new Date(at):new Date();
-    try{var p=new Intl.DateTimeFormat('en-CA',{timeZone:'Australia/Adelaide',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(dt),o={};
+  function adl(at,tz){var dt=at?new Date(at):new Date();
+    try{var p=new Intl.DateTimeFormat('en-CA',{timeZone:tz||'Australia/Adelaide',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(dt),o={};
       p.forEach(function(x){o[x.type]=x.value;});return {date:o.year+'-'+o.month+'-'+o.day,min:(+o.hour%24)*60+(+o.minute)};}
     catch(e){return {date:dt.toISOString().slice(0,10),min:dt.getUTCHours()*60+dt.getUTCMinutes()};}}
   function hm(s){var m=/^(\d\d?):(\d\d)$/.exec(String(s||''));return m?(+m[1])*60+(+m[2]):22*60;}
   /* hours late for a screenshot of `date` sent at `at` (0 = on time; -1 = after midnight, not accepted) */
-  function lateHours(c,date,at){var a=adl(at);if(a.date<date)return 0;if(a.date>date)return -1;var over=a.min-hm(c.due);return over<=0?0:Math.ceil(over/60);}
+  /* 14 Dec: each player plays on their own clock (players[cid].tz, e.g. India): 10 pm and midnight are their local time */
+  function ptz(ch,cid){var p=ch&&ch.players&&ch.players[cid];var t=p&&p.tz;if(!t&&typeof LC2_MYTZ!=='undefined'&&LC2_MYTZ&&LC2_MYTZ.id===cid)t=LC2_MYTZ.tz;return (t&&typeof t==='string')?t:'Australia/Adelaide';}
+  function ptoday(today,tz){if(tz==='Australia/Adelaide'||today!==adl(null).date)return today;return adl(null,tz).date;}
+  function lateHours(c,date,at,tz){var a=adl(at,tz);if(a.date<date)return 0;if(a.date>date)return -1;var over=a.min-hm(c.due);return over<=0?0:Math.ceil(over/60);}
   function mult(ch,c,date){if((c.doubleDays||[]).indexOf(date)>=0)return 2;if(ch.endDate&&date===ch.endDate&&+c.finalMult>1)return +c.finalMult;return 1;}
   function level(c,w){var L=-1;for(var i=0;i<c.levels.length;i++)if(w>=+c.levels[i].s)L=i;return L;}
   function roster(ch){var out=[];(ch.groups||[]).forEach(function(g){(g.members||[]).forEach(function(m){if(m&&m.id)out.push({id:m.id,name:m.name||'',team:g.id});});});return out;}
@@ -25291,14 +25294,14 @@ var LC2=(function(){
   /* one player's day */
   function day(ch,c,cid,date,today){
     var e=((ch.entries||{})[cid]||{})[date];var r={date:date,w:0,counted:0,pen:0,bonus:0,final:0,lv:-1,st:'pending',mult:mult(ch,c,date),e:e||null};
-    if(date<joinDate(ch,cid)){r.st='na';return r;}
+    if(date<joinDate(ch,cid)){r.st='na';return r;}var tz=ptz(ch,cid);
     var w=e&&typeof e==='object'?(+e.t||0):(+e||0),extra=e&&typeof e==='object'?(+e.p||0):0;r.w=w;
     if(e&&e.hold&&!e.fake){r.st='hold';r.pen=extra;}
     else if(e&&e.fake){r.st='fake';r.pen=(+c.fakePen||0)+extra;}
     else if(e&&w>=+c.min){var lt=Math.max(0,+e.late||0);r.counted=Math.round(Math.min(w,+c.max)*r.mult);r.pen=lt*(+c.latePer||0)+extra;r.lv=level(c,w);
       r.st=w>+c.max?'capped':(lt>0?'late':'ok');}
-    else if(e&&w>0){var nw=adl(null);if(date===nw.date&&nw.min<hm(c.due)){r.st='sofar';r.pen=extra;}else{r.st='under';r.pen=(+c.missPen||0)+extra;}}
-    else if(date<today){r.st='miss';r.pen=(+c.missPen||0)+extra;}
+    else if(e&&w>0){var nw=adl(null,tz);if(date===nw.date&&nw.min<hm(c.due)){r.st='sofar';r.pen=extra;}else{r.st='under';r.pen=(+c.missPen||0)+extra;}}
+    else if(date<ptoday(today,tz)){r.st='miss';r.pen=(+c.missPen||0)+extra;}
     else {r.st='pending';r.pen=extra;}
     r.final=r.counted-r.pen;return r;}
   /* everything: per player, per team, per day; `today` = Adelaide date (defaults to now) */
@@ -25344,7 +25347,7 @@ var LC2=(function(){
   function lvName(c,i){return i>=0&&c.levels[i]?c.levels[i].n:'';}
   function fmt(n){n=Math.round(+n||0);var s=Math.abs(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g,',');return (n<0?'−':'')+s;}
   function k(n){n=+n||0;return Math.abs(n)>=1000?(Math.round(n/100)/10).toString().replace(/\.0$/,'')+'k':String(Math.round(n));}
-  return {DEF:DEF,cfg:cfg,addDays:addDays,dayList:dayList,adl:adl,lateHours:lateHours,mult:mult,level:level,roster:roster,joinDate:joinDate,compute:compute,lvName:lvName,fmt:fmt,k:k};
+  return {DEF:DEF,cfg:cfg,addDays:addDays,dayList:dayList,adl:adl,ptz:ptz,lateHours:lateHours,mult:mult,level:level,roster:roster,joinDate:joinDate,compute:compute,lvName:lvName,fmt:fmt,k:k};
 })();
 
 /* ═══════════ HOLIDAY STEP CHALLENGE v2 (portal ci, 10 Dec 2026) ═══════════
@@ -25375,8 +25378,8 @@ async function lc2DemoApi(action,p){
     ch.players=ch.players||{};ch.players[cid]=Object.assign({},ch.players[cid]||{},{team:p.team,name:nm,consent:!!p.consent,at:(ch.players[cid]&&ch.players[cid].at)||new Date().toISOString()});}
   else if(action==='coachLeave'){(ch.groups||[]).forEach(x=>{x.members=(x.members||[]).filter(m=>m.id!==p.cid);});if(ch.players)delete ch.players[p.cid];}
   else if(action==='coachDelTeam'){const g=(ch.groups||[]).find(x=>x.id===p.team);if(!g)throw new Error('Team not found');if((g.members||[]).length)throw new Error('Team is not empty');ch.groups=ch.groups.filter(x=>x.id!==p.team);}
-  else if(action==='submit'){const d=LC2.adl().date;ch.entries=ch.entries||{};ch.entries[cid]=ch.entries[cid]||{};const prev=ch.entries[cid][d];if(!p.photo&&!(prev&&prev.ph))throw new Error('Send a screenshot of today’s steps.');const at=(prev&&prev.at)||new Date().toISOString();
-    const e={t:Math.round(+p.steps||0),src:p.photo?'shot':'typed',at:at,late:(prev&&typeof prev.late==='number')?prev.late:Math.max(0,LC2.lateHours(LC2.cfg(ch),d,at)),by:'client'};
+  else if(action==='submit'){if(p.tz&&ch.players&&ch.players[cid])ch.players[cid].tz=p.tz;const d=LC2.adl(null,LC2.ptz(ch,cid)).date;ch.entries=ch.entries||{};ch.entries[cid]=ch.entries[cid]||{};const prev=ch.entries[cid][d];if(!p.photo&&!(prev&&prev.ph))throw new Error('Send a screenshot of today’s steps.');const at=(prev&&prev.at)||new Date().toISOString();
+    const e={t:Math.round(+p.steps||0),src:p.photo?'shot':'typed',at:at,late:(prev&&typeof prev.late==='number')?prev.late:Math.max(0,LC2.lateHours(LC2.cfg(ch),d,at,LC2.ptz(ch,cid))),by:'client'};
     if(p.photo)e.ph=p.photo;if(p.read!=null)e.rd=Math.round(+p.read||0);if(e.src==='typed'||(e.rd!=null&&e.rd!==e.t)||p.conf==='low')e.chk=true;ch.entries[cid][d]=e;}
   else if(action==='coachEntry'){ch.entries=ch.entries||{};ch.entries[p.cid]=ch.entries[p.cid]||{};if(p.entry)ch.entries[p.cid][p.date]=p.entry;else delete ch.entries[p.cid][p.date];}
   else if(action==='quote'){ch.players=ch.players||{};if(ch.players[cid])ch.players[cid].quote=p.text?{text:p.text,at:new Date().toISOString(),ok:!!p.consent}:null;}
@@ -25412,7 +25415,11 @@ function lc2Adopt(sch){if(!sch||!sch.id)return;LC_DATA=LC_DATA||{challenges:[]};
   loc.groups=(loc.groups||[]).map(g=>byId[g.id]?Object.assign({},g,{members:byId[g.id].members||[]}):g);
   (sch.groups||[]).forEach(g=>{if(!loc.groups.some(x=>x.id===g.id))loc.groups.push(g);});
   loc.players=sch.players||{};loc.entries=sch.entries||{};loc.bot=sch.bot||{};}
-function lc2Now(){return LC2.adl();}
+var LC2_MYTZ=null;   // 14 Dec: the signed-in player's own clock (10 pm and midnight are their local time, e.g. India)
+function lc2BrowserTz(){try{return Intl.DateTimeFormat().resolvedOptions().timeZone||'';}catch(e){return '';}}
+function lc2MyTzSet(){try{if((typeof ADMIN_OK!=='undefined'&&ADMIN_OK)||!(SESSION&&SESSION.id)){LC2_MYTZ=null;return;}const t=lc2BrowserTz();LC2_MYTZ=t?{id:SESSION.id,tz:t}:null;}catch(e){LC2_MYTZ=null;}}
+function lc2TzLabel(tz){if(!tz||tz==='Australia/Adelaide')return '';if(/Kolkata|Calcutta/.test(tz))return 'India';return String(tz.split('/').pop()||tz).replace(/_/g,' ');}
+function lc2Now(){lc2MyTzSet();if(!LC2_MYTZ)return LC2.adl();const ch=((LC_DATA&&LC_DATA.challenges)||[]).find(c=>c&&c.v2&&c.players&&c.players[LC2_MYTZ.id]);return LC2.adl(null,ch?LC2.ptz(ch,LC2_MYTZ.id):LC2_MYTZ.tz);}
 function lc2StartMs(ch){const base=Date.parse(ch.startDate+'T06:00:00+10:30');for(const off of [0,3600000,-3600000]){const t=base+off;const a=LC2.adl(new Date(t).toISOString());if(a.date===ch.startDate&&a.min===360)return t;}return base;}
 function lc2Started(ch){return Date.now()>=lc2StartMs(ch);}
 /* teams stay changeable until cfg.lockAt (13 Dec: Sun 20 Dec 8 pm), default = the start, 6 am */
@@ -25705,7 +25712,7 @@ function lc2RulesHTML(ch,open){const c=LC2.cfg(ch);const L=c.levels;const F=LC2.
     '<div class="lc2-lab">Streak bonuses for your team</div>'+lc2LadderHTML(c)+
     '<div class="lc2-note">You get the highest level you kept every day of the run. One day below it and that streak starts again.</div>'+
     '<div class="lc2-lab">Penalties</div>'+
-    row('Screenshot after '+lc2Clock((function(s){const m=/^(\d\d?):(\d\d)$/.exec(s||'');return m?(+m[1])*60+(+m[2]):1320;})(c.due)),'−'+F(c.latePer)+' / hour')+row('After midnight · not accepted','day = 0')+
+    row('Screenshot after '+lc2Clock((function(s){const m=/^(\d\d?):(\d\d)$/.exec(s||'');return m?(+m[1])*60+(+m[2]):1320;})(c.due))+' (your time)','−'+F(c.latePer)+' / hour')+row('After your midnight · not accepted','day = 0')+
     (+c.missPen>0?row('Missed day or under '+F(c.min)+' (team loses)','−'+F(c.missPen)):row('Missed day or under '+F(c.min),'day = 0, no penalty'))+row('Edited or someone else’s screenshot','0 and −'+F(c.fakePen))+
     (lc2PrizeTxt(ch).length?'<div class="lc2-lab">Prizes</div><ul class="lc2-ul">'+lc2PrizeTxt(ch).map(x=>'<li>'+esc(x)+'.</li>').join('')+'</ul>':'')+
     '<div class="lc2-lab">Extras</div><ul class="lc2-ul">'+
@@ -25896,7 +25903,7 @@ function lc2ShotHTML(ch,t){const s=LC2_SHOT;
 async function lc2ShotSend(){const ch=lc2Active();if(!ch||!LC2_SHOT||LC2_BUSY)return;if(!LC2_SHOT.url){toast('Add your step screenshot first',true);return;}const v=Math.round(+(($('lc2-steps')||{}).value)||0);
   if(!(v>0)){toast('Enter your step number',true);return;}if(v>100000){toast('Check the number',true);return;}
   LC2_BUSY=true;renderLiveChallenge(true);
-  try{const pl={chId:ch.id,steps:v};if(LC2_SHOT.url){pl.photo=LC2_SHOT.url;pl.read=LC2_SHOT.read;pl.conf=LC2_SHOT.conf;}
+  try{const pl={chId:ch.id,steps:v,tz:lc2BrowserTz()};if(LC2_SHOT.url){pl.photo=LC2_SHOT.url;pl.read=LC2_SHOT.read;pl.conf=LC2_SHOT.conf;}
     const r=await lc2Api('submit',pl);if(r&&r.ch)lc2Adopt(r.ch);LC2_SHOT=null;if(r&&r.notice)toast(r.notice);else toast('Sent! '+LC2.fmt(v)+' steps for today');
     try{DB.addAudit&&DB.addAudit({client_id:SESSION.id,actor:'client',action:'Step challenge',detail:'Sent '+v+' steps'});}catch(e){}}
   catch(e){toast(e.message||'Could not send',true);}
@@ -26127,7 +26134,7 @@ function lc2EdHTML(c){
   const rows=ros.map(m=>{const e=((c.entries||{})[m.id]||{})[d];const p=res.players[m.id];const r=p&&p.d[d];
     let st,cls;if(!e){st=(d<n.date)?'Missed':'Not yet';cls=d<n.date?'m':'w';notyet++;}else if(e.fake){st='Fake';cls='m';sent++;}else if(e.hold){st='Approve?';cls='w';check++;sent++;}else if(e.chk){st='Check';cls='w';check++;sent++;}else{st=r?({late:'Late',capped:'Capped',under:'Under',ok:'OK'}[r.st]||'OK'):'OK';cls=st==='OK'||st==='Capped'?'g':'w';sent++;}
     const at=e&&e.at?new Date(e.at).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit',timeZone:'Australia/Adelaide'}):'';
-    return {cls:cls,h:'<tr class="'+(e&&e.chk?'chk':'')+'"><td>'+esc(m.name)+'<div class="lc2e-note">'+esc(((c.groups||[]).find(g=>g.id===m.team)||{}).name||'')+'</div></td>'+
+    return {cls:cls,h:'<tr class="'+(e&&e.chk?'chk':'')+'"><td>'+esc(m.name)+(lc2TzLabel(LC2.ptz(c,m.id))?' <span class="lc2e-note" style="display:inline">· '+esc(lc2TzLabel(LC2.ptz(c,m.id)))+' time</span>':'')+'<div class="lc2e-note">'+esc(((c.groups||[]).find(g=>g.id===m.team)||{}).name||'')+'</div></td>'+
       '<td>'+(e&&e.ph?'<a href="'+esc(e.ph)+'" target="_blank" rel="noopener"><img class="lc2e-ph" src="'+esc(e.ph)+'" alt="Screenshot" loading="lazy"></a>':'')+(e&&e.rd!=null?'<div class="lc2e-note">read '+F(e.rd)+'</div>':'')+'</td>'+
       '<td><input class="lc2e-in" style="width:84px" aria-label="Steps for '+esc(m.name)+'" value="'+(e?F(e.t):'')+'" placeholder="steps" onchange="lc2CoachSet(\''+m.id+'\',\''+d+'\',this.value)">'+(e&&e.src?'<div class="lc2e-note">'+esc(e.src==='shot'?'screenshot':e.src)+(at?' · '+at:'')+(e.late?' · '+e.late+'h late':'')+'</div>':'')+'</td>'+
       '<td><span class="lc2e-st '+cls+'">'+st+'</span>'+(e&&(e.chk||e.hold)&&lc2WhyTxt(e)?'<div class="lc2e-note">'+esc(lc2WhyTxt(e))+'</div>':'')+'</td>'+
