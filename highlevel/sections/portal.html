@@ -9984,7 +9984,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05fd';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05fe';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -12088,7 +12088,7 @@ function ngCss(){if($('ng-css'))return;const s=document.createElement('style');s
 '#admin-list .ng-nav > .adash-navbtn .nav-ic{display:none}'+
 '#admin-list .ng-nav > .adash-navbtn.ng-sub{display:none!important}'+
 '#admin-list .ng-nav > .adash-navbtn.ng-dead{display:none!important}'+
-'#admin-list .ng-fam > span{white-space:nowrap;flex:none}#admin-list .ng-fam .ng-tabs{font:600 12px Barlow,sans-serif;color:#6A6F78}'+
+'#admin-list .ng-fam > span{white-space:nowrap;flex:none}#admin-list .ng-fam > span.ng-fname{width:auto;font-size:inherit;text-align:left;min-width:0;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}#admin-list .ng-h{letter-spacing:.05em}#admin-list .ng-fam .ng-tabs{font:600 12px Barlow,sans-serif;color:#6A6F78}'+
 '#admin-list .ng-fam .ng-fcnt{margin-left:auto;min-width:20px;height:20px;padding:0 6px;box-sizing:border-box;border-radius:999px;background:#E8170D;color:#fff;font:700 12px/20px Barlow,sans-serif;text-align:center}'+
 '#admin-list .ng-res{display:flex;flex-direction:column;gap:1px}#admin-list .ng-res-h{padding:2px 10px 4px;font:700 12px Barlow,sans-serif;letter-spacing:.12em;color:#4A4F58}'+
 '#admin-list .ng-res button{display:flex;flex-direction:column;align-items:flex-start;gap:0;width:100%;border:0;background:transparent;border-radius:8px;padding:6px 10px;text-align:left;cursor:pointer;font:600 14.5px Barlow,sans-serif;color:#121317}'+
@@ -12120,7 +12120,7 @@ function ngBuild(){const side=admSide();if(!side||side.querySelector('.ng-groups
     wrap.appendChild(d);});
   /* family entries */
   NG_FAM.forEach(function(f){const nav=wrap.querySelector('.ng-grp[data-g="'+f[1]+'"] > .ng-nav');const b=document.createElement('button');b.type='button';b.className='adash-navbtn ng-fam';b.id='ng-fam-'+f[0];
-    b.innerHTML='<span>'+esc(f[2])+'</span><span class="ng-tabs"></span><span class="ng-fcnt" hidden></span>';b.title=f[3].map(function(t){return t[0];}).join(' · ');
+    b.innerHTML='<span class="ng-fname">'+esc(f[2])+'</span><span class="ng-tabs"></span><span class="ng-fcnt" hidden></span>';b.title=f[3].map(function(t){return t[0];}).join(' · ');
     b.onclick=function(){ngOpenFam(f[0]);};nav.appendChild(b);});
   navs.forEach(function(n){[].slice.call(n.children).forEach(function(b){if(b.classList&&b.classList.contains('adash-navbtn'))inbox.appendChild(b);});});
   /* drop the old "Manage"/"Build" titles and the emptied navs */
@@ -15148,7 +15148,8 @@ async function subApi(action,extra){
     if(action==='sub_tpl')return {templates:D.tpl,fee:{amount:15000,name:'Onboarding fee'},ready:true};
     if(action==='sub_tpl_save'){D.tpl=(extra.templates||[]).map(t=>Object.assign({},t));return {templates:D.tpl};}
     if(action==='sub_check')return {ready:true,customer:{id:'cus_demo',name:'',email:''},card:D.noCard?null:{brand:'visa',last4:'4242'},live:0,ptBusy:false};
-    if(action==='sub_create'){const r=Object.assign({ok:true,steps:['Created subscription for demo']},extra);D.log.unshift(r);return r;}
+    if(action==='sub_create'){const r=Object.assign({ok:true,steps:['Created subscription for demo'],schedule:'sub_sched_demo'},extra);D.log.unshift(r);return r;}
+    if(action==='sub_undo')return {ok:true,undone:[extra.schedule]};
     return {};}
   return payApi(action,extra);}
 function subCents(v){const n=Number(String(v==null?'':v).replace(/[^0-9.]/g,''));return isFinite(n)?Math.round(n*100):0;}
@@ -15268,8 +15269,11 @@ async function subCreate(){if(SUB.busy||!edClient)return;const f=SUB.f;SUB.busy=
   try{const r=await subApi('sub_create',{clientId:edClient.id,tplId:f.tplId,amount:f.amount,every:f.every,start:f.start,pay:f.pay,payments:f.payments,pt:f.pt.on?{on:true,amount:f.pt.amount}:{on:false},fee:!!f.fee,disc:f.disc.type?f.disc:null,desc:f.desc,idem:f.idem});
     SUB.res=r||{};SUB.busy=false;if(r&&r.needKey){SUB.err='The Stripe write key isn’t set yet, so nothing was created.';subPaint();return;}SUB.step=4;subPaint();}
   catch(e){SUB.busy=false;SUB.err=String(e.message||e);subPaint();}}
-function subDoneHTML(){const r=SUB.res||{},f=SUB.f,t=subTpl()||{};const s=subSchedule();
-  return '<div style="padding:24px 8px;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center"><span style="width:56px;height:56px;border-radius:50%;background:#E7F5EC;color:#1F7A3A;display:flex;align-items:center;justify-content:center;font-size:28px" aria-hidden="true">✓</span><h3 style="margin:0;font:800 30px var(--disp)">Subscription created</h3><p style="margin:0;max-width:520px;color:var(--muted);font-size:16px">'+esc(t.name||'')+(f.pt.on?' + PT sessions':'')+' for '+esc(((edClient&&edClient.name)||'').split(' ')[0])+' starts '+esc(subDateLbl(s.start))+'. It shows in Payments after the next sync, and in Stripe now.</p>'+((r.steps||[]).length?'<ul style="margin:0;padding-left:18px;text-align:left;color:var(--muted);font-size:14px">'+r.steps.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'')+'<div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">'+(r.customer&&/^cus_/.test(r.customer)?'<a class="sub-b out" style="display:inline-flex;align-items:center;text-decoration:none" href="https://dashboard.stripe.com/customers/'+esc(r.customer)+'" target="_blank" rel="noopener">Open in Stripe</a>':'')+'<button type="button" class="sub-b blk" onclick="subClose()">Done</button></div></div>';}
+function subDoneHTML(){const r=SUB.res||{},f=SUB.f,t=subTpl()||{};const s=subSchedule();const now=s.start<=new Date(Date.now()+60000);
+  return '<div style="padding:24px 8px;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center"><span style="width:56px;height:56px;border-radius:50%;background:#E7F5EC;color:#1F7A3A;display:flex;align-items:center;justify-content:center;font-size:28px" aria-hidden="true">✓</span><h3 style="margin:0;font:800 30px var(--disp)">Subscription created</h3><p style="margin:0;max-width:520px;color:var(--muted);font-size:16px">'+esc(t.name||'')+(f.pt.on?' + PT sessions':'')+' for '+esc(((edClient&&edClient.name)||'').split(' ')[0])+' starts '+esc(subDateLbl(s.start))+'. It shows in Payments after the next sync, and in Stripe now.</p>'+((r.steps||[]).length?'<ul style="margin:0;padding-left:18px;text-align:left;color:var(--muted);font-size:14px">'+r.steps.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'')+'<div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">'+(r.customer&&/^cus_/.test(r.customer)?'<a class="sub-b out" style="display:inline-flex;align-items:center;text-decoration:none" href="https://dashboard.stripe.com/customers/'+esc(r.customer)+'" target="_blank" rel="noopener">Open in Stripe</a>':'')+(r.schedule&&!now?'<button type="button" class="sub-b out" onclick="subUndo()"'+(SUB.busy?' disabled':'')+'>Undo (cancel before it starts)</button>':'')+'<button type="button" class="sub-b blk" onclick="subClose()">Done</button></div></div>';}
+async function subUndo(){const r=SUB.res||{};if(SUB.busy||!edClient||!r.schedule)return;if(!SUB.undoArm){SUB.undoArm=1;toast('Tap Undo again to cancel it. Nothing has been charged yet.');setTimeout(function(){SUB.undoArm=0;},5000);return;}
+  SUB.undoArm=0;SUB.busy=true;subPaint();try{await subApi('sub_undo',{clientId:edClient.id,schedule:r.schedule,ptSchedule:r.ptSchedule||null});SUB.busy=false;SUB.res=Object.assign({},r,{ok:false});toast('Cancelled in Stripe. Nothing was charged.');subClose();}
+  catch(e){SUB.busy=false;subPaint();toast(String(e.message||e),true);}}
 /* templates editor */
 function subEdOpen(){SUB.edit={list:JSON.parse(JSON.stringify(SUB.tpl||[])),i:0,busy:false};$('sub-h').textContent='Subscription templates';subPaint();}
 function subEdClose(save){SUB.edit=null;$('sub-h').textContent='New subscription';if(save&&SUB.f){const t=subTpl()||SUB.tpl[0];if(t)subPick(t.id);else subPaint();}else subPaint();}
