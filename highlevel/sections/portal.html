@@ -9984,7 +9984,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05fb';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05fc';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -12034,13 +12034,163 @@ function admWatch(){const m=admMain(),n=$('notif-card');if(!m||ADM_RO||typeof Re
   ADM_RO.observe(m);if(n)ADM_RO.observe(n);}
 function admGoDash(){if($('admin-list')&&$('admin-list').classList.contains('hidden')){try{backToList();}catch(e){}}const m=admMain();if(m)m.scrollTop=0;try{admHelloRender();}catch(e){}}
 function admSide(){return document.querySelector('#admin-list .adash-side');}
-function admNavs(){const s=admSide();return s?[].slice.call(s.querySelectorAll(':scope > nav.adash-nav')):[];}
+function admNavs(){const s=admSide();if(!s)return [];return [].slice.call(s.querySelectorAll(s.querySelector('.ng-groups')?'.ng-groups nav.adash-nav':':scope > nav.adash-nav'));}
+/* ═══ fc (15 Dec 2026): calmer coach side menu. 4 items pinned on top, everything else in 7 groups that fold,
+   related pages shown as tabs of one entry, and a "Find a tool" search. Nothing is removed: the original buttons
+   are moved into groups (tab members are hidden behind their family entry and still open the same page). ═══ */
+const NG_GROUPS=[['clients','Clients'],['training','Training & food'],['sessions','Sessions & rewards'],['leads','Leads'],['money','Money'],['announce','Announcements'],['team','Team']];
+const NG_MAP={openProgressCheck:'clients',openCalls:'clients',openAlloc:'clients','#ovl-navbtn':'clients',openRmTracker:'clients',openAvailOverview:'clients','#fa-navbtn':'clients',retentionOpen:'clients',openChurn:'clients',openActivity:'clients',openFbLog:'clients',
+  openExLib:'training',openWkoCols:'training',openCardioLib:'training',openIngLib:'training',openRecipeMod:'training',
+  openScheduling:'sessions','#ptu-navbtn':'sessions',flAdmOpen:'sessions',openChallenges:'sessions',gwcOpen:'sessions',pwcOpen:'sessions',
+  leadsOpen:'leads',openSL:'leads',leadBuilderOpen:'leads',lfaOpen:'leads',
+  '#pay-navbtn':'money','#pb-navbtn':'money','#price-navbtn':'money',openBH:'money',
+  pushCenterOpen:'announce',openInstallBoard:'announce',annBuilderOpen:'announce',updAnnounce:'announce',
+  openCallPerf:'team',openCoaches:'team',cactOpen:'team','#tpb-navbtn':'team',openNotes:'team',maybeShowCoachAnnounce:'team',openFeatureActivity:'team',
+  '#fc-navbtn':'pin'};
+/* families: [id, group, label, [[tab label, button key, panel id, close fn]...]] */
+const NG_FAM=[
+ ['plans','clients','Plans',[['Plan updates','openAlloc','alloc-modal','closeAlloc'],['Progression','#ovl-navbtn','ovl-board','ovlBoardClose'],['Roadmap tracker','openRmTracker','rmt-modal','closeRmTracker']]],
+ ['keep','clients','Keep clients',[['Retention','retentionOpen','retention-modal','retentionClose'],['Churn','openChurn','churn-modal','closeChurn']]],
+ ['activity','clients','Activity',[['Activity feed','openActivity','activity-modal','closeActivity'],['Feedback log','openFbLog','fblog-modal','closeFbLog']]],
+ ['trainlib','training','Training library',[['Exercises','openExLib','exlib-modal','closeExLib'],['Workout log columns','openWkoCols','wkocol-modal','closeWkoCols'],['Cardio','openCardioLib','cardio-lib-modal','closeCardioLib']]],
+ ['foodlib','training','Food library',[['Ingredients','openIngLib','inglib-modal','closeIngLib'],['Recipes','openRecipeMod','recipe-mod-modal','closeRecipeMod']]],
+ ['pt','sessions','PT sessions',[['Scheduling','openScheduling','pt-modal','closeScheduling'],['Sessions usage','#ptu-navbtn','ptu-board','ptuClose']]],
+ ['rewards','sessions','Rewards',[['Rewards','gwcOpen','gwc-modal','gwcClose'],['S2S Fit Power gifts','pwcOpen','pwc-modal','pwcClose']]],
+ ['leads','leads','Leads',[['New leads','leadsOpen','leads-modal','leadsClose'],['Strategy leads','openSL','sl-modal','closeSL'],['Form editor','leadBuilderOpen','lb-modal','lbClose'],['Form analytics','lfaOpen','lfa-modal','lfaClose']]],
+ ['pay','money','Payments',[['Payments','#pay-navbtn','pay-board','payClose'],['Payment reminders','#pb-navbtn','pb-board','pbClose'],['Prices','#price-navbtn','price-board','priceClose']]],
+ ['notif','announce','Notifications',[['Push notifications','pushCenterOpen','pushcenter-modal','pushCenterClose'],['App installs','openInstallBoard','igb-modal','installBoardClose']]],
+ ['coaches','team','Coaches',[['Coaches','openCoaches','coaches-modal','closeCoaches'],['Coach activity','cactOpen','coach-act-modal','cactClose']]],
+ ['playbook','team','Playbook',[['Team playbook','#tpb-navbtn','tpb-board','tpbClose'],['Notes & scripts','openNotes','notes-sheet','closeNotes']]]];
+let NG_ON=false,NG_OPEN=null,NG_TICK=null,NG_Q='';
+function ngKeyOf(b){const oc=(b.getAttribute('onclick')||'').trim();const m=oc.match(/^([A-Za-z0-9_$]+)\s*\(/);if(m)return m[1];return b.id?'#'+b.id:'';}
+function ngBtn(key){if(key.charAt(0)==='#')return document.getElementById(key.slice(1));const s=admSide();if(!s)return null;return [].find.call(s.querySelectorAll('.adash-navbtn'),function(b){return ngKeyOf(b)===key;})||null;}
+function ngFamOf(key){for(const f of NG_FAM){for(const t of f[3]){if(t[1]===key)return f;}}return null;}
+function ngAvail(b){if(!b||!b.isConnected)return false;if(b.style.display==='none')return false;if(b.classList.contains('master-only')&&document.body.classList.contains('coach-mode'))return false;return true;}
+function ngWho(){try{return admWho();}catch(e){return 'x';}}
+function ngLoadOpen(){if(NG_OPEN)return NG_OPEN;try{NG_OPEN=JSON.parse(localStorage.getItem('s2s_ng_open_'+ngWho())||'null');}catch(e){}if(!NG_OPEN||typeof NG_OPEN!=='object')NG_OPEN={clients:1};return NG_OPEN;}
+function ngSaveOpen(){try{localStorage.setItem('s2s_ng_open_'+ngWho(),JSON.stringify(NG_OPEN));}catch(e){}}
+function ngCss(){if($('ng-css'))return;const s=document.createElement('style');s.id='ng-css';s.textContent=
+'#admin-list .adash-side .ng-inbox{display:none!important}'+
+'#admin-list .ng-pins{display:flex;flex-direction:column;gap:6px}'+
+'#admin-list .ng-find{display:flex;align-items:center;gap:8px;height:38px;padding:0 12px;border-radius:10px;background:#F3F4F7;color:#4A4F58;margin:6px 0 4px}'+
+'#admin-list .ng-find input{flex:1;min-width:0;border:0;background:transparent;font:500 15px Barlow,sans-serif;color:#121317;outline:none;padding:0;height:36px}'+
+'#admin-list .ng-find button{border:0;background:none;color:#4A4F58;font-size:18px;line-height:1;cursor:pointer;padding:2px 4px}'+
+'#admin-list .ng-groups{display:flex;flex-direction:column;gap:4px}'+
+'#admin-list .ng-grp{display:flex;flex-direction:column;gap:1px}'+
+'#admin-list .ng-h{display:flex;align-items:center;gap:8px;width:100%;height:32px;padding:0 8px 0 10px;border:0;border-radius:8px;background:transparent;color:#4A4F58;font:800 12px Barlow,sans-serif;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;text-align:left;white-space:nowrap}#admin-list .ng-h > span:first-of-type{overflow:hidden;text-overflow:ellipsis}'+
+'#admin-list .ng-h:hover{background:#F3F4F7;color:#121317}#admin-list .ng-h svg{flex:none;transition:transform .15s}#admin-list .ng-grp:not(.open) .ng-h svg.ch{transform:rotate(-90deg)}'+
+'#admin-list .ng-grp:not(.open) > .ng-nav{display:none}'+
+'#admin-list .ng-cnt{margin-left:auto;min-width:20px;height:20px;padding:0 6px;box-sizing:border-box;border-radius:999px;background:#E8170D;color:#fff;font:700 12px/20px Barlow,sans-serif;text-align:center;letter-spacing:0}'+
+'#admin-list .ng-grp.open .ng-h .ng-cnt{display:none}'+
+'#admin-list .ng-nav{gap:1px!important;padding-left:4px}'+
+'#admin-list .ng-nav > .adash-navbtn{border:0;background:transparent;min-height:34px;padding:6px 10px;font-size:14.5px;border-radius:8px}'+
+'#admin-list .ng-nav > .adash-navbtn:hover{background:#F3F4F7}'+
+'#admin-list .ng-nav > .adash-navbtn .nav-ic{display:none}'+
+'#admin-list .ng-nav > .adash-navbtn.ng-sub{display:none!important}'+
+'#admin-list .ng-nav > .adash-navbtn.ng-dead{display:none!important}'+
+'#admin-list .ng-fam > span{white-space:nowrap;flex:none}#admin-list .ng-fam .ng-tabs{font:600 12px Barlow,sans-serif;color:#6A6F78}'+
+'#admin-list .ng-fam .ng-fcnt{margin-left:auto;min-width:20px;height:20px;padding:0 6px;box-sizing:border-box;border-radius:999px;background:#E8170D;color:#fff;font:700 12px/20px Barlow,sans-serif;text-align:center}'+
+'#admin-list .ng-res{display:flex;flex-direction:column;gap:1px}#admin-list .ng-res-h{padding:2px 10px 4px;font:700 12px Barlow,sans-serif;letter-spacing:.12em;color:#4A4F58}'+
+'#admin-list .ng-res button{display:flex;flex-direction:column;align-items:flex-start;gap:0;width:100%;border:0;background:transparent;border-radius:8px;padding:6px 10px;text-align:left;cursor:pointer;font:600 14.5px Barlow,sans-serif;color:#121317}'+
+'#admin-list .ng-res button:hover{background:#F3F4F7}#admin-list .ng-res small{font:500 12px Barlow,sans-serif;color:#4A4F58}'+
+'#admin-list .ng-searching .ng-groups{display:none}'+
+'.ng-strip{display:flex;gap:6px;flex-wrap:wrap;padding:4px;margin:0 0 12px;background:#F3F4F7;border:1px solid #E2E5EA;border-radius:12px;align-self:flex-start;width:fit-content;max-width:100%;box-sizing:border-box}'+
+'.annb-card > .ng-strip,.ng-strip.ng-pad{margin:12px 18px 0}'+
+'.ng-strip button{height:36px;padding:0 14px;border-radius:9px;border:0;background:transparent;color:#3A3E46;font:700 14px Barlow,sans-serif;cursor:pointer}'+
+'.ng-strip button:hover{background:#FFFFFF}.ng-strip button[aria-selected="true"]{background:#121317;color:#fff}'+
+'body.adm-edit #admin-list .ng-grp > .ng-nav{display:flex!important}';
+document.head.appendChild(s);}
+const NG_CH='<svg class="ch" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+function ngBuild(){const side=admSide();if(!side||side.querySelector('.ng-groups'))return;ngCss();ngLoadOpen();
+  const navs=[].slice.call(side.querySelectorAll(':scope > nav.adash-nav'));if(!navs.length)return;
+  const first=navs[0];
+  /* pinned block: the 3 direct buttons + Form checks, then the search box */
+  const msgs=side.querySelector(':scope > .adash-msgs');
+  const pins=document.createElement('div');pins.className='ng-pins';side.insertBefore(pins,side.firstChild);
+  [].slice.call(side.querySelectorAll(':scope > .adash-navbtn')).forEach(function(b){if(b.id!=='adm-custbtn')pins.appendChild(b);});
+  const find=document.createElement('label');find.className='ng-find';
+  find.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Find a tool</span><input id="ng-q" type="search" placeholder="Find a tool…" autocomplete="off" oninput="ngSearch(this.value)" onkeydown="if(event.key===\'Escape\'){this.value=\'\';ngSearch(\'\');}"><button type="button" id="ng-qx" aria-label="Clear search" hidden onclick="var i=$(\'ng-q\');i.value=\'\';ngSearch(\'\');i.focus();">×</button>';
+  side.insertBefore(find,pins.nextSibling);
+  const res=document.createElement('div');res.className='ng-res';res.id='ng-res';res.hidden=true;side.insertBefore(res,find.nextSibling);
+  /* inbox: stays the first .adash-nav in the page, so code that adds menu buttons later drops them here; ngPlace moves them */
+  const inbox=document.createElement('nav');inbox.className='adash-nav ng-inbox';inbox.setAttribute('aria-hidden','true');side.insertBefore(inbox,res.nextSibling);
+  const wrap=document.createElement('div');wrap.className='ng-groups';side.insertBefore(wrap,inbox.nextSibling);
+  NG_GROUPS.forEach(function(g){const d=document.createElement('div');d.className='ng-grp'+(NG_OPEN[g[0]]?' open':'');d.dataset.g=g[0];
+    d.innerHTML='<button type="button" class="ng-h" aria-expanded="'+(NG_OPEN[g[0]]?'true':'false')+'" onclick="ngToggle(\''+g[0]+'\')">'+NG_CH+'<span>'+esc(g[1])+'</span>'+(g[0]==='money'?'<span class="small" style="letter-spacing:0;text-transform:none;font-weight:600;color:#6A6F78">owner</span>':'')+'<span class="ng-cnt" hidden></span></button><nav class="adash-nav ng-nav" aria-label="'+esc(g[1])+'"></nav>';
+    wrap.appendChild(d);});
+  /* family entries */
+  NG_FAM.forEach(function(f){const nav=wrap.querySelector('.ng-grp[data-g="'+f[1]+'"] > .ng-nav');const b=document.createElement('button');b.type='button';b.className='adash-navbtn ng-fam';b.id='ng-fam-'+f[0];
+    b.innerHTML='<span>'+esc(f[2])+'</span><span class="ng-tabs"></span><span class="ng-fcnt" hidden></span>';b.title=f[3].map(function(t){return t[0];}).join(' · ');
+    b.onclick=function(){ngOpenFam(f[0]);};nav.appendChild(b);});
+  navs.forEach(function(n){[].slice.call(n.children).forEach(function(b){if(b.classList&&b.classList.contains('adash-navbtn'))inbox.appendChild(b);});});
+  /* drop the old "Manage"/"Build" titles and the emptied navs */
+  [].slice.call(side.querySelectorAll(':scope > .adash-navtitle')).forEach(function(t){const nx=t.nextElementSibling;if(nx&&nx.tagName==='NAV'&&!nx.classList.contains('ng-nav')&&!nx.classList.contains('ng-inbox'))t.remove();});
+  navs.forEach(function(n){n.remove();});
+  NG_ON=true;ngPlace();
+  try{new MutationObserver(function(){ngPlace();}).observe(inbox,{childList:true});}catch(e){}
+  if(!NG_TICK)NG_TICK=setInterval(ngTick,900);}
+const NG_ORDER={clients:['openProgressCheck','openCalls','fam:plans','openAvailOverview','#fa-navbtn','fam:keep','fam:activity'],training:['fam:trainlib','fam:foodlib'],
+  sessions:['fam:pt','flAdmOpen','openChallenges','fam:rewards'],leads:['fam:leads'],money:['fam:pay','openBH'],announce:['fam:notif','annBuilderOpen','updAnnounce'],
+  team:['openCallPerf','fam:coaches','fam:playbook','maybeShowCoachAnnounce','openFeatureActivity']};
+function ngSort(){const side=admSide();if(!side)return;Object.keys(NG_ORDER).forEach(function(g){const nav=side.querySelector('.ng-grp[data-g="'+g+'"] > .ng-nav');if(!nav)return;const ord=NG_ORDER[g];
+  const rank=function(b){const k=b.classList.contains('ng-fam')?'fam:'+b.id.replace('ng-fam-',''):ngKeyOf(b);let i=ord.indexOf(k);if(i<0&&b.classList.contains('ng-sub')){const f=ngFamOf(k);if(f)i=ord.indexOf('fam:'+f[0])+0.5;}return i<0?99:i;};
+  [].slice.call(nav.children).sort(function(a,b){return rank(a)-rank(b);}).forEach(function(b){nav.appendChild(b);});});}
+function ngPlace(){const side=admSide();if(!side)return;const inbox=side.querySelector('.ng-inbox');if(!inbox||!inbox.children.length)return;
+  [].slice.call(inbox.children).forEach(function(b){const k=ngKeyOf(b);const g=NG_MAP[k]||'team';
+    if(g==='pin'){const pins=side.querySelector('.ng-pins');const m=pins&&pins.querySelector('.adash-msgs');if(m&&m.nextSibling)pins.insertBefore(b,m.nextSibling);else if(pins)pins.appendChild(b);return;}
+    const nav=side.querySelector('.ng-grp[data-g="'+g+'"] > .ng-nav');if(!nav)return;
+    const f=ngFamOf(k);if(f){b.classList.add('ng-sub');const fb=$('ng-fam-'+f[0]);if(fb&&fb.parentNode===nav){nav.insertBefore(b,fb.nextSibling);return;}}
+    nav.appendChild(b);});
+  if(!(ADM_LAY&&ADM_LAY.g===2))ngSort();
+  try{if(ADM_DEF&&ADM_LAY&&ADM_LAY.g===2)admApply();}catch(e){}
+  ngRefresh();}
+function ngToggle(g,force){ngLoadOpen();const d=document.querySelector('#admin-list .ng-grp[data-g="'+g+'"]');if(!d)return;const on=force==null?!d.classList.contains('open'):!!force;
+  d.classList.toggle('open',on);const h=d.querySelector('.ng-h');if(h)h.setAttribute('aria-expanded',on?'true':'false');if(on)NG_OPEN[g]=1;else delete NG_OPEN[g];ngSaveOpen();}
+function ngBadgeOf(b){let n=0;[].forEach.call(b.querySelectorAll('span'),function(s){if(s.classList.contains('ng-fcnt')||s.classList.contains('hidden')||s.hidden||s.style.display==='none')return;if(s.children.length)return;const t=(s.textContent||'').trim();if(/^\d{1,3}\+?$/.test(t))n+=parseInt(t,10);});return n;}
+function ngRefresh(){if(!NG_ON)return;const side=admSide();if(!side)return;
+  NG_FAM.forEach(function(f){const fb=$('ng-fam-'+f[0]);if(!fb)return;const av=f[3].filter(function(t){return ngAvail(ngBtn(t[1]));});
+    fb.classList.toggle('ng-dead',!av.length);const tt=fb.querySelector('.ng-tabs');const s=av.length>1?'· '+av.length+' tabs':'';if(tt&&tt.textContent!==s)tt.textContent=s;
+    const n=av.reduce(function(a,t){return a+ngBadgeOf(ngBtn(t[1]));},0);const c=fb.querySelector('.ng-fcnt');if(c){c.hidden=!n;if(String(n)!==c.textContent)c.textContent=n;}});
+  NG_GROUPS.forEach(function(g){const d=side.querySelector('.ng-grp[data-g="'+g[0]+'"]');if(!d)return;
+    const items=[].slice.call(d.querySelectorAll(':scope > .ng-nav > .adash-navbtn')).filter(function(b){return !b.classList.contains('ng-sub')&&!b.classList.contains('ng-dead')&&ngAvail(b)&&!b.classList.contains('adm-off');});
+    d.hidden=!items.length&&!document.body.classList.contains('adm-edit');
+    const n=items.reduce(function(a,b){return a+(b.classList.contains('ng-fam')?(+((b.querySelector('.ng-fcnt')||{}).textContent)||0)*((b.querySelector('.ng-fcnt')||{}).hidden?0:1):ngBadgeOf(b));},0);
+    const c=d.querySelector('.ng-cnt');if(c){c.hidden=!n;if(String(n)!==c.textContent)c.textContent=n;}});}
+function ngLast(fid){try{return localStorage.getItem('s2s_ng_tab_'+fid)||'';}catch(e){return '';}}
+function ngSetLast(fid,key){try{localStorage.setItem('s2s_ng_tab_'+fid,key);}catch(e){}}
+function ngOpenFam(fid,key){const f=NG_FAM.find(function(x){return x[0]===fid;});if(!f)return;const av=f[3].filter(function(t){return ngAvail(ngBtn(t[1]));});if(!av.length)return;
+  const t=av.find(function(x){return x[1]===(key||ngLast(fid));})||av[0];ngSetLast(fid,t[1]);const b=ngBtn(t[1]);if(b)b.click();setTimeout(ngTick,350);}
+function ngSwitch(fid,key){const f=NG_FAM.find(function(x){return x[0]===fid;});if(!f)return;
+  f[3].forEach(function(t){if(t[1]===key)return;const m=$(t[2]);if(m&&ngVisible(m)){try{const fn=window[t[3]];if(typeof fn==='function')fn();}catch(e){}}});
+  ngOpenFam(fid,key);}
+function ngVisible(m){if(!m||!m.isConnected)return false;const cs=getComputedStyle(m);if(cs.display==='none'||cs.visibility==='hidden')return false;const r=m.getBoundingClientRect();return r.width>0&&r.height>0;}
+function ngStripHost(m){if(m.classList.contains('annb-ov')){const card=m.querySelector('.annb-card')||m.firstElementChild;const head=card&&card.querySelector('.annb-head');return {parent:card,before:head?head.nextSibling:(card?card.firstChild:null),pad:true};}
+  const body=m.querySelector('.modal-body');if(body)return {parent:body,before:body.firstChild,pad:false};const c=m.firstElementChild||m;return {parent:c,before:c.firstChild,pad:true};}
+function ngTick(){if(!NG_ON||typeof ADMIN_OK==='undefined'||!ADMIN_OK)return;
+  NG_FAM.forEach(function(f){const av=f[3].filter(function(t){return ngAvail(ngBtn(t[1]));});if(av.length<2)return;
+    av.forEach(function(t){const m=$(t[2]);if(!m||!ngVisible(m))return;let s=m.querySelector('.ng-strip');if(s&&s.dataset.k===t[1]&&s.dataset.n===String(av.length))return;if(s)s.remove();
+      ngSetLast(f[0],t[1]);const h=ngStripHost(m);if(!h.parent)return;s=document.createElement('div');s.className='ng-strip'+(h.pad?' ng-pad':'');s.setAttribute('role','tablist');s.setAttribute('aria-label',f[2]);s.dataset.k=t[1];s.dataset.n=String(av.length);
+      s.innerHTML=av.map(function(x){return '<button type="button" role="tab" aria-selected="'+(x[1]===t[1]?'true':'false')+'" onclick="ngSwitch(\''+f[0]+'\',\''+x[1]+'\')">'+esc(x[0])+'</button>';}).join('');
+      h.parent.insertBefore(s,h.before);});});
+  ngRefresh();}
+function ngSearch(q){NG_Q=(q||'').trim().toLowerCase();const side=admSide();if(!side)return;const res=$('ng-res'),x=$('ng-qx');if(x)x.hidden=!NG_Q;
+  side.classList.toggle('ng-searching',!!NG_Q);if(!res)return;if(!NG_Q){res.hidden=true;res.innerHTML='';return;}
+  const out=[];const gl={};NG_GROUPS.forEach(function(g){gl[g[0]]=g[1];});
+  side.querySelectorAll('.ng-grp > .ng-nav > .adash-navbtn').forEach(function(b){if(b.classList.contains('ng-fam')||!ngAvail(b))return;const k=ngKeyOf(b);
+    const label=(b.textContent||'').replace(/\s+\d+\+?\s*$/,'').replace(/\s+/g,' ').trim();const g=b.closest('.ng-grp');const f=ngFamOf(k);
+    const where=(g?gl[g.dataset.g]:'')+(f&&f[2]!==label?' › '+f[2]:'');const hay=(label+' '+where+' '+(b.title||'')).toLowerCase();
+    if(hay.indexOf(NG_Q)<0)return;out.push({k:k,label:label,where:where,f:f?f[0]:'',score:label.toLowerCase().indexOf(NG_Q)===0?0:(label.toLowerCase().indexOf(NG_Q)>=0?1:2)});});
+  out.sort(function(a,b){return a.score-b.score;});res.hidden=false;
+  res.innerHTML='<div class="ng-res-h">'+(out.length?out.length+' MATCH'+(out.length===1?'':'ES'):'NO MATCHES')+'</div>'+out.slice(0,12).map(function(o){return '<button type="button" onclick="ngGo(\''+o.k.replace(/'/g,'')+'\',\''+o.f+'\')">'+esc(o.label)+'<small>'+esc(o.where)+'</small></button>';}).join('');}
+function ngGo(k,fid){if(fid){ngOpenFam(fid,k);}else{const b=ngBtn(k);if(b)b.click();}}
+
 function admBtns(n){return [].slice.call(n.querySelectorAll(':scope > .adash-navbtn'));}
 function admKey(b){if(!b.dataset.admk)b.dataset.admk=b.id||b.getAttribute('onclick')||(b.textContent||'').trim();return b.dataset.admk;}
 function admMain(){return document.querySelector('#admin-list .adash-main');}
 function admCards(){const m=admMain();return m?[].slice.call(m.children).filter(function(c){return !!c.id;}):[];}
 function admEdit(){return document.body.classList.contains('adm-edit');}
 function admInit(){
+  try{ngBuild();}catch(e){try{logError&&logError('ngBuild',e&&e.message);}catch(_){}}
   const navs=admNavs();if(!navs.length)return;
   if(!ADM_DEF){
     if(!$('adm-style')){const s=document.createElement('style');s.id='adm-style';s.textContent=ADM_CSS;document.head.appendChild(s);}
@@ -12052,7 +12202,7 @@ function admInit(){
     const last=navs[navs.length-1];const b=document.createElement('button');b.type='button';b.className='adash-navbtn';b.id='adm-custbtn';
     b.title='Move or hide menu items and dashboard sections, and size the Assistant panel. Saved for you on every device.';
     b.innerHTML='<svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/></svg> Customise layout';
-    b.onclick=admEditToggle;last.parentNode.insertBefore(b,last.nextSibling);
+    b.onclick=admEditToggle;const _ngw=side&&side.querySelector('.ng-groups');if(_ngw)_ngw.parentNode.insertBefore(b,_ngw.nextSibling);else last.parentNode.insertBefore(b,last.nextSibling);
   }
   let loc=null;try{loc=JSON.parse(localStorage.getItem('s2s_admlay_'+admWho())||'null');}catch(e){}
   ADM_LAY=(loc&&typeof loc==='object')?loc:null;admApply();
@@ -12069,7 +12219,7 @@ function admApply(){
   const navs=admNavs();if(!navs.length||!ADM_DEF)return;const L=ADM_LAY||{};
   const all={};navs.forEach(function(n){admBtns(n).forEach(function(b){all[admKey(b)]=b;});});
   const used={};
-  navs.forEach(function(n,i){((L.nav&&L.nav[i])||[]).forEach(function(k){const b=all[k];if(b&&!used[k]){n.appendChild(b);used[k]=1;}});});
+  navs.forEach(function(n,i){((L.g===2&&L.nav&&L.nav[i])||[]).forEach(function(k){const b=all[k];if(b&&!used[k]){n.appendChild(b);used[k]=1;}});});
   navs.forEach(function(n,i){(ADM_DEF.nav[i]||[]).forEach(function(k){const b=all[k];if(b&&!used[k]){n.appendChild(b);used[k]=1;}});});
   const off=L.off||[];Object.keys(all).forEach(function(k){all[k].classList.toggle('adm-off',off.indexOf(k)>=0);});
   const m=admMain();
@@ -12083,7 +12233,7 @@ function admSnap(){
   L.nav=admNavs().map(function(n){return admBtns(n).map(admKey);});
   L.off=[].slice.call(document.querySelectorAll('#admin-list .adash-nav > .adash-navbtn.adm-off')).map(admKey);
   L.dash=admCards().map(function(c){return c.id;});L.doff=admCards().filter(function(c){return c.classList.contains('adm-off');}).map(function(c){return c.id;});
-  L.v=1;L.at=Date.now();ADM_LAY=L;admSaveSoon();
+  L.v=1;L.g=2;L.at=Date.now();ADM_LAY=L;admSaveSoon();
 }
 function admSaveSoon(){
   const who=admWho();try{localStorage.setItem('s2s_admlay_'+who,JSON.stringify(ADM_LAY));}catch(e){}
@@ -14097,7 +14247,7 @@ function tpbNavBtn(){try{
   const nav=document.querySelector('.adash-nav');if(!nav)return;let b=$('tpb-navbtn');
   if(!b){b=document.createElement('button');b.id='tpb-navbtn';b.className='adash-navbtn master-only';b.type='button';
     b.title='Team playbook: what the Assistant learned from how the coaches work, waiting for your OK (owner only)';
-    b.onclick=function(){tpbOpen();};const pb=$('pb-navbtn');if(pb&&pb.nextSibling)nav.insertBefore(b,pb.nextSibling);else nav.appendChild(b);}
+    b.onclick=function(){tpbOpen();};const pb=$('pb-navbtn');if(pb&&pb.parentNode===nav&&pb.nextSibling)nav.insertBefore(b,pb.nextSibling);else nav.appendChild(b);}
   if(!TPB.d&&!TPB._pre&&isMaster()&&DB.mode==='api'&&DB.token){TPB._pre=1;tpbApi('list').then(function(d){if(!TPB.d){TPB.d=d;tpbNavBtn();}}).catch(function(){});}
   const n=TPB.d?(TPB.d.items||[]).filter(function(i){return i.status==='proposed';}).length:0;
   b.innerHTML=TPB_IC+' Team playbook'+(n?' <span class="adash-count" style="background:#C8102E;color:#fff;border-radius:99px;padding:0 7px;font-size:11px;margin-left:4px">'+n+'</span>':'');
@@ -14605,7 +14755,7 @@ function pbNavBtn(){try{
   const nav=document.querySelector('.adash-nav');if(!nav)return;let b=$('pb-navbtn');
   if(!b){b=document.createElement('button');b.id='pb-navbtn';b.className='adash-navbtn master-only';b.type='button';
     b.title='Payment reminders — which client saw the unpaid-invoice pop-up, what it showed, and what they tapped (owner only)';
-    b.onclick=function(){pbOpen();};const fc=$('fc-navbtn');if(fc&&fc.nextSibling)nav.insertBefore(b,fc.nextSibling);else nav.appendChild(b);}
+    b.onclick=function(){pbOpen();};const fc=$('fc-navbtn');if(fc&&fc.parentNode===nav&&fc.nextSibling)nav.insertBefore(b,fc.nextSibling);else nav.appendChild(b);}
   b.innerHTML=PB_IC+' Payment reminders';
 }catch(e){}}
 async function pbApi(action,extra){
@@ -14688,7 +14838,7 @@ function ownerToolBtns(){try{
     let b=$(d[0]);if(b)return;
     b=document.createElement('button');b.id=d[0];b.className='adash-navbtn master-only';b.type='button';b.title=d[2];b.innerHTML=d[1];b.onclick=d[3];
     if(anchor&&anchor.parentNode===nav)nav.insertBefore(b,anchor.nextSibling);else nav.appendChild(b);});
-  const pb=$('price-navbtn'),ub=$('ptu-navbtn');if(pb&&ub&&ub.nextSibling!==pb)nav.insertBefore(pb,ub.nextSibling);
+  const pb=$('price-navbtn'),ub=$('ptu-navbtn');if(pb&&ub&&ub.parentNode===nav&&pb.parentNode===nav&&ub.nextSibling!==pb)nav.insertBefore(pb,ub.nextSibling);
 }catch(e){}}
 function priceOpen(){let m=$('price-board');
   if(!m){m=document.createElement('div');m.className='overlay';m.id='price-board';
