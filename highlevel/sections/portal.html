@@ -10212,7 +10212,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05fn';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05fo';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -43283,6 +43283,7 @@ async function mbrRender(force){
   if(force||!MBR.raw||MBR.cid!==cid){try{MBR.raw=migratePlan(await DB.getPlan(cid))||{client_id:cid};MBR.cid=cid;}catch(e){host.innerHTML='<div class="empty">Could not load the membership. Try again.</div>';return;}}
   if(!edClient||edClient.id!==cid)return;
   const raw=MBR.raw,m=mbrM(raw);const mom=raw.membership==='momentum';
+  if(raw.archived){host.innerHTML=mbrFreeHTML(raw,m);return;}   // fo (16 Dec): free version (challenge friends & family, free sign-ups, former clients) never shows as Premium
   try{edPlan.milestones=edPlan.milestones||{};edPlan.milestones.membership=m;ED_MS0.membership=JSON.stringify(m);edPlan.membership=raw.membership||edPlan.membership;}catch(e){}
   const nm=String(edClient.name||'The client').trim().split(/\s+/)[0];const cur=mmPauseCur(m);const ph=cur?mmPausePhase(cur):'';
   let chip='<span class="mbr-chip ok">Active</span>';
@@ -43311,6 +43312,26 @@ async function mbrRender(force){
   h+='<div class="mbr-sec"><div class="mbr-h">History</div>'+(hist.length?'<div class="mbr-hist">'+hist.map(function(x){return '<div><span>'+esc(mmFmt(x.d))+'</span><span>'+esc(x.t)+'</span></div>';}).join('')+'</div>':'<div class="mbr-fine">Nothing yet.</div>')+'</div>';
   host.innerHTML=h;
 }
+function mbrFreeKind(raw){const id=String(raw.client_id||(edClient&&edClient.id)||'');return /^g/.test(id)?'guest':raw.membership?'former':'signup';}
+function mbrFreeHTML(raw,m){const nm=String((edClient&&edClient.name)||'They').trim().split(/\s+/)[0];const k=mbrFreeKind(raw);
+  const kind=k==='guest'?'Challenge friend / family':k==='former'?'Former client · was '+(raw.membership==='momentum'?'Momentum':'Premium'):'Free sign-up';
+  const since=(raw.archived_at||raw.archivedAt||'');
+  let h='<div class="mbr-hero"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="mbr-tier">Free version</span><span class="mbr-chip grey">'+esc(kind)+'</span></div>';
+  h+='<div class="mbr-fine" style="margin:8px 0 2px">Not on coaching. '+esc(nm)+' has the free food log and progress tracking, with Book a call. No coaching calls, plans or reviews.'+(since&&k==='former'?' On the free version since '+esc(mmFmt(String(since).slice(0,10)))+'.':'')+'</div>';
+  h+='<div class="mbr-btns" style="align-items:center"><select id="mbr-fa-t" aria-label="Coaching type"><option value="premium">Premium</option><option value="momentum">Momentum</option></select><button class="mbr-red" onclick="mbrFreeActivate()">Activate coaching</button></div>';
+  h+='<div class="mbr-fine">Their full app opens and they do the set-up form and welcome video first. Check they have paid or signed up.</div></div>';
+  const hist=mbrHistory(raw,m);
+  h+='<div class="mbr-sec"><div class="mbr-h">History</div>'+(hist.length?'<div class="mbr-hist">'+hist.map(function(x){return '<div><span>'+esc(mmFmt(x.d))+'</span><span>'+esc(x.t)+'</span></div>';}).join('')+'</div>':'<div class="mbr-fine">Nothing yet.</div>')+'</div>';
+  return h;}
+async function mbrFreeActivate(){if(!edClient||!MBR.raw||MBR.busy)return;const cid=edClient.id,t=(($('mbr-fa-t')||{}).value)||'premium',nm=edClient.name||'this person';
+  if(!confirm('Switch '+nm+' to '+accTierName(t)+'?\n\nTheir full app opens. They do the set-up form and welcome video first. Make sure they have paid or signed up.'))return;
+  MBR.busy=true;
+  try{if(mbrFreeKind(MBR.raw)==='former'&&t===(MBR.raw.membership==='momentum'?'momentum':'premium'))await toggleArchive(cid,false);
+    else await accRpc('dp_free_activate',{p_cid:cid,p_tier:t});
+    try{DB.addAudit({client_id:cid,actor:'admin',action:'Account: switched from free to coaching',detail:accTierName(t)});}catch(e){}
+    toast(nm+' is now on '+accTierName(t)+'. They do the set-up form and welcome video next.');try{DB._clientsCacheAt=0;}catch(e){}}
+  catch(e){toast('Could not activate: '+((e&&e.message)||'error'),true);}
+  MBR.busy=false;await mbrRender(true);}
 function mbrWaiting(m){const out=[];const cid=MBR.cid;
   (m.pauses||[]).forEach(function(p){if(p&&p.status==='pending')out.push({t:'Asked to pause '+mmFmt(p.start)+' → '+mmFmt(p.end)+' ('+(p.days||0)+' days)',sub:'From Manage membership'+(p.requestedAt?(' · '+mmFmt(p.requestedAt)):'')+(p.reason?(' · '+p.reason):''),
     b:'<button class="mbr-blk" onclick="mbrPause(\''+p.id+'\',\'approve\')">Approve</button><button class="mbr-ol" onclick="mbrPause(\''+p.id+'\',\'decline\')">Decline</button>'});});
