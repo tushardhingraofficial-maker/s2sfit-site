@@ -10212,7 +10212,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05fo';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05fp';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -44515,6 +44515,24 @@ function iosViewportFix(delay){
   document.addEventListener('focusin',function(e){q();setTimeout(q,250);const el=e.target;if(el&&el.closest&&el.closest('.overlay.open'))setTimeout(function(){try{el.scrollIntoView({block:'center'});}catch(_){}},350);},true);
   document.addEventListener('focusout',function(){setTimeout(q,60);setTimeout(q,450);},true);
   q();
+}catch(e){}})();
+/* fp (16 Dec 2026): watchdog for the iPhone "bottom bar floating / top bar gone" screen. The fixes above only run when iPhone
+   sends an event; sometimes the keyboard closes and nothing fires, so the page stays panned. Every 0.75 s (iPhone only, app on
+   screen, not typing, no keyboard, not pulling to refresh) check whether the visible screen still differs from the page; if it
+   stays like that for two checks in a row, re-run the fix and re-measure the bars. */
+(function(){try{
+  const iOS=/iP(hone|ad|od)/.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  const vv=window.visualViewport;if(!iOS||!vv)return;const root=document.documentElement;let bad=0;
+  function typing(){const a=document.activeElement;return !!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&!a.readOnly&&!/^(checkbox|radio|button|submit|range)$/.test(a.type||''));}
+  setInterval(function(){try{
+    if(document.visibilityState!=='visible'||typing()||root.classList.contains('ptr-pull')||(vv.scale||1)>1.01){bad=0;return;}
+    const kbOpen=(window.innerHeight-vv.height)>120;const sy=window.scrollY||0,mx=Math.max(0,(root.scrollHeight||0)-window.innerHeight);
+    const stuck=!kbOpen&&sy>=0&&sy<=mx+2&&(Math.abs(vv.offsetTop)>1||Math.abs(vv.height-window.innerHeight)>2||parseFloat(getComputedStyle(root).getPropertyValue('--vvb')||'0')!==0||parseFloat(getComputedStyle(root).getPropertyValue('--vvt')||'0')!==0);
+    if(!stuck){bad=0;return;}
+    if(++bad<2)return;bad=0;
+    iosViewportFix(0);setTimeout(function(){try{window.dispatchEvent(new Event('scroll'));vv.dispatchEvent&&vv.dispatchEvent(new Event('resize'));}catch(e){}},60);
+    setTimeout(function(){try{if(!typing()&&(window.innerHeight-vv.height)<=120&&Math.abs(vv.offsetTop)<=1){root.style.setProperty('--vvt','0px');root.classList.remove('vv-panned');}}catch(e){}},260);
+  }catch(e){}},750);
 }catch(e){}})();
 /* ═══ de (12 Dec 2026): NATIVE APP SHELL (App Store / Google Play, Capacitor). Everything below only acts when IS_APP;
    the website behaves exactly as before. ═══ */
