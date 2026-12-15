@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light" data-version="2026-12-16a">
+<html lang="en" data-theme="light" data-version="2026-12-16b">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -1165,14 +1165,32 @@ function openLogCall(){
     '<div class="field"><label>Type</label>'+cmPills('cl-ty',['Coaching check-in','Coordination','Onboarding','Follow-up','Reminder','Sales / consult','Support','Other'].map(function(x){return [x,x];}),'Coaching check-in')+'</div>'+
     '<div class="field"><label>Status</label>'+cmPills('cl-a',[['yes','Picked up'],['replied','Replied'],['voicemail','Left a message'],['callback','Asked to call back'],['no','No answer / no reply'],['scheduled','Scheduled (upcoming)'],['custom','Custom…']],'yes')+'<input id="cl-ac" placeholder="Type the status…" style="display:none;margin-top:6px"></div>'+
     '<div class="field"><label>Handled by</label><div class="cm-hb">'+esc(ME.name||'Coach')+'</div></div>'+
+    cmCallNumsHTML()+
     '<div class="field"><label>Outcome / notes</label><textarea id="cl-o" rows="3" placeholder="What was discussed, next steps…"></textarea></div>'+
     '<button class="btn" onclick="saveCall()">Save</button><button class="btn ghost" style="margin-top:8px" onclick="closeSheet()">Cancel</button>');
 }
+/* 16 Dec: 60-second data on every call (same rules as the portal call sheet). Monday = the week just ended. */
+function cmCallWeek(){var t=todayISO(),d=new Date(t+'T00:00:00'),dow=(d.getDay()+6)%7,m=addDays(t,-dow);return dow===0?{wk:addDays(m,-7),lab:'last week'}:{wk:m,lab:'this week'};}
+function cmCallNumsHTML(){var W=cmCallWeek();var opt=function(){var o='<option value="">—</option>';for(var i=0;i<8;i++)o+='<option value="'+i+'">'+i+'</option>';return o;};
+  return '<div class="field" style="border:1px solid #f4c7ce;background:#fff6f7;border-radius:12px;padding:10px 12px"><label style="font-weight:800">Numbers for '+W.lab+' <span class="small muted">(optional)</span></label>'+
+    '<div class="row"><div class="field"><label>Weight today (kg)</label><input id="cl-wt" type="number" inputmode="decimal" step="0.1" placeholder="e.g. 82.4"></div></div>'+
+    '<div class="row"><div class="field"><label>Sessions</label><select id="cl-wk">'+opt()+'</select></div><div class="field"><label>Days on plan</label><select id="cl-fd">'+opt()+'</select></div></div>'+
+    '<div class="small muted">PT sessions with you count by themselves.</div></div>';}
+function cmCallNumsSave(cid){var wRaw=(($('cl-wt')||{}).value||'').trim(),wk=($('cl-wk')||{}).value||'',fd=($('cl-fd')||{}).value||'',v=parseFloat(wRaw),jobs=[];
+  if(wRaw&&!(isNaN(v)||v<=20||v>400))jobs.push(cmMergeMilestone(function(m){if(!Array.isArray(m.weightLog))m.weightLog=[];var date=todayISO(),at=new Date().toISOString(),ex=m.weightLog.filter(function(e){return e&&e.date===date;})[0];
+    if(ex){ex.value=v;ex.unit='kg';ex.by='coach';ex.at=at;}else m.weightLog.push({id:'w'+Date.now(),date:date,time:'07:00',value:v,unit:'kg',note:'From a call',by:'coach',at:at});}));
+  if(wk!==''||fd!==''){var W=cmCallWeek();jobs.push(api('listProgress',{clientId:cid}).then(function(rows){
+    var row=(rows||[]).filter(function(x){return String(x.week).slice(0,10)===W.wk&&(x.kind||'progress')==='progress';}).sort(function(a,b){return String(b.updated_at||'').localeCompare(String(a.updated_at||''));})[0];
+    var e=row?Object.assign({},row,{data:Object.assign({},row.data||{})}):{id:'auto-'+cid+'-'+W.wk,client_id:cid,week:W.wk,kind:'progress',title:'',note:'',data:{source:'auto'},published:false,acknowledged:false};
+    var man=Object.assign({},e.data.manual||{});if(wk!=='')man.workouts=+wk;if(fd!=='')man.foodDays=Math.min(7,+fd);e.data.manual=man;e.updated_at=new Date().toISOString();e.created_at=e.created_at||e.updated_at;
+    return api('saveProgress',{entry:e});}));}
+  return jobs.length?Promise.all(jobs).then(function(){return true;}):Promise.resolve(false);}
 function saveCall(){
   var dte=($('cl-d')&&$('cl-d').value)||todayISO();var tm=($('cl-t')&&$('cl-t').value)||nowHM();
   var log={id:'cl'+Date.now(),client_id:CUR.id,client_name:(CUR.name||''),call_at:(function(){var x=new Date(dte+'T'+tm);return isNaN(x)?dte+'T'+tm+':00':x.toISOString();})(),medium:($('cl-m')&&$('cl-m').value)||'phone',call_type:($('cl-ty')&&$('cl-ty').value)||'Coaching check-in',answered:($('cl-a')&&$('cl-a').value)||'yes',answered_custom:(($('cl-ac')&&$('cl-ac').value)||'').trim(),outcome:($('cl-o')&&$('cl-o').value||'').trim(),direction:($('cl-dir')&&$('cl-dir').value)||'outbound',handled_by:(ME.name||'Coach'),logged_by:(ME.id||ME.name||'Coach'),status:''};
+  var numsP=cmCallNumsSave(CUR.id).catch(function(e){toast('Numbers not saved: '+((e&&e.message)||'error'),true);return false;});
   closeSheet();toast('Saving…');
-  api('saveCallLog',{log:log}).then(function(){var c=cur();c.calls=c.calls||[];c.calls.unshift(log);renderClient();toast('Logged ✓');}).catch(function(e){toast((e&&e.message)||'Save failed',true);});
+  api('saveCallLog',{log:log}).then(function(){var c=cur();c.calls=c.calls||[];c.calls.unshift(log);renderClient();return numsP.then(function(n){toast(n?'Logged ✓ · numbers saved':'Logged ✓');});}).catch(function(e){toast((e&&e.message)||'Save failed',true);});
 }
 
 /* ---- Tasks ---- */
