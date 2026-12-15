@@ -4259,6 +4259,7 @@ body.gm-has-switch #custom-host{top:var(--gm-h,48px)}
 .tw-extar small{display:block;font-size:10.5px;color:var(--muted);font-weight:700}
 .tw-wk{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:14px;margin-top:14px;box-shadow:0 8px 20px -18px rgba(16,24,40,.3)}
 .tw-wk-top{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.tw-streak{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:700;color:var(--muted,#6b7280);margin:-2px 0 10px}.tw-streak svg{width:14px;height:14px;color:#ff7a1a}
 .tw-flame{font-size:15px;font-weight:800;font-family:var(--disp);display:flex;align-items:center;gap:5px;flex:none}
 .tw-wk-prog{flex:1;min-width:0}
 .tw-wk-prog .lbl{font-size:11px;color:var(--muted);font-weight:700;display:flex;justify-content:space-between;margin-bottom:4px;gap:8px}
@@ -10086,7 +10087,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05fh';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05fi';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -18111,7 +18112,7 @@ function gwStepDays(ws,plan){const g=gwCfg();let logs=[],sn=null,showT=0,n=0;
   return {n:n,showT:showT};}
 function gwWeekProg(ws,A,plan){plan=plan||PLAN;const g=gwCfg();const we=addDaysISO(ws,6);const inW=d=>{d=String(d||'').slice(0,10);return d>=ws&&d<=we;};
   let planned=0;try{const tc=t2c();for(let i=0;i<7;i++)planned+=t2cStrIds((tc.calendar||{})[addDaysISO(ws,i)]).filter(id=>!gwNoTarget(id)).length;}catch(e){}
-  const seen={};let trained=0;(A.wl||[]).forEach(l=>{const d=String(l.date||'').slice(0,10);if(!inW(d)||gwIsCardioLog(l)||(l.day_id&&gwNoTarget(l.day_id)))return;let ok=false;try{ok=wkLogDone(l);}catch(e){ok=!!l.done;}if(!ok)return;const k=d+'|'+(l.day_id||'');if(seen[k])return;seen[k]=1;trained++;});
+  const seen={};let trained=0;(A.wl||[]).forEach(l=>{const d=String(l.date||'').slice(0,10);if(!inW(d)||gwIsCardioLog(l)||(l.day_id&&gwNoTarget(l.day_id)))return;let ok=false;try{ok=wkLogDone(l);}catch(e){ok=!!l.done;}if(!ok)return;const k=d;if(seen[k])return;seen[k]=1;trained++;});   // gb: one workout per day (a coach 'mark done' + the client's own log no longer count twice)
   const fd={};(A.logs||[]).forEach(l=>{if(l&&inW(l.log_date)&&(l.items||[]).length)fd[String(l.log_date).slice(0,10)]=1;});(A.jr||[]).forEach(e=>{if(e&&inW(e.date))fd[String(e.date).slice(0,10)]=1;});
   const sd=gwStepDays(ws,plan);
   const ms=plan.milestones||{};const rr=ms.rewards||{};const led=[].concat(Array.isArray(rr.ledger)?rr.ledger:[],Array.isArray(ms.rewardsEarned)?ms.rewardsEarned:[]);
@@ -21964,7 +21965,7 @@ function rmStats(plan,d){if(!plan)return null;
   (d.wl||[]).forEach(function(l){const dd=String(l.date||'').slice(0,10);if(!inR(dd))return;let ok=false;try{ok=wkLogDone(l);}catch(e){ok=!!l.done;}
     (l.entries||[]).forEach(function(en){if(!en||en.cardio===true)return;(en.sets||[]).forEach(function(s){if((+s.weight||0)>0||(+s.reps||0)>0)sets++;});});
     if(!ok)return;let cx=false;try{const ws=((plan.training&&plan.training.v2&&plan.training.v2.workouts)||[]);const w=ws.find(function(x){return x&&x.id===l.day_id;});cx=!!(w&&w.kind==='cardio');}catch(e){}
-    if(cx)return;const k=dd+'|'+(l.day_id||l.id||'');if(seen[k])return;seen[k]=1;tr++;});
+    if(cx)return;const k=dd;if(seen[k])return;seen[k]=1;tr++;});   // gb: one per day
   S.trained=tr;S.sets=sets;
   /* food + protein */
   const fd={};let ph=0;
@@ -31403,7 +31404,8 @@ function renderTrainingV2(){
   let bPlan=0,bDone=0;for(let i=0;i<7;i++){const iso=addDaysISO(ws,i);if((c[iso]||[]).length){bPlan++;if(t2cDayDone(iso,c[iso],done))bDone++;}}
   let wk='<div class="tw-wk">';
   wk+='<div class="tw-wknav"><button class="btn-xxs"'+(canPrev?'':' disabled style="opacity:.4"')+' onclick="wd2WeekNav(-1)">‹</button><b>'+esc(label)+'</b><button class="btn-xxs"'+(canNext?'':' disabled style="opacity:.4"')+' onclick="wd2WeekNav(1)">›</button></div>';
-  wk+='<div class="tw-wk-top"><div class="tw-flame">'+eicon('fire')+' '+streak+'</div><div class="tw-wk-prog"><div class="lbl"><span>'+(WD2_WEEK<0?'Sessions done':WD2_WEEK>0?'Planned':'Sessions done')+'</span><span>'+bDone+' of '+bPlan+'</span></div><div class="tw-wk-bar"><i style="width:'+(bPlan?Math.round(bDone/bPlan*100):0)+'%"></i></div></div></div>';
+  wk+='<div class="tw-wk-top">'+'<div class="tw-wk-prog"><div class="lbl"><span>'+(WD2_WEEK<0?'Sessions done':WD2_WEEK>0?'Planned':'Sessions done')+'</span><span>'+bDone+' of '+bPlan+'</span></div><div class="tw-wk-bar"><i style="width:'+(bPlan?Math.round(bDone/bPlan*100):0)+'%"></i></div></div></div>';
+  if(WD2_WEEK===0&&streak>=2)wk+='<div class="tw-streak" title="Planned workouts finished in a row, counting earlier weeks">'+eicon('fire')+' '+streak+' planned workouts in a row</div>';   // gb: streak on its own line so it is not read as this week's count
   const canResched=(typeof ADMIN_OK==='undefined'||!ADMIN_OK);
   wk+='<div class="tw-wkhint">'+(canResched?'Drag <span class="tw-gripmini">⠿</span> to move a workout to another day':'Your weekly schedule')+'</div>';
   wk+='<div class="tw-week-list" id="tw-week-list">';
@@ -46690,7 +46692,7 @@ try{applyTheme(getThemePref());}catch(e){}
   if(!CLIENT_ONLY&&await tryRestoreAdmin())return;   // coach stays signed in 30 days on this device
   const route=(location.hash||'').replace(/^#\/?/,'').toLowerCase();
   if(route==='register'){showRegister();return;}
-  if(!CLIENT_ONLY&&(route==='admin'||route==='coach')){showAdminLogin();return;}   // coach access disabled in the client app
+  if(!CLIENT_ONLY&&(route==='admin'||route==='coach'||route.indexOf('coach-edit=')===0)){showAdminLogin();return;}   // coach access disabled in the client app; ga: #coach-edit=<id> links open coach sign-in too
   // a device where the coach installed/used the coach app opens straight to coach sign-in once the session lapses
   let coachDev=false;try{coachDev=localStorage.getItem('s2s_is_coach_device')==='1';}catch(e){}
   if(!CLIENT_ONLY&&coachDev){showAdminLogin();return;}
