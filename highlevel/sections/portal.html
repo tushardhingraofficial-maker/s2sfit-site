@@ -8618,6 +8618,7 @@ textarea.annb-in{min-height:58px;resize:vertical}
                 <select id="ed-membership" onchange="edSetMembership(this.value)">
                   <option value="premium">⭐ Premium — full access, update anytime</option>
                   <option value="momentum">🔁 Momentum — check-in call every fortnight · plan reviewed every 4 weeks</option>
+                  <option value="free">Free version — no coaching · free food log, progress tracking, Book a call</option>
                 </select>
                 <div class="small" id="ed-membership-sub" style="color:var(--muted);margin-top:4px"></div></div>
             </div>
@@ -10229,7 +10230,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05fv';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05fw';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -41390,7 +41391,7 @@ async function doArchive(clientId,archived,opts){
   if(!archived){raw.milestones=accRedoMark(raw.milestones);if(typeof edClient!=='undefined'&&edClient&&edClient.id===clientId&&edPlan)edPlan.milestones=JSON.parse(JSON.stringify(raw.milestones));}   // dc: restored -> redo set-up
   try{await DB.savePlanRow(raw);await DB.addAudit({client_id:clientId,actor:'admin',action:archived?'Archived client':'Restored client',detail:''});if(!opts.silent)toast(archived?'Client archived':'Client restored');
     const row=(OV_ROWS||[]).find(r=>r.id===clientId);if(row){row.archived=archived;row.archivedAt=raw.archived_at;}
-    if(typeof edClient!=='undefined'&&edClient&&edClient.id===clientId){edPlan.archived=archived;edPlan.archived_at=raw.archived_at;edRenderArchiveBtn();}
+    if(typeof edClient!=='undefined'&&edClient&&edClient.id===clientId){edPlan.archived=archived;edPlan.archived_at=raw.archived_at;edRenderArchiveBtn();try{edFreePill(archived);}catch(e){}}
     if($('admin-list')&&!$('admin-list').classList.contains('hidden')){try{renderOverviewSummary();renderOverviewTable();}catch(e){}}
     if(archived&&typeof edClient!=='undefined'&&edClient&&edClient.id===clientId)backToList();}   // only leave the editor when we're archiving the client being edited
   catch(e){console.error(e);toast('Could not update — '+((e&&e.message)||'error'),true);throw e;}
@@ -41401,12 +41402,19 @@ function momData(plan){plan=plan||edPlan;if(!plan)return {log:[]};plan.momentum=
 function momLatest(plan){const l=momData(plan).log.slice().sort((a,b)=>((a.date||'')<(b.date||'')?1:-1));return l[0]||null;}
 function momNextDueISO(plan){const last=momLatest(plan);if(!last||!last.date)return null;const d=new Date(String(last.date).slice(0,10)+'T00:00:00');if(isNaN(d))return null;d.setDate(d.getDate()+28);return d.toISOString().slice(0,10);}
 function momDaysBetween(a,b){return Math.round((new Date(b+'T00:00:00')-new Date(a+'T00:00:00'))/86400000);}
-function edSetMembership(v){if(!edPlan)return;const was=edPlan.membership||'premium';edPlan.membership=(v==='momentum')?'momentum':'premium';edRenderMembership();momPersist();
+var ED_FREE=false;
+function edSetMembership(v){if(!edPlan)return;
+  if(v==='free'||ED_FREE){const sel=$('ed-membership');   // fw (16 Dec): the free version is changed through Membership, never silently here
+    if(v==='free'&&!ED_FREE){if(sel)sel.value=(edPlan.membership==='momentum')?'momentum':'premium';mbrToFree();return;}
+    if(v==='free')return;
+    if(sel)sel.value='free';edTab('membership');setTimeout(function(){const t=$('mbr-fa-t');if(t){t.value=v;t.dispatchEvent(new Event('change'));const b=$('mbr-fa-go');if(b){b.scrollIntoView({block:'center'});b.focus();}}},700);
+    toast('Press Activate coaching to switch them to '+(v==='momentum'?'Momentum':'Premium'));return;}
+  const was=edPlan.membership||'premium';edPlan.membership=(v==='momentum')?'momentum':'premium';edRenderMembership();momPersist();
   if(was!==edPlan.membership&&edClient){const cid=edClient.id;(async function(){try{const raw=await DB.getPlan(cid);const ms=accRedoMark((raw&&raw.milestones)||{});await DB.saveMilestones(cid,ms);if(edClient&&edClient.id===cid&&edPlan)edPlan.milestones=ms;toast('Account type changed. They redo the set-up form and welcome video next time they open the app.');}catch(e){}})();}}
 function edRenderMembership(){
   if(!edPlan)return;const mom=(edPlan.membership==='momentum');
-  const sel=$('ed-membership');if(sel)sel.value=mom?'momentum':'premium';
-  const sub=$('ed-membership-sub');if(sub)sub.innerHTML=mom?'Check-in call <b>every fortnight</b>, plan reviewed <b>every 4 weeks</b>. A reminder pops up each time you open this profile.':'Full access — update &amp; contact anytime (standard behaviour).';
+  const sel=$('ed-membership');if(sel)sel.value=ED_FREE?'free':mom?'momentum':'premium';
+  const sub=$('ed-membership-sub');if(sub&&ED_FREE){sub.innerHTML='On the <b>free version</b>: no coaching calls, plans or reviews. To start coaching, pick Premium or Momentum.';}else if(sub)sub.innerHTML=mom?'Check-in call <b>every fortnight</b>, plan reviewed <b>every 4 weeks</b>. A reminder pops up each time you open this profile.':'Full access — update &amp; contact anytime (standard behaviour).';
   const card=$('ed-momentum-card');if(card)card.style.display=mom?'':'none';
   const tag=$('ed-membership-tag');if(tag){if(mom){tag.textContent='Momentum';tag.classList.remove('hidden');}else{tag.classList.add('hidden');tag.textContent='';}}
   if(mom)edRenderMomentum();
@@ -43408,7 +43416,7 @@ const MBR_CSS='.mbr-hero{background:#141414;color:#fff;border-radius:14px;paddin
 '.mbr-chip{background:#C8102E;color:#fff;font-size:12px;font-weight:700;border-radius:99px;padding:4px 10px}.mbr-chip.ok{background:#0F7B3F}.mbr-chip.grey{background:#5B6270}'+
 '.mbr-kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}.mbr-kv small{display:block;color:#B9BEC8;font-size:12px}.mbr-kv b{font-size:15px}'+
 '.mbr-btns{display:flex;gap:8px;flex-wrap:wrap}.mbr-btns button{border-radius:8px;padding:9px 14px;font-weight:600;font-size:13.5px;cursor:pointer;min-height:38px}'+
-'.mbr-red{background:#C8102E;color:#fff;border:0}.mbr-blk{background:#141414;color:#fff;border:0}.mbr-ol{background:#fff;color:#141414;border:1.5px solid #141414}.mbr-olw{background:transparent;color:#fff;border:1.5px solid #fff}'+
+'.mbr-red:disabled{opacity:.45;cursor:not-allowed}.mbr-red{background:#C8102E;color:#fff;border:0}.mbr-blk{background:#141414;color:#fff;border:0}.mbr-ol{background:#fff;color:#141414;border:1.5px solid #141414}.mbr-olw{background:transparent;color:#fff;border:1.5px solid #fff}'+
 '.mbr-sec{border:1px solid var(--border);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px;margin-top:12px}.mbr-sec.hot{border:2px solid #141414}'+
 '.mbr-h{font-family:"Barlow Condensed",var(--font-head,inherit),sans-serif;text-transform:uppercase;letter-spacing:.04em;font-size:16px;font-weight:700}'+
 '.mbr-req{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}.mbr-req>div:first-child{flex:1 1 260px;min-width:0}.mbr-req small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}'+
@@ -43457,11 +43465,14 @@ async function mbrRender(force){
   h+='<div class="mbr-sec"><div class="mbr-h">History</div>'+(hist.length?'<div class="mbr-hist">'+hist.map(function(x){return '<div><span>'+esc(mmFmt(x.d))+'</span><span>'+esc(x.t)+'</span></div>';}).join('')+'</div>':'<div class="mbr-fine">Nothing yet.</div>')+'</div>';
   host.innerHTML=h;
 }
-function edFreePill(on){const bn=$('ed-banner-name');if(!bn)return;let p=$('ed-free-pill');
+function edFreePill(on){ED_FREE=!!on;try{const sel=$('ed-membership');if(sel&&on)sel.value='free';if(!on&&sel&&sel.value==='free')edRenderMembership();else if(on)edRenderMembership();}catch(e){}
+  const bn=$('ed-banner-name');if(!bn)return;let p=$('ed-free-pill');
   if(!on){if(p)p.remove();return;}
   if(!p){p=document.createElement('button');p.type='button';p.id='ed-free-pill';p.className='ed-free-pill';p.onclick=function(){edTab('membership');};bn.parentNode.insertBefore(p,bn.nextSibling);}
   p.title='On the free version (not on coaching). Open Membership to activate coaching';p.textContent='Free version · Activate coaching ›';}
 function mbrFreeKind(raw){const id=String(raw.client_id||(edClient&&edClient.id)||'');const fm=!!(raw.profile&&raw.profile.freeMember);return /^g/.test(id)&&!fm?'guest':raw.membership&&!fm?'former':'signup';}
+function mbrFaSel(v){const b=$('mbr-fa-go');if(!b)return;const guest=mbrFreeKind(MBR.raw||{})==='guest';
+  if(v==='free'){b.disabled=!guest;b.textContent=guest?'Save as free member':'Pick Premium or Momentum';}else{b.disabled=false;b.textContent='Activate coaching';}}
 function mbrToFree(){if(!edClient)return;const nm=String(edClient.name||'this client').trim().split(/\s+/)[0];
   if(!confirm('Move '+nm+' to the free version?\n\nCoaching ends: no calls, plan updates or reviews. They keep the free food log and progress tracking, with Book a call. Next you record why they are leaving. Cancel their Stripe billing separately.'))return;
   try{toggleArchive(edClient.id,true);}catch(e){toast('Could not open the move: '+((e&&e.message)||'error'),true);}}
@@ -43472,17 +43483,17 @@ async function faMakeMember(id,name,after){
     toast((name||'They')+' is now a free member.');if(after)after();return true;}
   catch(e){toast('Could not change: '+((e&&e.message)||'error'),true);return false;}}
 function mbrFreeHTML(raw,m){const nm=String((edClient&&edClient.name)||'They').trim().split(/\s+/)[0];const k=mbrFreeKind(raw);
-  const kind=k==='guest'?'Challenge friend / family':k==='former'?'Former client · was '+(raw.membership==='momentum'?'Momentum':'Premium'):'Free sign-up';
+  const kind=k==='guest'?'Challenge friend / family':k==='former'?'Former client · was '+(raw.membership==='momentum'?'Momentum':'Premium'):'Free member';
   const since=(raw.archived_at||raw.archivedAt||'');
   let h='<div class="mbr-hero"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="mbr-tier">Free version</span><span class="mbr-chip grey">'+esc(kind)+'</span></div>';
   h+='<div class="mbr-fine" style="margin:8px 0 2px">Not on coaching. '+esc(nm)+' has the free food log and progress tracking, with Book a call. No coaching calls, plans or reviews.'+(since&&k==='former'?' On the free version since '+esc(mmFmt(String(since).slice(0,10)))+'.':'')+'</div>';
-  h+='<div class="mbr-btns" style="align-items:center"><select id="mbr-fa-t" aria-label="Account type" onchange="{const b=$(\'mbr-fa-go\');if(b)b.textContent=this.value===\'free\'?\'Save\':\'Activate coaching\';}"><option value="premium">Premium</option><option value="momentum">Momentum</option>'+(k==='guest'?'<option value="free">Free version (free member)</option>':'')+'</select><button class="mbr-red" id="mbr-fa-go" onclick="mbrFreeActivate()">Activate coaching</button></div>';
+  h+='<div class="mbr-btns" style="align-items:center"><select id="mbr-fa-t" aria-label="Account type" onchange="mbrFaSel(this.value)"><option value="free" selected>'+(k==='guest'?'Free version (make a free member)':'Free version (current)')+'</option><option value="premium">Premium</option><option value="momentum">Momentum</option></select><button class="mbr-red" id="mbr-fa-go" onclick="mbrFreeActivate()"'+(k==='guest'?'':' disabled')+'>'+(k==='guest'?'Save as free member':'Pick Premium or Momentum')+'</button></div>';
   h+='<div class="mbr-fine">Their full app opens and they do the set-up form and welcome video first. Check they have paid or signed up.</div></div>';
   const hist=mbrHistory(raw,m);
   h+='<div class="mbr-sec"><div class="mbr-h">History</div>'+(hist.length?'<div class="mbr-hist">'+hist.map(function(x){return '<div><span>'+esc(mmFmt(x.d))+'</span><span>'+esc(x.t)+'</span></div>';}).join('')+'</div>':'<div class="mbr-fine">Nothing yet.</div>')+'</div>';
   return h;}
 async function mbrFreeActivate(){if(!edClient||!MBR.raw||MBR.busy)return;const cid=edClient.id,t=(($('mbr-fa-t')||{}).value)||'premium',nm=edClient.name||'this person';
-  if(t==='free'){MBR.busy=true;await faMakeMember(cid,nm);MBR.busy=false;await mbrRender(true);return;}
+  if(t==='free'){if(mbrFreeKind(MBR.raw)!=='guest')return;MBR.busy=true;await faMakeMember(cid,nm);MBR.busy=false;await mbrRender(true);return;}
   if(!confirm('Switch '+nm+' to '+accTierName(t)+'?\n\nTheir full app opens. They do the set-up form and welcome video first. Make sure they have paid or signed up.'))return;
   MBR.busy=true;
   try{if(mbrFreeKind(MBR.raw)==='former'&&t===(MBR.raw.membership==='momentum'?'momentum':'premium'))await toggleArchive(cid,false);
