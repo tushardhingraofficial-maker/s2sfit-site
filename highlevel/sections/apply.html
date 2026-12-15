@@ -434,11 +434,13 @@ button{font-family:inherit}
 
 <script>
 /* Meta pixel: "S2S Fit Website" (644186451985125). 10 Dec: PAGE VIEW ONLY on the form (keeps the ads' landing-page-view count).
-   No Lead/Started/Schedule here: the one conversion (Lead) fires on the strategy call page, only for people who booked.
+   15 Dec: Lead and Schedule now also fire from this form, to the "Strategy Call Page" pixel (1699307931604859) that the
+   CTA-3 Leads campaign optimises on: Lead once a lead is saved with contact details, Schedule when a call is booked here.
+   The strategy call page's booked Lead reuses the same event ID (leid in its link), so Meta counts one Lead per person.
    Safe if HighLevel already loaded a pixel: the base code loads once,
    this ID is set up once, and events go only to this pixel (trackSingle). Off on test copies (localhost / file). */
 (function(){var ID='644186451985125';
-  window.s2sPx=function(){};window.s2sPxC=function(){};
+  window.s2sPx=function(){};window.s2sPxC=function(){};window.s2sPxL=function(){};
   try{if(/^(localhost|127.|[::1])/.test(location.hostname)||location.protocol==='file:')return;
     if(!window.fbq){!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};
       if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;
@@ -447,6 +449,8 @@ button{font-family:inherit}
     window.s2sPx=function(ev,data,eid){try{fbq('trackSingle',ID,ev,data||{},eid?{eventID:String(eid)}:undefined);}catch(e){}};
     window.s2sPxC=function(ev,data){try{fbq('trackSingleCustom',ID,ev,data||{});}catch(e){}};
     s2sPx('PageView');
+    var LID='1699307931604859';if(!window['__s2sPxInit'+LID]){window['__s2sPxInit'+LID]=1;fbq('init',LID);}
+    window.s2sPxL=function(ev,data,eid){try{fbq('trackSingle',LID,ev,data||{},eid?{eventID:String(eid)}:undefined);}catch(e){}};
   }catch(e){}})();
 </script>
 <script>
@@ -624,6 +628,8 @@ function ripple(e,btn){try{var r=btn.getBoundingClientRect(),d=Math.max(r.width,
 function multiNext(id){ var s=sById(id),a=multiSel[id]||[]; answers[id]=a.length?a.map(function(i){return s.options[i].label;}).join(', '):'Skipped'; go(defNext(id)); }
 
 
+function s2sLeadPx(id){ if(!id||window.__s2sLeadPxSent===id) return; window.__s2sLeadPxSent=id;
+  try{ s2sPxL('Lead',{content_name:'Strategy call application',content_category:'Strategy call'},'qlead_'+id); }catch(_){} }
 function submitLead(){
   var name=(val('f_name')), phone=(val('f_phone')), email=(val('f_email'));
   if(!name&&!phone){ setErr('Please add your name and mobile number.'); return; }
@@ -633,7 +639,7 @@ function submitLead(){
   answers._contact={name:name,phone:phone,email:email,time:val('f_time')};
   var clean={};Object.keys(answers).forEach(function(k){if(answers[k]!=null)clean[k]=answers[k];});
   post({action:'lead.submit',name:name,phone:phone,email:email,best_time:val('f_time'),answers:clean,source:'apply',utm:utm,hp:(document.getElementById('hp')||{}).value||''})
-    .then(function(d){ leadId=d&&d.id; go('end'); })
+    .then(function(d){ leadId=d&&d.id; s2sLeadPx(leadId); go('end'); })
     .catch(function(){ go('end'); });
 }
 
@@ -685,7 +691,7 @@ function slotFoot(){var l=document.getElementById('slotLine'),b=document.getElem
   l.textContent=SLOTS.pick?slotWhen(SLOTS.pick)+' (30 min)':'Tap a time above';l.classList.toggle('on',!!SLOTS.pick);
   b.disabled=!SLOTS.pick||SLOTS.busy;b.textContent=SLOTS.busy?'Booking your call…':'Book my free call';}
 function ensureLead(){if(leadId)return Promise.resolve(leadId);var c=answers._contact||{};var clean={};Object.keys(answers).forEach(function(k){if(answers[k]!=null)clean[k]=answers[k];});
-  return post({action:'lead.submit',name:c.name||'',phone:c.phone||'',email:c.email||'',best_time:'',answers:clean,source:'apply',utm:utm,hp:(document.getElementById('hp')||{}).value||''}).then(function(d){leadId=d&&d.id;return leadId;});}
+  return post({action:'lead.submit',name:c.name||'',phone:c.phone||'',email:c.email||'',best_time:'',answers:clean,source:'apply',utm:utm,hp:(document.getElementById('hp')||{}).value||''}).then(function(d){leadId=d&&d.id;s2sLeadPx(leadId);return leadId;});}
 function bookSlot(){if(!SLOTS.pick||SLOTS.busy)return;SLOTS.busy=true;slotFoot();var z=SLOTS.pick;
   ensureLead().then(function(id){if(!id)throw new Error('no lead');return post({action:'lead.book',id:id,start:z,tz:SLOTS.tz});})
   .then(function(r){SLOTS.busy=false;
@@ -982,7 +988,8 @@ function markBooked(bk){
   if(leadId&&!bk){ try{ post({action:'lead.booked',id:leadId}); }catch(_){ } }
   var vsl=FORM.vsl; if(!vsl) return;
   var c=answers._contact||{},first=(bk&&bk.firstName)||String(c.name||'').trim().split(/\s+/)[0]||'';
-  var q=['booked=1'];if(bk&&bk.contactId){q.unshift('cid='+encodeURIComponent(bk.contactId));if(first)q.push('name='+encodeURIComponent(first));if(c.email)q.push('email='+encodeURIComponent(c.email));if(c.phone)q.push('phone='+encodeURIComponent(c.phone));}
+  var q=['booked=1'];if(leadId){q.push('leid=qlead_'+encodeURIComponent(leadId));try{s2sPxL('Schedule',{content_name:'Strategy call booked',content_category:'Strategy call'},'qbook_'+leadId);}catch(_){}}
+  if(bk&&bk.contactId){q.unshift('cid='+encodeURIComponent(bk.contactId));if(first)q.push('name='+encodeURIComponent(first));if(c.email)q.push('email='+encodeURIComponent(c.email));if(c.phone)q.push('phone='+encodeURIComponent(c.phone));}
   var go2=vsl+(vsl.indexOf('?')<0?'?':'&')+q.join('&');
   document.getElementById('backBtn').disabled=true;document.body.classList.add('lastscr');
   try{var jn=document.getElementById('jNow');jn.textContent='You\'re booked 🎉';J_LAST=jn.textContent;}catch(_){}
