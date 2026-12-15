@@ -10229,7 +10229,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05fu';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05fv';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -31200,6 +31200,8 @@ async function renderActivity(){
   let logs=[],jr=[],cks=[],wks=[];
   try{[logs,jr,cks,wks]=await Promise.all([DB.listLogsAll(from,today),DB.listJournalAll(from),DB.listCheckins(null,from,today).catch(()=>[]),DB.listWorkoutLogs(null).catch(()=>[])]);}
   catch(e){console.error(e);host.innerHTML='<div class="empty">Could not load activity — '+esc((e&&e.message)||'error')+'</div>';return;}
+  {const ids=[].concat(logs||[],jr||[],cks||[],wks||[]).map(function(x){return x&&x.client_id;}).filter(function(id){return id&&!nm[id];});   // fv (16 Dec): challenge guests / free-version people are not in the client list
+   if(ids.length){try{const j=await accRpc('dp_free_accounts');((j&&j.rows)||[]).forEach(function(c){if(!nm[c.id])nm[c.id]=c.name||c.email||'—';});}catch(e){}}}
   const ev=[];
   (jr||[]).forEach(j=>{const dt=String(j.date||'').slice(0,10);
     ev.push({type:'journal',pk:j.id,cid:j.client_id,name:nm[j.client_id]||'Client',ms:actMs(j.created_at,dt),date:dt,time:actTimeFrom(j.time,j.created_at),photo:(jrPhotos(j)[0]||''),desc:j.description||'',nutri:j.nutrition||null});});
@@ -45985,8 +45987,11 @@ function openCheckinTriage(){openProgressCheck();}
 async function pckLoad(pickLatest){
   let all=[];try{DB._invalidateProgress();all=await DB.listProgress();}catch(e){all=[];}
   PCK.names={};try{(OV_ROWS||[]).forEach(function(r){PCK.names[r.id]=r.name||'';});}catch(e){}
-  if(!Object.keys(PCK.names).length){try{(await DB.listClients()).forEach(function(c){PCK.names[c.id]=c.name||'';});}catch(e){}}
   const checked=all.filter(function(p){return p&&p.data&&p.data.check;});
+  // fv (16 Dec): the dashboard list leaves out challenge guests and free-version people, so fill any missing name from the full client list, then the free accounts list
+  {const miss=function(){return checked.some(function(p){return !PCK.names[p.client_id];});};
+   if(miss()){try{(await DB.listClients()).forEach(function(c){if(!PCK.names[c.id])PCK.names[c.id]=c.name||c.email||'';});}catch(e){}}
+   if(miss()){try{const j=await accRpc('dp_free_accounts');((j&&j.rows)||[]).forEach(function(c){if(!PCK.names[c.id])PCK.names[c.id]=c.name||c.email||'';});}catch(e){}}}
   if(pickLatest||!PCK.week){const weeks=checked.map(function(p){return String(p.week).slice(0,10);}).sort();PCK.week=weeks.length?weeks[weeks.length-1]:addDaysISO(weekMonday(todayISO()),-7);}
   PCK.rows=checked.filter(function(p){return String(p.week).slice(0,10)===PCK.week;}).sort(function(a,b){return pckName(a.client_id).localeCompare(pckName(b.client_id));});
   const pw=addDaysISO(PCK.week,-7);PCK.prev={};
