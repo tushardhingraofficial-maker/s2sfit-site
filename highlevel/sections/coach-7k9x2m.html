@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light" data-version="2026-12-15b">
+<html lang="en" data-theme="light" data-version="2026-12-15c">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -421,6 +421,43 @@ button.cx-chip{cursor:pointer;min-height:30px;position:relative}button.cx-chip::
 .tsk .cb,.wk-x,.wk-mini{position:relative}
 .tsk .cb::after{content:'';position:absolute;inset:-11px}
 .wk-x::after,.wk-mini::after,.cmpop-x::after{content:'';position:absolute;inset:-7px}
+/* coach idle warning + day report (15 Dec) */
+.idg-ov,.eod-ov{position:fixed;inset:0;z-index:9000;background:rgba(14,16,20,.55);display:none;align-items:center;justify-content:center;padding:16px;overflow:auto}
+.idg-ov.open,.eod-ov.open{display:flex}
+.eod-ov{align-items:flex-start;padding:24px 14px}
+.idg-card,.eod-card{background:#fff;color:#111;border-radius:16px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.3);font-family:inherit}
+.idg-card{max-width:400px;padding:24px 20px 18px;text-align:center}
+.idg-ic{width:64px;height:64px;border-radius:50%;background:#FDECEA;color:#E8170D;display:flex;flex-direction:column;align-items:center;justify-content:center;margin:0 auto 12px;line-height:1}
+.idg-ic b{font-size:22px;font-weight:800}.idg-ic span{font-size:11px;font-weight:700;letter-spacing:.04em;margin-top:2px}
+.idg-h{font-size:20px;font-weight:800;margin:0 0 8px}
+.idg-p{font-size:14px;color:#444;line-height:1.45;margin:0 0 10px}
+.idg-btns{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.idg-b{border:0;border-radius:10px;padding:12px 14px;font-weight:700;font-size:15px;cursor:pointer;font-family:inherit;width:100%}
+.idg-b.red{background:#E8170D;color:#fff}
+.idg-b.ol{background:#fff;color:#111;border:1.5px solid #111}
+.idg-note{font-size:12px;color:#777;margin-top:12px;line-height:1.4}
+.eod-card{max-width:520px;padding:18px 18px 16px;text-align:left}
+.eod-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.eod-eb{font-size:11px;font-weight:800;letter-spacing:.08em;color:#E8170D}
+.eod-h{font-size:20px;font-weight:800;margin:2px 0 0}
+.eod-x{background:none;border:0;font-size:26px;line-height:1;color:#666;cursor:pointer;padding:0 4px}
+.eod-sub{font-size:13px;color:#555;margin:6px 0 12px}
+.eod-red{color:#b42318;font-weight:700}
+.eod-tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px}
+.eod-t{border:1px solid #eee;border-radius:12px;padding:10px 12px;background:#fafafa}
+.eod-t.bad{border-color:#f3c4c0;background:#fff6f5}
+.eod-n{font-size:22px;font-weight:800}
+.eod-l{font-size:12px;color:#666;margin-top:2px}
+.eod-sec{border-top:1px solid #eee;margin-top:12px;padding-top:10px}
+.eod-sec h4{font-size:14px;font-weight:800;margin:0 0 6px}
+.eod-by{font-size:12px;color:#666;margin-bottom:4px}
+.eod-ul{margin:0;padding-left:18px;font-size:13px;line-height:1.5}
+.eod-ul li{overflow-wrap:anywhere}
+.eod-mut{color:#777}
+.eod-more,.eod-none{font-size:12px;color:#888;margin-top:4px}
+.eod-kv{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:3px 0}
+.eod-kv span{color:#666}.eod-kv b{text-align:right}
+.eod-foot{font-size:12px;color:#777;margin:14px 0 10px}
 </style>
 <style id="hx-css">
 /* exercise history under the sets (portal by · coach app 2026-12-09c) */
@@ -3440,7 +3477,7 @@ function cmtTick(){try{if(!CMT.booted)return;if(!TOKEN){cmtStop();return;}var no
     if(!CMT.cur||CMT.cur.k!==mk){if(CMT.cur)CMT.mins.push({m:new Date(CMT.cur.k).toISOString(),s:CMT.cur.s,screen:CMT.cur.screen});CMT.cur={k:mk,s:act?'active':'idle',screen:s};}
     else if(act&&CMT.cur.s!=='active'){CMT.cur.s='active';CMT.cur.screen=s;}}
   var due=CMT.on?((CMT.mins.length&&now-CMT.lastSync>55000)||CMT.q.length>=25||(CMT.q.length&&now-CMT.lastSync>20000)||now-CMT.lastSync>120000):(now-CMT.lastSync>300000);
-  if(due)cmtSync();cmtBar();cmtRemind();}catch(e){}}
+  if(due)cmtSync();cmtBar();cmtRemind();idgCheck();}catch(e){}}
 function cmtSync(final){if(CMT.syncing&&!final)return;var ev=CMT.q.splice(0,200),mn=CMT.mins.splice(0,240);
   if(final&&CMT.cur){mn.push({m:new Date(CMT.cur.k).toISOString(),s:CMT.cur.s,screen:CMT.cur.screen});CMT.cur=null;}
   var body={events:ev,minutes:mn,device:'coach app'};
@@ -3479,7 +3516,82 @@ function cmtRemind(){try{var st=CMT.st;if(!CMT.on||!st)return;var sh=st.shift;if
 function cmtShift(op){var st=CMT.st||{},body={op:op};
   if(op==='start'){var sh=st.shift;if(!(sh&&sh.status==='scheduled'&&!sh.extra)){var r=prompt('This is outside your roster. What do you need to do?');if(r==null)return;r=String(r).trim();if(!r){toast('Add a short reason first',true);return;}body.reason=r;}}
   if(op==='finish'&&!confirm('Finish your shift now?'))return;
-  cmtApi('shift',body).then(function(res){if(!res.ok){toast(res.error||'Could not update your shift',true);return;}cmtAdopt(res.data);toast({start:'Shift started',break:'Break started',endbreak:'Welcome back',finish:'Shift finished'}[op]||'Done');});}
+  cmtApi('shift',body).then(function(res){if(!res.ok){toast(res.error||'Could not update your shift',true);return;}cmtAdopt(res.data);toast({start:'Shift started',break:'Break started',endbreak:'Welcome back',finish:'Shift finished'}[op]||'Done');if(op==='finish')setTimeout(idgReportToday,600);});}
+var IDGA={url:function(){return API_URL.replace(/\/[^\/]+$/,'/s2s-staff-alert');},token:function(){return TOKEN||'';},
+  headers:function(){return {'Content-Type':'application/json','apikey':ANON,'Authorization':'Bearer '+ANON};},
+  coach:function(){return (!!TOKEN&&cmtIsCoach())||!!window.IDG_DEMO;},
+  st:function(){return CMT.st;},on:function(){return CMT.on;},last:function(){return CMT.lastInput;},
+  touch:function(){CMT.lastInput=CMT.userAt=Date.now();},sync:function(){CMT.lastSync=0;cmtTick();},brk:function(){cmtShift('break');},
+  day:function(){return new Intl.DateTimeFormat('en-CA',{timeZone:CMT_ADL,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());},tz:function(){return CMT_IND;}};
+/* ═══ Coach idle warning + day report (15 Dec 2026) ═══
+   Coaches only, during their shift. No work anywhere (portal, coach app, HighLevel, chats) for 15 min → this warning.
+   20 min → Tushar gets an email (server, s2s-staff-alert). After the shift → day report on screen + by email. */
+var IDG={title:'',repAt:0,busy:false};
+function idgApi(action,body){var u=IDGA.url();if(!u||!IDGA.token())return Promise.resolve({ok:false});
+  return fetch(u,{method:'POST',headers:IDGA.headers(),body:JSON.stringify(Object.assign({action:action,token:IDGA.token()},body||{}))})
+    .then(function(r){return r.json().catch(function(){return {};}).then(function(j){return r.ok&&j&&('data' in j)?{ok:true,data:j.data}:{ok:false,error:(j&&j.error)||'Could not reach the server'};});})
+    .catch(function(){return {ok:false,error:'Could not reach the server'};});}
+function idgMins(){var st=IDGA.st();if(!IDGA.coach()||!IDGA.on()||!st||!st.idle||!st.idle.shift||st.idle.on_break)return 0;
+  var since=Math.max(Date.parse(st.idle.idle_since)||0,IDGA.last()||0);return since?Math.floor((Date.now()-since)/60000):0;}
+function idgEl(id,cls){var e=document.getElementById(id);if(!e){e=document.createElement('div');e.id=id;e.className=cls;document.body.appendChild(e);}return e;}
+function idgCheck(){try{
+  var m=idgMins(),st=IDGA.st()||{},lim=st.idleWarnMin||15,ov=document.getElementById('idg-ov');
+  if(m>=lim){ov=idgEl('idg-ov','idg-ov');
+    ov.innerHTML='<div class="idg-card" role="alertdialog" aria-labelledby="idg-h"><div class="idg-ic"><b>'+m+'</b><span>min</span></div>'+
+      '<h3 class="idg-h" id="idg-h">Are you still there?</h3>'+
+      '<p class="idg-p">No work has been recorded for <b>'+m+' minutes</b> during your shift.</p>'+
+      '<p class="idg-p">Idle time over 20 minutes is flagged to Tushar and shows in your day report.</p>'+
+      '<div class="idg-btns"><button type="button" class="idg-b red" onclick="idgBack()">I\'m back</button>'+
+      '<button type="button" class="idg-b ol" onclick="idgBreak()">Start a break</button></div>'+
+      '<div class="idg-note">Working in HighLevel? Calls and messages there count too. They can take a few minutes to show up here.</div></div>';
+    ov.classList.add('open');
+    if(!IDG.title)IDG.title=document.title;document.title='⚠ Idle '+m+' min · '+IDG.title;}
+  else if(ov&&ov.classList.contains('open')){ov.classList.remove('open');if(IDG.title){document.title=IDG.title;IDG.title='';}}
+  if(IDGA.coach()&&Date.now()-IDG.repAt>600000){IDG.repAt=Date.now();idgReportLatest();}
+}catch(e){}}
+function idgBack(){IDGA.touch();var ov=document.getElementById('idg-ov');if(ov)ov.classList.remove('open');if(IDG.title){document.title=IDG.title;IDG.title='';}IDGA.sync();}
+function idgBreak(){IDGA.touch();var ov=document.getElementById('idg-ov');if(ov)ov.classList.remove('open');if(IDG.title){document.title=IDG.title;IDG.title='';}IDGA.brk();}
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')setTimeout(idgCheck,300);});
+
+/* day report */
+function idgSeenKey(day){return 's2s_eod_seen_'+(day||'');}
+function idgReportLatest(){if(!IDGA.coach())return;
+  idgApi('report.latest').then(function(r){if(!r.ok||!r.data||!r.data.data)return;var x=r.data;
+    if(x.seen_at||String(x.day)<'2026-12-15')return;
+    var k=null;try{k=localStorage.getItem(idgSeenKey(x.day));}catch(e){}
+    if(k){idgApi('report.seen',{ref:x.ref});return;}
+    idgReportShow(x.data,x.ref,false);});}
+function idgReportToday(){if(!IDGA.coach())return;var day=IDGA.day();
+  idgApi('report.today',{day:day}).then(function(r){if(!r.ok||!r.data||!r.data.data)return;try{localStorage.setItem(idgSeenKey(day),'1');}catch(e){}idgReportShow(r.data.data,null,true);});}
+function idgHM(m){m=Math.max(0,Math.round(m||0));var h=Math.floor(m/60);return h?(h+'h '+(m%60)+'m'):(m+'m');}
+function idgT(iso){try{return new Date(iso).toLocaleTimeString('en-AU',{timeZone:IDGA.tz(),hour:'numeric',minute:'2-digit'}).replace(/\s+/g,' ').toLowerCase();}catch(e){return '';}}
+function idgDay(d){try{return new Date(d+'T12:00:00Z').toLocaleDateString('en-AU',{weekday:'long',day:'numeric',month:'short',timeZone:'UTC'});}catch(e){return d;}}
+function idgList(arr,fmt,max,more){arr=arr||[];if(!arr.length)return '<div class="eod-none">None</div>';
+  var h='<ul class="eod-ul">'+arr.slice(0,max).map(function(x){return '<li>'+fmt(x)+'</li>';}).join('')+'</ul>';
+  if(arr.length>max)h+='<div class="eod-more">+ '+(arr.length-max)+' more'+(more?' '+more:'')+'</div>';return h;}
+function idgBy(o){var k=Object.keys(o||{}).sort(function(a,b){return o[b]-o[a];});return k.length?k.map(function(x){return esc(x)+' '+o[x];}).join(' · '):'';}
+function idgReportShow(r,ref,live){try{
+  var mi=r.minutes||{},g=r.ghl||{},p=r.portal||{},gaps=r.idle_gaps||[],sh=r.shift;
+  var idleTot=gaps.reduce(function(t,x){return t+(x.min||0);},0);
+  var h='<div class="eod-card" role="dialog" aria-labelledby="eod-h"><div class="eod-top"><div><div class="eod-eb">'+(live?'YOUR DAY SO FAR':'YOUR DAY REPORT')+'</div>'+
+    '<h3 class="eod-h" id="eod-h">'+esc(idgDay(r.day))+'</h3></div><button type="button" class="eod-x" aria-label="Close" onclick="idgReportClose()">×</button></div>';
+  if(sh)h+='<div class="eod-sub">Shift '+esc(idgT(sh.roster_start))+' to '+esc(idgT(sh.roster_end))+(sh.first_seen_at?' · started '+esc(idgT(sh.first_seen_at))+(sh.late_min>0?' <span class="eod-red">('+sh.late_min+' min late)</span>':''):'')+' · breaks '+idgHM(sh.break_min)+'</div>';
+  h+='<div class="eod-tiles"><div class="eod-t"><div class="eod-n">'+idgHM(mi.active)+'</div><div class="eod-l">Working</div></div>'+
+    '<div class="eod-t'+(idleTot?' bad':'')+'"><div class="eod-n">'+idgHM(idleTot)+'</div><div class="eod-l">Idle (20+ min gaps)</div></div>'+
+    '<div class="eod-t"><div class="eod-n">'+(r.done_n||0)+'</div><div class="eod-l">Done</div></div>'+
+    '<div class="eod-t'+(r.open_n?' bad':'')+'"><div class="eod-n">'+(r.open_n||0)+'</div><div class="eod-l">Not done</div></div></div>';
+  h+='<div class="eod-sec"><h4>Idle gaps</h4>'+idgList(gaps,function(x){return esc(idgT(x.s)+' to '+idgT(x.e))+' · <b>'+idgHM(x.min)+'</b>';},6)+'</div>';
+  h+='<div class="eod-sec"><h4>Done ('+(r.done_n||0)+')</h4>'+(idgBy(r.done_by)?'<div class="eod-by">'+idgBy(r.done_by)+'</div>':'')+idgList(r.done,function(x){return esc(x.title||x.kind)+(x.outcome?' <span class="eod-mut">· '+esc(x.outcome)+'</span>':'');},6)+'</div>';
+  h+='<div class="eod-sec"><h4>Not done ('+(r.open_n||0)+')</h4>'+(idgBy(r.open_by)?'<div class="eod-by">'+idgBy(r.open_by)+'</div>':'')+idgList(r.open,function(x){return '<span class="eod-mut">'+esc(x.kind)+':</span> '+esc([x.name,x.text].filter(Boolean).join(' · '));},8,'in My Day')+'</div>';
+  if((r.missed||[]).length)h+='<div class="eod-sec"><h4>Missed ('+r.missed.length+')</h4>'+idgList(r.missed,function(x){return esc([x.name,x.text].filter(Boolean).join(' · '));},6)+'</div>';
+  h+='<div class="eod-sec"><h4>HighLevel and portal</h4><div class="eod-kv"><span>HighLevel calls</span><b>'+(g.calls||0)+' ('+(g.connected||0)+' connected, '+(g.call_min||0)+' min)</b></div>'+
+    '<div class="eod-kv"><span>HighLevel texts sent</span><b>'+(g.texts||0)+'</b></div><div class="eod-kv"><span>Portal actions</span><b>'+(p.actions||0)+' across '+(p.clients||0)+' clients</b></div>'+
+    '<div class="eod-kv"><span>Chat replies</span><b>'+(p.replies||0)+(p.reply_avg!=null?' · avg '+p.reply_avg+' min':'')+'</b></div></div>';
+  h+='<div class="eod-foot">'+(live?'The final report is emailed to you and Tushar 30 minutes after your rostered shift ends.':'This report was also emailed to you and Tushar.')+'</div>'+
+    '<button type="button" class="idg-b red eod-ok" onclick="idgReportClose()">Got it</button></div>';
+  var ov=idgEl('eod-ov','eod-ov');ov.innerHTML=h;ov.dataset.ref=ref||'';ov.classList.add('open');
+}catch(e){}}
+function idgReportClose(){var ov=document.getElementById('eod-ov');if(!ov)return;ov.classList.remove('open');var ref=ov.dataset.ref;if(ref)idgApi('report.seen',{ref:ref});}
 
 
 /* ========================= CLIENT PROFILE v2 (cr, 11 Dec 2026) =========================
