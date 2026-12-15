@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light" data-version="2026-12-15a">
+<html lang="en" data-theme="light" data-version="2026-12-15b">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -150,7 +150,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--red)}
 .cml-lbl{font-weight:800;font-size:13px;margin:12px 0 6px}
 .cml-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cml-grid.one{grid-template-columns:1fr}
 .cml-opt{font:inherit;font-weight:700;font-size:14px;text-align:left;border:1.5px solid var(--border);background:var(--card);color:var(--text);border-radius:10px;padding:10px 12px;min-height:44px;cursor:pointer}
-.cml-opt span{display:block;font-size:12px;font-weight:500;color:var(--muted)}.cml-opt.on{background:#151312;border-color:#151312;color:#fff}.cml-opt.on span{color:#ddd}
+.cml-opt span{display:block;font-size:12px;font-weight:500;color:var(--muted)}.cml-stg{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--card2);color:var(--text);vertical-align:1px}.cml-stg.ok{background:#DDF3E4;color:#0F5A2A}.cml-stg.bad{background:#FDE2E0;color:#9B1C12}.cml-stg.mut{color:var(--muted)}.cml-mode{display:flex;gap:6px;margin:12px 0 4px;padding:4px;background:var(--card2);border-radius:12px}.cml-mode button{flex:1;font:inherit;font-weight:700;font-size:13.5px;border:0;background:transparent;color:var(--text);padding:9px;border-radius:9px;min-height:40px}.cml-mode button.on{background:#151312;color:#fff}.cml-opt.on{background:#151312;border-color:#151312;color:#fff}.cml-opt.on span{color:#ddd}
 .cml-slots{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}.cml-slot{font:inherit;font-weight:700;font-size:13px;border:1.5px solid var(--border);background:var(--card);color:var(--text);border-radius:8px;padding:7px 10px}.cml-slot.on{background:var(--red);border-color:var(--red);color:#fff}
 .cml-in{width:100%;box-sizing:border-box;font:inherit;font-size:15px;border:1.5px solid var(--border);border-radius:10px;padding:10px;margin:10px 0 8px;background:var(--surface);color:var(--text)}
 .cml-note{font-size:13px;background:var(--card2);border-radius:10px;padding:9px 11px;margin-top:10px}
@@ -715,7 +715,8 @@ function cmlOpen(l){return !l.closed_reason&&l.status!=='won';}
 function cmlSt(l){return String(l.appt_status||'').toLowerCase();}
 function cmlIsNow(l){if(!cmlOpen(l))return false;if(l.clock_on&&!l.first_call_at)return true;var na=Date.parse(l.next_at||'')||0;return !!(na&&na<=cmlNow()&&l.next_kind&&l.next_kind!=='strategy');}
 function cmlIn(l,t){if(t==='all')return true;if(!cmlOpen(l))return false;var now=cmlIsNow(l),na=Date.parse(l.next_at||'')||0,ap=Date.parse(l.appt_at||'')||0,st=cmlSt(l);
-  if(t==='now')return now;if(t==='due')return !now&&na>cmlNow()&&l.next_kind!=='strategy';
+  if(t==='now')return now;if(t==='due')return !now&&na>cmlNow()&&l.next_kind!=='strategy'&&l.next_kind!=='decide'&&l.next_kind!=='nurture';
+  if(t==='decide')return !now&&l.next_kind==='decide';if(t==='nurture')return !now&&l.next_kind==='nurture';if(l.next_kind==='decide'||l.next_kind==='nurture')return false;
   if(t==='booked')return !now&&(ap>cmlNow()&&st!=='noshow'&&st!=='cancelled');if(t==='noshow')return !now&&(st==='noshow'||st==='cancelled')&&!(na>cmlNow());return false;}
 function cmlClock(l){var now=cmlNow(),cs=Date.parse(l.clock_start||'')||0,na=Date.parse(l.next_at||'')||0;
   if(cmlOpen(l)&&l.clock_on&&!l.first_call_at){var s=(now-cs)/1000;if(s<0)return ['grey','Waits','starts '+cmlWhen(l.clock_start)];
@@ -732,30 +733,34 @@ function cmlOpenBoard(){cmFabShow(false);
 function cmlLeave(){clearInterval(CML.tick);renderClients();}
 function cmlTab(t){CML.tab=t;cmlRender();}
 function cmlRender(){var b=$('cml-bd');if(!b||!CML.d)return;var L=CML.d.leads||[];
-  var T=[['now','To call now'],['due','Follow-ups'],['booked','Booked'],['noshow','No-shows'],['all','All']];
+  var T=[['now','To call now'],['due','Follow-ups'],['booked','Booked'],['decide','Deciding'],['nurture','Nurture'],['noshow','No-shows'],['all','All']];
   var h='<div class="cm-chips" style="margin-bottom:10px">'+T.map(function(t){return '<button class="cm-chip'+(CML.tab===t[0]?' on':'')+'" onclick="cmlTab(\''+t[0]+'\')">'+t[1]+' · '+L.filter(function(l){return cmlIn(l,t[0]);}).length+'</button>';}).join('')+'</div>';
   var rows=L.filter(function(l){return cmlIn(l,CML.tab);});
   if(CML.tab==='now')rows.sort(function(a,b){return (Date.parse(a.first_call_at?a.next_at:a.clock_start)||0)-(Date.parse(b.first_call_at?b.next_at:b.clock_start)||0);});
   if(!rows.length)h+='<div class="empty">'+(CML.tab==='now'?'Nobody waiting right now.':'No leads here.')+'</div>';
   rows.slice(0,150).forEach(function(l){var c=cmlClock(l);
-    h+='<div class="cml-card"><div class="cml-row"><span class="cml-pill '+c[0]+(c[0]==='red'?' late':'')+'" data-cmlc="'+l.id+'">'+esc(c[1])+'</span><div style="flex:1;min-width:0"><div class="cml-nm">'+esc(l.name||'(no name)')+(l.score==='hot'?' <span class="cml-hot">HOT</span>':'')+'</div><div class="cml-sub" data-cmln="'+l.id+'">'+esc(c[2])+'</div></div></div>'+
+    h+='<div class="cml-card"><div class="cml-row"><span class="cml-pill '+c[0]+(c[0]==='red'?' late':'')+'" data-cmlc="'+l.id+'">'+esc(c[1])+'</span><div style="flex:1;min-width:0"><div class="cml-nm">'+esc(l.name||'(no name)')+(l.score==='hot'?' <span class="cml-hot">HOT</span>':'')+' <span class="cml-stg '+cmlStage(l)[1]+'">'+esc(cmlStage(l)[0])+'</span></div><div class="cml-sub" data-cmln="'+l.id+'">'+esc(c[2])+'</div></div></div>'+
       '<div class="cml-sub">'+esc((l.channels||[]).join(' + ')||'Lead')+(l.goal?' · '+esc(l.goal):'')+'</div>'+
-      (cmlOpen(l)?'<div class="cml-acts">'+(l.phone?'<a class="btn" href="tel:'+esc(l.phone)+'" onclick="cmlClaim(\''+l.id+'\')">Call</a>':'')+'<button class="btn ghost" onclick="cmlSheet(\''+l.id+'\')">Log</button></div>':'')+'</div>';});
+      '<div class="cml-acts">'+(cmlOpen(l)&&l.phone?'<a class="btn" href="tel:'+esc(l.phone)+'" onclick="cmlClaim(\''+l.id+'\')">Call</a>':'')+'<button class="btn ghost" onclick="cmlSheet(\''+l.id+'\')">'+(cmlOpen(l)?'Update':'Open')+'</button></div></div>';});
   b.innerHTML=h;}
 function cmlTickRows(){((CML.d&&CML.d.leads)||[]).forEach(function(l){var p=document.querySelector('[data-cmlc="'+l.id+'"]');if(!p)return;var c=cmlClock(l);p.textContent=c[1];p.className='cml-pill '+c[0]+(c[0]==='red'?' late':'');var n=document.querySelector('[data-cmln="'+l.id+'"]');if(n)n.textContent=c[2];});}
 function cmlLead(id){return ((CML.d&&CML.d.leads)||[]).find(function(x){return x.id===id;})||(CML.wait||[]).find(function(x){return x.id===id;});}
 function cmlClaim(id,force){var l=cmlLead(id);if(l&&l.owner&&l.owner!==cmlMe()&&!force)return;if(l)l.owner=cmlMe();cmlApi('board.claim',{id:id,by:cmlMe(),force:!!force}).then(function(r){if(r&&r.taken)toast(r.taken+' already has this lead');}).catch(function(){});}
 /* call sheet */
-function cmlSheet(id){var go=function(){var l=cmlLead(id);if(!l){toast('Lead not found',true);return;}CML.sh={id:id,out:'',next:'',slot:'',followAt:'',reason:'',sms:''};CML.slots=null;closeSheet();sheet('<div id="cml-sh"></div>');cmlSheetRender();};
+function cmlSheet(id){var go=function(){var l=cmlLead(id);if(!l){toast('Lead not found',true);return;}CML.sh={id:id,mode:cmlOpen(l)?'call':'stage',out:'',next:'',slot:'',followAt:'',reason:'',sms:'',stg:'',stAt:'',stReason:''};CML.slots=null;closeSheet();sheet('<div id="cml-sh"></div>');cmlSheetRender();};
   if(!CML.d)cmlLoad().then(go);else go();}
 function cmlSet(k,v){CML.sh[k]=v;if(k==='out'&&v!=='talk')CML.sh.next='';if(k==='next'&&v==='strategy'&&!CML.slots){CML.slotsErr='';cmlApi('slots.get',{tz:'Australia/Adelaide'}).then(function(r){CML.slots=(r&&r.days)||[];cmlSheetRender();}).catch(function(e){CML.slotsErr=(e&&e.message)||'Could not load times';cmlSheetRender();});}cmlSheetRender();}
 function cmlCan(){var s=CML.sh;if(!s.out)return false;if(s.out!=='talk')return true;return s.next==='strategy'?!!s.slot:s.next==='follow'?!!s.followAt:s.next==='closed'?!!s.reason:false;}
 function cmlSms(l){var g=String(l.goal||'').trim();return 'Hi '+(String(l.name||'').split(' ')[0]||'there')+", it's "+cmlMe()+' from S2S Fit. I just tried calling about '+(g?'your goal ('+g.toLowerCase()+')':'getting started with your training')+". When's a good time to chat today?";}
 function cmlSheetRender(){var host=$('cml-sh');if(!host||!CML.sh)return;var s=CML.sh,l=cmlLead(s.id);if(!l)return;
   var opt=function(k,v,lbl,sub){return '<button class="cml-opt'+(s[k]===v?' on':'')+'" onclick="cmlSet(\''+k+'\',\''+v+'\')">'+lbl+(sub?'<span>'+sub+'</span>':'')+'</button>';};
-  var h='<div class="cml-eye">LOG A CALL · TRY '+Math.min(6,(l.attempts||0)+1)+'</div><h3 style="margin:2px 0 4px">'+esc(l.name||'(no name)')+'</h3><div class="cml-sub">'+(l.phone?'<a href="tel:'+esc(l.phone)+'" onclick="cmlClaim(\''+l.id+'\')">'+esc(l.phone)+'</a> · ':'')+esc((l.channels||[])[0]||'Lead')+'</div>'+
+  var sg=cmlStage(l);
+  var h='<div class="cml-eye">'+(!cmlOpen(l)?'CLOSED LEAD':s.mode==='stage'?'CHANGE STAGE':'LOG A CALL · TRY '+Math.min(6,(l.attempts||0)+1))+'</div><h3 style="margin:2px 0 4px">'+esc(l.name||'(no name)')+'</h3><div class="cml-sub">'+(l.phone?'<a href="tel:'+esc(l.phone)+'" onclick="cmlClaim(\''+l.id+'\')">'+esc(l.phone)+'</a> · ':'')+esc((l.channels||[])[0]||'Lead')+'</div>'+
     (l.owner===cmlMe()?'':'<button class="btn ghost" style="margin-top:10px" onclick="cmlClaim(\''+l.id+'\',true);toast(\'It’s yours\');">I’ve got it</button>')+
-    '<div class="cml-lbl">What happened?</div><div class="cml-grid">'+opt('out','talk','Spoke to them')+opt('out','miss','No answer')+opt('out','vm','Left a voicemail')+opt('out','wrong','Wrong number')+'</div>';
+    '<div class="cml-sub" style="margin-top:10px">Stage now: <span class="cml-stg '+sg[1]+'">'+esc(sg[0])+'</span></div>'+
+    (cmlOpen(l)?'<div class="cml-mode"><button class="'+(s.mode==='call'?'on':'')+'" onclick="cmlSet(\'mode\',\'call\')">Log a call</button><button class="'+(s.mode==='stage'?'on':'')+'" onclick="cmlSet(\'mode\',\'stage\')">Change stage</button></div>':'<div class="cml-note">Closed: <b>'+esc(l.closed_reason||'Joined')+'</b>. To bring it back, pick a new stage.</div>');
+  if(s.mode==='stage'){host.innerHTML=h+cmlStageHTML(l);return;}
+  h+='<div class="cml-lbl">What happened?</div><div class="cml-grid">'+opt('out','talk','Spoke to them')+opt('out','miss','No answer')+opt('out','vm','Left a voicemail')+opt('out','wrong','Wrong number')+'</div>';
   if(s.out==='talk'){h+='<div class="cml-lbl">Next meeting <span style="color:var(--red)">· required</span></div><div class="cml-grid one">'+opt('next','strategy','Strategy call booked','Free times from the GHL calendar')+opt('next','follow','Follow-up call booked','The day and time they agreed')+opt('next','closed','Closed with a reason','Not interested, not a fit, joined…')+'</div>';
     if(s.next==='strategy'){if(CML.slotsErr)h+='<div class="cml-note">'+esc(CML.slotsErr)+'</div>';else if(!CML.slots)h+='<div class="cml-sub">Loading free times…</div>';else if(!CML.slots.length)h+='<div class="cml-note">No free times this week. Book a follow-up instead.</div>';
       else CML.slots.slice(0,3).forEach(function(d){h+='<div class="cml-sub" style="margin-top:8px;font-weight:700">'+esc(cmlAdl(d.slots[0],{weekday:'short',day:'numeric',month:'short'}))+'</div><div class="cml-slots">'+d.slots.slice(0,8).map(function(x){return '<button class="cml-slot'+(s.slot===x?' on':'')+'" onclick="cmlSet(\'slot\',\''+x+'\')">'+esc(cmlTime(x))+'</button>';}).join('')+'</div>';});}
@@ -766,6 +771,28 @@ function cmlSheetRender(){var host=$('cml-sh');if(!host||!CML.sh)return;var s=CM
   h+='<textarea class="cml-in" id="cml-note" rows="2" placeholder="Notes"></textarea><button class="btn" '+(cmlCan()?'':'disabled style="opacity:.45" ')+'onclick="cmlSave()">Save</button>';
   host.innerHTML=h;}
 function cmlSendSms(){var t=(($('cml-sms')||{}).value||'').trim();if(!t)return;cmlApi('board.sms',{id:CML.sh.id,text:t,by:cmlMe()}).then(function(){toast('Text sent ✓');}).catch(function(e){toast('Text not sent: '+((e&&e.message)||''),true);});}
+var CML_STAGES=[['tocall','To call','Back on the call list now'],['follow','Follow-up booked','The day and time you agreed'],['booked','Strategy call booked','Already booked (GHL or by phone)'],['decide','Had the call · deciding','Check in on a set day'],['nurture','Nurture','Not now, check back later'],['closed','Close the lead','Joined, not interested…']];
+var CML_CLOSE=['Joined','Not interested','Not a fit','Price','Timing (nurture)','Already a client','Not local','No answer','Wrong number','Duplicate'];
+function cmlFutAppt(l){var ap=Date.parse(l.appt_at||'')||0,st=cmlSt(l);return ap>cmlNow()&&st!=='noshow'&&st!=='cancelled'&&st!=='invalid';}
+function cmlStage(l){var st=cmlSt(l),na=Date.parse(l.next_at||'')||0;
+  if(!cmlOpen(l))return l.closed_reason==='Joined'||l.status==='won'?['Joined','ok']:['Closed','mut'];
+  if(l.next_kind==='decide')return ['Deciding','ok'];if(l.next_kind==='nurture')return ['Nurture','mut'];
+  if(cmlFutAppt(l)||(l.next_kind==='strategy'&&na>cmlNow()))return ['Call booked','ok'];
+  if(st==='noshow'||st==='cancelled')return ['No-show','bad'];if(l.ghl_appt_id||l.next_kind==='strategy')return ['Call done?','bad'];
+  if(l.next_kind==='follow')return ['Follow-up','ok'];if(!l.first_call_at)return ['New',''];return ['Trying to reach',''];}
+function cmlDtLocal(ms){var d=new Date(ms),z=function(x){return (x<10?'0':'')+x;};return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+'T'+z(d.getHours())+':'+z(d.getMinutes());}
+function cmlNeedsAt(k){return k==='follow'||k==='booked'||k==='decide'||k==='nurture';}
+function cmlStagePick(k){var s=CML.sh;s.stg=k;s.stReason='';var t=new Date();t.setMinutes(0,0,0);var add={follow:1,decide:2,nurture:28}[k];
+  if(add){t.setTime(t.getTime()+add*864e5);t.setHours(10);s.stAt=cmlDtLocal(t.getTime());}else s.stAt='';cmlSheetRender();}
+function cmlStageOk(){var s=CML.sh;if(!s.stg)return false;if(s.stg==='closed')return !!s.stReason;if(cmlNeedsAt(s.stg))return !!s.stAt&&new Date(s.stAt).getTime()>Date.now()-60e3;return true;}
+function cmlStageHTML(l){var s=CML.sh,h='<div class="cml-lbl">Move this lead to</div><div class="cml-grid one">'+CML_STAGES.filter(function(o){return cmlOpen(l)||o[0]!=='closed';}).map(function(o){return '<button class="cml-opt'+(s.stg===o[0]?' on':'')+'" onclick="cmlStagePick(\''+o[0]+'\')">'+o[1]+'<span>'+o[2]+'</span></button>';}).join('')+'</div>';
+  if(cmlNeedsAt(s.stg)){h+='<div class="cml-lbl">'+({follow:'Follow-up day and time',booked:'Strategy call day and time',decide:'Check in with them on',nurture:'Check back in on'}[s.stg])+'</div><input type="datetime-local" class="cml-in" value="'+esc(s.stAt)+'" onchange="CML.sh.stAt=this.value;cmlSheetRender()">';
+    if(s.stg==='nurture')h+='<div class="cml-grid">'+[[2,'2 weeks'],[4,'4 weeks'],[8,'8 weeks'],[12,'3 months']].map(function(w){var t=new Date();t.setHours(10,0,0,0);t.setTime(t.getTime()+w[0]*7*864e5);var v=cmlDtLocal(t.getTime());return '<button class="cml-opt'+(s.stAt===v?' on':'')+'" onclick="CML.sh.stAt=\''+v+'\';cmlSheetRender()">'+w[1]+'</button>';}).join('')+'</div>';}
+  if(s.stg==='closed')h+='<div class="cml-lbl">Why is it closed?</div><div class="cml-grid">'+CML_CLOSE.map(function(r){return '<button class="cml-opt'+(s.stReason===r?' on':'')+'" onclick="CML.sh.stReason=\''+r+'\';cmlSheetRender()">'+esc(r)+'</button>';}).join('')+'</div>';
+  if(s.stg)h+='<textarea class="cml-in" id="cml-note" rows="2" placeholder="Notes"></textarea>';
+  h+='<button class="btn" '+(cmlStageOk()?'':'disabled style="opacity:.45" ')+'onclick="cmlStageSave()">'+(s.stg?'Save':'Pick a stage')+'</button>';return h;}
+function cmlStageSave(){var s=CML.sh;if(!cmlStageOk())return;var p={id:s.id,by:cmlMe(),stage:s.stg,note:(($('cml-note')||{}).value||'').trim()};if(cmlNeedsAt(s.stg))p.at=new Date(s.stAt).toISOString();if(s.stg==='closed')p.reason=s.stReason;
+  cmlApi('board.stage',p).then(function(r){toast(r&&r.closed?'Lead closed ('+r.closed+') ✓':'Stage updated ✓');closeSheet();CML.sh=null;if($('cml-bd'))cmlLoad();cmlWaitPoll();}).catch(function(e){toast((e&&e.message)||'Could not save',true);});}
 function cmlSave(){var s=CML.sh;if(!cmlCan())return;var p={id:s.id,by:cmlMe(),outcome:s.out,note:(($('cml-note')||{}).value||'').trim()};
   if(s.out==='talk'){p.next=s.next;if(s.next==='strategy')p.slot=s.slot;if(s.next==='follow')p.followAt=new Date(s.followAt).toISOString();if(s.next==='closed')p.reason=s.reason;}
   cmlApi('board.call',p).then(function(r){if(r&&r.taken){toast('That time was just taken. Pick another.',true);CML.sh.slot='';CML.slots=null;cmlSet('next','strategy');return;}

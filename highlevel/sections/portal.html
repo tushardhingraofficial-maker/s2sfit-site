@@ -7615,7 +7615,7 @@ button.gw-card{cursor:pointer;font:inherit}
 .ldb-who .nm{font-weight:700;font-size:15px;color:var(--text)}
 .ldb-who .ct{font-size:13px;color:var(--muted);overflow-wrap:anywhere}.ldb-who .ct a{color:inherit}
 .ldb-who .gl{font-size:13px;color:var(--text);opacity:.85}
-.ldb-score{font-size:10px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;border-radius:6px;padding:2px 6px;margin-left:4px;background:var(--card2);color:var(--muted)}
+.ldb-score{font-size:10px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;border-radius:6px;padding:2px 6px;margin-left:4px;background:var(--card2);color:var(--muted)}.ldb-stg{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#f1f2f4;color:#374151;vertical-align:1px;white-space:nowrap}.ldb-stg.ok{background:#e8f6ee;color:#16774a}.ldb-stg.bad{background:#fdecec;color:#b42318}.ldb-stg.mut{background:#f3f4f6;color:#6b7280}.ldb-nowst{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 12px;font-size:13px}.ldb-mode{display:flex;gap:6px;margin:0 0 14px;padding:4px;background:#f3f4f6;border-radius:12px}.ldb-mode button{flex:1;border:0;background:transparent;padding:9px 10px;border-radius:9px;font-weight:700;font-size:13px;color:#374151;cursor:pointer}.ldb-mode button.on{background:#111;color:#fff}[data-theme="dark"] .ldb-stg{background:rgba(255,255,255,.1);color:#e5e7eb}[data-theme="dark"] .ldb-stg.ok{background:rgba(34,197,94,.18);color:#86efac}[data-theme="dark"] .ldb-stg.bad{background:rgba(239,68,68,.18);color:#fca5a5}[data-theme="dark"] .ldb-mode{background:rgba(255,255,255,.08)}[data-theme="dark"] .ldb-mode button{color:#e5e7eb}[data-theme="dark"] .ldb-mode button.on{background:#fff;color:#111}
 .ldb-score.hot{background:#FDE3E1;color:#B3120A}
 .ldb-chips{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
 .ldb-chip{font-size:12px;font-weight:600;background:var(--card2);color:var(--text);border-radius:999px;padding:4px 9px}
@@ -10087,7 +10087,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05fi';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05fj';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -45969,11 +45969,25 @@ function ldbFutureAppt(l){var ap=Date.parse(l.appt_at||'')||0,st=ldbSt(l);return
 function ldbIn(l,tab){if(tab==='all')return true;if(tab==='closed')return !ldbOpen(l);if(!ldbOpen(l))return false;
   var now=ldbIsNow(l),na=Date.parse(l.next_at||'')||0,st=ldbSt(l);
   if(tab==='now')return now;
-  if(tab==='due')return !now&&na>ldbNow()&&l.next_kind!=='strategy';
+  if(tab==='due')return !now&&na>ldbNow()&&l.next_kind!=='strategy'&&l.next_kind!=='decide'&&l.next_kind!=='nurture';
+  if(tab==='decide')return !now&&l.next_kind==='decide';
+  if(tab==='nurture')return !now&&l.next_kind==='nurture';
+  if(l.next_kind==='decide'||l.next_kind==='nurture')return false;
   if(tab==='booked')return !now&&(ldbFutureAppt(l)||(l.next_kind==='strategy'&&na>ldbNow())||(!!l.ghl_appt_id&&st!=='noshow'&&st!=='cancelled'&&st!=='invalid'&&!(na>ldbNow())));
   if(tab==='noshow')return !now&&(st==='noshow'||st==='cancelled')&&!ldbFutureAppt(l)&&!(na>ldbNow());
   if(tab==='details')return !now&&!l.ghl_appt_id&&!(na>ldbNow());
   return false;}
+var LDB_STAGES=[['tocall','To call','Back on the call list now'],['follow','Follow-up booked','The day and time you agreed'],['booked','Strategy call booked','Already booked (in GHL or by phone)'],['decide','Had the call · deciding','Check in with them on a set day'],['nurture','Nurture','Not now, check back later'],['closed','Close the lead','Joined, not interested, not a fit…']];
+var LDB_CLOSE=['Joined','Not interested','Not a fit','Price','Timing (nurture)','Already a client','Not local','No answer','Wrong number','Duplicate'];
+function ldbStage(l){var st=ldbSt(l),na=Date.parse(l.next_at||'')||0,now=ldbNow();
+  if(!ldbOpen(l))return l.closed_reason==='Joined'||l.status==='won'?['Joined','ok']:['Closed','mut'];
+  if(l.next_kind==='decide')return ['Deciding','ok'];if(l.next_kind==='nurture')return ['Nurture','mut'];
+  if(ldbFutureAppt(l)||(l.next_kind==='strategy'&&na>now))return ['Call booked','ok'];
+  if(st==='noshow'||st==='cancelled')return ['No-show','bad'];
+  if(l.ghl_appt_id||l.next_kind==='strategy')return ['Call done?','bad'];
+  if(l.next_kind==='follow')return ['Follow-up','ok'];
+  if(!l.first_call_at)return ['New',''];
+  return ['Trying to reach',''];}
 function ldbNoNext(l){return ldbOpen(l)&&!ldbIsNow(l)&&!(Date.parse(l.next_at||'')>ldbNow())&&!ldbFutureAppt(l)&&(ldbNow()-Date.parse(l.received_at||l.created_at))<14*864e5;}
 function ldbAdName(id){var o=((LDB.d&&LDB.d.meta)||[]).find(function(x){return x.id===id;});return o?o.name:'';}
 function ldbChips(l){var c=(l.channels||[]).slice();
@@ -46009,6 +46023,8 @@ function ldbNext(l){var na=Date.parse(l.next_at||'')||0,now=ldbNow(),st=ldbSt(l)
     return {t:l.source==='ghl'&&l.appt_at?'Confirm + pre-qualify call':'Not called yet',k:''};}
   if(na&&na<=now&&l.next_kind!=='strategy')return {t:l.next_note||'Call again',k:'bad'};
   if(l.next_kind==='follow'&&na>now)return {t:'Follow-up booked '+ldbWhen(l.next_at),k:'ok'};
+  if(l.next_kind==='decide'&&na>now)return {t:'Deciding · check in '+ldbWhen(l.next_at),k:'ok'};
+  if(l.next_kind==='nurture'&&na>now)return {t:'Nurture · check back '+ldbWhen(l.next_at),k:''};
   if(l.next_kind==='retry'&&na>now)return {t:(l.next_note||'Next try')+' · '+ldbWhen(l.next_at),k:''};
   if(ldbFutureAppt(l)||(l.next_kind==='strategy'&&na>now))return {t:'Strategy call booked '+ldbWhen(l.appt_at||l.next_at),k:'ok'};
   if(st==='noshow')return {t:'Missed the strategy call · rebook',k:'bad'};
@@ -46050,7 +46066,7 @@ function ldbRender(){var body=$('leads-body');if(!body)return;var d=LDB.d;
   var sy=$('ldb-sync');if(sy){var g=d&&d.ghlSync;sy.textContent=g&&g.at?('GHL synced '+leadAgo(g.at)):'GHL sync starting';}
   if(LDB.err&&!d){body.innerHTML='<div class="rt-empty">Could not load leads: '+esc(LDB.err)+' <button class="btn-sm" onclick="ldbLoad()">Try again</button></div>';return;}
   if(!d){body.innerHTML='<div class="rt-empty">Loading leads…</div>';return;}
-  var L=d.leads||[];var T=[['now','To call now'],['due','Follow-ups due'],['booked','Booked calls'],['noshow','No-shows'],['details','Details only'],['closed','Closed'],['all','All']];
+  var L=d.leads||[];var T=[['now','To call now'],['due','Follow-ups'],['booked','Booked calls'],['decide','Deciding'],['nurture','Nurture'],['noshow','No-shows'],['details','Details only'],['closed','Closed'],['all','All']];
   var h='<div class="ldb-top"><div class="ldb-kpis">'+ldbKpis().map(function(k){return '<div class="ldb-kpi'+(k[3]?' '+k[3]:'')+'"><div class="k">'+esc(k[0])+'</div><div class="n">'+esc(k[1])+'</div><div class="s">'+esc(k[2])+'</div></div>';}).join('')+'</div>'+
     '<div class="ldb-acts"><button class="btn-sm" onclick="ldbLoad()">Refresh</button><button class="btn-sm solid" onclick="ldbAddOpen()">+ Add lead</button>'+'</div></div>';
   h+='<div class="ldb-tabs" role="tablist">'+T.map(function(t){var n=L.filter(function(l){return ldbIn(l,t[0]);}).length;return '<button role="tab" aria-selected="'+(LDB.tab===t[0])+'" class="ldb-tab'+(LDB.tab===t[0]?' on':'')+'" onclick="ldbTab(\''+t[0]+'\')">'+t[1]+' <span>'+n+'</span></button>';}).join('')+'</div>';
@@ -46062,12 +46078,12 @@ function ldbRender(){var body=$('leads-body');if(!body)return;var d=LDB.d;
   if(!rows.length)h+='<div class="ldb-empty">'+(LDB.tab==='now'?'Nobody waiting. New leads land here with a 5-minute clock.':'No leads here.')+'</div>';
   rows.forEach(function(l){var c=ldbClock(l),nx=ldbNext(l),sd=ldbSameDay(l);
     h+='<div class="ldb-grid ldb-row" data-id="'+l.id+'"><div class="ldb-clk"><span class="ldb-pill '+c.c+(c.late?' late':'')+'" data-clk="'+l.id+'">'+esc(c.t)+'</span><span class="ldb-cn" data-cn="'+l.id+'">'+esc(c.n)+'</span>'+(sd?'<span class="ldb-cn warn">'+esc(sd)+'</span>':'')+'</div>'+
-      '<div class="ldb-who"><div class="nm">'+esc(l.name||'(no name)')+' <span class="ldb-score '+(l.score==='hot'?'hot':'')+'">'+esc(l.score||'warm')+'</span></div>'+
+      '<div class="ldb-who"><div class="nm">'+esc(l.name||'(no name)')+' <span class="ldb-score '+(l.score==='hot'?'hot':'')+'">'+esc(l.score||'warm')+'</span> <span class="ldb-stg '+ldbStage(l)[1]+'">'+esc(ldbStage(l)[0])+'</span></div>'+
         '<div class="ct">'+[l.phone?'<a href="tel:'+esc(l.phone)+'">'+ldbMaskPh(l.phone)+'</a>':'',l.email?esc(l.email):''].filter(Boolean).join(' · ')+'</div>'+
         (ldbGoal(l)?'<div class="gl">'+esc(ldbGoal(l))+'</div>':'')+'</div>'+
       '<div class="ldb-chips">'+ldbChips(l)+'</div>'+
       '<div class="ldb-next '+nx.k+'">'+esc(nx.t)+'</div>'+
-      '<div class="ldb-btns">'+(ldbOpen(l)?'<button class="btn-sm solid" onclick="ldbCall(\''+l.id+'\')">Call</button>':'')+'<button class="btn-sm" onclick="ldbSheet(\''+l.id+'\')">'+(ldbOpen(l)?'Log':'Open')+'</button></div></div>';});
+      '<div class="ldb-btns">'+(ldbOpen(l)?'<button class="btn-sm solid" onclick="ldbCall(\''+l.id+'\')">Call</button>':'')+'<button class="btn-sm" onclick="ldbSheet(\''+l.id+'\')">'+(ldbOpen(l)?'Update':'Open')+'</button></div></div>';});
   h+='</div><div class="rt-foot">Every lead gets a 5-minute clock from when it lands (inside 7 am–8 pm Adelaide; outside those hours it starts at 7 am). Log every try: a spoken-to lead can’t be saved without a next meeting booked or a reason it’s closed. GHL bookings, no-shows and cancellations sync every 5 minutes.</div>';
   body.innerHTML=h;}
 function ldbTickRows(){var L=(LDB.d&&LDB.d.leads)||[];L.forEach(function(l){var p=document.querySelector('[data-clk="'+l.id+'"]');if(!p)return;var c=ldbClock(l);
@@ -46078,7 +46094,7 @@ function ldbLead(id){return ((LDB.d&&LDB.d.leads)||[]).find(function(x){return x
 /* ---- call sheet (BAMFAM) ---- */
 function ldbCall(id){var l=ldbLead(id);if(l&&!l.owner){l.owner=ldbMe();leadApi('board.claim',{id:id,by:ldbMe()}).then(function(r){if(r&&r.taken){toast(r.taken+' already has this lead');l.owner=r.taken;ldbSheetRender();}}).catch(function(){});}ldbSheet(id,true);}
 function ldbSheet(id,calling){if(!LDB.d){leadsOpen();setTimeout(function(){ldbSheet(id,calling);},900);return;}
-  LDB.sheet=id;LDB.sh={out:'',next:'',slot:'',followAt:'',reason:'',note:'',sms:'',calling:!!calling};LDB.slots=null;LDB.slotsErr='';
+  LDB.sheet=id;LDB.sh={mode:'call',out:'',next:'',slot:'',followAt:'',reason:'',note:'',sms:'',calling:!!calling,stg:'',stAt:'',stReason:''};LDB.slots=null;LDB.slotsErr='';
   var m=$('ldb-sheet');if(!m){m=document.createElement('div');m.id='ldb-sheet';m.className='annb-ov';m.innerHTML='<div class="annb-card ldb-sheet-card" id="ldb-sheet-card"></div>';document.body.appendChild(m);
     m.addEventListener('click',function(e){if(e.target===m)ldbSheetClose();});}
   m.classList.add('open');ldbSheetRender();}
@@ -46095,9 +46111,9 @@ function ldbSaveLabel(){var s=LDB.sh;if(!s.out)return 'Pick what happened';if(s.
   if(s.out!=='talk')return 'Save · set the next try';if(!s.next)return 'Book the next step first';
   if(s.next==='strategy')return s.slot?'Save · book strategy call '+ldbWhen(s.slot):'Pick a time';if(s.next==='follow')return s.followAt?'Save · follow-up '+ldbWhen(new Date(s.followAt).toISOString()):'Set the day and time';
   return s.reason?'Save · close ('+s.reason+')':'Pick a reason';}
-function ldbHist(l){var C=((LDB.d&&LDB.d.calls)||[]).filter(function(c){return c.lead_id===l.id;});var W={talk:'Spoke to them',miss:'No answer',vm:'Left a voicemail',wrong:'Wrong number',sms:'Text sent',reopen:'Reopened'};
+function ldbHist(l){var C=((LDB.d&&LDB.d.calls)||[]).filter(function(c){return c.lead_id===l.id;});var W={talk:'Spoke to them',miss:'No answer',vm:'Left a voicemail',wrong:'Wrong number',sms:'Text sent',reopen:'Reopened',stage:'Changed stage'};
   var out=C.map(function(c){var x=ldbWhen(c.at)+' · '+(c.by_name?c.by_name+': ':'')+(W[c.outcome]||c.outcome);
-    if(c.next_kind==='strategy')x+=' → strategy call '+ldbWhen(c.next_at);else if(c.next_kind==='follow')x+=' → follow-up '+ldbWhen(c.next_at);else if(c.reason)x+=' → closed ('+c.reason+')';
+    if(c.next_kind==='strategy')x+=' → strategy call '+ldbWhen(c.next_at);else if(c.next_kind==='follow')x+=' → follow-up '+ldbWhen(c.next_at);else if(c.next_kind==='decide')x+=' → deciding, check in '+ldbWhen(c.next_at);else if(c.next_kind==='nurture')x+=' → nurture, check back '+ldbWhen(c.next_at);else if(c.outcome==='stage'&&c.next_kind==='retry')x+=' → to call now';else if(c.reason)x+=' → closed ('+c.reason+')';
     if(c.note&&c.outcome!=='sms')x+=' · “'+String(c.note).slice(0,120)+'”';return x;});
   out.push(ldbWhen(l.received_at||l.created_at)+' · came in through '+((l.channels||[]).join(' + ')||'the lead form'));return out;}
 function ldbAnswers(l){var a=l.answers||{},S=a._strategy||{},rows=[];
@@ -46108,11 +46124,15 @@ function ldbAnswers(l){var a=l.answers||{},S=a._strategy||{},rows=[];
 function ldbSheetRender(){var c=$('ldb-sheet-card');if(!c||!LDB.sheet)return;var l=ldbLead(LDB.sheet);if(!l){ldbSheetClose();return;}var s=LDB.sh;
   var tryN=(l.attempts||0)+1,src=(l.channels||[])[0]||'Lead';
   var inFor=l.clock_on&&!l.first_call_at?'in for '+ldbMMSS((ldbNow()-Date.parse(l.clock_start))/1000):'came in '+ldbWhen(l.received_at||l.created_at);
-  var h='<div class="ldb-sh-head"><div><div class="ldb-eyebrow">'+(ldbOpen(l)?'LOG A CALL · TRY '+Math.min(6,tryN):'CLOSED LEAD')+'</div><h3>'+esc(l.name||'(no name)')+'</h3>'+
+  var h='<div class="ldb-sh-head"><div><div class="ldb-eyebrow">'+(ldbOpen(l)?(s.mode==='stage'?'CHANGE STAGE':'LOG A CALL · TRY '+Math.min(6,tryN)):'CLOSED LEAD')+'</div><h3>'+esc(l.name||'(no name)')+'</h3>'+
     '<div class="ldb-sh-sub">'+(l.phone?'<a href="tel:'+esc(l.phone)+'" class="ldb-tel">'+esc(l.phone)+'</a> · ':'')+esc(src)+' · <span id="ldb-sh-in">'+esc(inFor)+'</span>'+(l.owner?' · '+esc(l.owner)+' has it':'')+'</div></div>'+
     '<button class="annb-x" onclick="ldbSheetClose()" aria-label="Close">×</button></div><div class="ldb-sh-body">';
   if(l.phone&&ldbOpen(l))h+='<div class="ldb-phone"><a class="btn-sm solid" href="tel:'+esc(l.phone)+'">Call '+esc(l.phone)+'</a><button class="btn-sm" onclick="slCopy(\''+esc(l.phone).replace(/'/g,'')+'\',\'Number copied\')">Copy number</button>'+(l.owner===ldbMe()?'':'<button class="btn-sm" onclick="ldbClaim(\''+l.id+'\')">I’ve got it</button>')+'</div>';
-  if(!ldbOpen(l)){h+='<div class="ldb-note">Closed: <b>'+esc(l.closed_reason||'Joined')+'</b>.</div><button class="btn-sm" onclick="ldbReopen(\''+l.id+'\')">Reopen this lead</button>';}
+  var sg=ldbStage(l);h+='<div class="ldb-nowst">Stage now: <span class="ldb-stg '+sg[1]+'">'+esc(sg[0])+'</span> <span class="small">'+esc(ldbNext(l).t)+'</span></div>';
+  if(ldbOpen(l))h+='<div class="ldb-mode" role="tablist"><button role="tab" aria-selected="'+(s.mode==='call')+'" class="'+(s.mode==='call'?'on':'')+'" onclick="ldbSet(\'mode\',\'call\')">Log a call</button><button role="tab" aria-selected="'+(s.mode==='stage')+'" class="'+(s.mode==='stage'?'on':'')+'" onclick="ldbSet(\'mode\',\'stage\')">Change stage</button></div>';
+  if(!ldbOpen(l)||s.mode==='stage'){
+    if(!ldbOpen(l))h+='<div class="ldb-note">Closed: <b>'+esc(l.closed_reason||'Joined')+'</b>. To bring it back, pick a new stage below.</div>';
+    h+=ldbStageHTML(l);}
   else{
     h+='<div class="ldb-lbl">What happened?</div><div class="ldb-opts">'+[['talk','Spoke to them'],['miss','No answer'],['vm','Left a voicemail'],['wrong','Wrong number']].map(function(o){return '<button class="ldb-opt'+(s.out===o[0]?' on':'')+'" onclick="ldbSet(\'out\',\''+o[0]+'\')">'+o[1]+'</button>';}).join('')+'</div>';
     if(s.out==='talk'){h+='<div class="ldb-lbl">Next meeting <span class="ldb-req">· required (BAMFAM)</span></div><div class="ldb-opts three">'+
@@ -46139,6 +46159,31 @@ function ldbSave(id){var s=LDB.sh;if(!ldbCanSave())return;var b=document.querySe
   if(s.out==='talk'){p.next=s.next;if(s.next==='strategy')p.slot=s.slot;if(s.next==='follow')p.followAt=new Date(s.followAt).toISOString();if(s.next==='closed')p.reason=s.reason;}
   leadApi('board.call',p).then(function(r){if(r&&r.taken){toast('That time was just taken. Pick another.',true);LDB.sh.slot='';ldbSlots();return;}
     toast(r&&r.closed?'Saved · lead closed':(s.next==='strategy'?'Strategy call booked in GHL ✓':'Saved · next step '+(r&&r.next_at?ldbWhen(r.next_at):'set')+' ✓'));ldbSheetClose();ldbLoad();}).catch(function(e){toast((e&&e.message)||'Could not save',true);ldbSheetRender();});}
+function ldbDtLocal(ms){var d=new Date(ms),z=function(x){return (x<10?'0':'')+x;};return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+'T'+z(d.getHours())+':'+z(d.getMinutes());}
+function ldbStagePick(k){var s=LDB.sh;s.stg=k;s.stReason='';var t=new Date();t.setMinutes(0,0,0);
+  if(k==='follow')t.setTime(t.getTime()+864e5);if(k==='decide')t.setTime(t.getTime()+2*864e5);if(k==='nurture')t.setTime(t.getTime()+28*864e5);
+  if(k==='follow'||k==='decide'||k==='nurture'){t.setHours(10);s.stAt=ldbDtLocal(t.getTime());}else s.stAt='';ldbSheetRender();}
+function ldbStageNeedsAt(k){return k==='follow'||k==='booked'||k==='decide'||k==='nurture';}
+function ldbStageOk(){var s=LDB.sh;if(!s.stg)return false;if(s.stg==='closed')return !!s.stReason;if(ldbStageNeedsAt(s.stg))return !!s.stAt&&Date.parse(new Date(s.stAt).toISOString())>Date.now()-60e3;return true;}
+function ldbStageLabel(){var s=LDB.sh;if(!s.stg)return 'Pick a stage';var nm=(LDB_STAGES.find(function(x){return x[0]===s.stg;})||[])[1];
+  if(s.stg==='closed')return s.stReason?'Save · close ('+s.stReason+')':'Pick a reason';
+  if(ldbStageNeedsAt(s.stg))return s.stAt?'Save · '+nm+' · '+ldbWhen(new Date(s.stAt).toISOString()):'Set the day and time';
+  return 'Save · move to '+nm;}
+function ldbStageHTML(l){var s=LDB.sh,h='<div class="ldb-lbl">Move this lead to</div><div class="ldb-opts three">'+
+    LDB_STAGES.filter(function(o){return ldbOpen(l)||o[0]!=='closed';}).map(function(o){return '<button class="ldb-opt big'+(s.stg===o[0]?' on':'')+'" onclick="ldbStagePick(\''+o[0]+'\')"><b>'+o[1]+'</b><span>'+o[2]+'</span></button>';}).join('')+'</div>';
+  if(ldbStageNeedsAt(s.stg)){var lab={follow:'Follow-up day and time',booked:'Strategy call day and time',decide:'Check in with them on',nurture:'Check back in on'}[s.stg];
+    h+='<label class="ldb-field">'+lab+'<input type="datetime-local" value="'+esc(s.stAt)+'" onchange="LDB.sh.stAt=this.value;ldbSheetRender()"></label>';
+    if(s.stg==='nurture')h+='<div class="ldb-opts">'+[[2,'2 weeks'],[4,'4 weeks'],[8,'8 weeks'],[12,'3 months']].map(function(w){var t=new Date();t.setHours(10,0,0,0);t.setTime(t.getTime()+w[0]*7*864e5);var v=ldbDtLocal(t.getTime());return '<button class="ldb-opt'+(s.stAt===v?' on':'')+'" onclick="LDB.sh.stAt=\''+v+'\';ldbSheetRender()">'+w[1]+'</button>';}).join('')+'</div>';
+    if(s.stg==='booked')h+='<div class="small">Use this when the call is already booked (in GHL or agreed by phone). To book a new time in GHL from here, use Log a call → Spoke to them → Strategy call booked.</div>';}
+  if(s.stg==='closed')h+='<div class="ldb-lbl">Why is it closed?</div><div class="ldb-opts">'+LDB_CLOSE.map(function(r){return '<button class="ldb-opt'+(s.stReason===r?' on':'')+'" onclick="LDB.sh.stReason=\''+r+'\';ldbSheetRender()">'+esc(r)+'</button>';}).join('')+'</div>';
+  if(s.stg)h+='<label class="ldb-field">Notes<textarea id="ldb-note" rows="3" placeholder="Why it moved, what they said, anything the next coach should know" oninput="LDB.sh.note=this.value">'+esc(s.note)+'</textarea></label>';
+  h+='<button class="btn ldb-save" '+(ldbStageOk()?'':'disabled ')+'onclick="ldbStageSave(\''+l.id+'\')">'+esc(ldbStageLabel())+'</button>';
+  return h;}
+function ldbStageSave(id){var s=LDB.sh;if(!ldbStageOk())return;var b=document.querySelector('.ldb-save');if(b){b.disabled=true;b.textContent='Saving…';}
+  var p={id:id,by:ldbMe(),stage:s.stg,note:(($('ldb-note')||{}).value||'').trim()};if(ldbStageNeedsAt(s.stg))p.at=new Date(s.stAt).toISOString();if(s.stg==='closed')p.reason=s.stReason;
+  leadApi('board.stage',p).then(function(r){var nm=(LDB_STAGES.find(function(x){return x[0]===s.stg;})||[])[1];toast(r&&r.closed?'Saved · lead closed ('+r.closed+')':'Moved to '+nm+(r&&r.next_at?' · '+ldbWhen(r.next_at):'')+' ✓');
+    var tabFor={tocall:'now',follow:'due',booked:'booked',decide:'decide',nurture:'nurture',closed:'closed'}[s.stg];ldbSheetClose();ldbLoad();})
+  .catch(function(e){toast((e&&e.message)||'Could not save',true);ldbSheetRender();});}
 function ldbReopen(id){leadApi('board.reopen',{id:id,by:ldbMe()}).then(function(){toast('Reopened · it’s in To call now');ldbSheetClose();ldbLoad();}).catch(function(e){toast('Could not reopen',true);});}
 
 /* ---- add a lead by hand ---- */
@@ -46261,6 +46306,16 @@ function ldbDemo(action,p){var now=Date.now(),iso=function(ms){return new Date(m
   if(action==='board.claim'){var a=f(p.id);if(a&&a.owner&&a.owner!==p.by&&!p.force)return {taken:a.owner};if(a)a.owner=p.by;return {owner:p.by};}
   if(action==='board.add'){var n={id:'L'+Math.random().toString(36).slice(2,9),name:p.name,phone:p.phone,email:p.email,goal:p.goal,channels:[p.channel||'Added by hand'],score:'warm',answers:{},status:'new',attempts:0,clock_on:true,received_at:iso(now),clock_start:iso(now),notes:p.note||''};if(!n.name)throw new Error('Add a name and a mobile or email');L.unshift(n);return {id:n.id};}
   if(action==='board.sms'){D.calls.unshift({lead_id:p.id,at:iso(now),by_name:p.by,outcome:'sms',note:p.text});return true;}
+  if(action==='board.stage'){var g=f(p.id);if(!g)throw new Error('Lead not found');var ni=iso(now);g.closed_reason=null;g.owner=g.owner||p.by;
+    var sp=function(){g.first_call_at=g.first_call_at||ni;g.connected_at=g.connected_at||ni;};
+    if(p.stage==='tocall'){g.status=g.first_call_at?'called':'new';g.next_at=ni;g.next_kind='retry';g.next_note='Moved to To call now';}
+    else if(p.stage==='follow'){sp();g.status='called';g.next_at=p.at;g.next_kind='follow';g.next_note='Follow-up call';}
+    else if(p.stage==='booked'){sp();g.status='booked';g.booked=true;g.appt_at=p.at;g.appt_status=g.ghl_appt_id?g.appt_status:'confirmed';g.next_at=p.at;g.next_kind='strategy';g.next_note='Strategy call (booked outside the board)';}
+    else if(p.stage==='decide'){sp();g.status='deciding';g.next_at=p.at;g.next_kind='decide';g.next_note='Had the strategy call · deciding, check in';}
+    else if(p.stage==='nurture'){sp();g.status='nurture';g.next_at=p.at;g.next_kind='nurture';g.next_note='Nurture · check back in';}
+    else{if(p.reason==='Joined')sp();g.closed_reason=p.reason;g.status=p.reason==='Joined'?'won':'lost';g.next_at=null;g.next_kind=null;}
+    if(p.stage!=='booked'&&!g.ghl_appt_id&&g.appt_at){g.appt_at=null;g.appt_status=null;g.booked=false;}
+    D.calls.unshift({lead_id:p.id,at:ni,by_name:p.by,outcome:'stage',note:p.note,next_kind:g.next_kind||null,next_at:g.next_at||null,reason:p.stage==='closed'?p.reason:null});return {saved:true,stage:p.stage,next_at:g.next_at||null,closed:p.stage==='closed'?p.reason:null};}
   if(action==='board.reopen'){var r=f(p.id);if(r){r.closed_reason=null;r.status='called';r.next_at=iso(now);r.next_kind='retry';r.next_note='Reopened';}return true;}
   if(action==='board.call'){var l=f(p.id);if(!l)throw new Error('Lead not found');var c={lead_id:p.id,at:iso(now),by_name:p.by,outcome:p.outcome,note:p.note};l.attempts=(l.attempts||0)+1;l.first_call_at=l.first_call_at||iso(now);l.owner=l.owner||p.by;
     if(p.outcome==='wrong'){l.closed_reason='Wrong number';l.status='lost';l.next_at=null;}
