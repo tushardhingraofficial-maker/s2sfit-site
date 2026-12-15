@@ -7728,6 +7728,7 @@ button.gw-card{cursor:pointer;font:inherit}
 .ldb-btns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .ldb-empty{padding:28px 16px;color:var(--muted);text-align:center;min-width:900px}
 #ldb-bar{position:fixed;top:0;left:0;right:0;z-index:9000;background:#E8170D;color:#fff;display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:8px max(14px,env(safe-area-inset-right)) 8px max(14px,env(safe-area-inset-left));padding-top:calc(8px + env(safe-area-inset-top));font-size:14px;font-weight:600;box-shadow:0 2px 10px rgba(0,0,0,.2)}
+#ldb-bar[hidden]{display:none!important}
 #ldb-bar .t{background:#fff;color:#B3120A;border-radius:999px;padding:3px 10px;font-weight:800;font-variant-numeric:tabular-nums}
 #ldb-bar .m{flex:1 1 240px;min-width:0}
 #ldb-bar button{font:inherit;font-weight:700;border:0;background:#151312;color:#fff;border-radius:8px;padding:7px 14px;cursor:pointer;min-height:36px}
@@ -10230,7 +10231,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05fw';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05fx';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -46841,11 +46842,13 @@ function ldbBarPaint(){var on=typeof ADMIN_OK!=='undefined'&&ADMIN_OK&&!(typeof 
   if(!bar){bar=document.createElement('div');bar.id='ldb-bar';bar.setAttribute('role','status');document.body.appendChild(bar);}
   W.sort(function(a,b){return (Date.parse(a.first_call_at?a.next_at:a.clock_start)||0)-(Date.parse(b.first_call_at?b.next_at:b.clock_start)||0);});
   var l=W[0],t0=Date.parse(l.first_call_at?l.next_at:l.clock_start),s=(ldbNow()-t0)/1000,first=!l.first_call_at;
-  var tm=first?(s>=300?'LATE +'+ldbMMSS(s-300):ldbMMSS(s)):'DUE '+ldbMMSS(s);
+  var tm=first?(s>=300?'LATE +'+ldbBarDur(s-300):ldbMMSS(s)):'DUE '+ldbBarDur(s);
   var msg=esc(l.name||'A new lead')+(first?' is waiting':' · call '+(l.next_kind==='follow'?'the follow-up':l.next_kind==='rebook'?'to rebook':'again'))+' · '+esc((l.channels||[])[0]||'Lead')+(first?(s>=300?' · first call is late':' · '+ldbMMSS(300-s)+' left'):'')+(l.owner?' · '+esc(l.owner)+' has it':'')+(W.length>1?' · +'+(W.length-1)+' more':'');
   bar.innerHTML='<span class="t">'+tm+'</span><span class="m">'+msg+'</span><button onclick="ldbCall(\''+l.id+'\')">Call now</button><button class="x" onclick="ldbBarHide()" aria-label="Hide until the next lead">×</button>';
   bar.className=first&&s>=300?'late':'';bar.hidden=false;document.body.classList.add('ldb-bar-on');var bh=bar.offsetHeight;if(bh&&bh!==LDBW.h){LDBW.h=bh;document.documentElement.style.setProperty('--ldb-h',bh+'px');}}
 
+/* fx (16 Dec): long waits read as hours/days, not 41388:29 */
+function ldbBarDur(s){s=Math.max(0,Math.floor(s));if(s<3600)return ldbMMSS(s);if(s<86400){var h=Math.floor(s/3600);return h+'h '+Math.floor(s%3600/60)+'m';}var d=Math.floor(s/86400);return d+(d===1?' day':' days');}
 /* fn (15 Dec): × used to hide the bar for 2 minutes only, so old overdue call-backs kept it on all day. Now × hides the
    leads shown until a new lead comes in or another call falls due (remembered on this device). */
 function ldbHidKey(l){return l.id+'|'+(l.first_call_at?(l.next_at||''):'new');}
