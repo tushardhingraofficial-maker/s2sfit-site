@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light" data-version="2026-12-12b">
+<html lang="en" data-theme="light" data-version="2026-12-15a">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -134,6 +134,26 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--red)}
 .cm-composer input{flex:1;border-radius:22px;padding:11px 16px}
 .cm-composer button{border:0;border-radius:22px;background:var(--red);color:#fff;font-weight:800;padding:0 18px;flex:none}
 /* modal */
+.cml-n{background:var(--red);color:#fff;border-radius:999px;padding:1px 7px;font-size:12px;margin-left:4px}
+.cml-banner{display:flex;align-items:center;gap:10px;width:100%;background:#E8170D;color:#fff;border:0;border-radius:12px;padding:10px 12px;margin:0 0 10px;font:inherit;font-weight:700;font-size:14px;text-align:left;cursor:pointer}
+.cml-banner .t{background:#fff;color:#B3120A;border-radius:999px;padding:2px 9px;font-weight:800;font-variant-numeric:tabular-nums;flex:none}
+.cml-banner span:nth-child(2){flex:1;min-width:0}.cml-banner b{background:#151312;border-radius:8px;padding:6px 12px;flex:none}
+.cml-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:12px;margin-bottom:10px;display:flex;flex-direction:column;gap:6px}
+.cml-row{display:flex;gap:10px;align-items:center}
+.cml-pill{flex:none;font-weight:800;font-size:15px;font-variant-numeric:tabular-nums;border-radius:9px;padding:5px 9px;background:var(--card2);color:var(--text)}
+.cml-pill.green{background:#DDF3E4;color:#0F5A2A}.cml-pill.amber{background:#FFE7C2;color:#7A4300}.cml-pill.red{background:#E8170D;color:#fff}.cml-pill.grey{font-size:12.5px}
+@keyframes cmlp{0%,100%{box-shadow:0 0 0 0 rgba(232,23,13,.45)}50%{box-shadow:0 0 0 7px rgba(232,23,13,0)}}.cml-pill.late{animation:cmlp 1.4s infinite}
+.cml-nm{font-weight:800;font-size:15px}.cml-hot{font-size:10px;font-weight:800;background:#FDE3E1;color:#B3120A;border-radius:5px;padding:1px 5px}
+.cml-sub{font-size:12.5px;color:var(--muted)}.cml-sub a{color:inherit;font-weight:700}
+.cml-acts{display:flex;gap:8px}.cml-acts .btn{padding:10px;font-size:14px;text-align:center;text-decoration:none}
+.cml-eye{font-size:11px;font-weight:800;letter-spacing:.1em;color:var(--red)}
+.cml-lbl{font-weight:800;font-size:13px;margin:12px 0 6px}
+.cml-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cml-grid.one{grid-template-columns:1fr}
+.cml-opt{font:inherit;font-weight:700;font-size:14px;text-align:left;border:1.5px solid var(--border);background:var(--card);color:var(--text);border-radius:10px;padding:10px 12px;min-height:44px;cursor:pointer}
+.cml-opt span{display:block;font-size:12px;font-weight:500;color:var(--muted)}.cml-opt.on{background:#151312;border-color:#151312;color:#fff}.cml-opt.on span{color:#ddd}
+.cml-slots{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}.cml-slot{font:inherit;font-weight:700;font-size:13px;border:1.5px solid var(--border);background:var(--card);color:var(--text);border-radius:8px;padding:7px 10px}.cml-slot.on{background:var(--red);border-color:var(--red);color:#fff}
+.cml-in{width:100%;box-sizing:border-box;font:inherit;font-size:15px;border:1.5px solid var(--border);border-radius:10px;padding:10px;margin:10px 0 8px;background:var(--surface);color:var(--text)}
+.cml-note{font-size:13px;background:var(--card2);border-radius:10px;padding:9px 11px;margin-top:10px}
 .cm-modal{position:fixed;inset:0;background:rgba(10,14,20,.55);display:flex;align-items:flex-end;justify-content:center;z-index:50}
 .cm-sheet{width:100%;max-width:460px;background:var(--surface);border-radius:18px 18px 0 0;padding:16px 16px calc(18px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto}
 .cm-sheet h3{font-family:var(--disp);font-size:19px;margin-bottom:12px}
@@ -679,9 +699,92 @@ function cmClientListHTML(){
 /* refresh just the list region — keeps the live search input (and the keyboard) intact while typing */
 function cmFillList(){var h=$('cm-cl-list');if(h)h.innerHTML=cmClientListHTML();}
 function cmSearchInput(v){SEARCH=v;clearTimeout(window._cs);window._cs=setTimeout(cmFillList,120);}
+/* ========================= LEADS (12-15a): 5-minute call clocks + BAMFAM call log, same server as the coach panel (s2s-lead) ========================= */
+var CML_URL=API_URL.replace(/\/[^\/]+$/,'/s2s-lead');
+var CML={d:null,tab:'now',off:0,tick:null,poll:null,wait:[],seen:{},ready:false,sh:null,slots:null,slotsErr:''};
+function cmlApi(action,payload){return fetch(CML_URL,{method:'POST',headers:{'Content-Type':'application/json','apikey':ANON,'Authorization':'Bearer '+ANON},body:JSON.stringify(Object.assign({action:action,token:TOKEN},payload||{}))})
+  .then(function(r){return r.json().then(function(j){if(!r.ok||j.error)throw new Error(j.error||('Request failed ('+r.status+')'));return j.data;});});}
+function cmlMe(){return (ME&&ME.name&&ME.name!=='Coach')?ME.name:'Coach';}
+function cmlNow(){return Date.now()+(CML.off||0);}
+function cmlMMSS(s){s=Math.max(0,Math.floor(s));var m=Math.floor(s/60),x=s%60;return m+':'+(x<10?'0':'')+x;}
+function cmlAdl(iso,o){try{return new Date(iso).toLocaleString('en-AU',Object.assign({timeZone:'Australia/Adelaide'},o));}catch(e){return '';}}
+function cmlDay(ms){return new Date(ms).toLocaleDateString('en-CA',{timeZone:'Australia/Adelaide'});}
+function cmlTime(iso){return String(cmlAdl(iso,{hour:'numeric',minute:'2-digit'})).toLowerCase();}
+function cmlWhen(iso){var t=Date.parse(iso||'');if(!t)return '';var d=cmlDay(t),n=cmlDay(cmlNow()),tm=cmlDay(cmlNow()+864e5);return (d===n?'today ':d===tm?'tomorrow ':cmlAdl(iso,{weekday:'short',day:'numeric',month:'short'})+' ')+cmlTime(iso);}
+function cmlOpen(l){return !l.closed_reason&&l.status!=='won';}
+function cmlSt(l){return String(l.appt_status||'').toLowerCase();}
+function cmlIsNow(l){if(!cmlOpen(l))return false;if(l.clock_on&&!l.first_call_at)return true;var na=Date.parse(l.next_at||'')||0;return !!(na&&na<=cmlNow()&&l.next_kind&&l.next_kind!=='strategy');}
+function cmlIn(l,t){if(t==='all')return true;if(!cmlOpen(l))return false;var now=cmlIsNow(l),na=Date.parse(l.next_at||'')||0,ap=Date.parse(l.appt_at||'')||0,st=cmlSt(l);
+  if(t==='now')return now;if(t==='due')return !now&&na>cmlNow()&&l.next_kind!=='strategy';
+  if(t==='booked')return !now&&(ap>cmlNow()&&st!=='noshow'&&st!=='cancelled');if(t==='noshow')return !now&&(st==='noshow'||st==='cancelled')&&!(na>cmlNow());return false;}
+function cmlClock(l){var now=cmlNow(),cs=Date.parse(l.clock_start||'')||0,na=Date.parse(l.next_at||'')||0;
+  if(cmlOpen(l)&&l.clock_on&&!l.first_call_at){var s=(now-cs)/1000;if(s<0)return ['grey','Waits','starts '+cmlWhen(l.clock_start)];
+    if(s>=300)return ['red','LATE +'+cmlMMSS(s-300),'in for '+cmlMMSS(s)+(l.owner?' · '+l.owner+' has it':'')];return [s>=180?'amber':'green',cmlMMSS(s),cmlMMSS(300-s)+' left'+(l.owner?' · '+l.owner+' has it':'')];}
+  if(cmlOpen(l)&&na&&na<=now&&l.next_kind!=='strategy')return ['amber',l.next_kind==='follow'?'Follow-up':l.next_kind==='rebook'?'Rebook':'Try '+Math.min(6,(l.attempts||0)+1),'due '+cmlWhen(l.next_at)];
+  if(!cmlOpen(l))return ['grey','Closed',l.closed_reason||'Joined'];
+  if(na>now&&l.next_kind!=='strategy')return ['grey',l.next_kind==='follow'?'Follow-up':'Try '+Math.min(6,(l.attempts||0)+1),cmlWhen(l.next_at)];
+  if(Date.parse(l.appt_at||'')>now)return ['grey','Booked',cmlWhen(l.appt_at)];var st=cmlSt(l);if(st==='noshow'||st==='cancelled')return ['grey',st==='noshow'?'No-show':'Cancelled',cmlWhen(l.appt_at)];
+  return ['grey','In','came in '+cmlWhen(l.received_at||l.created_at)];}
+function cmlLoad(){return cmlApi('board.list',{limit:400}).then(function(d){CML.d=d||{leads:[],calls:[]};if(d&&d.now)CML.off=Date.parse(d.now)-Date.now();cmlRender();}).catch(function(e){var b=$('cml-bd');if(b)b.innerHTML='<div class="empty">Could not load leads ('+esc((e&&e.message)||'no connection')+').<br><br><button class="btn ghost" onclick="cmlLoad()">Try again</button></div>';});}
+function cmlOpenBoard(){cmFabShow(false);
+  app('<div class="cm-top"><button class="cm-back" onclick="cmlLeave()">‹</button><div style="flex:1;min-width:0"><div class="cm-title" style="font-size:16px">Leads</div><div class="cm-sub">Call every lead within 5 minutes</div></div><button class="cm-back" onclick="cmlLoad()" title="Refresh">↻</button></div><div class="cm-body" id="cml-bd"><div class="empty"><span class="spin"></span></div></div>');
+  cmlLoad();clearInterval(CML.tick);CML.tick=setInterval(function(){if(!$('cml-bd')){clearInterval(CML.tick);return;}cmlTickRows();},1000);}
+function cmlLeave(){clearInterval(CML.tick);renderClients();}
+function cmlTab(t){CML.tab=t;cmlRender();}
+function cmlRender(){var b=$('cml-bd');if(!b||!CML.d)return;var L=CML.d.leads||[];
+  var T=[['now','To call now'],['due','Follow-ups'],['booked','Booked'],['noshow','No-shows'],['all','All']];
+  var h='<div class="cm-chips" style="margin-bottom:10px">'+T.map(function(t){return '<button class="cm-chip'+(CML.tab===t[0]?' on':'')+'" onclick="cmlTab(\''+t[0]+'\')">'+t[1]+' · '+L.filter(function(l){return cmlIn(l,t[0]);}).length+'</button>';}).join('')+'</div>';
+  var rows=L.filter(function(l){return cmlIn(l,CML.tab);});
+  if(CML.tab==='now')rows.sort(function(a,b){return (Date.parse(a.first_call_at?a.next_at:a.clock_start)||0)-(Date.parse(b.first_call_at?b.next_at:b.clock_start)||0);});
+  if(!rows.length)h+='<div class="empty">'+(CML.tab==='now'?'Nobody waiting right now.':'No leads here.')+'</div>';
+  rows.slice(0,150).forEach(function(l){var c=cmlClock(l);
+    h+='<div class="cml-card"><div class="cml-row"><span class="cml-pill '+c[0]+(c[0]==='red'?' late':'')+'" data-cmlc="'+l.id+'">'+esc(c[1])+'</span><div style="flex:1;min-width:0"><div class="cml-nm">'+esc(l.name||'(no name)')+(l.score==='hot'?' <span class="cml-hot">HOT</span>':'')+'</div><div class="cml-sub" data-cmln="'+l.id+'">'+esc(c[2])+'</div></div></div>'+
+      '<div class="cml-sub">'+esc((l.channels||[]).join(' + ')||'Lead')+(l.goal?' · '+esc(l.goal):'')+'</div>'+
+      (cmlOpen(l)?'<div class="cml-acts">'+(l.phone?'<a class="btn" href="tel:'+esc(l.phone)+'" onclick="cmlClaim(\''+l.id+'\')">Call</a>':'')+'<button class="btn ghost" onclick="cmlSheet(\''+l.id+'\')">Log</button></div>':'')+'</div>';});
+  b.innerHTML=h;}
+function cmlTickRows(){((CML.d&&CML.d.leads)||[]).forEach(function(l){var p=document.querySelector('[data-cmlc="'+l.id+'"]');if(!p)return;var c=cmlClock(l);p.textContent=c[1];p.className='cml-pill '+c[0]+(c[0]==='red'?' late':'');var n=document.querySelector('[data-cmln="'+l.id+'"]');if(n)n.textContent=c[2];});}
+function cmlLead(id){return ((CML.d&&CML.d.leads)||[]).find(function(x){return x.id===id;})||(CML.wait||[]).find(function(x){return x.id===id;});}
+function cmlClaim(id,force){var l=cmlLead(id);if(l&&l.owner&&l.owner!==cmlMe()&&!force)return;if(l)l.owner=cmlMe();cmlApi('board.claim',{id:id,by:cmlMe(),force:!!force}).then(function(r){if(r&&r.taken)toast(r.taken+' already has this lead');}).catch(function(){});}
+/* call sheet */
+function cmlSheet(id){var go=function(){var l=cmlLead(id);if(!l){toast('Lead not found',true);return;}CML.sh={id:id,out:'',next:'',slot:'',followAt:'',reason:'',sms:''};CML.slots=null;closeSheet();sheet('<div id="cml-sh"></div>');cmlSheetRender();};
+  if(!CML.d)cmlLoad().then(go);else go();}
+function cmlSet(k,v){CML.sh[k]=v;if(k==='out'&&v!=='talk')CML.sh.next='';if(k==='next'&&v==='strategy'&&!CML.slots){CML.slotsErr='';cmlApi('slots.get',{tz:'Australia/Adelaide'}).then(function(r){CML.slots=(r&&r.days)||[];cmlSheetRender();}).catch(function(e){CML.slotsErr=(e&&e.message)||'Could not load times';cmlSheetRender();});}cmlSheetRender();}
+function cmlCan(){var s=CML.sh;if(!s.out)return false;if(s.out!=='talk')return true;return s.next==='strategy'?!!s.slot:s.next==='follow'?!!s.followAt:s.next==='closed'?!!s.reason:false;}
+function cmlSms(l){var g=String(l.goal||'').trim();return 'Hi '+(String(l.name||'').split(' ')[0]||'there')+", it's "+cmlMe()+' from S2S Fit. I just tried calling about '+(g?'your goal ('+g.toLowerCase()+')':'getting started with your training')+". When's a good time to chat today?";}
+function cmlSheetRender(){var host=$('cml-sh');if(!host||!CML.sh)return;var s=CML.sh,l=cmlLead(s.id);if(!l)return;
+  var opt=function(k,v,lbl,sub){return '<button class="cml-opt'+(s[k]===v?' on':'')+'" onclick="cmlSet(\''+k+'\',\''+v+'\')">'+lbl+(sub?'<span>'+sub+'</span>':'')+'</button>';};
+  var h='<div class="cml-eye">LOG A CALL · TRY '+Math.min(6,(l.attempts||0)+1)+'</div><h3 style="margin:2px 0 4px">'+esc(l.name||'(no name)')+'</h3><div class="cml-sub">'+(l.phone?'<a href="tel:'+esc(l.phone)+'" onclick="cmlClaim(\''+l.id+'\')">'+esc(l.phone)+'</a> · ':'')+esc((l.channels||[])[0]||'Lead')+'</div>'+
+    (l.owner===cmlMe()?'':'<button class="btn ghost" style="margin-top:10px" onclick="cmlClaim(\''+l.id+'\',true);toast(\'It’s yours\');">I’ve got it</button>')+
+    '<div class="cml-lbl">What happened?</div><div class="cml-grid">'+opt('out','talk','Spoke to them')+opt('out','miss','No answer')+opt('out','vm','Left a voicemail')+opt('out','wrong','Wrong number')+'</div>';
+  if(s.out==='talk'){h+='<div class="cml-lbl">Next meeting <span style="color:var(--red)">· required</span></div><div class="cml-grid one">'+opt('next','strategy','Strategy call booked','Free times from the GHL calendar')+opt('next','follow','Follow-up call booked','The day and time they agreed')+opt('next','closed','Closed with a reason','Not interested, not a fit, joined…')+'</div>';
+    if(s.next==='strategy'){if(CML.slotsErr)h+='<div class="cml-note">'+esc(CML.slotsErr)+'</div>';else if(!CML.slots)h+='<div class="cml-sub">Loading free times…</div>';else if(!CML.slots.length)h+='<div class="cml-note">No free times this week. Book a follow-up instead.</div>';
+      else CML.slots.slice(0,3).forEach(function(d){h+='<div class="cml-sub" style="margin-top:8px;font-weight:700">'+esc(cmlAdl(d.slots[0],{weekday:'short',day:'numeric',month:'short'}))+'</div><div class="cml-slots">'+d.slots.slice(0,8).map(function(x){return '<button class="cml-slot'+(s.slot===x?' on':'')+'" onclick="cmlSet(\'slot\',\''+x+'\')">'+esc(cmlTime(x))+'</button>';}).join('')+'</div>';});}
+    if(s.next==='follow')h+='<input type="datetime-local" class="cml-in" value="'+esc(s.followAt)+'" onchange="CML.sh.followAt=this.value;cmlSheetRender()">';
+    if(s.next==='closed')h+='<div class="cml-grid">'+['Not interested','Not a fit','Joined','Price','Timing (nurture)'].map(function(r){return opt('reason',r,r);}).join('')+'</div>';}
+  if(s.out==='miss'||s.out==='vm'){h+='<div class="cml-note">The next try is set for you and the lead comes back to To call now then.</div>';
+    if(l.phone)h+='<textarea class="cml-in" id="cml-sms" rows="3" oninput="CML.sh.sms=this.value">'+esc(s.sms||cmlSms(l))+'</textarea><button class="btn ghost" onclick="cmlSendSms()">Send this text</button>';}
+  h+='<textarea class="cml-in" id="cml-note" rows="2" placeholder="Notes"></textarea><button class="btn" '+(cmlCan()?'':'disabled style="opacity:.45" ')+'onclick="cmlSave()">Save</button>';
+  host.innerHTML=h;}
+function cmlSendSms(){var t=(($('cml-sms')||{}).value||'').trim();if(!t)return;cmlApi('board.sms',{id:CML.sh.id,text:t,by:cmlMe()}).then(function(){toast('Text sent ✓');}).catch(function(e){toast('Text not sent: '+((e&&e.message)||''),true);});}
+function cmlSave(){var s=CML.sh;if(!cmlCan())return;var p={id:s.id,by:cmlMe(),outcome:s.out,note:(($('cml-note')||{}).value||'').trim()};
+  if(s.out==='talk'){p.next=s.next;if(s.next==='strategy')p.slot=s.slot;if(s.next==='follow')p.followAt=new Date(s.followAt).toISOString();if(s.next==='closed')p.reason=s.reason;}
+  cmlApi('board.call',p).then(function(r){if(r&&r.taken){toast('That time was just taken. Pick another.',true);CML.sh.slot='';CML.slots=null;cmlSet('next','strategy');return;}
+    toast(s.next==='strategy'?'Strategy call booked in GHL ✓':'Saved ✓');closeSheet();CML.sh=null;if($('cml-bd'))cmlLoad();cmlWaitPoll();}).catch(function(e){toast((e&&e.message)||'Could not save',true);});}
+/* waiting banner on the client list + new-lead pop-up */
+function cmlWaitPoll(){if(!TOKEN||document.hidden)return;cmlApi('board.waiting',{}).then(function(d){if(d&&d.now)CML.off=Date.parse(d.now)-Date.now();var W=(d&&d.leads)||[];
+    var fresh=W.filter(function(l){return !l.first_call_at&&!CML.seen[l.id];});W.forEach(function(l){CML.seen[l.id]=1;});CML.wait=W;cmlBanner();
+    if(CML.ready&&fresh.length&&!window._sheet){var l=fresh[0];sheet('<div class="cml-eye">NEW LEAD · CALL WITHIN 5 MINUTES</div><h3 style="margin:4px 0">'+esc(l.name||'A new lead')+'</h3><div class="cml-sub">'+esc((l.channels||[])[0]||'Lead')+'</div><div class="cml-acts" style="margin-top:12px"><button class="btn" onclick="closeSheet();cmlClaim(\''+l.id+'\',true);cmlSheet(\''+l.id+'\')">I’ve got it</button><button class="btn ghost" onclick="closeSheet()">Not now</button></div>');}
+    CML.ready=true;}).catch(function(){});}
+function cmlBanner(){var host=$('cml-banner');var btn=$('cml-nav-n');var W=CML.wait||[];if(btn){btn.textContent=W.length?W.length:'';btn.style.display=W.length?'':'none';}
+  if(!host)return;if(!W.length){host.innerHTML='';return;}W.sort(function(a,b){return (Date.parse(a.first_call_at?a.next_at:a.clock_start)||0)-(Date.parse(b.first_call_at?b.next_at:b.clock_start)||0);});
+  var l=W[0],t0=Date.parse(l.first_call_at?l.next_at:l.clock_start),s=(cmlNow()-t0)/1000,first=!l.first_call_at;
+  host.innerHTML='<button class="cml-banner" onclick="cmlOpenBoard()"><span class="t">'+(first?(s>=300?'LATE +'+cmlMMSS(s-300):cmlMMSS(s)):'DUE')+'</span><span>'+esc(l.name||'A lead')+(first?' is waiting':' · call again')+(W.length>1?' · +'+(W.length-1)+' more':'')+'</span><b>Call</b></button>';}
+function cmlStart(){if(CML.poll)return;cmlWaitPoll();CML.poll=setInterval(cmlWaitPoll,30000);setInterval(function(){if($('cml-banner'))cmlBanner();},1000);
+  try{document.addEventListener('visibilitychange',function(){if(!document.hidden)setTimeout(cmlWaitPoll,500);});}catch(e){}}
+
 function renderClients(){
-  var html='<div class="cm-top"><div class="cm-logo">S2S</div><div><div class="cm-title">Coach panel</div><div class="cm-sub">'+CLIENTS.length+' clients</div></div><span class="sp"></span><button class="cm-back" onclick="ovlBoardOpen()" title="Progression: who is ready to add weight, who is stuck">'+eicon('trend')+' Progression</button><button class="cm-back" onclick="logout()">Sign out</button></div>'+
-    '<div class="cm-body"><input id="cm-search" placeholder="🔍 Search clients…" value="'+esc(SEARCH)+'" autocomplete="off" oninput="cmSearchInput(this.value)">'+
+  var html='<div class="cm-top"><div class="cm-logo">S2S</div><div><div class="cm-title">Coach panel</div><div class="cm-sub">'+CLIENTS.length+' clients</div></div><span class="sp"></span><button class="cm-back" onclick="cmlOpenBoard()" title="Leads: call every lead within 5 minutes">Leads <span id="cml-nav-n" class="cml-n" style="display:none"></span></button><button class="cm-back" onclick="ovlBoardOpen()" title="Progression: who is ready to add weight, who is stuck">'+eicon('trend')+' Progression</button><button class="cm-back" onclick="logout()">Sign out</button></div>'+
+    '<div class="cm-body"><div id="cml-banner"></div><input id="cm-search" placeholder="🔍 Search clients…" value="'+esc(SEARCH)+'" autocomplete="off" oninput="cmSearchInput(this.value)">'+
     '<div class="cm-chips" id="cm-chips">'+
       [['all','All'],['active','Active'],['due',''+eicon('warn')+' Plan due'],['archived','Archived']].map(function(f){return '<button class="cm-chip'+(FILTER===f[0]?' on':'')+'" onclick="setFilter(\''+f[0]+'\')">'+f[1]+'</button>';}).join('')+
     '</div>'+
@@ -689,6 +792,7 @@ function renderClients(){
     '</div>';
   app(html);
   cmChatInit();cmFabShow(true);
+  try{cmlStart();cmlBanner();}catch(e){}
 }
 /* filter is a tap, not typing — update the chips + list in place (don't rebuild the search box) */
 function setFilter(f){FILTER=f;
