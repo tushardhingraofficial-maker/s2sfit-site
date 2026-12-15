@@ -161,6 +161,21 @@ footer b{color:var(--ink)}
 .plan.picked{border-color:var(--good);box-shadow:0 0 0 1px var(--good)}
 .plan.picked::after{content:"Picked for you";position:absolute;top:-10px;right:22px;background:var(--good);color:#06240f;font-family:var(--disp);font-weight:800;font-size:10px;text-transform:uppercase;letter-spacing:.05em;padding:3px 10px;border-radius:999px}
 #sendfab{position:fixed;right:18px;bottom:18px;z-index:150;display:inline-flex;align-items:center;gap:8px;background:var(--red);color:#fff;border:none;border-radius:999px;padding:12px 18px;font-family:var(--disp);font-weight:800;text-transform:uppercase;letter-spacing:.04em;font-size:13px;cursor:pointer;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+/* ── Quote stamp + Save-as-PDF ── */
+.quote-stamp{display:none;border:1px solid var(--line2);border-radius:12px;background:var(--panel);padding:14px 16px;margin:20px 0 4px;font-size:13px;line-height:1.55}
+.quote-stamp .qs-when{font-family:var(--disp);font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--gold);font-size:14px}
+.quote-stamp .qs-valid{color:var(--ink)}
+.quote-stamp .qs-note{color:var(--dim);font-size:12px;margin-top:4px}
+body.pdf .quote-stamp{display:block}
+#savepdf{position:fixed;left:18px;bottom:18px;z-index:150;display:inline-flex;align-items:center;gap:7px;background:#232323;color:var(--ink);border:1px solid var(--line2);border-radius:999px;padding:11px 16px;font-family:var(--disp);font-weight:800;text-transform:uppercase;letter-spacing:.04em;font-size:12px;cursor:pointer;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+@media print{
+  :root{--bg:#fff;--panel:#fff;--panel2:#f6f6f6;--line:#d8d8d8;--line2:#c4c4c4;--ink:#111;--dim:#555}
+  body{background:#fff;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .quote-stamp{display:block;page-break-inside:avoid}
+  #sendfab,#savepdf,#send,#adm{display:none !important}
+  header{background:none}
+  .plan,.dcard,.addrow,footer{page-break-inside:avoid}
+}
 #sendfab:hover{background:#c81209}
 #send{position:fixed;inset:0;background:rgba(0,0,0,.66);backdrop-filter:blur(5px);z-index:200;display:none;align-items:center;justify-content:center;padding:18px}
 .send-grid{display:grid;grid-template-columns:1fr 1fr;gap:11px}
@@ -514,6 +529,24 @@ document.addEventListener('keydown',e=>{
 });
 document.getElementById('adm').addEventListener('click',e=>{if(e.target.id==='adm')admClose();});
 document.getElementById('send').addEventListener('click',e=>{if(e.target.id==='send')sendClose();});
+
+/* ── Dated PDF quote: send time (Adelaide) + 48h validity + subject-to-change ── */
+function fmtAdl(d){return d.toLocaleString('en-AU',{weekday:'short',day:'2-digit',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true,timeZone:'Australia/Adelaide'});}
+(function stampQuote(){
+  const q=new URLSearchParams(location.search);
+  // allow the sender to pin the exact send time via ?t=<ms>; else use now
+  const t=parseInt(q.get('t'),10); const now=isNaN(t)?new Date():new Date(t);
+  const exp=new Date(now.getTime()+48*3600*1000);
+  const el=document.createElement('div'); el.id='quote-stamp'; el.className='quote-stamp';
+  el.innerHTML='<div class="qs-when">Prepared '+fmtAdl(now)+' · Adelaide</div>'+
+    '<div class="qs-valid">Valid for <b>48 hours</b> — until <b>'+fmtAdl(exp)+'</b>.</div>'+
+    '<div class="qs-note">Pricing is indicative and <b>subject to change</b>. Your signed coaching agreement is the final word.</div>';
+  const w=document.querySelector('.wrap')||document.body; w.insertBefore(el,w.firstChild);
+  if(q.get('pdf')==='1')document.body.classList.add('pdf');
+})();
+function savePDF(){document.body.classList.add('pdf');setTimeout(()=>window.print(),80);}
+window.addEventListener('afterprint',()=>document.body.classList.remove('pdf'));
+(function(){const b=document.createElement('button');b.id='savepdf';b.type='button';b.innerHTML='⤓ Save as PDF';b.addEventListener('click',savePDF);document.body.appendChild(b);})();
 </script>
 </body>
 </html>
