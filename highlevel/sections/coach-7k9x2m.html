@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light" data-version="2026-12-15c">
+<html lang="en" data-theme="light" data-version="2026-12-15d">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -458,6 +458,26 @@ button.cx-chip{cursor:pointer;min-height:30px;position:relative}button.cx-chip::
 .eod-kv{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:3px 0}
 .eod-kv span{color:#666}.eod-kv b{text-align:right}
 .eod-foot{font-size:12px;color:#777;margin:14px 0 10px}
+/* weekly progress report card (chat) + slim Home note (15 Dec) */
+.pcard{background:#fff;color:#111;border:1px solid #e5e5e5;border-radius:14px;overflow:hidden;max-width:320px;margin-top:4px;text-align:left;font-size:14px;line-height:1.4;white-space:normal}
+.pcard-h{background:#111;color:#fff;padding:11px 13px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.pcard-eb{font-size:10px;font-weight:800;letter-spacing:.1em;color:#ff6b63}
+.pcard-wk{font-family:var(--disp,inherit);font-weight:800;font-size:19px;line-height:1.15}
+.pcard-pill{color:#fff;font-weight:700;font-size:12px;padding:4px 9px;border-radius:999px;white-space:nowrap}
+.pcard-b{padding:12px 13px;display:flex;flex-direction:column;gap:10px}
+.pcard-note{line-height:1.5;white-space:pre-line;overflow-wrap:anywhere}
+.pcard-st{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.pcard-st>div{background:#f5f5f6;border-radius:10px;padding:8px 9px;min-width:0}
+.pcard-st b{display:block;font-size:16px;font-weight:800}.pcard-st span{font-size:11.5px;color:#666}
+.pcard-sh{font-size:10px;font-weight:800;letter-spacing:.07em;color:#666}
+.pcard-rs{display:flex;flex-direction:column;gap:2px}
+.pcard-r{display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:5px 0;border-top:1px solid #eee}.pcard-r:first-of-type{border-top:0}
+.pcard-r span{min-width:0}.pcard-r em{font-style:normal;font-weight:700;white-space:nowrap}
+.pcard-fx{background:#fff6f5;border-radius:10px;padding:9px 11px}.pcard-fx .pcard-sh{color:#b31108;margin-bottom:4px}
+.pcard-fx ul{margin:0;padding-left:17px;font-size:13px;line-height:1.5}
+.pcard-ft{font-size:11.5px;color:#777}
+.pcard-q{display:flex;gap:7px;flex-wrap:wrap}
+.pcard-q button{background:#fff;border:1.5px solid #111;color:#111;border-radius:999px;padding:0 12px;height:36px;font:inherit;font-weight:600;font-size:13px;cursor:pointer}
 </style>
 <style id="hx-css">
 /* exercise history under the sets (portal by · coach app 2026-12-09c) */
@@ -3167,8 +3187,20 @@ function openChat(){
   api('listMessages',{clientId:id}).then(function(msgs){renderChat(msgs||[]);}).catch(function(e){$('chat-body').innerHTML='<div class="empty">Could not load messages.</div>';});
 }
 /* an attachment in a chat message: only a web address or an inline picture / sound / video is ever put on the page */
+function cmPcardHTML(md){try{
+  var COL={progressing:'#16a34a',maintenance:'#2f7fd1',regressing:'#ea7a14',pending:'#a1851a'},LAB={progressing:'On track',maintenance:'Holding steady',regressing:'Needs attention',pending:'More data needed'};
+  var V={ok:['On track','#15803d'],close:['Nearly there','#b45309'],bad:['Needs attention','#b42318'],na:['Log this','#b45309']};
+  var h='<div class="pcard"><div class="pcard-h"><div><div class="pcard-eb">WEEKLY PROGRESS REPORT</div><div class="pcard-wk">Week of '+esc(fmtDate(md.week))+'</div></div><span class="pcard-pill" style="background:'+(COL[md.st]||'#6b7280')+'">'+esc(md.label||LAB[md.st]||'Update')+'</span></div><div class="pcard-b">';
+  if(md.note)h+='<div class="pcard-note">'+esc(md.note)+'</div>';
+  if(md.st==='pending'){if((md.todo||[]).length)h+='<div class="pcard-fx"><div class="pcard-sh">TO GET YOUR FULL UPDATE NEXT SUNDAY</div><ul>'+md.todo.map(function(t){return '<li>'+esc(t)+'</li>';}).join('')+'</ul></div>';}
+  else{if((md.stats||[]).length)h+='<div class="pcard-st">'+md.stats.map(function(x){return '<div><b>'+esc(x.v)+'</b><span>'+esc(x.l)+'</span></div>';}).join('')+'</div>';
+    if((md.rows||[]).length)h+='<div class="pcard-rs"><div class="pcard-sh">'+(md.phase?'IN YOUR '+esc(String(md.phase).toUpperCase())+' PHASE WE LOOK FOR':'WHAT WE LOOK FOR')+'</div>'+md.rows.map(function(r){var v=V[r.v]||V.na;return '<div class="pcard-r"><span><b>'+esc(r.l)+'</b>'+(r.e?' · '+esc(r.e):'')+'</span><em style="color:'+v[1]+'">'+v[0]+'</em></div>';}).join('')+'</div>';
+    if((md.focus||[]).length)h+='<div class="pcard-fx"><div class="pcard-sh">THIS WEEK</div><ul>'+md.focus.map(function(t){return '<li>'+esc(t)+'</li>';}).join('')+'</ul></div>';}
+  var by=(md._coach&&md._coach.name)||md.by||'';
+  return h+'<div class="pcard-ft">'+(by?'Approved by '+esc(by)+' · ':'')+'Reply here with any questions</div></div></div>';}catch(e){return '';}}
 function cmMediaHTML(md){
   if(!md||typeof md!=='object')return '';
+  if(md.type==='pcard')return cmPcardHTML(md);
   var src=String(md.url||md.data||'');var web=src.toLowerCase().indexOf('https://')===0;
   var sz=md.size?(' · '+(md.size<1048576?Math.max(1,Math.round(md.size/1024))+' KB':(md.size/1048576).toFixed(1)+' MB')):'';
   if(md.type==='image'&&(web||src.toLowerCase().indexOf('data:image/')===0))return '<img src="'+esc(src)+'" alt="Photo" style="display:block;max-width:100%;max-height:260px;border-radius:10px;margin-top:5px">';
@@ -3185,7 +3217,7 @@ function cmMsgsHTML(msgs){
   return '<div class="cm-msgs">'+(msgs.length?msgs.map(function(m){
     var mine=(m.sender==='admin');
     var by=mine?cmSentBy(m):'';var lbl=(mine&&by!==lastBy)?'<div class="cm-by">'+esc(by)+'</div>':'';lastBy=mine?by:'';
-    return lbl+'<div class="cm-msg '+(mine?'me':'them')+'">'+(!mine?'<b style="font-size:11px;opacity:.75">'+esc(safeName(m.sender_name)||CUR.name||'Member')+'</b><br>':'')+esc(m.text||'')+cmMediaHTML(m.media)+'<div class="t">'+ago(m.created_at)+'</div></div>';
+    return lbl+'<div class="cm-msg '+(mine?'me':'them')+'">'+(!mine?'<b style="font-size:11px;opacity:.75">'+esc(safeName(m.sender_name)||CUR.name||'Member')+'</b><br>':'')+((m.media&&m.media.type==='pcard')?'':esc(m.text||''))+cmMediaHTML(m.media)+'<div class="t">'+ago(m.created_at)+'</div></div>';
   }).join(''):'<div class="empty">No messages yet — say hello</div>')+'</div>';
 }
 function renderChat(msgs){
