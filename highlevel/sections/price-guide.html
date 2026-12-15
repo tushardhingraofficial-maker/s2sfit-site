@@ -167,6 +167,10 @@ footer b{color:var(--ink)}
 .quote-stamp .qs-valid{color:var(--ink)}
 .quote-stamp .qs-note{color:var(--dim);font-size:12px;margin-top:4px}
 body.pdf .quote-stamp{display:block}
+.pdf-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px}
+.pdf-bar #pdf-dl{background:var(--red);color:#fff;border:none;border-radius:999px;padding:11px 20px;font-family:var(--disp);font-weight:800;text-transform:uppercase;letter-spacing:.04em;font-size:14px;cursor:pointer}
+.pdf-bar .pdf-hint{color:var(--dim);font-size:12px}
+@media print{.pdf-bar{display:none !important}}
 #savepdf{position:fixed;left:18px;bottom:18px;z-index:150;display:inline-flex;align-items:center;gap:7px;background:#232323;color:var(--ink);border:1px solid var(--line2);border-radius:999px;padding:11px 16px;font-family:var(--disp);font-weight:800;text-transform:uppercase;letter-spacing:.04em;font-size:12px;cursor:pointer;box-shadow:0 10px 30px rgba(0,0,0,.45)}
 @media print{
   :root{--bg:#fff;--panel:#fff;--panel2:#f6f6f6;--line:#d8d8d8;--line2:#c4c4c4;--ink:#111;--dim:#555}
@@ -495,7 +499,10 @@ function sendCopy(){const el=document.getElementById('s-url');el.select();try{do
 async function sendGo(){const m=document.getElementById('send-msg');const name=document.getElementById('s-name').value.trim(),phone=document.getElementById('s-phone').value.trim(),email=document.getElementById('s-email').value.trim();
   if(!name||(!phone&&!email)){m.style.color='var(--red)';m.textContent='Add a first name and a phone or email.';return;}
   if(!GHL_HOOK){m.style.color='var(--red)';m.textContent='Set your GHL webhook URL first (below) and save it.';return;}
-  const payload={firstName:name,phone,email,plan:document.getElementById('s-plan').value,voucher:String(document.getElementById('s-vou').checked),link:sendLink(),source:'price-guide'};
+  const plan=document.getElementById('s-plan').value, vou=document.getElementById('s-vou').checked;
+  let qp='?c='+encodeURIComponent(name); if(plan)qp+='&plan='+plan; if(vou)qp+='&v=1';
+  const pdf=location.origin+location.pathname+qp+'&t='+Date.now()+'&pdf=1';
+  const payload={firstName:name,phone,email,plan,voucher:String(vou),link:sendLink(),pdf,source:'price-guide'};
   m.style.color='var(--dim)';m.textContent='Sending…';
   try{await fetch(GHL_HOOK,{method:'POST',mode:'no-cors',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(payload).toString()});m.style.color='var(--good)';m.textContent='✓ Sent to '+name+' — GHL will text & email the guide';}
   catch(e){m.style.color='var(--red)';m.textContent='Send failed: '+e.message+' — check the webhook URL.';}}
@@ -542,7 +549,14 @@ function fmtAdl(d){return d.toLocaleString('en-AU',{weekday:'short',day:'2-digit
     '<div class="qs-valid">Valid for <b>48 hours</b> — until <b>'+fmtAdl(exp)+'</b>.</div>'+
     '<div class="qs-note">Pricing is indicative and <b>subject to change</b>. Your signed coaching agreement is the final word.</div>';
   const w=document.querySelector('.wrap')||document.body; w.insertBefore(el,w.firstChild);
-  if(q.get('pdf')==='1')document.body.classList.add('pdf');
+  if(q.get('pdf')==='1'){
+    document.body.classList.add('pdf');
+    const bar=document.createElement('div'); bar.className='pdf-bar';
+    bar.innerHTML='<button type="button" id="pdf-dl">⤓ Save this guide as PDF</button>'+
+      '<span class="pdf-hint">Opens your device’s print dialog — choose “Save as PDF”.</span>';
+    el.appendChild(bar);
+    bar.querySelector('#pdf-dl').addEventListener('click',savePDF);
+  }
 })();
 function savePDF(){document.body.classList.add('pdf');setTimeout(()=>window.print(),80);}
 window.addEventListener('afterprint',()=>document.body.classList.remove('pdf'));
