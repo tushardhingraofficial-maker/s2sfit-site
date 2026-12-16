@@ -3775,6 +3775,7 @@ body.gm-has-switch #custom-host{top:var(--gm-h,48px)}
 .ov-photos{display:flex;gap:9px}
 .ov-ph{flex:1;aspect-ratio:3/4;border-radius:11px;background:var(--card2);display:grid;place-items:center;color:var(--muted);font-size:11px;text-align:center;border:1px solid var(--border);overflow:hidden;background-size:cover;background-position:center;text-decoration:none}
 .ov-row2{display:flex;gap:12px;align-items:center}
+.ov-table .pill.ov-app{font-weight:700;background:#f1f1f2;color:#4a4a4a;border-color:#d9d9db}.ov-table .pill.ov-app.s{background:#141414;color:#fff;border-color:#141414}
 .ov-thumb{width:58px;height:58px;border-radius:12px;flex:none;display:grid;place-items:center;font-size:23px;background:var(--card2);border:1px solid var(--border)}
 .ov-mini-h{font-weight:800;font-size:14px} .ov-mini-s{font-size:12px;color:var(--muted);line-height:1.5}
 .ov-btn{display:inline-block;border:none;border-radius:10px;padding:10px 14px;font-weight:700;font-size:13px;cursor:pointer;font-family:var(--sans)}
@@ -10237,7 +10238,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05gi';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05gj';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -38515,7 +38516,7 @@ async function renderOverview(){
       exComments:exComments,
       susp:((plan&&plan.milestones&&plan.milestones.suspension)||null),
       membershipSelf:((plan&&plan.milestones&&plan.milestones.membership)||null),
-      appInstall:((plan&&plan.milestones&&plan.milestones.appInstall)||null),
+      appInstall:((plan&&plan.milestones&&plan.milestones.appInstall)||null),appMode:((plan&&plan.milestones&&plan.milestones.appMode)==='simple'?'simple':'full'),
       leadProfile:((plan&&plan.milestones&&plan.milestones.leadProfile)||null),   // client's sign-up answers → Business Health Audience
       weekProg:progByClient[c.id]||null,
       phase:(function(){try{return effectivePhase(plan);}catch(e){return (plan&&plan.phase)||'Foundation';}})(),rmNext:(function(){try{return rmHeadsUp(plan);}catch(e){return null;}})(),mcFlags:(function(){try{return plan?mcEvalClient(plan):[];}catch(e){return [];}})(),
@@ -38714,6 +38715,10 @@ function ovShowCodeKey(){
   ov.querySelector('.uip-ok').onclick=()=>ov.remove();
   ov.addEventListener('click',e=>{if(e.target===ov)ov.remove();});
 }
+/* gj (16 Dec): which app each client uses: Simple / Full version + how they open it (installed app on iPhone/Android, browser, computer) */
+function ovAppChip(r){try{const simple=r.appMode==='simple';let how='Not opened yet';
+  try{const g=igAgg(r.appInstall);const os={ios:'iPhone',and:'Android',desk:'Computer'}[g.os]||'';if(g.inst)how=(os&&os!=='Computer'?os+' ':'')+'app';else if(g.n)how=(os||'Phone')+' · browser';}catch(e){}
+  return ' <span class="pill ov-app'+(simple?' s':'')+'" title="App version: '+(simple?'Simple':'Full')+' · opens it on: '+esc(how)+'. Change the version in the client profile → Membership → App version.">'+(simple?'Simple':'Full')+' · '+esc(how)+'</span>';}catch(e){return '';}}
 function renderOverviewTable(){
   const host=$('adm-overview-host');if(!host)return;
   const _prev=host.querySelector('.ov-scroll');const _sx=_prev?_prev.scrollLeft:0,_sy=_prev?_prev.scrollTop:0;   // keep scroll position across an in-place refresh
@@ -38766,7 +38771,7 @@ function renderOverviewTable(){
         ? '<div class="ov-wp done" onclick="ovOpenWeekProgress(\''+r.id+'\')" title="'+esc(wpUpd||'(logged)')+' — click to edit this week">'+(wpSt?'<span class="pill" style="background:'+wpSt.color+'22;color:'+wpSt.color+';border-color:'+wpSt.color+'55;font-weight:800">'+wpSt.emoji+' '+wpSt.label+'</span>':'<span class="ov-wp-ic">'+eicon('note')+'</span>')+(wpUpd?'<span class="ov-wp-t"> '+esc(wpUpd)+'</span>':'')+(wp.acknowledged?'<span class="funit"> · seen</span>':'')+'</div>'
         : '<button class="ov-wp due" onclick="ovOpenWeekProgress(\''+r.id+'\')" title="No weekly progress logged this week — click to add">⚠ update due</button>';
       return '<tr>'+
-        '<td style="text-align:left;'+rowAccent+'"><div style="display:flex;align-items:flex-start;gap:7px">'+tlDot+'<div style="min-width:0"><span class="fname clickname" style="cursor:pointer'+(r.paused?';color:var(--muted)':'')+'" title="Open this client" onclick="editClient(\''+r.id+'\')">'+(r.paused?''+eicon('pause')+' ':'')+esc(r.name)+'</span>'+(r.paused?' <span class="pill" style="background:rgba(232,120,13,.2);color:#ff8a3d;border-color:rgba(232,120,13,.5)">Paused</span>':'')+(r.redeemReq?' <span class="pill" style="background:rgba(245,200,66,.2);color:var(--gold);border-color:var(--gold)" title="Requested to redeem points — open Rewards &amp; points to process">'+eicon('gift')+' redeem</span>':'')+(r.pointReq?' <span class="pill" style="background:rgba(90,200,120,.18);color:var(--good);border-color:var(--good)" title="Requested points to approve — open Rewards &amp; points">'+eicon('wave')+' '+r.pointReq+' point req</span>':'')+dwu+mcRowChips(r)+'<div class="funit">'+esc(r.email)+'</div></div></div></td>'+
+        '<td style="text-align:left;'+rowAccent+'"><div style="display:flex;align-items:flex-start;gap:7px">'+tlDot+'<div style="min-width:0"><span class="fname clickname" style="cursor:pointer'+(r.paused?';color:var(--muted)':'')+'" title="Open this client" onclick="editClient(\''+r.id+'\')">'+(r.paused?''+eicon('pause')+' ':'')+esc(r.name)+'</span>'+(r.paused?' <span class="pill" style="background:rgba(232,120,13,.2);color:#ff8a3d;border-color:rgba(232,120,13,.5)">Paused</span>':'')+(r.redeemReq?' <span class="pill" style="background:rgba(245,200,66,.2);color:var(--gold);border-color:var(--gold)" title="Requested to redeem points — open Rewards &amp; points to process">'+eicon('gift')+' redeem</span>':'')+(r.pointReq?' <span class="pill" style="background:rgba(90,200,120,.18);color:var(--good);border-color:var(--good)" title="Requested points to approve — open Rewards &amp; points">'+eicon('wave')+' '+r.pointReq+' point req</span>':'')+dwu+mcRowChips(r)+ovAppChip(r)+'<div class="funit">'+esc(r.email)+'</div></div></div></td>'+
         '<td>'+ovPriPill(st.priority)+'</td>'+
         '<td style="text-align:left" title="'+(st.next_actions?esc(st.next_actions):'')+'">'+ovActionChips(st)+'</td>'+
         '<td style="text-align:left">'+ovStChip(st.workout_status,ovWorkoutTone(st.workout_status))+'</td>'+
@@ -51160,6 +51165,32 @@ async function lvbUndo(id){if(!LVB.cid)return;let ok=true;try{if(typeof uiConfir
 +'.lvb-mt{border-collapse:collapse;font-size:14px;max-width:420px}.lvb-mt th,.lvb-mt td{text-align:left;padding:5px 14px 5px 0;border-bottom:1px solid #eee}.lvb-mt th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#5a5a5a}'
 +'.lvb-chk{display:flex;gap:8px;align-items:center;font-size:13.5px;font-weight:600}.lvb-act{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.lvb-act .lv-sub{flex:1 1 280px}';
  document.head.appendChild(st);}catch(e){}})();
+/* ---- My Day: Next blocks due (16 Dec) ---- */
+const LVMD={at:0,busy:false,rows:null,key:''};
+async function lvMdLoad(force){const d=(typeof MD!=='undefined'&&MD.data)||null;if(!d)return;const ids=(d.clients||[]).map(c=>c.client_id).filter(Boolean);const key=ids.slice().sort().join(',');
+  if(LVMD.busy||(!force&&LVMD.rows&&LVMD.key===key&&Date.now()-LVMD.at<600000))return;LVMD.busy=true;
+  try{let ov=null;try{ov=await DB.overview();}catch(e){}const plans={};((ov&&ov.plans)||[]).forEach(p=>{if(p&&p.client_id)plans[p.client_id]=p;});
+    const nm={};(d.clients||[]).forEach(c=>{nm[c.client_id]=c.name||'Client';});const R={};
+    if(lvLive()){try{const L=await lvApi('list');(L.rows||[]).forEach(x=>{if(nm[x.client_id]){const r=lvNorm(x.data,L.week);r.prevTag=(L.prev||{})[x.client_id]||'';R[x.client_id]=r;}});}catch(e){}}
+    else{for(const id of ids){if(plans[id]){try{R[id]=await lvForClient(id,plans[id]);}catch(e){}}}}
+    const out=[];ids.forEach(id=>{const p=plans[id],r=R[id];if(!p||!r||p.archived||p.paused)return;let st;try{st=lvBlockStatus(p,r);}catch(e){return;}
+      if(st.state==='due'||st.state==='drop')out.push({id,name:nm[id],r,plan:p,st});});
+    out.sort((a,b)=>(a.st.state==='due'?0:1)-(b.st.state==='due'?0:1)||String(a.name).localeCompare(b.name));
+    LVMD.rows=out;LVMD.key=key;LVMD.at=Date.now();}
+  finally{LVMD.busy=false;}
+  lvMdPaint();}
+function lvMdHTML(){const rows=LVMD.rows;if(!rows||!rows.length)return '';
+  return '<div class="md-card lvmd"><h2>Next blocks due <small>'+rows.length+'</small></h2><p class="md-note">Built from each client\'s level. Nothing changes for the client until you press Apply.</p>'
+    +rows.map(x=>'<div class="lvmd-r"><div class="lvmd-t"><b>'+lvEsc(x.name)+'</b> <span class="lvmd-tag">'+lvEsc(x.r.tag+' · '+(x.r.name||''))+'</span><div class="lvmd-why">'+(x.st.state==='drop'?'Lighter re-entry block suggested · ':'')+lvEsc((x.st.why||[]).join(' · '))+'</div></div>'
+      +'<button type="button" class="'+(x.st.state==='due'?'lvb-red':'lv-open')+'" onclick="lvMdOpen(\''+lvEsc(x.id)+'\')">Review</button></div>').join('')+'</div>';}
+function lvMdPaint(){document.querySelectorAll('.md-right').forEach(el=>{let h=el.querySelector('.lvmd-host');if(!h){h=document.createElement('div');h.className='lvmd-host';el.insertBefore(h,el.firstChild);}h.innerHTML=lvMdHTML();});}
+async function lvMdOpen(id){const x=(LVMD.rows||[]).find(r=>r.id===id);if(!x)return;let p=x.plan;try{p=(await DB.getPlan(id))||p;}catch(e){}
+  LVB.cid=id;LVB.plan=p;LVB.r=x.r;LVB.fromMd=true;await lvbOpen();}
+(function(){try{if(typeof mdRenderRight!=='function')return;const orig=mdRenderRight;
+  mdRenderRight=function(){const res=orig.apply(this,arguments);try{lvMdPaint();lvMdLoad(false);}catch(e){}return res;};
+  const ap=lvbApply;lvbApply=async function(){const id=LVB.cid,md=LVB.fromMd;const res=await ap.apply(this,arguments);if(md){LVB.fromMd=false;try{const p=await DB.getPlan(id);if(p&&LVMD.rows){const x=LVMD.rows.find(r=>r.id===id);if(x){x.plan=p;let st=null;try{st=lvBlockStatus(p,x.r);}catch(e){}if(!st||(st.state!=='due'&&st.state!=='drop'))LVMD.rows=LVMD.rows.filter(r=>r.id!==id);}}lvMdPaint();}catch(e){}}return res;};
+  const st=document.createElement('style');st.id='lv-md-css';st.textContent='.lvmd-r{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #ececec}.lvmd-t{flex:1;min-width:0}.lvmd-tag{font-size:12px;color:#5a5a5a;font-weight:700}.lvmd-why{font-size:12.5px;color:#5a5a5a;margin-top:2px}.lvmd .lvb-red,.lvmd .lv-open{flex:none}';document.head.appendChild(st);
+}catch(e){}})();
 
 </script>
 </body>
