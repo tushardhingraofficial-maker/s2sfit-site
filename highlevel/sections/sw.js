@@ -1,6 +1,6 @@
 /* S2S Transformation Portal — service worker
    Makes the portal installable and usable offline. Bump CACHE on each release. */
-const CACHE = 's2s-portal-2026-08-05gn';
+const CACHE = 's2s-portal-2026-08-05go';
 /* served as /sections/portal.html on the standalone origin; icons/manifest are absolute (Supabase bucket). */
 const SHELL = ['./portal.html'];
 const PUSH_ICON = 'https://iiaqezfiqkonajqqcrcj.supabase.co/storage/v1/object/public/app/icon-192.png';
@@ -62,7 +62,8 @@ self.addEventListener('push', (e) => {
     badge: PUSH_ICON,
     tag: d.tag || 's2s',
     renotify: true,
-    data: { url: d.url || './', go: (typeof d.go === 'string' && /^[a-z]{2,20}$/.test(d.go)) ? d.go : '' }
+    data: { url: d.url || './', go: (typeof d.go === 'string' && /^[a-z]{2,20}$/.test(d.go)) ? d.go : '',
+            th: (typeof d.th === 'string' && /^[A-Za-z0-9_.:-]{1,80}$/.test(d.th)) ? d.th : '' }
   };
   e.waitUntil(self.registration.showNotification(title, opts));
 });
@@ -84,6 +85,18 @@ self.addEventListener('notificationclick', (e) => {
   } catch (_) {}
   const target = want || home;
   const go = (e.notification.data && e.notification.data.go) || '';   // ca: which screen to open (e.g. rewards)
+  const th = (e.notification.data && e.notification.data.th) || '';   // go: which conversation (message notifications)
+  const q = go ? ('?go=' + go + (th ? '&th=' + encodeURIComponent(th) : '')) : '';
+  // go (16 Dec): an iPhone often refuses to bring a sleeping app forward with focus(). The tap then closed the
+  // notification and did nothing. Now, when focus() fails or gives nothing back, the app is opened instead.
+  const open = () => (self.clients.openWindow ? self.clients.openWindow(target + q).catch(() => null) : null);
+  const tell = (c) => { if (go) try { c.postMessage({ type: 's2s-go', go: go, th: th }); } catch (_) {} };
+  const bring = (c) => {
+    tell(c);
+    let p = null;
+    try { p = c.focus(); } catch (_) { p = null; }
+    return Promise.resolve(p).then((r) => r || open(), () => open());
+  };
   e.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
       let other = null;
@@ -91,11 +104,12 @@ self.addEventListener('notificationclick', (e) => {
         if (!('focus' in c)) continue;
         let path = '';
         try { path = new URL(c.url).pathname; } catch (_) {}
-        if (path === target) { if (go) try { c.postMessage({ type: 's2s-go', go: go }); } catch (_) {} return c.focus(); }   // the right page is already open
+        if (path === target) return bring(c);                         // the right page is already open
         if (!want && !other && /[.]html$/.test(path)) other = c;      // any open S2S page will do for a general one
       }
-      if (other) { if (go) try { other.postMessage({ type: 's2s-go', go: go }); } catch (_) {} return other.focus(); }
-      if (self.clients.openWindow) return self.clients.openWindow(target + (go ? '?go=' + go : ''));
-    })
+      if (other) return bring(other);
+      return open();
+    }).catch(() => open())
   );
 });
+

@@ -10217,6 +10217,12 @@ function eicon(name){if(COLOR_ICONS[name])return COLOR_ICONS[name];var p=EMOJI_P
    When set, ALL data goes through the function (service-role, RLS-protected) and the
    client never touches the tables directly — this is the production-secure setup. */
 const API_URL           = 'https://iiaqezfiqkonajqqcrcj.supabase.co/functions/v1/super-api';
+/* go (16 Dec): run the server code in Singapore, next to the database. From Australia every call was ~2x slower because the
+   code ran in Sydney and crossed to Singapore 2-4 times per call. If a call fails to connect, the rest of the visit uses the plain address. */
+const API_URL_RGN = API_URL + '?forceFunctionRegion=ap-southeast-1';
+let API_RGN_OFF = false;
+function apiUrlNow(){return (API_RGN_OFF||DB_MODE_DEMO_SAFE())?API_URL:API_URL_RGN;}
+function DB_MODE_DEMO_SAFE(){return !/supabase\.co\//.test(API_URL);}
 /* Publishable/anon key — public-safe (RLS blocks it from the tables; it only gets the
    request past Supabase's gateway to the Edge Function). */
 const SUPABASE_URL      = 'https://iiaqezfiqkonajqqcrcj.supabase.co';
@@ -10238,7 +10244,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05gn';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05go';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -10539,9 +10545,9 @@ const DB={
     /* fb: chat reads get a time limit + one retry. After an iPhone wakes the app, the first request can hang for minutes on a
        dead connection, so new messages only showed 3-4 minutes after the notification. Writes are never retried. */
     const _fast=(typeof API_FAST_READS!=='undefined')&&API_FAST_READS[action];
-    try{if(_fast){res=await apiFetchTimed(API_URL,headers,_body,9000).catch(function(e1){return apiFetchTimed(API_URL,headers,_body,12000);});}
-      else res=await fetch(API_URL,{method:'POST',headers,body:_body});}
-    catch(e){try{if(!_ns&&typeof netBusy==='function')netBusy(-1);}catch(_){}try{if(typeof logError==='function')logError('api:'+action,(e&&e.message)||'Network request failed');}catch(_){}throw e;}
+    try{if(_fast){res=await apiFetchTimed(apiUrlNow(),headers,_body,9000).catch(function(e1){API_RGN_OFF=true;return apiFetchTimed(API_URL,headers,_body,12000);});}
+      else res=await fetch(apiUrlNow(),{method:'POST',headers,body:_body});}
+    catch(e){API_RGN_OFF=true;try{if(!_ns&&typeof netBusy==='function')netBusy(-1);}catch(_){}try{if(typeof logError==='function')logError('api:'+action,(e&&e.message)||'Network request failed');}catch(_){}throw e;}
     try{if(!_ns&&typeof netBusy==='function')netBusy(-1);}catch(_){}
     let j={};try{j=await res.json();}catch(e){}
     if(!res.ok||j.error){const m=j.error||('Request failed ('+res.status+')');try{if(typeof logError==='function')logError('api:'+action,m);}catch(_){}throw new Error(m);}
@@ -18650,10 +18656,13 @@ function gwDailyHTML(rec){const n=gwN(rec),app=gwApp(rec),need=app-1,C=2*Math.PI
 function gwDailyClose(toRewards){gwPopClose();const m=document.getElementById('gw-pop');if(m)m.classList.remove('gwd-on');if(toRewards){try{navGo('rewards');}catch(e){try{setSection('rewards');}catch(_){}}}}
 function gwDailyGo(i){gwDailyClose(false);try{(new Function(GW_TICKS[i].go))();}catch(e){}}
 /* ca: a tapped notification can name a screen: ?go=<section> when the app opens, or a message from the service worker when it's already open */
-const PUSH_GO_OK={rewards:1,training:1,nutrition:1,cardio:1,checkins:1,goals:1,home:1,livechal:1};
-function pushGo(go){if(!go||!PUSH_GO_OK[go]||!SESSION||(typeof ADMIN_OK!=='undefined'&&ADMIN_OK))return;try{navGo(go);}catch(e){try{setSection(go);}catch(_){}}}
-try{navigator.serviceWorker&&navigator.serviceWorker.addEventListener('message',function(ev){const d=ev&&ev.data;if(d&&d.type==='s2s-go')pushGo(d.go);});}catch(e){}
-function pushGoFromUrl(){try{const u=new URL(location.href);const go=u.searchParams.get('go');if(!go)return;u.searchParams.delete('go');history.replaceState(null,'',u.pathname+u.search+u.hash);setTimeout(function(){pushGo(go);},600);}catch(e){}}
+const PUSH_GO_OK={rewards:1,training:1,nutrition:1,cardio:1,checkins:1,goals:1,home:1,livechal:1,chat:1};
+function pushGo(go,th){if(!go||!PUSH_GO_OK[go]||!SESSION||(typeof ADMIN_OK!=='undefined'&&ADMIN_OK))return;try{navGo(go);}catch(e){try{setSection(go);}catch(_){}}
+  /* go: a message notification opens that conversation (th = group id; empty = the coach chat) once the chat list has loaded */
+  if(go==='chat'){th=String(th||'');if(th&&!/^[A-Za-z0-9_.:-]{1,80}$/.test(th))return;let n=0;(function w(){n++;const ok=!th||((typeof CLIENT_GROUPS!=='undefined')&&(CLIENT_GROUPS||[]).some(function(x){return x&&x.id===th;}));
+    if(ok){try{clientOpenThread(th||null);}catch(e){}return;}if(n<30)setTimeout(w,200);})();}}
+try{navigator.serviceWorker&&navigator.serviceWorker.addEventListener('message',function(ev){const d=ev&&ev.data;if(d&&d.type==='s2s-go')pushGo(d.go,d.th);});}catch(e){}
+function pushGoFromUrl(){try{const u=new URL(location.href);const go=u.searchParams.get('go');if(!go)return;const th=u.searchParams.get('th')||'';u.searchParams.delete('go');u.searchParams.delete('th');history.replaceState(null,'',u.pathname+u.search+u.hash);setTimeout(function(){pushGo(go,th);},600);}catch(e){}}
 async function gwSetPrefs(p){if(GW&&GW.preview){Object.assign(GW.rw.prefs,p);return;}try{const r=await gwRpc('dp_rw_set_prefs',{p_prefs:p});if(GW)GW.rw.prefs=r||Object.assign(GW.rw.prefs,p);}catch(e){if(GW)Object.assign(GW.rw.prefs,p);}}
 function gwThanksPts(){const c=GW.clock;return Math.floor(c.tenure/16)*(+GW.g.thanksPer16||0);}
 function gwLaunchHTML(){const c=GW.clock,g=GW.g,l=g.loyalLadder,th=gwThanksPts(),pts=gwPoints(),limit=+GW.cfg.redeemLimit||0;
