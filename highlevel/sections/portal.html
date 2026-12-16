@@ -10238,7 +10238,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05gj';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05gk';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -23342,13 +23342,14 @@ function wkLogDone(l){
   return wkLogHasSets(l);
 }
 function wkoDraftLogOf(w,startT,endT){
-  let planned=0,logged=0,sets=0,reps=0,vol=0;
+  let planned=0,logged=0,anyLogged=0,sets=0,reps=0,vol=0;
   (w.entries||[]).forEach(function(en){(en.sets||[]).forEach(function(s){
-    if(!en.skipped){planned++;if(wkoSetLogged(s))logged++;}
+    if(!en.skipped&&wkoSetLogged(s))anyLogged++;
+    if(!en.skipped&&!en.prep){planned++;if(wkoSetLogged(s))logged++;}
     const r=+s.reps||0,kg=+s.weight||0;if(r>0){sets++;reps+=r;vol+=r*kg;}
   });});
-  if(!logged)return null;
-  const auto=planned?Math.max(1,Math.min(100,Math.round(logged/planned*100))):0;
+  if(!anyLogged)return null;
+  const auto=planned?Math.max(logged?1:0,Math.min(100,Math.round(logged/planned*100))):0;
   const comp=w.completionManual?Math.max(+w.completion||0,1):auto;
   const t0=+startT||Date.now(),t1=+endT||Date.now();
   let exs=[];
@@ -23538,7 +23539,7 @@ function wkoTotals(){let sets=0,reps=0,vol=0;(WKO.entries||[]).forEach(en=>en.se
 /* A set counts as "done" if it's ticked OR the client entered any value in it. */
 function wkoSetLogged(s){if(!s)return false;if(s.done)return true;const ks=['reps','weight','rir','time','distance','calories','cal','hr','hold','duration'];return ks.some(function(k){return String(s[k]==null?'':s[k]).trim()!=='';});}
 /* Completion from sets logged vs planned (used when the client never moved the slider). */
-function wkoAutoCompletion(){let planned=0,logged=0;(WKO.entries||[]).forEach(function(en){if(en.skipped)return;(en.sets||[]).forEach(function(s){planned++;if(wkoSetLogged(s))logged++;});});return planned?Math.max(0,Math.min(100,Math.round(logged/planned*100))):0;}
+function wkoAutoCompletion(){let planned=0,logged=0;(WKO.entries||[]).forEach(function(en){if(en.skipped||en.prep)return;(en.sets||[]).forEach(function(s){planned++;if(wkoSetLogged(s))logged++;});});return planned?Math.max(0,Math.min(100,Math.round(logged/planned*100))):0;}
 /* ── premium one-exercise-focus logger ── */
 let WKO_IDX=0, WKO_SWIPE_ANIM=false;
 function wkoClampIdx(){const n=WKO?WKO.entries.length:0;if(WKO_IDX<0)WKO_IDX=0;if(WKO_IDX>n)WKO_IDX=n;}
@@ -24029,8 +24030,17 @@ function ovlTypeFor(v2,w,e){const c=ovlClientCfg(v2);const eo=(e&&e.overload)||'
   if(wo)return wo==='off'?'':(OVL_TYPES[wo]?wo:(c.on?c.type:''));
   return c.on?c.type:'';}
 /* settings for one exercise; null = no suggestions (timed / cardio / per-set pyramid / no rep number / assisted) */
+/* gk (16 Dec): warm-up / cool-down exercises are never progressed and never count towards completion.
+   Prep = section named warm-up / cool-down / mobility / stretch / activation, or a library exercise in the
+   Warm-up / Mobility / Stretch category, or tagged warm-up / mobility / stretch in Levels → Exercise tags. */
+function wkoPrepSec(n){return /warm|cool|mobil|stretch|activation|prehab/i.test(String(n||''));}
+function wkoIsPrepEx(e,secName){try{if(!e)return false;if(e.prep)return true;if(wkoPrepSec(secName))return true;
+  const L=(e.exId&&typeof exById==='function')?exById(e.exId):null;const cat=String((L&&L.category)||e.category||'').toLowerCase();
+  if(cat==='warm-up'||cat==='mobility'||cat==='stretch')return true;
+  if(L&&typeof lvTagOf==='function'){const t=lvTagOf(L);if(t&&(t.p==='warmup'||t.p==='mobility'||t.p==='stretch'))return true;}}catch(_){}return false;}
+function wkoSecOf(w,e){try{const s=((w&&w.sections)||[]).find(x=>(x.exercises||[]).indexOf(e)>=0);return s?s.name:'';}catch(_){return '';}}
 function ovlCfgFor(v2,w,e,en){
-  if(!e||!en)return null;const cc=ovlClientCfg(v2);
+  if(!e||!en)return null;if(wkoIsPrepEx(e,wkoSecOf(w,e)))return null;const cc=ovlClientCfg(v2);
   const nm=(en.name||'')+' '+(e.name||'');if(/assisted/i.test(nm))return null;
   try{if(typeof wkoIsAerobic==='function'&&wkoIsAerobic(en))return null;}catch(_){}
   if(en.repType&&en.repType!=='reps')return null;
@@ -32083,13 +32093,13 @@ async function wkoRunV2(iso,wId){
   try{await wkGearLoad();}catch(e){}
   try{WKO_COLS=(await DB.getKV('workout_log_cols'))||[];}catch(e){WKO_COLS=[];}if(!Array.isArray(WKO_COLS))WKO_COLS=[];
   wkoLoadClientCols();
-  const flat=[];(w.sections||[]).forEach(sec=>{(sec.exercises||[]).forEach(e=>flat.push(e));});
+  const flat=[],flatSec=[];(w.sections||[]).forEach(sec=>{(sec.exercises||[]).forEach(e=>{flat.push(e);flatSec.push(sec.name||'');});});
   const groups=flat.map(()=>'');let gid=0,cur='';
   for(let i=0;i<flat.length;i++){const prevLink=i>0&&flat[i-1].linkNext;if(prevLink){groups[i]=cur;}else if(flat[i].linkNext){gid++;cur='SS'+gid;groups[i]=cur;}else{groups[i]='';}}
   const entries=flat.map((e,i)=>{const tSets=wdExSets(e);const track=(e.track&&e.track.length)?e.track:['reps','weight'];
     const uni=tSets.length&&tSets.every(s=>String(s.reps||'')===String(tSets[0].reps||'')&&String(s.weight||'')===String(tSets[0].weight||''));const first=tSets[0]||{};
     const target=uni?[tSets.length+' ×',(first.reps||''),(first.weight?('@ '+first.weight+'kg'):'')].join(' ').replace(/\s+/g,' ').trim():(tSets.length+' sets · per-set targets');
-    return {exId:e.exId||'',name:exDisp(e),origName:exDisp(e),brand:'',equipment:e.equipment||'',alts:Array.isArray(e.alts)?e.alts.filter(Boolean):[],group:groups[i]||'',repType:(track.includes('time')&&!track.includes('reps'))?'time':'reps',effort:'rir',target:target,restTarget:(+first.rest)||0,note:e.notes||'',comment:'',skipped:false,
+    return {exId:e.exId||'',name:exDisp(e),origName:exDisp(e),brand:'',equipment:e.equipment||'',alts:Array.isArray(e.alts)?e.alts.filter(Boolean):[],group:groups[i]||'',repType:(track.includes('time')&&!track.includes('reps'))?'time':'reps',effort:'rir',target:target,restTarget:(+first.rest)||0,note:e.notes||'',comment:'',skipped:false,prep:wkoIsPrepEx(e,flatSec[i]),
       sets:tSets.map(st=>({reps:'',weight:'',rir:'',rest:'',done:false,tech:st.tech||'',target:{reps:st.reps||'',weight:st.weight||'',rir:st.rir||'',rest:st.rest||'',tempo:st.tempo||'',time:st.time||'',distance:st.distance||'',height:st.height||''}}))};});
   if(!entries.length){toast('This workout has no exercises yet',true);return;}
   WKO={client_id:SESSION.id,date:iso||todayISO(),day_id:w.id,day_name:w.name||'Workout',completion:0,entries,v2:true};
