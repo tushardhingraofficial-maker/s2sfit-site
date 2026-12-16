@@ -10237,7 +10237,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05gf';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05gg';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -50623,7 +50623,7 @@ function lvBoardShell(){let m=document.getElementById('lv-modal');if(m)return m;
   m.innerHTML='<div class="lv-box"><div class="lv-head"><div><div class="lv-k" style="color:#c8102e">CLIENTS · LEVELS</div><div class="lv-title">Levels board</div></div><button type="button" class="lv-x" onclick="lvClose()">Close</button></div><div id="lv-body"><div class="lv-sub">Scoring clients…</div></div></div>';
   m.addEventListener('click',e=>{if(e.target===m)lvClose();});document.body.appendChild(m);return m;}
 function lvClose(){const m=document.getElementById('lv-modal');if(m)m.classList.remove('open');}
-async function lvOpen(){const m=lvBoardShell();m.classList.add('open');const body=document.getElementById('lv-body');body.innerHTML='<div class="lv-sub">Scoring clients…</div>';
+async function lvOpen(){LV_TAB='clients';const m=lvBoardShell();m.classList.add('open');const body=document.getElementById('lv-body');body.innerHTML='<div class="lv-sub">Scoring clients…</div>';
   let ov=null;try{ov=await DB.overview();}catch(e){}
   const clients=((ov&&ov.clients)||[]),plans={};((ov&&ov.plans)||[]).forEach(p=>{if(p&&p.client_id)plans[p.client_id]=p;});
   LV_WEEK='';if(lvLive()){try{const d=await lvApi('list');const nm={};clients.forEach(c=>{nm[c.id]=c.name||c.email||'Client';});
@@ -50635,14 +50635,14 @@ async function lvOpen(){const m=lvBoardShell();m.classList.add('open');const bod
     if(LV_ROWS.length%8===0)body.innerHTML='<div class="lv-sub">Scoring clients… '+LV_ROWS.length+' of '+act.length+'</div>';}};
   await Promise.all([work(),work(),work(),work()]);lvRender();}
 function lvSetF(f){LV_F=f;lvRender();}
-function lvRender(){const body=document.getElementById('lv-body');if(!body)return;const R=LV_ROWS;
+function lvRender(){const body=document.getElementById('lv-body');if(!body)return;if(typeof LV_TAB!=='undefined'&&LV_TAB!=='clients'){lvRenderTab();return;}const R=LV_ROWS;
   const band=(a,b)=>R.filter(x=>x.r.overall>=a&&x.r.overall<b).length;
   const wc={};R.forEach(x=>{if(x.r.weakest&&!x.r.starting)wc[x.r.weakest]=(wc[x.r.weakest]||0)+1;});const top=Object.keys(wc).sort((a,b)=>wc[b]-wc[a])[0];
   const lab=k=>(LV_AREAS.find(a=>a[0]===k)||[,''])[1];
   const needs=R.filter(x=>Object.keys(x.r.need).length),start=R.filter(x=>x.r.starting);
   let rows=R.slice();if(LV_F==='needs')rows=needs;else if(LV_F==='start')rows=start;
   rows.sort((a,b)=>(a.r.starting-b.r.starting)||((b.r.overall||0)-(a.r.overall||0)));
-  let h='<div class="lv-kpis"><div class="lv-kpi"><span>Levels 1–2</span><b>'+band(1,3)+'</b></div><div class="lv-kpi"><span>Levels 3–4</span><b>'+band(3,5)+'</b></div><div class="lv-kpi"><span>Levels 5–6</span><b>'+band(5,7)+'</b></div><div class="lv-kpi"><span>Levels 7+</span><b>'+band(7,11)+'</b></div>'
+  let h=lvTabsHTML()+'<div class="lv-kpis"><div class="lv-kpi"><span>Levels 1–2</span><b>'+band(1,3)+'</b></div><div class="lv-kpi"><span>Levels 3–4</span><b>'+band(3,5)+'</b></div><div class="lv-kpi"><span>Levels 5–6</span><b>'+band(5,7)+'</b></div><div class="lv-kpi"><span>Levels 7+</span><b>'+band(7,11)+'</b></div>'
    +'<div class="lv-kpi" style="flex:2 1 240px;background:#141414;color:#fff;border-color:#141414"><span style="color:#cfcfcf">Most common weakest area</span><b>'+(top?lab(top)+' · '+wc[top]:'—')+'</b></div></div>'
    +'<div class="lv-flt"><button type="button" class="'+(LV_F==='all'?'on':'')+'" onclick="lvSetF(\'all\')">All · '+R.length+'</button><button type="button" class="'+(LV_F==='needs'?'on':'')+'" onclick="lvSetF(\'needs\')">Needs data · '+needs.length+'</button><button type="button" class="'+(LV_F==='start'?'on':'')+'" onclick="lvSetF(\'start\')">First 2 weeks · '+start.length+'</button></div>'
    +'<div class="lv-tw"><table class="lv-t"><thead><tr><th style="width:16%">Client</th><th style="width:13%">Level</th><th style="width:7%">Change</th>'+LV_AREAS.map(a=>'<th style="width:9%">'+a[1].replace(' composition','')+'</th>').join('')+'<th style="width:20%">What holds them back</th><th style="width:8%"></th></tr></thead><tbody>';
@@ -50741,6 +50741,229 @@ function lvcClose(){const ov=document.getElementById('lvc-ov');if(ov)ov.classLis
 +'.lvc-tag{font-size:10.5px;font-weight:700;color:#fff;background:#C8102E;padding:3px 8px;border-radius:999px;letter-spacing:.03em}'
 +'.lvc-bar{height:8px;border-radius:999px;background:#ececec;overflow:hidden;width:100%}.lvc-bar i{display:block;height:8px;border-radius:999px;background:#121317}.lvc-ar.weak .lvc-bar i{background:#E8170D}'
 +'.lvc-ard{font-size:13.5px;line-height:1.5;color:#3d3d3d}.lvc-foot{font-size:12.5px;line-height:1.5;color:#5a5a5a;padding:0 2px}';
+ document.head.appendChild(st);}catch(e){}})();
+
+/* ===== STAGE 3 (16 Dec): exercise level tags · pattern + tier on every exercise ===== */
+const LV_PATS=[['squat','Squat'],['hinge','Hinge'],['lunge','Lunge / single leg'],['pushH','Push · horizontal'],['pushV','Push · vertical'],['pullH','Pull · horizontal'],['pullV','Pull · vertical'],
+  ['core','Core'],['carry','Carry'],['arms','Arms'],['delts','Shoulders (raises)'],['glutes','Glutes (isolation)'],['calves','Calves'],['cardio','Cardio'],['warmup','Warm-up'],['mobility','Mobility'],['stretch','Stretch']];
+const LV_TIERS=[[1,'T1 · Guided machine'],[2,'T2 · Cables & supported'],[3,'T3 · Free-weight basics'],[4,'T4 · Barbell & single-leg'],[5,'T5 · Advanced & power']];
+const LV_COMPOUND={squat:1,hinge:1,lunge:1,pushH:1,pushV:1,pullH:1,pullV:1};
+const LV_PREP={cardio:1,warmup:1,mobility:1,stretch:1};
+function lvPatName(p){const x=LV_PATS.find(a=>a[0]===p);return x?x[1]:p;}
+/* draft tag from name + equipment + category (coaches can change it in the Exercise library → Level tags) */
+function lvAutoTag(ex){
+  const n=' '+String(ex&&ex.name||'').toLowerCase().replace(/[’']/g,'').replace(/[^a-z0-9/&]+/g,' ')+' ';
+  const eq=String(ex&&ex.equipment||'').toLowerCase(),cat=String(ex&&ex.category||'').toLowerCase(),bp=String(ex&&ex.bodyPart||'').toLowerCase();
+  const has=re=>re.test(n);
+  let p='',k='',t=0,s='';
+  /* 1 · stretches, warm-ups, mobility, cardio */
+  if(has(/stretch| pose |cobra|figure four|pigeon|spinal twist|frog /))p='stretch';
+  else if(has(/ a t w| y t w|atwy|a t w y/)){p='delts';t=1;}
+  else if(has(/clam|fire hydrant/)){p='glutes';t=1;}
+  else if(has(/mckenzie|90\/ ?90|squat to stand|caterpill|swimmers|ankle circ|external rotation/))p='mobility';
+  else if(has(/leg swing|arm circ|arm cirl|arm swing|cat cow|high knees|step jack|pull apart|scapular|t spine|round the world| 1 & 1\/4 /))p='warmup';
+  else if(has(/treadmill|stairmaster|skipping|jumping jack/))p='cardio';
+  /* 2 · strength patterns by name */
+  else if(has(/calf|calves/))p='calves';
+  else if(has(/carry/))p='carry';
+  else if(has(/plank|crunch|leg raise|dead bug|bird dog|rollout|ab wheel|flutter|mountain climber|shoulder tap|oblique|hollow/))p='core';
+  else if(has(/leg curl|hamstring curl/)){p='hinge';k='acc';}
+  else if(has(/nordic/)){p='hinge';t=5;k='acc';}
+  else if(has(/ curl/)){p='arms';s=/wrist/.test(n)?'fore':'bi';}
+  else if(has(/close grip bench/)){p='pushH';}
+  else if(has(/tricep|skull|push ?down|kick ?back/)&&!/glute/.test(n)){p='arms';s='tri';}
+  else if(has(/lateral raise|front raise|rear delt|reverse fly|reverse dumbbell fl|reverse pec|face ?pull|upright row/))p='delts';
+  else if(has(/ fly| flys| flye|pec deck|butterfly/)){p='pushH';k='acc';}
+  else if(has(/glute kick|kick back|abduction/))p='glutes';
+  else if(has(/hip thrust|glute bridge/))p='hinge';
+  else if(has(/deadlift|rdl|romanian|good morning|hyper ?extension|back extension|swing/))p='hinge';
+  else if(has(/split squat|bulgarian|bulgerian|lunge|step up/))p='lunge';
+  else if(has(/leg extension/)){p='squat';k='acc';}
+  else if(has(/squat|leg press|hack|pendulum|thruster/))p='squat';
+  else if(has(/straight arm/)){p='pullV';k='acc';}
+  else if(has(/pull ?up|chin ?up|pull ?down|pulldown/))p='pullV';
+  else if(has(/ row|bent over/))p='pullH';
+  else if(has(/overhead press|shoulder press|military|arnold|pike push|push press/))p='pushV';
+  else if(has(/press|push ?up|dip/))p='pushH';
+  /* 3 · fallback by category / body part */
+  if(!p){if(cat==='stretch')p='stretch';else if(cat==='mobility'||cat==='rehab')p='mobility';else if(cat==='warm-up')p='warmup';else if(cat==='cardio')p='cardio';
+    else if(/biceps|triceps|forearm/.test(bp)){p='arms';s=/tri/.test(bp)?'tri':/fore/.test(bp)?'fore':'bi';}
+    else if(/core|abs/.test(bp))p='core';else if(/calves/.test(bp))p='calves';else if(/shoulder/.test(bp))p='delts';else if(/glute/.test(bp))p='glutes';
+    else if(/back/.test(bp))p='pullH';else if(/chest/.test(bp))p='pushH';else if(/hamstring/.test(bp))p='hinge';else if(/quad|legs/.test(bp))p='squat';else p='mobility';}
+  if(LV_PREP[p])return {p,t:1,k:'prep'};
+  if(!k)k=LV_COMPOUND[p]?'main':'acc';
+  if(p==='arms'&&!s)s=/tri/.test(bp)?'tri':/fore/.test(bp)?'fore':'bi';
+  /* 4 · tier */
+  if(!t){
+    const bw=/bodyweight|none|^$/.test(eq)&&!/cable|machine|dumbbell|barbell|smith/.test(n);
+    if(k==='acc'){
+      if(p==='core')t=has(/hanging|ab wheel|rollout/)?4:has(/leg raise|flutter|mountain|shoulder tap|weighted|cable/)?2:1;
+      else if(/machine/.test(eq)||has(/machine/))t=1;else if(/barbell|ez bar/.test(eq)||has(/barbell/))t=3;else if(/cable/.test(eq)||has(/cable/))t=2;else if(/band/.test(eq))t=1;else if(/dumbbell/.test(eq))t=2;else t=1;
+    }else if(bw){
+      if(has(/pull ?up|chin ?up/))t=5;else if(has(/nordic/))t=5;else if(has(/pike/))t=3;else if(has(/dip/))t=4;else if(has(/bulgarian|bulgerian/))t=3;
+      else if(has(/wall push|modified push/))t=1;else if(has(/push ?up/))t=2;else if(has(/lunge|single leg|step up/))t=2;else t=1;
+    }else if(/smith/.test(eq)||has(/smith/))t=2;
+    else if(/machine/.test(eq)||has(/machine/))t=has(/hack|pendulum/)?2:1;
+    else if(/band/.test(eq))t=1;
+    else if(/cable/.test(eq)||has(/cable|pulldown|pull down/))t=2;
+    else if(/kettlebell/.test(eq))t=has(/swing/)?4:3;
+    else if(/barbell|ez bar/.test(eq)||has(/barbell/)){t=has(/front squat|bulgarian|bulgerian/)?5:4;}
+    else if(/dumbbell/.test(eq)||has(/dumbbell/)){
+      if(p==='lunge'||has(/single leg|thruster/))t=4;
+      else if(has(/seated|supported|incline|single arm|single-arm|floor|hip thrust/))t=2;
+      else t=3;}
+    else t=2;
+    if(has(/hold|isometric/)){t=Math.min(t,2);}
+    if(has(/single leg glute bridge/))t=bw?2:3;
+  }
+  if(k==='main'&&has(/hold|isometric/))k='acc';
+  const o={p,t,k};if(p==='arms')o.s=s;return o;
+}
+
+function lvNameKey(n){return String(n||'').toLowerCase().replace(/bulgerian/g,'bulgarian').replace(/cirlces/g,'circles').replace(/caterpiller/g,'caterpillar').replace(/pull ?down/g,'pulldown').replace(/push ?down/g,'pushdown').replace(/latpulldown/g,'lat pulldown').replace(/face ?pull/g,'facepull').replace(/romanian deadlift/g,'rdl').replace(/[^a-z0-9 ]+/g,' ').split(/\s+/).filter(Boolean).map(w=>w.replace(/(es|s)$/,'')).filter(w=>!/^(the|on|with|and|of)$/.test(w));}
+function lvDupes(list){const out={};const W=(list||[]).map(e=>({e,w:lvNameKey(e.name),t:lvTagOf(e)}));
+  for(let i=0;i<W.length;i++)for(let j=i+1;j<W.length;j++){const a=W[i],b=W[j];if(a.t.p!==b.t.p||a.t.k==='prep')continue;
+    const A=new Set(a.w),B=new Set(b.w);const sub=(X,Y)=>[...X].every(w=>Y.has(w));const diff=[...A,...B].filter(w=>!(A.has(w)&&B.has(w)));
+    if(a.w.join(' ')===b.w.join(' ')||((sub(A,B)||sub(B,A))&&diff.every(w=>/^(dumbbell|weighted|cable|machine|barbell|alternating|forward|static|rope)$/.test(w))&&a.t.t===b.t.t&&a.e.equipment===b.e.equipment)){out[a.e.id]=b.e.name;out[b.e.id]=a.e.name;}}
+  return out;}
+
+/* ---- stored coach tags: dp_config kv:level_tags {v,at,tags:{exId:{p,t,k,s?,by,at}}} ---- */
+const LVT={tags:null,ok:false};
+async function lvTagsLoad(force){if(LVT.tags&&!force)return LVT.tags;let r={ok:false};try{r=await DB.kvLoad('level_tags');}catch(e){}
+  LVT.ok=!!r.ok;LVT.tags=(r.ok&&r.value&&r.value.tags)||{};return LVT.tags;}
+function lvTagOf(ex){const a=lvAutoTag(ex),o=LVT.tags&&ex&&LVT.tags[ex.id];if(!o)return Object.assign(a,{ok:false});
+  const m=Object.assign({},a,{p:o.p||a.p,t:o.t||a.t,k:o.k||a.k,ok:true});if(LV_PREP[m.p]){m.k='prep';m.t=1;}else if(m.k==='prep')m.k=LV_COMPOUND[m.p]?'main':'acc';
+  if(m.p==='arms')m.s=o.s||a.s||'bi';else delete m.s;return m;}
+function lvWho(){try{if(typeof STAFF!=='undefined'&&STAFF&&STAFF.me&&STAFF.me.name)return STAFF.me.name;}catch(e){}try{if(typeof COACH!=='undefined'&&COACH&&COACH.name)return COACH.name;}catch(e){}return 'coach';}
+async function lvTagWrite(fn){let r={ok:false};try{r=await DB.kvLoad('level_tags');}catch(e){}
+  if(!r.ok){toast('Couldn’t load the saved tags. Nothing was changed, try again in a moment.',true);return false;}
+  const v=(r.value&&typeof r.value==='object')?r.value:{v:1,tags:{}};v.tags=v.tags||{};fn(v.tags);v.at=Date.now();
+  try{await DB.setKV('level_tags',v);LVT.tags=v.tags;LVT.ok=true;return true;}catch(e){toast('Could not save: '+((e&&e.message)||'error'),true);return false;}}
+function lvTagEntry(ex,patch){const cur=Object.assign({},lvTagOf(ex),patch||{});const o={p:cur.p,t:+cur.t||1,k:cur.k,by:lvWho(),at:Date.now()};
+  if(LV_PREP[o.p]){o.k='prep';o.t=1;}else if(o.k==='prep'||!o.k)o.k=LV_COMPOUND[o.p]?'main':'acc';if(o.p==='arms')o.s=cur.s||'bi';return o;}
+async function lvTagSet(id,field,val){const ex=(EX_LIB||[]).find(e=>e.id===id);if(!ex)return;const patch={};patch[field]=field==='t'?+val:val;
+  if(field==='p'&&!LV_PREP[val]&&LV_PREP[lvTagOf(ex).p])patch.k=LV_COMPOUND[val]?'main':'acc';
+  if(await lvTagWrite(t=>{t[id]=lvTagEntry(ex,patch);}))lvRenderTab();}
+async function lvTagCheck(id){const ex=(EX_LIB||[]).find(e=>e.id===id);if(!ex)return;if(await lvTagWrite(t=>{t[id]=lvTagEntry(ex);}))lvRenderTab();}
+async function lvTagReset(id){if(await lvTagWrite(t=>{delete t[id];}))lvRenderTab();}
+async function lvTagCheckShown(){const ids=(LVTV.shown||[]).filter(e=>!lvTagOf(e).ok);if(!ids.length){toast('Everything shown is already checked');return;}
+  if(await lvTagWrite(t=>{ids.forEach(ex=>{t[ex.id]=lvTagEntry(ex);});})){toast('✓ '+ids.length+' tag'+(ids.length===1?'':'s')+' marked checked');lvRenderTab();}}
+
+/* ---- block templates (level band × phase) ---- */
+const LV_BANDS=[
+ {id:'b1',lv:[1,2],label:'Levels 1–2',days:'2–3 days · full body',min:'40 min',sets:'6–8',reps:'10–15',rir:'3 RIR',tiers:[1,2],main:1,over:'Add reps',steps:'5–7k',block:'4 weeks · no deload',
+  plan:[['Day A',['M:squat','M:pushH','M:pullH','S:hinge','A:core']],['Day B',['M:hinge','M:pushV','M:pullV','S:lunge','A:core']],['Day C · only on 3-day weeks',['M:squat','M:pushH','M:pullV','A:glutes','A:calves']]]},
+ {id:'b2',lv:[3,4],label:'Levels 3–4',days:'3 days · full body',min:'50 min',sets:'8–12',reps:'8–12',rir:'2 RIR',tiers:[1,3],main:3,over:'Reps, then load (DPP)',steps:'8–9k',block:'6 weeks · week 6 light',
+  plan:[['Day A',['M:squat','M:pushH','M:pullH','S:hinge','A:delts','A:core']],['Day B',['M:hinge','M:pushV','M:pullV','S:lunge','A:arms/bi','A:core']],['Day C',['M:lunge','S:pushH','S:pullH','S:squat','A:arms/tri','A:carry']]]},
+ {id:'b3',lv:[5,6],label:'Levels 5–6',days:'4 days · upper / lower',min:'60 min',sets:'10–14',reps:'6–12',rir:'1–2 RIR',tiers:[2,4],main:4,over:'DPP + a top set',steps:'9–10k',block:'6 weeks · week 6 deload',
+  plan:[['Upper 1',['M:pushH','M:pullH','S:pushV','S:pullV','A:delts','A:arms/tri']],['Lower 1',['M:squat','S:hinge','S:lunge','A:glutes','A:calves','A:core']],['Upper 2',['M:pushV','M:pullV','S:pushH','S:pullH','A:delts','A:arms/bi']],['Lower 2',['M:hinge','S:squat','S:lunge','A:hinge','A:calves','A:core']]]},
+ {id:'b4',lv:[7,8],label:'Levels 7–8',days:'4 days · split',min:'60–70 min',sets:'12–18',reps:'3–12',rir:'0–2 RIR',tiers:[3,5],main:4,over:'% of 1-rep max waves',steps:'10–12k',block:'5 weeks + 1 deload',
+  plan:[['Upper 1',['M:pushH','M:pullH','S:pushV','S:pullV','A:pushH','A:delts','A:arms/tri']],['Lower 1',['M:squat','S:hinge','S:lunge','A:squat','A:glutes','A:calves','A:core']],['Upper 2',['M:pushV','M:pullV','S:pushH','S:pullH','A:pullV','A:delts','A:arms/bi']],['Lower 2',['M:hinge','S:squat','S:lunge','A:hinge','A:glutes','A:calves','A:core']]]},
+ {id:'b5',lv:[9,10],label:'Levels 9–10',days:'5 days · split',min:'70 min',sets:'14–20',reps:'1–12',rir:'RPE 7–9',tiers:[3,5],main:5,over:'Periodised blocks',steps:'10k+',block:'4 weeks + 1 deload',
+  plan:[['Push',['M:pushH','S:pushV','S:pushH','A:pushH','A:delts','A:arms/tri']],['Pull',['M:pullV','S:pullH','S:pullH','A:pullV','A:delts','A:arms/bi']],['Legs',['M:squat','S:hinge','S:lunge','A:squat','A:hinge','A:calves']],['Upper',['M:pushV','M:pullH','S:pushH','S:pullV','A:arms/bi','A:arms/tri']],['Lower',['M:hinge','S:squat','S:lunge','A:glutes','A:calves','A:core']]]}];
+const LV_PHASES=[
+ {id:'foundation',name:'Foundation',focus:'Technique, habit, full body, easy effort',kcal:'maintenance to −10%',prot:'1.6 g/kg',ends:'Consistency reaches the next level',M:[3,'10–12',3],S:[2,'10–15',3],A:[2,'12–15',3],extra:'5-minute walk to warm up. Technique first; stop every set with 3 reps left.'},
+ {id:'fatloss',name:'Fat loss',focus:'Keep strength, volume at the low end, steps high',kcal:'−15% (−20% above 30% body fat)',prot:'2.0 g/kg',ends:'Body composition up a level, or 12 weeks',M:[3,'8–12',2],S:[2,'10–12',2],A:[2,'12–15',2],extra:'Finish 2 sessions a week with 10–15 minutes of incline walking or bike.'},
+ {id:'recomp',name:'Recomp',focus:'Middle volume, progressive load',kcal:'−5 to −10%',prot:'2.2 g/kg',ends:'Strength and body composition both up a step',M:[3,'6–10',2],S:[3,'8–12',2],A:[2,'10–15',1]},
+ {id:'hypertrophy',name:'Hypertrophy',focus:'High volume, 8–15 reps',kcal:'+5 to +10%',prot:'1.8–2.0 g/kg',ends:'2 blocks, or waist up 3 cm',M:[4,'8–12',2],S:[3,'10–12',1],A:[3,'12–15',1]},
+ {id:'strength',name:'Strength',focus:'Fewer, heavier sets, 3–6 reps on main lifts',kcal:'maintenance to +5%',prot:'1.8 g/kg',ends:'Strength up a level, or 2 blocks',M:[4,'3–6',2],S:[3,'6–8',2],A:[2,'8–12',2],min:5},
+ {id:'performance',name:'Performance',focus:'Strength and conditioning together',kcal:'maintenance, carbs up on hard days',prot:'1.8 g/kg',ends:'Event date, or 2 blocks',M:[4,'3–5',2],S:[3,'6–8',2],A:[2,'10–12',2],min:5,extra:'Add 1 interval conditioning session a week.'}];
+function lvRx(band,ph,role){let [s,r,rir]=ph[role];
+  if(band.id==='b1'){s=Math.min(s,role==='M'?3:2);r='10–15';rir=Math.max(rir,3);}
+  else if(band.id==='b2'){rir=Math.max(rir,2);if(role!=='M')s=Math.min(s,3);}
+  else if((band.id==='b4'||band.id==='b5')&&role==='M')s=Math.min(5,s+1);
+  return {sets:s,reps:r,rir:rir};}
+function lvSlot(spec){const [role,rest]=spec.split(':');const [p,s]=rest.split('/');return {role,p,s};}
+function lvTierRange(band,slot){const [lo,hi]=band.tiers;if(slot.role==='A')return [1,hi];if(slot.role==='M')return [Math.max(lo,Math.min(hi,band.main-1)),hi];return [lo,hi];}
+/* example picks: prefer the band's main tier for main lifts, no repeats in the week, skip near-duplicates */
+const LV_PREF={squat:/squat|leg press/,hinge:/deadlift|rdl|romanian/,pushH:/press|push ?up/,pushV:/press/,pullH:/row/,pullV:/pull ?up|pulldown|pull down/,lunge:/split squat|lunge/};
+const LV_APREF={squat:/extension/,hinge:/curl/,pushH:/fly|flye|pec deck/,pullV:/straight arm/,core:/plank|dead bug|crunch|leg raise|rollout/};
+function lvPickScore(x,sl,want,used){const n=String(x.e.name||'').toLowerCase(),eq=String(x.e.equipment||'').toLowerCase();let sc=used.has(x.e.id)?1000:0;
+  sc+=Math.abs(x.t.t-want)*10;
+  if(sl.role!=='A'){if(/bodyweight|none/.test(eq)||!eq)sc+=6;if(/single|band|swing|hold|isometric|pulse|alternating|decline|deficit|1 & 1\/4|narrow|thruster/.test(n))sc+=5;if(LV_PREF[sl.p]&&!LV_PREF[sl.p].test(n))sc+=4;}
+  else{if(/hold|isometric/.test(n))sc+=8;if(LV_APREF[sl.p]&&!LV_APREF[sl.p].test(n))sc+=4;}
+  if(!x.t.ok)sc+=0.5;return sc;}
+/* example picks: prefer the band's main tier for main lifts, loaded over bodyweight, no repeats in the week, skip near-duplicates */
+function lvPicks(band,lib){const used=new Set(),dupe=lvDupes(lib);const out=[];const T=(lib||[]).map(e=>({e,t:lvTagOf(e)}));
+  band.plan.forEach(([dn,slots])=>{out.push(slots.map(sp=>{const sl=lvSlot(sp),[lo,hi]=lvTierRange(band,sl);
+    const want=sl.role==='M'?Math.min(hi,band.main):sl.role==='S'?Math.max(lo,Math.min(hi,band.main-1)):Math.max(1,Math.min(hi,band.main-1));
+    const kind=sl.role==='A'?'acc':'main';
+    const base=T.filter(x=>x.t.p===sl.p&&x.t.k===kind&&(!sl.s||x.t.s===sl.s));
+    let c=base.filter(x=>x.t.t>=lo&&x.t.t<=hi),wide=false;
+    if(!c.length){c=base.filter(x=>x.t.t<=hi);wide=true;}
+    c.sort((a,b)=>(lvPickScore(a,sl,want,used)-lvPickScore(b,sl,want,used))||String(a.e.name).localeCompare(b.e.name));
+    const seen=new Set(),pick=[];for(const x of c){const k=lvNameKey(x.e.name).join(' ');if(seen.has(k)||(dupe[x.e.id]&&pick.some(p=>p.name===dupe[x.e.id])))continue;seen.add(k);pick.push(x.e);if(pick.length>=2)break;}
+    if(pick[0])used.add(pick[0].id);return {sl,lo,hi,pick,n:c.length,wide};}));});
+  return out;}
+
+/* ---- Levels board tabs ---- */
+let LV_TAB='clients';const LVTV={band:'b2',phase:'hypertrophy',pat:'',show:'all',q:'',shown:[]};
+function lvTabsHTML(){const b=(id,l)=>'<button type="button" class="'+(LV_TAB===id?'on':'')+'" onclick="lvOpenTab(\''+id+'\')">'+l+'</button>';
+  return '<div class="lv-tabs" role="tablist">'+b('clients','Clients')+b('tpl','Block templates')+b('tags','Exercise tags')+'</div>';}
+async function lvOpenTab(tab){LV_TAB=tab||'clients';const m=lvBoardShell();m.classList.add('open');
+  if(LV_TAB==='clients'){if(LV_ROWS.length)lvRender();else lvOpen();return;}
+  const body=document.getElementById('lv-body');body.innerHTML=lvTabsHTML()+'<div class="lv-sub">Loading the exercise library…</div>';
+  try{await loadExLib(true);}catch(e){}await lvTagsLoad(true);lvRenderTab();}
+function lvRenderTab(){const body=document.getElementById('lv-body');if(!body)return;
+  if(LV_TAB==='tpl')body.innerHTML=lvTabsHTML()+lvTplHTML();else if(LV_TAB==='tags')body.innerHTML=lvTabsHTML()+lvTagsHTML();else lvRender();}
+function lvTv(k,v){LVTV[k]=v;lvRenderTab();}
+function lvTplHTML(){const lib=EX_LIB||[];const band=LV_BANDS.find(b=>b.id===LVTV.band)||LV_BANDS[1];
+  let ph=LV_PHASES.find(p=>p.id===LVTV.phase)||LV_PHASES[3];if(ph.min&&band.lv[1]<ph.min){ph=LV_PHASES[3];}
+  let h='<div class="lv-note">These are the starting structures Stage 4 will use to build each client’s next block. Exercises shown are examples from your library (by pattern and tier). Clients see nothing from this page.</div>'
+   +'<div class="lv-row"><span class="lv-lab">Level</span><div class="lv-flt">'+LV_BANDS.map(b=>'<button type="button" class="'+(b.id===band.id?'on':'')+'" onclick="lvTv(\'band\',\''+b.id+'\')">'+b.label+'</button>').join('')+'</div></div>'
+   +'<div class="lv-row"><span class="lv-lab">Phase</span><div class="lv-flt">'+LV_PHASES.map(p=>{const off=p.min&&band.lv[1]<p.min;return '<button type="button" class="'+(p.id===ph.id?'on':'')+'"'+(off?' disabled title="From Level '+p.min+'"':' onclick="lvTv(\'phase\',\''+p.id+'\')"')+'>'+p.name+(off?' · from L'+p.min:'')+'</button>';}).join('')+'</div></div>'
+   +'<div class="lv-facts">'+[['Days',band.days],['Session',band.min],['Sets / muscle / week',band.sets],['Reps · effort',band.reps+' · '+band.rir],['Tiers',band.tiers.map(t=>'T'+t).join('–')],['Progression',band.over],['Steps target',band.steps],['Block',band.block]].map(f=>'<div><span>'+f[0]+'</span><b>'+lvEsc(f[1])+'</b></div>').join('')+'</div>'
+   +'<div class="lv-phase"><b>'+ph.name+':</b> '+lvEsc(ph.focus)+'. Calories '+lvEsc(ph.kcal)+' · protein '+lvEsc(ph.prot)+' · ends when: '+lvEsc(ph.ends)+'.'+(ph.extra?' '+lvEsc(ph.extra):'')+'</div><div class="lv-days">';
+  const picks=lvPicks(band,lib),RL={M:'Main',S:'2nd',A:'Acc'};
+  band.plan.forEach(([dn],i)=>{h+='<div class="lv-day"><div class="lv-dh">'+lvEsc(dn)+'</div>';
+    picks[i].forEach(x=>{const rx=lvRx(band,ph,x.sl.role);
+      h+='<div class="lv-slot"><span class="lv-role r'+x.sl.role+'">'+RL[x.sl.role]+'</span><div class="lv-sb"><div class="lv-sn">'+lvEsc(lvPatName(x.sl.p))+(x.sl.s?' · '+({bi:'biceps',tri:'triceps',fore:'forearms'}[x.sl.s]):'')+(x.sl.role==='A'&&LV_COMPOUND[x.sl.p]?' (isolation)':'')+' <small>T'+x.lo+(x.hi>x.lo?'–'+x.hi:'')+'</small></div>'
+        +'<div class="lv-ex">'+(x.pick.length?'e.g. '+x.pick.map(e=>lvEsc(e.name)).join(' · or ')+(x.wide?' <span class="lv-warn">(nothing in T'+x.lo+'–'+x.hi+' yet)</span>':''):'<span class="lv-warn">No exercise in the library fits this slot yet</span>')+'</div></div><div class="lv-rx">'+rx.sets+' × '+rx.reps+'<small>'+rx.rir+' RIR</small></div></div>';});
+    h+='</div>';});
+  return h+'</div>';}
+function lvTagsHTML(){const lib=(EX_LIB||[]).slice().sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+  const dupe=lvDupes(lib),T=lib.map(e=>({e,t:lvTagOf(e)}));const nOk=T.filter(x=>x.t.ok).length,nDup=Object.keys(dupe).length;
+  const q=LVTV.q.trim().toLowerCase();let rows=T.filter(x=>(!LVTV.pat||x.t.p===LVTV.pat)&&(!q||String(x.e.name).toLowerCase().includes(q)));
+  if(LVTV.show==='todo')rows=rows.filter(x=>!x.t.ok);else if(LVTV.show==='ok')rows=rows.filter(x=>x.t.ok);else if(LVTV.show==='dup')rows=rows.filter(x=>dupe[x.e.id]);
+  LVTV.shown=rows.map(x=>x.e);
+  const cnt={};T.forEach(x=>{cnt[x.t.p]=(cnt[x.t.p]||0)+1;});
+  let h='<div class="lv-note">Every exercise has a <b>pattern</b> and a <b>tier</b> (T1 guided machine → T5 advanced). I drafted them from each name and its equipment. Change anything that’s wrong, then tick it as checked. Stage 4 uses these to pick exercises for each client’s level.</div>'
+   +'<div class="lv-kpis"><div class="lv-kpi"><span>Exercises</span><b>'+lib.length+'</b></div><div class="lv-kpi"><span>Checked by a coach</span><b>'+nOk+'</b></div><div class="lv-kpi"><span>Still a draft</span><b>'+(lib.length-nOk)+'</b></div><div class="lv-kpi"><span>Possible duplicate pairs</span><b>'+Math.round(nDup/2)+'</b></div></div>'
+   +(LVT.ok?'':'<div class="lv-warn" style="margin:6px 0">Couldn’t load saved tags, so changes are switched off. Close and reopen to try again.</div>')
+   +'<div class="lv-row" style="gap:8px;flex-wrap:wrap"><input class="lv-in" type="search" placeholder="Search exercises" value="'+lvEsc(LVTV.q)+'" oninput="LVTV.q=this.value;clearTimeout(window._lvq);window._lvq=setTimeout(()=>{lvRenderTab();const i=document.querySelector(\'.lv-in\');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length);}},250)" aria-label="Search exercises">'
+   +'<select class="lv-sel" onchange="lvTv(\'pat\',this.value)" aria-label="Pattern"><option value="">All patterns</option>'+LV_PATS.map(([p,l])=>'<option value="'+p+'"'+(p===LVTV.pat?' selected':'')+'>'+l+' · '+(cnt[p]||0)+'</option>').join('')+'</select>'
+   +'<div class="lv-flt">'+[['all','All'],['todo','Draft'],['ok','Checked'],['dup','Possible duplicates']].map(([k,l])=>'<button type="button" class="'+(LVTV.show===k?'on':'')+'" onclick="lvTv(\'show\',\''+k+'\')">'+l+'</button>').join('')+'</div>'
+   +'<button type="button" class="lv-open" style="margin-left:auto"'+(LVT.ok?'':' disabled')+' onclick="lvTagCheckShown()">Mark all shown as checked</button></div>'
+   +'<div class="lv-tw"><table class="lv-t lv-tt"><thead><tr><th style="width:30%">Exercise</th><th style="width:20%">Pattern</th><th style="width:20%">Tier</th><th style="width:14%">Role</th><th style="width:16%">Status</th></tr></thead><tbody>';
+  const dis=LVT.ok?'':' disabled';
+  rows.forEach(({e,t})=>{const prep=t.k==='prep';const id=lvEsc(e.id);
+    h+='<tr><td><b>'+lvEsc(e.name)+'</b><br><small class="muted">'+lvEsc([e.equipment,e.bodyPart,e.category].filter(Boolean).join(' · '))+'</small>'+(dupe[e.id]?'<br><small class="lv-warn">Looks like: '+lvEsc(dupe[e.id])+'</small>':'')+'</td>'
+     +'<td><select class="lv-sel"'+dis+' aria-label="Pattern for '+lvEsc(e.name)+'" onchange="lvTagSet(\''+id+'\',\'p\',this.value)">'+LV_PATS.map(([p,l])=>'<option value="'+p+'"'+(p===t.p?' selected':'')+'>'+l+'</option>').join('')+'</select>'
+       +(t.p==='arms'?'<select class="lv-sel" style="margin-top:4px"'+dis+' aria-label="Arm muscle" onchange="lvTagSet(\''+id+'\',\'s\',this.value)">'+[['bi','Biceps'],['tri','Triceps'],['fore','Forearms']].map(([v,l])=>'<option value="'+v+'"'+(v===t.s?' selected':'')+'>'+l+'</option>').join('')+'</select>':'')+'</td>'
+     +'<td>'+(prep?'<span class="muted">Not used in lift slots</span>':'<select class="lv-sel"'+dis+' aria-label="Tier for '+lvEsc(e.name)+'" onchange="lvTagSet(\''+id+'\',\'t\',this.value)">'+LV_TIERS.map(([v,l])=>'<option value="'+v+'"'+(v===t.t?' selected':'')+'>'+l+'</option>').join('')+'</select>')+'</td>'
+     +'<td>'+(prep?'<span class="muted">Warm-up / cool-down</span>':'<select class="lv-sel"'+dis+' aria-label="Role for '+lvEsc(e.name)+'" onchange="lvTagSet(\''+id+'\',\'k\',this.value)"><option value="main"'+(t.k==='main'?' selected':'')+'>Main lift</option><option value="acc"'+(t.k==='acc'?' selected':'')+'>Accessory</option></select>')+'</td>'
+     +'<td>'+(t.ok?'<span class="lv-ok">✓ Checked</span> <button type="button" class="lv-lnk"'+dis+' onclick="lvTagReset(\''+id+'\')" title="Go back to the draft tag">Reset</button>':'<button type="button" class="lv-open"'+dis+' onclick="lvTagCheck(\''+id+'\')">Mark checked</button>')+'</td></tr>';});
+  if(!rows.length)h+='<tr><td colspan="5" class="muted">No exercises match.</td></tr>';
+  return h+'</tbody></table></div>';}
+/* Exercise library → "Level tags" button (coaches) */
+(function(){try{const w=document.getElementById('ex-audit-wrap');if(!w||document.getElementById('lv-tags-btn'))return;const b=document.createElement('button');b.className='btn-sm';b.id='lv-tags-btn';b.type='button';b.style.marginRight='6px';
+  b.textContent='Level tags';b.title='Check the pattern and tier the S2S Fit Levels engine uses for each exercise';b.onclick=function(){try{closeExLib();}catch(e){}lvOpenTab('tags');};w.insertBefore(b,w.firstChild);}catch(e){}})();
+(function(){try{const st=document.createElement('style');st.id='lv-s3-css';st.textContent=
+ '.lv-tabs{display:flex;gap:4px;border-bottom:2px solid #141414;margin:-4px 0 4px}.lv-tabs button{padding:9px 14px;border:0;background:none;font-weight:700;font-size:14px;cursor:pointer;color:#4a4a4a;border-radius:10px 10px 0 0}.lv-tabs button.on{background:#141414;color:#fff}'
++'.lv-note{font-size:13.5px;line-height:1.5;color:#3d3d3d;background:#fff;border:1px solid #e2e2e2;border-left:4px solid #c8102e;border-radius:10px;padding:10px 12px}'
++'.lv-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.lv-lab{font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#4a4a4a;min-width:52px}'
++'.lv-flt button[disabled]{opacity:.45;cursor:not-allowed}'
++'.lv-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.lv-facts div{background:#fff;border:1px solid #e2e2e2;border-radius:10px;padding:8px 10px}.lv-facts span{display:block;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#5a5a5a}.lv-facts b{font-size:14px}'
++'.lv-phase{font-size:13.5px;line-height:1.5;background:#141414;color:#fff;border-radius:10px;padding:10px 12px}'
++'.lv-days{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:10px}.lv-day{background:#fff;border:1px solid #e2e2e2;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:2px;min-width:0}'
++'.lv-dh{font:700 17px Oswald,Inter,sans-serif;text-transform:uppercase;padding-bottom:6px;border-bottom:2px solid #141414;margin-bottom:4px}'
++'.lv-slot{display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-bottom:1px solid #f0f0f0}.lv-slot:last-child{border-bottom:0}'
++'.lv-role{flex:none;width:36px;text-align:center;font-size:10.5px;font-weight:800;border-radius:6px;padding:3px 0;letter-spacing:.03em}.lv-role.rM{background:#c8102e;color:#fff}.lv-role.rS{background:#141414;color:#fff}.lv-role.rA{border:1.5px solid #141414;color:#141414}'
++'.lv-sb{flex:1;min-width:0}.lv-sn{font-weight:700;font-size:13.5px}.lv-sn small{font-weight:600;color:#5a5a5a;margin-left:4px}.lv-ex{font-size:12.5px;color:#4a4a4a;line-height:1.4}'
++'.lv-rx{flex:none;text-align:right;font-weight:800;font-size:13.5px;white-space:nowrap}.lv-rx small{display:block;font-weight:600;font-size:11.5px;color:#5a5a5a}'
++'.lv-warn{color:#c8102e;font-weight:600}.lv-ok{color:#1a7a43;font-weight:700;white-space:nowrap}.lv-lnk{border:0;background:none;text-decoration:underline;cursor:pointer;font-size:12.5px;color:#3d3d3d;padding:2px}'
++'.lv-sel{max-width:100%;padding:6px 8px;border:1px solid #cfcfcf;border-radius:8px;background:#fff;font:inherit;font-size:13px}.lv-in{padding:8px 12px;border:1px solid #cfcfcf;border-radius:999px;font:inherit;font-size:13.5px;min-width:200px}'
++'.lv-tt{min-width:760px}.lv-tt td{vertical-align:top}.lv-open[disabled]{opacity:.45;cursor:not-allowed}';
  document.head.appendChild(st);}catch(e){}})();
 
 </script>
