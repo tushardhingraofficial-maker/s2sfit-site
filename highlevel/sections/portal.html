@@ -10236,7 +10236,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05fz';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05ga';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -24468,7 +24468,7 @@ function wkoFocusHTML(en,ei){
     let cells;
     if(aerobic)cells=inp(s,si,'dur','min','any','Minutes')+inp(s,si,'dist','km','any','Km')+inp(s,si,'cal','kcal','any','Calories')+inp(s,si,'hr','bpm','any','Heart rate');
     else{
-      cells=inp(s,si,'weight',(t.weight||'0'),'0.5','Kg',sg&&String(s.weight==null?'':s.weight)==='');
+      cells=inp(s,si,'weight',(t.weight||'0'),'0.5','Kg',(sg||(t.pw!=null&&!s.done))&&String(s.weight==null?'':s.weight)==='');
       cells+=(rt==='reps'||rt==='time')?wk2Sel(rt==='time'?WKO_TIME_OPTS:WKO_REPS_OPTS,s.reps,t.reps||'',ei,si,'reps',sg,rpl):inp(s,si,'reps',(t.reps||'0'),rstep,rpl,sg&&String(s.reps==null?'':s.reps)==='');
       cells+=wk2Sel(eff==='rpe'?WKO_RPE_OPTS:WKO_RIR_OPTS,s.rir,t.rir||'',ei,si,'rir',false,effLbl);
       cells+=extra.map(function(c){return '<input class="wk2-in" value="'+esc(s[c.key]||'')+'" placeholder="'+esc(t[c.key]||'–')+'" aria-label="'+esc(c.label||c.key)+'" onchange="wkoSet('+ei+','+si+',\''+c.key+'\',this.value)">';}).join('');
@@ -24872,7 +24872,20 @@ function wkoAttachSwipe(stage,n){
     }
   },{passive:true});
 }
-function wkoSet(ei,si,f,v){WKO.entries[ei].sets[si][f]=v;wkoUpdateLive(ei);wkoPersist();/* live stats only — no full re-render, so focus & timers stay */}
+function wkoSet(ei,si,f,v){WKO.entries[ei].sets[si][f]=v;if(f==='weight')wkoCarryWeight(ei,si,v);wkoUpdateLive(ei);wkoPersist();/* live stats only — no full re-render, so focus & timers stay */}
+/* ga: a weight typed in one set carries down to the later sets of the same kind that are not done and still empty, so ticking them
+   saves the weight the client is really using (before, they snapped back to the suggested weight). t.pw keeps the earlier suggestion. */
+function wkoCarryWeight(ei,si,v){try{const en=WKO&&WKO.entries[ei];if(!en||wkoIsAerobic(en))return;const src=en.sets[si];if(!src)return;
+  const n=ovlNum(v);let val=(n>0)?ovlFmt(n):'';
+  if(!val){for(let k=si-1;k>=0;k--){const p=en.sets[k];if(!p||(p.tech||'')!==(src.tech||''))continue;const pn=ovlNum(p.weight);if(pn>0){val=ovlFmt(pn);break;}}}   // cleared: fall back to the weight typed above
+  for(let j=si+1;j<en.sets.length;j++){const s=en.sets[j];if(!s||s.done||(s.tech||'')!==(src.tech||''))continue;if(String(s.weight==null?'':s.weight).trim()!=='')continue;
+    const t=s.target||(s.target={});
+    if(val){if(t.pw==null)t.pw=(t.weight==null?'':String(t.weight));t.weight=val;}
+    else if(t.pw!=null){t.weight=t.pw;delete t.pw;}
+    else continue;
+    const box=document.querySelector('input.wk2-in[oninput="wkoSet('+ei+','+j+',\'weight\',this.value)"]');
+    if(box&&box!==document.activeElement){box.placeholder=t.weight||'0';box.classList.toggle('ovl-sg',!!val||!!t.sg);}}
+}catch(e){}}
 /* ---- rest timer (big clock) + bell + vibrate ---- */
 let WKO_REST=null;
 function wkoStartRest(ei,si){const en=WKO.entries[ei],s=en.sets[si];const secs=parseSecs(s.rest,0)||en.restTarget||90;wkoRestBegin(secs);
