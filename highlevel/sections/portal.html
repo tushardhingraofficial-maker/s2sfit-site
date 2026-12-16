@@ -10236,7 +10236,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05fy';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05fz';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -33926,9 +33926,8 @@ function renderCardioAuto(host,sn){
   }
   h+='<div class="card"><div class="card-head"><span class="step-no">'+eicon('bulb')+'</span><h2>Why this target</h2></div><div class="card-body">'+why+'</div></div>';
   /* progress */
-  const pts=[];for(let i=CARDIO_DUR-1;i>=0;i--){const d=addDaysISO(today,-i);const l=logs.find(x=>x.date===d);pts.push({date:d,value:l?cdxEq(l,kps):0});}
-  const durBtns=[[7,'7d'],[14,'14d'],[30,'30d'],[90,'Quarter']].map(o=>'<button class="bh-rbtn'+(CARDIO_DUR===o[0]?' active':'')+'" onclick="cardioSetDur('+o[0]+')">'+o[1]+'</button>').join('');
-  h+='<div class="card"><div class="card-head"><span class="step-no">'+eicon('trend')+'</span><h2>Your progress</h2><span class="sp"></span><span class="bh-range">'+durBtns+'</span></div><div class="card-body"><div class="trend">'+lineChartSVG([{label:'steps / day',color:'var(--prot)',pts:pts}],{min:0,target:T})+'</div></div></div>';
+  const pts=pgDailyPts(logs,function(l){return cdxEq(l,kps);});
+  h+='<div class="card"><div class="card-head"><span class="step-no">'+eicon('trend')+'</span><h2>Your progress</h2></div><div class="card-body">'+pgRangeBarHTML('cx',[{pts:pts.filter(function(p){return p.value>0;})}])+'<div class="trend">'+lineChartSVG([{label:'steps / day',color:'var(--prot)',pts:pts}],{min:0,target:T})+'</div></div></div>';
   h+=cardioProjCardHTML();
   host.innerHTML=h;
   try{cardioProjRenderOut();}catch(e){}
@@ -33967,8 +33966,7 @@ function renderCardioFatloss(){
   const logDate=CARDIO_LOG_DATE||today;const formLog=logs.find(l=>l.date===logDate)||{};
   const streak=cardioStreak(logs,Math.round(perDay.cals));
   let split='';for(let n=1;n<=7;n++){const r=trCardioPerDay(weekly,n);split+='<tr onclick="cardioSetDaysOverride('+n+')" style="cursor:pointer'+(n===days?';background:rgba(232,23,13,.12);font-weight:700':'')+'"><td style="text-align:left">'+n+' day'+(n>1?'s':'')+(n===days?' ★':'')+'</td><td class="tnum">'+(weekly?Math.round(r.cals):'—')+'</td><td class="tnum">'+(weekly?Math.round(r.steps).toLocaleString():'—')+'</td></tr>';}
-  const pts=[];for(let i=CARDIO_DUR-1;i>=0;i--){const d=addDaysISO(today,-i);const l=logs.find(x=>x.date===d);pts.push({date:d,value:l?cardioDayBurn(l):0});}
-  const durBtns=[[7,'7d'],[14,'14d'],[30,'30d'],[90,'Quarter']].map(o=>'<button class="bh-rbtn'+(CARDIO_DUR===o[0]?' active':'')+'" onclick="cardioSetDur('+o[0]+')">'+o[1]+'</button>').join('');
+  const pts=pgDailyPts(logs,cardioDayBurn);
   const chart=weekly?lineChartSVG([{label:'kcal burned / day',color:'var(--prot)',pts}],{min:0,target:Math.round(perDay.cals)}):'<div class="empty">No target set yet.</div>';
   const tg=cardioTargets();
   let h=(weekly?cardioRemainBanner(perDay,todayLog):'')+'<div class="card"><div class="card-head"><span class="step-no">'+eicon('fire')+'</span><h2>Fat-loss cardio</h2></div><div class="card-body">'+
@@ -33990,7 +33988,7 @@ function renderCardioFatloss(){
       '<div class="tbl-scroll"><table class="itbl"><thead><tr><th style="text-align:left">Days / week</th><th>Calories / day</th><th>Steps / day</th></tr></thead><tbody>'+split+'</tbody></table></div>'+
       '</div></div>';
     // 3) PROGRESS
-    h+='<div class="card"><div class="card-head"><span class="step-no">'+eicon('trend')+'</span><h2>Your progress</h2><span class="sp"></span><span class="bh-range">'+durBtns+'</span></div><div class="card-body"><div class="trend">'+chart+'</div></div></div>';
+    h+='<div class="card"><div class="card-head"><span class="step-no">'+eicon('trend')+'</span><h2>Your progress</h2></div><div class="card-body">'+(weekly?pgRangeBarHTML('cx',[{pts:pts.filter(function(p){return p.value>0;})}]):'')+'<div class="trend">'+chart+'</div></div></div>';
   }
   if(tg){h+='<div class="card"><div class="card-head"><span class="step-no">'+eicon('weight')+'</span><h2>Your calorie targets</h2></div><div class="card-body"><div class="macro-grid" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr))">'+
     '<div class="macro"><div class="k">Maintenance</div><div class="v tnum">'+tg.maint.toLocaleString()+'<small> kcal</small></div></div>'+
@@ -34150,18 +34148,17 @@ async function renderCardioPerf(){
     '</div>';}
   h+='<div class="card"><div class="card-head"><span class="step-no">'+eicon('calendar')+'</span><h2>This week</h2><span class="sp"></span><button class="btn-xxs" onclick="cardioPerfWeekNav(-1)">‹</button> <span class="small">'+esc(fmtDate(mon))+' – '+esc(fmtDate(sun))+'</span> <button class="btn-xxs" onclick="cardioPerfWeekNav(1)">›</button></div><div class="card-body"><div class="perf-week">'+days+'</div></div></div>';
   // graphs per metric
-  const durBtns=[[7,'7d'],[14,'14d'],[30,'30d'],[90,'Quarter']].map(o=>'<button class="bh-rbtn'+(PERF_DUR===o[0]?' active':'')+'" onclick="cardioPerfSetDur('+o[0]+')">'+o[1]+'</button>').join('');
-  const cut=addDaysISO(todayISO(),-(PERF_DUR-1));
+  const pgw=pgRangeWin(),cut=pgw.from;
   const tgts=((PLAN&&PLAN.cardio&&PLAN.cardio.performance&&PLAN.cardio.performance.targets)||{});
   // targets summary chips
   const tgChips=cols.filter(c=>tgts[c.id]!=null&&tgts[c.id]!=='').map(c=>'<span class="pill" style="background:rgba(212,175,55,.14);border-color:var(--gold);color:var(--gold)">'+esc(c.label)+': '+round(+tgts[c.id],2)+(c.unit?(' '+esc(c.unit)):'')+'</span>').join(' ');
   if(tgChips)h+='<div class="card"><div class="card-head"><span class="step-no">'+eicon('targetC')+'</span><h2>Your targets</h2></div><div class="card-body"><div style="display:flex;flex-wrap:wrap;gap:8px">'+tgChips+'</div><div class="small" style="color:var(--muted);margin-top:8px">Set by your coach — shown as the gold goal line on each graph below.</div></div></div>';
-  const charts=cols.map(c=>{const byDate={};sessions.forEach(s=>{if(s.date<cut||s.date>todayISO())return;const v=(s.metrics||{})[c.id];if(v==null||v==='')return;byDate[s.date]=(byDate[s.date]||0)+(+v||0);});
+  const charts=cols.map(c=>{const byDate={};sessions.forEach(s=>{if(s.date<cut||s.date>pgw.to)return;const v=(s.metrics||{})[c.id];if(v==null||v==='')return;byDate[s.date]=(byDate[s.date]||0)+(+v||0);});
     const pts=Object.keys(byDate).sort().map(d=>({date:d,value:byDate[d]}));
     if(!pts.length)return '';
     const tv=(tgts[c.id]!=null&&tgts[c.id]!=='')?+tgts[c.id]:null;
     return '<div style="margin-bottom:14px"><div class="uline" style="margin:0 0 6px">'+esc(c.label)+(c.unit?' <span class="funit">('+esc(c.unit)+')</span>':'')+'</div><div class="trend">'+lineChartSVG([{label:c.label,color:'var(--prot)',pts}],{min:0,target:tv})+'</div></div>';}).filter(Boolean).join('');
-  h+='<div class="card"><div class="card-head"><span class="step-no">'+eicon('trend')+'</span><h2>Performance metrics</h2><span class="sp"></span><span class="bh-range">'+durBtns+'</span></div><div class="card-body">'+(charts||'<div class="empty">Log sessions to see your performance trends.</div>')+'</div></div>';
+  h+='<div class="card"><div class="card-head"><span class="step-no">'+eicon('trend')+'</span><h2>Performance metrics</h2></div><div class="card-body">'+pgRangeBarHTML('cx',[{pts:sessions.filter(function(x){return x.date>=cut&&x.date<=pgw.to;})}])+(charts||'<div class="empty">'+(sessions.length?'Nothing logged in this time range. Pick a longer range above.':'Log sessions to see your performance trends.')+'</div>')+'</div></div>';
   host.innerHTML=h;
 }
 async function cardioPerfLog(){
@@ -34236,8 +34233,14 @@ function pgRangeSave(){try{localStorage.setItem('s2s_pg_range',JSON.stringify(PG
 function pgRangeSet(mode,sc){if(!PG_RANGES.some(function(o){return o[0]===mode;}))return;PG_RANGE.mode=mode;
   if(mode==='custom'&&!PG_RANGE.from){PG_RANGE.to=todayISO();PG_RANGE.from=addDaysISO(PG_RANGE.to,-27);}pgRangeSave();pgRangeRefresh(sc);}
 function pgRangeCustom(k,v,sc){if(!/^\d{4}-\d{2}-\d{2}$/.test(v||''))return;PG_RANGE[k]=v;PG_RANGE.mode='custom';pgRangeSave();pgRangeRefresh(sc);}
+/* fz: cardio graphs use the same range. Daily charts get one point per day in the window (0 on days with nothing logged); All starts at the first log. */
+function pgDays(logs){const w=pgRangeWin();let f=w.from;if(String(PG_RANGE.mode)==='all'){const ds=(logs||[]).map(function(l){return String(l&&l.date||'').slice(0,10);}).filter(Boolean).sort();f=ds[0]||addDaysISO(w.to,-29);}
+  if(f<addDaysISO(w.to,-730))f=addDaysISO(w.to,-730);const out=[];for(let d=f;d<=w.to;d=addDaysISO(d,1))out.push(d);return out;}
+function pgDailyPts(logs,val){return pgDays(logs).map(function(d){const l=(logs||[]).find(function(x){return x&&x.date===d;});return {date:d,value:l?(+val(l)||0):0};});}
 function pgRangeRefresh(sc){sc=String(sc||'cl').split(':')[0];
   try{if(sc==='hist'){pgHistPickMetric(PG_HIST_METRIC);return;}
+    if(sc==='cx'){if(CARDIO_TAB==='performance')renderCardioPerf();else renderCardioFatloss();return;}
+    if(sc==='edcx'){edRenderCardioPreview();return;}
     if(sc==='my'){clientMetricPick(CLIENT_METRIC);return;}
     if(sc==='ed'){const mb=document.querySelector('#admin .modal-body'),y=mb?mb.scrollTop:0;edGoalsBranch(ED_GM_BRANCH);if(mb)mb.scrollTop=y;return;}
     const host=document.getElementById(GM_BRANCH+'-host'),y=host?host.scrollTop:0;gmBranch(GM_BRANCH);if(host)setTimeout(function(){host.scrollTop=y;},0);}catch(e){try{console.warn('range',e);}catch(_){}}}
@@ -42939,9 +42942,9 @@ function edCdxPreviewHTML(c,sn,flLogs,manual){
   if(!F.length)F.push(['ok','Reachable inside the limits. The target goes to the client as it is.']);
   h+=F.map(f=>'<div class="cdx-flag '+f[0]+'">'+f[1]+'</div>').join('');
   h+='<div class="small" style="color:var(--muted);margin:10px 0 14px">'+((sn&&sn.week===c.week&&sn.T)?('This week the client’s app is using <b>'+cdxN(sn.T)+' steps a day</b>.'+((+sn.T!==c.T)?' It changes to '+cdxN(c.T)+' the next time they open Cardio.':'')):'The client’s app picks this up the next time they open Cardio.')+'</div>';
-  const streak=cdxStreak(flLogs,c.T,c.kps);const today=todayISO();const pts=[];for(let i=29;i>=0;i--){const d=addDaysISO(today,-i);const l=flLogs.find(x=>x.date===d);pts.push({date:d,value:l?cdxEq(l,c.kps):0});}
+  const streak=cdxStreak(flLogs,c.T,c.kps);const pts=pgDailyPts(flLogs,function(l){return cdxEq(l,c.kps);});
   h+='<div class="uline" style="margin:4px 0 8px;display:flex;align-items:center">'+eicon('chartbar')+' Logged steps<span class="sp"></span><span class="pill '+(streak>0?'good':'muted')+'">🔥 '+streak+'-day streak</span></div>';
-  h+='<div class="trend" style="margin-bottom:10px">'+(flLogs.length?lineChartSVG([{label:'steps / day',color:'var(--prot)',pts:pts}],{min:0,target:c.T}):'<div class="empty">No steps logged yet.</div>')+'</div>';
+  h+=(flLogs.length?pgRangeBarHTML('edcx',[{pts:pts.filter(function(p){return p.value>0;})}]):'')+'<div class="trend" style="margin-bottom:10px">'+(flLogs.length?lineChartSVG([{label:'steps / day',color:'var(--prot)',pts:pts}],{min:0,target:c.T}):'<div class="empty">No steps logged yet.</div>')+'</div>';
   const recent=flLogs.slice().sort((a,b)=>((a.date||'')<(b.date||'')?1:-1)).slice(0,8);
   if(recent.length)h+='<div class="tbl-scroll"><table class="itbl"><thead><tr><th style="text-align:left">Date</th><th>Steps</th><th>Formal kcal</th><th>Counts as</th><th>vs target</th><th>How</th></tr></thead><tbody>'+recent.map(l=>{const eq=cdxEq(l,c.kps);const hit=eq>=c.T;return '<tr><td style="text-align:left">'+esc(fmtDate(l.date))+'</td><td>'+cdxN(l.steps)+'</td><td>'+(+l.cals||0)+'</td><td class="tnum">'+cdxN(eq)+'</td><td><span class="pill '+(hit?'good':'muted')+'">'+(hit?'✓ hit':Math.round(eq/c.T*100)+'%')+'</span></td><td class="funit">'+(l.src==='shot'?'Screenshot':'Typed')+'</td></tr>';}).join('')+'</tbody></table></div>';
   return h;
@@ -42993,9 +42996,9 @@ async function edRenderCardioPreview(){
       if(tg)h+='<div class="macro-grid" style="grid-template-columns:repeat(auto-fit,minmax(110px,1fr));margin-bottom:14px"><div class="macro"><div class="k">Maintenance</div><div class="v tnum">'+tg.maint.toLocaleString()+'<small> kcal</small></div></div><div class="macro"><div class="k">Deficit (−20%)</div><div class="v tnum" style="color:var(--good)">'+tg.deficit.toLocaleString()+'<small> kcal</small></div></div><div class="macro"><div class="k">Weekly burn</div><div class="v tnum" style="color:var(--prot)">'+weekly.toLocaleString()+'<small> kcal</small></div></div></div>';
       else h+='<div class="small" style="color:var(--muted);margin-bottom:14px">Add weight / height / age in Key Details to show the client’s calorie targets.</div>';
       const streak=cardioStreak(flLogs,perDayCals);
-      const today=todayISO();const pts=[];for(let i=29;i>=0;i--){const d=addDaysISO(today,-i);const l=flLogs.find(x=>x.date===d);pts.push({date:d,value:l?cardioDayBurn(l):0});}
+      const pts=pgDailyPts(flLogs,cardioDayBurn);
       h+='<div class="uline" style="margin:4px 0 8px;display:flex;align-items:center">'+eicon('chartbar')+' Logged cardio<span class="sp"></span><span class="pill '+(streak>0?'good':'muted')+'">🔥 '+streak+'-day streak</span></div>';
-      h+='<div class="trend" style="margin-bottom:10px">'+(flLogs.length?lineChartSVG([{label:'kcal burned / day',color:'var(--prot)',pts:pts}],{min:0,target:perDayCals}):'<div class="empty">No cardio logged yet.</div>')+'</div>';
+      h+=(flLogs.length?pgRangeBarHTML('edcx',[{pts:pts.filter(function(p){return p.value>0;})}]):'')+'<div class="trend" style="margin-bottom:10px">'+(flLogs.length?lineChartSVG([{label:'kcal burned / day',color:'var(--prot)',pts:pts}],{min:0,target:perDayCals}):'<div class="empty">No cardio logged yet.</div>')+'</div>';
       const recent=flLogs.slice().sort((a,b)=>((a.date||'')<(b.date||'')?1:-1)).slice(0,8);
       if(recent.length)h+='<div class="tbl-scroll"><table class="itbl"><thead><tr><th style="text-align:left">Date</th><th>Steps</th><th>Formal kcal</th><th>Total</th><th>vs target</th></tr></thead><tbody>'+recent.map(l=>{const sk=cardioStepsKcal(l.steps);const tot=sk+(+l.cals||0);const hit=perDayCals&&tot>=perDayCals;return '<tr><td style="text-align:left">'+esc(fmtDate(l.date))+'</td><td>'+((+l.steps||0).toLocaleString())+'</td><td>'+(+l.cals||0)+'</td><td class="tnum">'+tot.toLocaleString()+'</td><td>'+(perDayCals?('<span class="pill '+(hit?'good':'muted')+'">'+(hit?'✓ hit':Math.round(tot/perDayCals*100)+'%')+'</span>'):'—')+'</td></tr>';}).join('')+'</tbody></table></div>';
     }
