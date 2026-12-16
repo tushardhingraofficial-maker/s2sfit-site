@@ -10237,7 +10237,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05gg';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05gh';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -50564,7 +50564,7 @@ function lvScore(plan,wl,today){
 
 /* ===== UI ===== */
 function lvEsc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
-function lvHint(r){if(r.starting)return 'Starting level until '+fmtDateShort(r.firstFull)+'. Full level after 2 weeks of logging.';
+function lvHint(r){if(r.starting)return 'Starting level until '+fmtDateShort(lvFirstSunday(r.firstFull))+'. Full level after 2 weeks of logging.';
   if(!r.weakest)return 'Needs data in every area.';const k=r.weakest;
   const why={str:'Strength is lowest: progress the main lifts.',cons:'Consistency is lowest: '+r.freq+' sessions a week, '+r.total+' logged.',sta:'Stamina is lowest: '+(r.steps!=null?r.steps.toLocaleString()+' steps a day.':''),body:'Body composition is lowest'+(r.bf!=null?': '+r.bf+'% body fat.':r.whtr?': waist ÷ height '+r.whtr+'.':'.')};
   return why[k];}
@@ -50575,7 +50575,7 @@ function lvCardHTML(r){
       +(v==null?'<div class="lv-need">Needs '+lvEsc(r.need[k]||'data')+'</div>':'')+'</div>';}).join('');
   return '<div class="lv-card"><div class="lv-k">S2S FIT LEVEL</div>'
     +'<div class="lv-top"><div class="lv-big'+(r.provisional?' prov':'')+'">'+r.tag+'</div><div><div class="lv-nm">'+lvEsc(r.name)+(r.starting?' <span class="lv-pill">Starting level</span>':r.provisional?' <span class="lv-pill">Provisional</span>':'')+'</div>'
-    +'<div class="lv-sub">'+(r.starting?'Full level on '+fmtDateShort(r.firstFull):lvPctText(r))+'</div></div></div>'+rows
+    +'<div class="lv-sub">'+(r.starting?'Full level on '+fmtDateShort(lvFirstSunday(r.firstFull)):lvPctText(r))+'</div></div></div>'+rows
     +'<div class="lv-hint">'+lvEsc(lvHint(r))+(r.fromSetup?' Based on set-up answers only.':'')+'</div>'
     +'<div class="lv-sub" style="font-size:12px">'+(r.week?'Scored Sunday '+lvEsc(fmtDateShort(r.week))+(r.prevTag&&r.prevTag!==r.tag?' · was '+lvEsc(r.prevTag):''):'Estimate from current data (not saved yet)')+'</div></div>';}
 
@@ -50615,17 +50615,17 @@ async function lvForClient(cid,plan){const c=LV_CACHE[cid];if(c&&Date.now()-c.at
     const host=$('ed-overview-host');if(!host||!edPlan||!edClient)return res;const cid=edClient.id,plan=edPlan;
     let box=document.getElementById('lv-ed-card');if(!box){box=document.createElement('div');box.id='lv-ed-card';}host.insertBefore(box,host.firstChild);
     box.innerHTML='<div class="lv-card"><div class="lv-k">S2S FIT LEVEL</div><div class="lv-sub">Working out level…</div></div>';
-    lvForClient(cid,plan).then(r=>{if(edClient&&edClient.id===cid)box.innerHTML=lvCardHTML(r);});}catch(e){}return res;};})();
+    lvForClient(cid,plan).then(r=>{if(edClient&&edClient.id===cid){box.innerHTML=lvCardHTML(r);try{lvbCardFor(cid,plan,r);}catch(e){}}});}catch(e){}return res;};})();
 
 /* Levels board */
-let LV_ROWS=[],LV_F='all',LV_WEEK='';
+let LV_ROWS=[],LV_F='all',LV_WEEK='',LV_PLANS={};
 function lvBoardShell(){let m=document.getElementById('lv-modal');if(m)return m;m=document.createElement('div');m.id='lv-modal';
   m.innerHTML='<div class="lv-box"><div class="lv-head"><div><div class="lv-k" style="color:#c8102e">CLIENTS · LEVELS</div><div class="lv-title">Levels board</div></div><button type="button" class="lv-x" onclick="lvClose()">Close</button></div><div id="lv-body"><div class="lv-sub">Scoring clients…</div></div></div>';
   m.addEventListener('click',e=>{if(e.target===m)lvClose();});document.body.appendChild(m);return m;}
 function lvClose(){const m=document.getElementById('lv-modal');if(m)m.classList.remove('open');}
 async function lvOpen(){LV_TAB='clients';const m=lvBoardShell();m.classList.add('open');const body=document.getElementById('lv-body');body.innerHTML='<div class="lv-sub">Scoring clients…</div>';
   let ov=null;try{ov=await DB.overview();}catch(e){}
-  const clients=((ov&&ov.clients)||[]),plans={};((ov&&ov.plans)||[]).forEach(p=>{if(p&&p.client_id)plans[p.client_id]=p;});
+  const clients=((ov&&ov.clients)||[]),plans={};((ov&&ov.plans)||[]).forEach(p=>{if(p&&p.client_id)plans[p.client_id]=p;});LV_PLANS=plans;
   LV_WEEK='';if(lvLive()){try{const d=await lvApi('list');const nm={};clients.forEach(c=>{nm[c.id]=c.name||c.email||'Client';});
       LV_WEEK=d.week||'';LV_ROWS=(d.rows||[]).filter(x=>nm[x.client_id]).map(x=>{const r=lvNorm(x.data,d.week);r.prevTag=(d.prev||{})[x.client_id]||'';return {id:x.client_id,name:nm[x.client_id],r:r};});lvRender();return;}
     catch(e){body.innerHTML='<div class="lv-sub">Could not load levels: '+lvEsc(e.message)+'</div>';return;}}
@@ -50640,15 +50640,16 @@ function lvRender(){const body=document.getElementById('lv-body');if(!body)retur
   const wc={};R.forEach(x=>{if(x.r.weakest&&!x.r.starting)wc[x.r.weakest]=(wc[x.r.weakest]||0)+1;});const top=Object.keys(wc).sort((a,b)=>wc[b]-wc[a])[0];
   const lab=k=>(LV_AREAS.find(a=>a[0]===k)||[,''])[1];
   const needs=R.filter(x=>Object.keys(x.r.need).length),start=R.filter(x=>x.r.starting);
-  let rows=R.slice();if(LV_F==='needs')rows=needs;else if(LV_F==='start')rows=start;
+  const bst=x=>{if(x._bs===undefined){try{x._bs=LV_PLANS[x.id]&&LV_PLANS[x.id].training?lvBlockStatus(LV_PLANS[x.id],x.r):null;}catch(e){x._bs=null;}}return x._bs;};const bdue=R.filter(x=>{const b=bst(x);return b&&b.due;});
+  let rows=R.slice();if(LV_F==='needs')rows=needs;else if(LV_F==='start')rows=start;else if(LV_F==='block')rows=bdue;
   rows.sort((a,b)=>(a.r.starting-b.r.starting)||((b.r.overall||0)-(a.r.overall||0)));
   let h=lvTabsHTML()+'<div class="lv-kpis"><div class="lv-kpi"><span>Levels 1–2</span><b>'+band(1,3)+'</b></div><div class="lv-kpi"><span>Levels 3–4</span><b>'+band(3,5)+'</b></div><div class="lv-kpi"><span>Levels 5–6</span><b>'+band(5,7)+'</b></div><div class="lv-kpi"><span>Levels 7+</span><b>'+band(7,11)+'</b></div>'
    +'<div class="lv-kpi" style="flex:2 1 240px;background:#141414;color:#fff;border-color:#141414"><span style="color:#cfcfcf">Most common weakest area</span><b>'+(top?lab(top)+' · '+wc[top]:'—')+'</b></div></div>'
-   +'<div class="lv-flt"><button type="button" class="'+(LV_F==='all'?'on':'')+'" onclick="lvSetF(\'all\')">All · '+R.length+'</button><button type="button" class="'+(LV_F==='needs'?'on':'')+'" onclick="lvSetF(\'needs\')">Needs data · '+needs.length+'</button><button type="button" class="'+(LV_F==='start'?'on':'')+'" onclick="lvSetF(\'start\')">First 2 weeks · '+start.length+'</button></div>'
+   +'<div class="lv-flt"><button type="button" class="'+(LV_F==='all'?'on':'')+'" onclick="lvSetF(\'all\')">All · '+R.length+'</button><button type="button" class="'+(LV_F==='needs'?'on':'')+'" onclick="lvSetF(\'needs\')">Needs data · '+needs.length+'</button><button type="button" class="'+(LV_F==='start'?'on':'')+'" onclick="lvSetF(\'start\')">First 2 weeks · '+start.length+'</button><button type="button" class="'+(LV_F==='block'?'on':'')+'" onclick="lvSetF(\'block\')">Next block due · '+bdue.length+'</button></div>'
    +'<div class="lv-tw"><table class="lv-t"><thead><tr><th style="width:16%">Client</th><th style="width:13%">Level</th><th style="width:7%">Change</th>'+LV_AREAS.map(a=>'<th style="width:9%">'+a[1].replace(' composition','')+'</th>').join('')+'<th style="width:20%">What holds them back</th><th style="width:8%"></th></tr></thead><tbody>';
   rows.forEach(x=>{const r=x.r;h+='<tr><td><b>'+lvEsc(x.name)+'</b></td><td class="lv-lvl">'+r.tag+' <small>'+lvEsc(r.name)+'</small>'+(r.starting?'<br><small>starting</small>':r.provisional?'<br><small>provisional</small>':'')+'</td><td>'+(r.prevTag?(r.prevTag===r.tag?'<span class="muted">same</span>':(lvCmp(r.tag,r.prevTag)>0?'<b style="color:#1a7a43">▲ '+r.prevTag+'</b>':'<b style="color:#c8102e">▼ '+r.prevTag+'</b>')):'<span class="muted">new</span>')+'</td>'
     +LV_AREAS.map(([k])=>{const v=r.areas[k];return '<td class="'+(v==null?'muted':(r.weakest===k&&!r.starting?'w':''))+'">'+(v==null?'needs data':lvTag(v))+'</td>';}).join('')
-    +'<td class="muted" style="font-size:12.5px">'+lvEsc(lvHint(r))+'</td><td><button type="button" class="lv-open" onclick="lvGo(\''+x.id+'\')">Open</button></td></tr>';});
+    +'<td class="muted" style="font-size:12.5px">'+lvEsc(lvHint(r))+(function(){const b=bst(x);return b&&b.due?'<br><b style="color:'+(b.drop?'#141414':'#c8102e')+'">'+(b.drop?'Re-entry block suggested':'Next block due')+'</b>':'';})()+'</td><td><button type="button" class="lv-open" onclick="lvGo(\''+x.id+'\')">Open</button></td></tr>';});
   if(!rows.length)h+='<tr><td colspan="9" class="muted">No clients here.</td></tr>';
   body.innerHTML=h+'</tbody></table></div><div class="lv-sub">'+(LV_WEEK?'Scored Sunday '+lvEsc(fmtDateShort(LV_WEEK))+' · ':'')+'Scored every Sunday night from what each client logs. Overall = weakest area. Clients see their own level in Progress.'
    +(lvLive()&&lvOwner()?' <button type="button" class="lv-open" style="margin-left:8px" onclick="lvRescore(this)">Re-score now</button>':'')+'</div>';}
@@ -50964,6 +50965,200 @@ function lvTagsHTML(){const lib=(EX_LIB||[]).slice().sort((a,b)=>String(a.name).
 +'.lv-warn{color:#c8102e;font-weight:600}.lv-ok{color:#1a7a43;font-weight:700;white-space:nowrap}.lv-lnk{border:0;background:none;text-decoration:underline;cursor:pointer;font-size:12.5px;color:#3d3d3d;padding:2px}'
 +'.lv-sel{max-width:100%;padding:6px 8px;border:1px solid #cfcfcf;border-radius:8px;background:#fff;font:inherit;font-size:13px}.lv-in{padding:8px 12px;border:1px solid #cfcfcf;border-radius:999px;font:inherit;font-size:13.5px;min-width:200px}'
 +'.lv-tt{min-width:760px}.lv-tt td{vertical-align:top}.lv-open[disabled]{opacity:.45;cursor:not-allowed}';
+ document.head.appendChild(st);}catch(e){}})();
+
+/* ===== STAGE 4 (16 Dec): next block builder · "Next block ready" card · one-click Apply (+ Undo) ===== */
+const LV_WEEKS={b1:4,b2:6,b3:6,b4:6,b5:5},LV_DELOAD={b1:0,b2:1,b3:1,b4:1,b5:1};
+const LV_KCAL={foundation:-0.05,fatloss:-0.15,recomp:-0.075,hypertrophy:0.075,strength:0.025,performance:0};
+const LV_PROT={foundation:1.6,fatloss:2.0,recomp:2.2,hypertrophy:1.9,strength:1.8,performance:1.8};
+const LV_WHERE=[['gym','Gym'],['home-db','Home · dumbbells'],['home-bw','Home · bodyweight']];
+const LV_DOW=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+function lvBandOf(lv){const L=Math.max(1,Math.min(10,Math.floor(lv||1)));return LV_BANDS[Math.min(4,Math.floor((L-1)/2))];}
+function lvLvlNum(tag){const m=String(tag||'').match(/^(\d+)/);return m?+m[1]:0;}
+function lvGoalPhase(goal,L){const g=String(goal||'').toLowerCase();if(/fat/.test(g))return 'fatloss';if(/lean|muscle|gain|build/.test(g))return 'hypertrophy';if(/strength/.test(g))return L>=5?'strength':'hypertrophy';if(/perform|sport|event/.test(g))return L>=5?'performance':'recomp';return 'recomp';}
+function lvPhaseFor(r,plan){const L=Math.floor(r.overall||1),goal=((plan&&plan.profile)||{}).goal,why=[];let ph=lvGoalPhase(goal,L),fin=false;
+  if(r.weakest==='cons'){ph='foundation';why.push('Consistency is the weakest area, so a simpler Foundation block comes first');}
+  else if(r.weakest==='str'){ph=L>=5?'strength':'hypertrophy';why.push('Strength is the weakest area');}
+  else if(r.weakest==='body'){ph=/fat/i.test(goal||'')?'fatloss':'recomp';why.push('Body composition is the weakest area');}
+  else if(r.weakest==='sta'){fin=true;why.push('Stamina is the weakest area, so a conditioning finisher and a higher step target are added');}
+  else why.push('Phase follows the goal'+(goal?' ('+goal+')':''));
+  return {ph,fin,why};}
+/* exercises the client is still progressing on: best est. 1RM in the last 3 weeks beats the 3 weeks before by 2.5%+ */
+function lvProgressing(wl,today){today=today||todayISO();const a=addDaysISO(today,-21),b=addDaysISO(today,-42),best={};
+  (wl||[]).forEach(w=>{const d=String(w.date||'').slice(0,10);if(!d||d<b)return;(w.entries||[]).forEach(e=>{if(!e||!e.exId)return;let m=0;(e.sets||[]).forEach(s=>{const kg=parseFloat(s.weight),r=parseFloat(s.reps);if(kg>0&&r>0&&r<=20&&s.done!==false)m=Math.max(m,kg*(1+r/30));});
+    if(!m)return;const o=best[e.exId]=best[e.exId]||{now:0,before:0};if(d>=a)o.now=Math.max(o.now,m);else o.before=Math.max(o.before,m);});});
+  const out={};Object.keys(best).forEach(id=>{const o=best[id];if(o.now&&o.before&&o.now>=o.before*1.025)out[id]=Math.round((o.now/o.before-1)*1000)/10;});return out;}
+function lvCalNonCardio(v2){const ids={};((v2&&v2.workouts)||[]).forEach(w=>{if(w&&w.id&&w.kind!=='cardio')ids[w.id]=1;});return ids;}
+function lvCurrentBlock(plan,today){today=today||todayISO();const v2=((plan&&plan.training)||{}).v2||{},cal=v2.calendar||{},ids=lvCalNonCardio(v2);
+  let end='';const recent={},cur={};Object.keys(cal).forEach(d=>{const arr=(Array.isArray(cal[d])?cal[d]:[]).filter(x=>typeof x==='string'&&ids[x]);if(!arr.length)return;
+    if(d>=today&&d>end)end=d;if(d>=addDaysISO(today,-28)&&d<=addDaysISO(today,14)){const wd=new Date(d+'T00:00:00').getDay();recent[wd]=(recent[wd]||0)+1;arr.forEach(x=>{cur[x]=1;});}});
+  const exIds={};(v2.workouts||[]).forEach(w=>{if(w&&cur[w.id])(w.sections||[]).forEach(s=>(s.exercises||[]).forEach(e=>{if(e&&e.exId)exIds[e.exId]=1;}));});
+  return {end,weekdays:recent,exIds,blocks:Array.isArray(v2.levelBlocks)?v2.levelBlocks:[]};}
+function lvBlockStatus(plan,r,today){today=today||todayISO();
+  if(!r||r.starting)return {due:false,state:'starting',why:['First full level on '+(r&&r.firstFull?fmtDateShort(lvFirstSunday(r.firstFull)):'its first Sunday')+'. No blocks are built from a starting level.']};
+  const cb=lvCurrentBlock(plan,today),last=cb.blocks[cb.blocks.length-1],L=Math.floor(r.overall||1),why=[];let due=false,drop=false;
+  if(!cb.end){due=true;why.push('No workouts are scheduled after today');}
+  else if(cb.end<=addDaysISO(today,7)){due=true;why.push('The current block ends '+fmtDateShort(cb.end));}
+  const ref=last?Math.floor(last.lv||0):lvLvlNum(r.prevTag);
+  if(ref&&L>ref){due=true;why.unshift('Moved up to Level '+L+' (a new structure is due)');}
+  else if(ref&&L<ref){drop=true;why.push('Level dropped from '+ref+' to '+L+': a lighter re-entry block is suggested');}
+  return {due:due||drop,drop,state:due?'due':drop?'drop':'ok',why,end:cb.end,last};}
+function lvAllowedEq(where,ex){const eq=String(ex.equipment||'').toLowerCase();if(where==='home-bw')return /bodyweight|none|band|^$/.test(eq);if(where==='home-db')return /bodyweight|none|band|dumbbell|kettlebell|^$/.test(eq);return true;}
+function lvCands(band,sl,lib,where){const [lo,hi]=lvTierRange(band,sl);const kind=sl.role==='A'?'acc':'main';
+  const base=lib.map(e=>({e,t:lvTagOf(e)})).filter(x=>x.t.p===sl.p&&x.t.k===kind&&(!sl.s||x.t.s===sl.s)&&lvAllowedEq(where,x.e));
+  let c=base.filter(x=>x.t.t>=lo&&x.t.t<=hi);if(!c.length)c=base.filter(x=>x.t.t<=hi);if(!c.length)c=base;return {c,lo,hi};}
+function lvRxRest(role,ph){return role==='M'?(ph==='strength'||ph==='performance'?180:120):role==='S'?90:60;}
+/* build the block (nothing is saved) */
+function lvBuildBlock(o){const plan=o.plan||{},r=o.r,lib=(o.lib||[]).filter(e=>e&&e.id),today=o.today||todayISO();
+  const band=lvBandOf(r.overall),L=Math.floor(r.overall||1),prefs=(((plan.training||{}).v2||{}).levelPrefs)||{};
+  const where=o.where||prefs.where||'gym',pp=lvPhaseFor(r,plan),phId=o.phase||pp.ph;
+  let ph=LV_PHASES.find(p=>p.id===phId)||LV_PHASES[2];if(ph.min&&L<ph.min)ph=LV_PHASES.find(p=>p.id==='hypertrophy');
+  const cb=lvCurrentBlock(plan,today),prog=lvProgressing(o.wl,today);
+  const nDays=band.id==='b1'?((r.freq||0)>=2.5?3:2):band.plan.length;const plan_=band.plan.slice(0,nDays);
+  let days=(o.days&&o.days.length===nDays)?o.days.slice():null;
+  if(!days){const def={2:[1,4],3:[1,3,5],4:[1,2,4,5],5:[1,2,3,5,6]}[nDays]||[1,3,5];
+    const seen=Object.keys(cb.weekdays).map(Number).sort((a,b)=>cb.weekdays[b]-cb.weekdays[a]).slice(0,nDays);
+    days=seen.concat(def.filter(x=>seen.indexOf(x)<0)).slice(0,nDays);}
+  days=days.map(Number).sort((a,b)=>((a+6)%7)-((b+6)%7));
+  let start=o.start;if(!start){const base=cb.end&&cb.end>=today?addDaysISO(cb.end,1):addDaysISO(today,1);const wd=new Date(base+'T00:00:00').getDay();start=(wd===6||wd===0)?addDaysISO(base,(8-wd)%7):base;}
+  const used=new Set(),sw=o.swaps||{};const W=[];
+  plan_.forEach(([dn,slots],di)=>{const ex=[];slots.forEach((sp,si)=>{const sl=lvSlot(sp),key=di+':'+si;const cc=lvCands(band,sl,lib,where),c=cc.c,lo=cc.lo,hi=cc.hi;
+      const want=sl.role==='M'?Math.min(hi,band.main):sl.role==='S'?Math.max(lo,Math.min(hi,band.main-1)):Math.max(1,Math.min(hi,band.main-1));
+      const sc=x=>lvPickScore(x,sl,want,used)+(cb.exIds[x.e.id]&&!prog[x.e.id]?3:0)-(prog[x.e.id]&&x.t.t>=lo-1?50:0);
+      const ord=c.slice().sort((a,b)=>(sc(a)-sc(b))||String(a.e.name).localeCompare(b.e.name));
+      const seen=new Set(),list=[];ord.forEach(x=>{const k=lvNameKey(x.e.name).join(' ');if(!seen.has(k)){seen.add(k);list.push(x);}});
+      if(!list.length){ex.push({key,sl,none:true});return;}
+      const idx=sw[key]?(sw[key]%list.length):0;const pick=list[idx];used.add(pick.e.id);
+      const rx=lvRx(band,ph,sl.role);
+      ex.push({key,sl,exId:pick.e.id,name:pick.e.name,tier:pick.t.t,sets:rx.sets,reps:String(rx.reps).replace('–','-'),rir:rx.rir,rest:lvRxRest(sl.role,ph.id),n:list.length,
+        tag:idx?'Swapped by coach':prog[pick.e.id]?'Kept · still progressing (+'+prog[pick.e.id]+'%)':cb.exIds[pick.e.id]?'Kept':'New',alt:(list[(idx+1)%list.length]||{e:{}}).e.name});});
+    W.push({name:dn.replace(/ · only on 3-day weeks/,''),ex});});
+  const mac=lvMacros(plan,ph.id);
+  const steps=band.steps+(pp.fin?' (+1k for stamina)':'');
+  const note=o.note!=null?o.note:lvDefaultNote(r,ph,start,days);
+  return {v:1,lv:r.overall,tag:r.tag,levelName:r.name,band:band.id,bandLabel:band.label,phase:ph.id,phaseName:ph.name,fin:pp.fin,why:pp.why,where,start,days,weeks:LV_WEEKS[band.id],deload:LV_DELOAD[band.id],
+    min:band.min,sets:band.sets,reps:band.reps,rir:band.rir,tiers:band.tiers,steps,workouts:W,macros:mac,note,extra:ph.extra||''};}
+function lvMacros(plan,phase){try{const prof=(plan&&plan.profile)||{};const base=(typeof macroFromProfile==='function')?macroFromProfile(prof,'maintenance'):null;if(!base||!base.cal)return null;
+  const bf=parseFloat(prof.bodyFat)||0;let f=LV_KCAL[phase]||0;if(phase==='fatloss'&&bf>30)f=-0.20;let cal=Math.round(base.cal*(1+f));let adj='';
+  const log=(((plan.milestones||{}).weightLog)||[]).filter(x=>x&&x.date&&+x.value>0).sort((a,b)=>a.date<b.date?-1:1);const rec=log.filter(x=>x.date>=addDaysISO(todayISO(),-28));
+  if(phase==='fatloss'&&rec.length>=2){const a=rec[0],b=rec[rec.length-1],wks=Math.max(1,lvDays(a.date,b.date)/7),pct=(a.value-b.value)/a.value*100/wks;const pr=Math.round(pct*100)/100;
+    if(pct<0.25){cal-=100;adj='Last 4 weeks: '+pr+'% a week (under 0.25%), so −100 kcal.';}else if(pct>1){cal+=100;adj='Last 4 weeks: '+pr+'% a week (over 1%), so +100 kcal.';}else adj='Last 4 weeks: '+pr+'% a week, on track.';}
+  const w=parseFloat(prof.weight)||0;
+  const dts=(plan.dayTypes||[]).filter(dt=>dt&&dt.target);const auto=dts.some(dt=>dt.target.auto);
+  let now=null;if(dts.length){const sched=plan.schedule||{};let n=0;const sum={cal:0,p:0,c:0,f:0};const add=dt=>{sum.cal+=calOf(dt.target);sum.p+=+dt.target.p||0;sum.c+=+dt.target.c||0;sum.f+=+dt.target.f||0;n++;};
+    for(let d=0;d<7;d++){const dt=dts.find(x=>x.id===sched[d]);if(dt)add(dt);}if(!n)dts.forEach(add);
+    now={cal:Math.round(sum.cal/n),p:Math.round(sum.p/n),c:Math.round(sum.c/n),f:Math.round(sum.f/n)};}
+  let cap='';const formula=cal;if(now&&now.cal>0){if(phase==='fatloss'&&cal>now.cal&&!/over 1%/.test(adj)){cal=now.cal;cap='Fat loss never raises calories, so they stay at '+now.cal.toLocaleString()+' (formula: '+formula.toLocaleString()+').';}
+    else if(Math.abs(cal-now.cal)>250){cal=now.cal+Math.sign(cal-now.cal)*250;cap='Change capped at 250 kcal per block (formula: '+formula.toLocaleString()+').';}}
+  const p=Math.round((LV_PROT[phase]||1.8)*w);const fat=Math.round(cal*((typeof FAT_PCT!=='undefined'&&FAT_PCT[prof.bodyType])||0.27)/9);const c=Math.max(0,Math.round((cal-p*4-fat*9)/4));
+  return {maint:base.cal,factor:f,now,sug:{cal,p,c,f:fat},adj:(adj+' '+cap).trim(),auto,hasTypes:dts.length>0,w};}catch(e){return null;}}
+function lvDefaultNote(r,ph,start,days){const first=String((typeof edClient!=='undefined'&&edClient&&edClient.name)||'').split(' ')[0]||'there';
+  return 'Hi '+first+', your new training block starts '+fmtDateShort(start)+': '+days.length+' days a week ('+days.map(d=>LV_DOW[d]).join(', ')+'). You’re Level '+r.tag+' · '+r.name+', so this block is '+ph.name.toLowerCase()+' focused. The new workouts are on your calendar. Message me if anything feels off.';}
+function lvBlockEnd(B){const m0=addDaysISO(B.start,-((new Date(B.start+'T00:00:00').getDay()+6)%7));return addDaysISO(m0,(B.weeks-1)*7+Math.max.apply(null,B.days.map(wd=>(wd+6)%7)));}
+function lvTrackSets(n,reps,rir,rest){return Array.from({length:Math.max(1,n)},()=>({reps:String(reps),weight:'',rir:String(rir),rest:String(rest)}));}
+/* write the block into a plan object (caller saves). Returns the history record. */
+function lvApplyToPlan(raw,B,opts){opts=opts||{};raw.training=raw.training||{};const v2=raw.training.v2=raw.training.v2||{active:true,workouts:[],calendar:{}};
+  if(!Array.isArray(v2.workouts))v2.workouts=[];if(!v2.calendar||typeof v2.calendar!=='object')v2.calendar={};
+  const ids=lvCalNonCardio(v2),removed={};Object.keys(v2.calendar).forEach(d=>{if(d<B.start)return;const arr=Array.isArray(v2.calendar[d])?v2.calendar[d]:[];const keep=arr.filter(x=>!(typeof x==='string'&&ids[x]));
+    if(keep.length!==arr.length){removed[d]=arr.filter(x=>typeof x==='string'&&ids[x]);if(keep.length)v2.calendar[d]=keep;else delete v2.calendar[d];}});
+  const tagLine='Level '+B.tag+' · '+B.phaseName;
+  const mk=(w,deload)=>({id:uid(),name:w.name+(deload?' · deload':''),focus:tagLine+(deload?' · deload week':''),
+    notes:((deload?'Deload week: same moves, fewer sets, stop well short of failure. ':'')+(B.fin?'Finish with 10 minutes of intervals (bike, rower or incline walk). ':'')+(B.extra||'')).trim(),
+    sections:[{id:uid(),name:'Workout',exercises:w.ex.filter(x=>!x.none).map(x=>{const n=deload?Math.max(1,Math.ceil(x.sets*0.6)):x.sets,rir=deload?Math.min(5,(+x.rir||2)+1):x.rir;
+      return {id:uid(),exId:x.exId,name:x.name,track:(typeof WD_DEFAULT_TRACK!=='undefined'?WD_DEFAULT_TRACK.slice():['reps','weight','rir','rest']),scheme:{sets:String(n),reps:x.reps,rir:String(rir),rest:String(x.rest)},sets:lvTrackSets(n,x.reps,rir,x.rest),alts:[],linkNext:false,notes:''};})}]});
+  const main=B.workouts.map(w=>mk(w,false)),dl=B.deload?B.workouts.map(w=>mk(w,true)):[];main.concat(dl).forEach(w=>v2.workouts.push(w));
+  const monday0=addDaysISO(B.start,-((new Date(B.start+'T00:00:00').getDay()+6)%7));const added={};
+  for(let wk=0;wk<B.weeks;wk++){const set=(B.deload&&wk===B.weeks-1)?dl:main;
+    B.days.forEach((wd,i)=>{const d=addDaysISO(monday0,wk*7+(wd+6)%7);if(d<B.start)return;const w=set[i%set.length];
+      v2.calendar[d]=Array.isArray(v2.calendar[d])?v2.calendar[d]:[];v2.calendar[d].push(w.id);(added[d]=added[d]||[]).push(w.id);});}
+  const end=Object.keys(added).sort().pop()||B.start;
+  let macroBefore=null;if(opts.macros&&B.macros&&B.macros.now&&!B.macros.auto&&(raw.dayTypes||[]).length){macroBefore=[];const f=B.macros.sug.cal/Math.max(1,B.macros.now.cal),fatShare=(B.macros.sug.f*9)/Math.max(1,B.macros.sug.cal);
+    (raw.dayTypes||[]).forEach(dt=>{if(!dt||!dt.target)return;macroBefore.push({id:dt.id,target:JSON.parse(JSON.stringify(dt.target))});const t=dt.target;const cal=Math.round(calOf(t)*f);const p=B.macros.sug.p;const fat=Math.round(cal*fatShare/9);
+      t.p=p;t.f=fat;t.c=Math.max(0,Math.round((cal-p*4-fat*9)/4));t.cal=cal;});}
+  const rec={id:uid(),at:new Date().toISOString(),by:(typeof lvWho==='function'?lvWho():'coach'),lv:B.lv,tag:B.tag,band:B.band,phase:B.phase,where:B.where,start:B.start,end,weeks:B.weeks,days:B.days,
+    workoutIds:main.concat(dl).map(w=>w.id),added,removed,macroBefore,macroAfter:macroBefore?{cal:B.macros.sug.cal,p:B.macros.sug.p}:null};
+  v2.levelBlocks=(Array.isArray(v2.levelBlocks)?v2.levelBlocks:[]).concat([rec]).slice(-6);v2.levelPrefs=Object.assign({},v2.levelPrefs||{},{where:B.where});return rec;}
+/* undo an applied block: its calendar entries + workouts go, what it replaced comes back, macros return */
+function lvUndoOnPlan(raw,blockId){const v2=((raw.training||{}).v2)||null;if(!v2||!Array.isArray(v2.levelBlocks))return false;const i=v2.levelBlocks.findIndex(b=>b.id===blockId);if(i<0)return false;const b=v2.levelBlocks[i];
+  const mine={};(b.workoutIds||[]).forEach(id=>{mine[id]=1;});v2.calendar=v2.calendar||{};
+  Object.keys(v2.calendar).forEach(d=>{const arr=(Array.isArray(v2.calendar[d])?v2.calendar[d]:[]).filter(x=>!(typeof x==='string'&&mine[x]));if(arr.length)v2.calendar[d]=arr;else delete v2.calendar[d];});
+  Object.keys(b.removed||{}).forEach(d=>{v2.calendar[d]=(Array.isArray(v2.calendar[d])?v2.calendar[d]:[]).concat(b.removed[d]);});
+  v2.workouts=(v2.workouts||[]).filter(w=>!mine[w.id]);
+  if(b.macroBefore)(raw.dayTypes||[]).forEach(dt=>{const o=b.macroBefore.find(x=>x.id===dt.id);if(o)dt.target=o.target;});
+  v2.levelBlocks.splice(i,1);return true;}
+
+/* ---- coach UI: card under the level card on the client profile ---- */
+const LVB={cid:null,plan:null,r:null,wl:null,o:{},B:null,busy:false};
+function lvbCardFor(cid,plan,r){const host=document.getElementById('lv-ed-card');if(!host)return;let box=document.getElementById('lvb-card');if(!box||box.parentNode!==host){box=document.createElement('div');box.id='lvb-card';host.appendChild(box);}
+  const st=lvBlockStatus(plan,r);const last=st.last;let h='';
+  if(st.state==='starting')h='<div class="lvb-mini"><b>Next block:</b> '+lvEsc(st.why[0])+'</div>';
+  else{const red=st.state==='due';
+    h='<div class="lvb-card'+(red?' due':'')+'"><div class="lv-k" style="color:'+(red?'#c8102e':'#5a5a5a')+'">'+(red?'NEXT BLOCK READY':st.state==='drop'?'SUGGESTION · LIGHTER RE-ENTRY BLOCK':'NEXT BLOCK')+'</div>'
+     +'<div class="lvb-why">'+(st.why.length?st.why.map(lvEsc).join(' · '):'Not due yet'+(st.end?': the current block runs to '+lvEsc(fmtDateShort(st.end)):''))+'</div>'
+     +(last?'<div class="lv-sub">Last block from the Levels engine: '+lvEsc(last.tag+' · '+((LV_PHASES.find(p=>p.id===last.phase)||{}).name||last.phase))+', '+lvEsc(fmtDateShort(last.start))+' to '+lvEsc(fmtDateShort(last.end))+'. <button type="button" class="lv-lnk" onclick="lvbUndo(\''+lvEsc(last.id)+'\')">Undo it</button></div>':'')
+     +'<div><button type="button" class="'+(red?'lvb-red':'lv-open')+'" onclick="lvbOpen()">'+(red?'Review & apply':'Build the next block early')+'</button></div></div>';}
+  box.innerHTML=h;LVB.cid=cid;LVB.plan=plan;LVB.r=r;}
+async function lvbOpen(){if(!LVB.cid||!LVB.r)return;let m=document.getElementById('lvb-modal');if(!m){m=document.createElement('div');m.id='lvb-modal';m.addEventListener('click',e=>{if(e.target===m)lvbClose();});document.body.appendChild(m);}
+  m.innerHTML='<div class="lv-box"><div class="lv-sub">Building the next block…</div></div>';m.classList.add('open');
+  try{await loadExLib();}catch(e){}await lvTagsLoad();try{LVB.wl=((await DB.listWorkoutLogs(LVB.cid))||[]).filter(w=>w&&w.client_id===LVB.cid);}catch(e){LVB.wl=[];}
+  LVB.o={swaps:{},macros:true};lvbBuild();}
+function lvbBuild(){const o=LVB.o;LVB.B=lvBuildBlock({plan:LVB.plan,r:LVB.r,lib:EX_LIB||[],wl:LVB.wl,where:o.where,phase:o.phase,start:o.start,days:o.days,swaps:o.swaps,note:o.note});o.days=LVB.B.days;o.start=LVB.B.start;lvbRender();}
+function lvbClose(){const m=document.getElementById('lvb-modal');if(m)m.classList.remove('open');}
+function lvbSet(k,v){LVB.o[k]=v;if(k==='where'||k==='phase'){LVB.o.swaps={};LVB.o.days=null;}if(k!=='note')LVB.o.note=null;lvbBuild();}
+function lvbDaySwap(oldWd){const d=(LVB.o.days||[]).slice();const i=d.indexOf(oldWd);if(i<0)return;const order=[1,2,3,4,5,6,0];const pos=order.indexOf(oldWd);
+  let nx=null;for(let k=1;k<=7;k++){const c=order[(pos+k)%7];if(d.indexOf(c)<0){nx=c;break;}}if(nx==null)return;d[i]=nx;LVB.o.days=d;LVB.o.note=null;lvbBuild();}
+function lvbSwap(key){LVB.o.swaps[key]=(LVB.o.swaps[key]||0)+1;lvbBuild();}
+function lvbRender(){const m=document.getElementById('lvb-modal');if(!m||!LVB.B)return;const B=LVB.B,o=LVB.o,nm=(typeof edClient!=='undefined'&&edClient&&edClient.name)||'Client';const L=Math.floor(B.lv||1);const RL={M:'Main',S:'2nd',A:'Acc'};
+  const phs=LV_PHASES.map(p=>{const off=p.min&&L<p.min;return '<option value="'+p.id+'"'+(p.id===B.phase?' selected':'')+(off?' disabled':'')+'>'+p.name+(off?' (from Level '+p.min+')':'')+'</option>';}).join('');
+  let h='<div class="lv-box lvb-box"><div class="lv-head"><div><div class="lv-k" style="color:#c8102e">NEXT BLOCK · '+lvEsc(nm.toUpperCase())+'</div><div class="lv-title">'+lvEsc(B.phaseName)+' · '+B.workouts.length+' days a week · '+B.weeks+' weeks</div></div><button type="button" class="lv-x" onclick="lvbClose()">Close</button></div>'
+   +'<div class="lv-note"><b>Why:</b> Level '+lvEsc(B.tag+' · '+B.levelName)+', so the '+lvEsc(B.bandLabel)+' structure. '+B.why.map(lvEsc).join('. ')+'. Nothing changes for the client until you press Apply.</div>'
+   +'<div class="lvb-ctl"><label>Starts<input type="date" class="lv-sel" value="'+lvEsc(B.start)+'" onchange="lvbSet(\'start\',this.value)"></label>'
+   +'<label>Phase<select class="lv-sel" onchange="lvbSet(\'phase\',this.value)">'+phs+'</select></label>'
+   +'<label>Trains at<select class="lv-sel" onchange="lvbSet(\'where\',this.value)">'+LV_WHERE.map(([v,l])=>'<option value="'+v+'"'+(v===B.where?' selected':'')+'>'+l+'</option>').join('')+'</select></label>'
+   +'<div class="lvb-days"><span>Days</span>'+[1,2,3,4,5,6,0].map(wd=>{const on=B.days.indexOf(wd)>=0;return '<button type="button" class="'+(on?'on':'')+'" '+(on?'onclick="lvbDaySwap('+wd+')" title="Move this day to the next free day"':'disabled')+'>'+LV_DOW[wd]+'</button>';}).join('')+'<small>Tap a training day to move it</small></div></div>'
+   +'<div class="lv-facts">'+[['Session',B.min],['Sets / muscle / week',B.sets],['Reps · effort',B.reps+' · '+B.rir],['Tiers',B.tiers.map(t=>'T'+t).join('–')],['Steps target',B.steps],['Ends',fmtDateShort(lvBlockEnd(B))+(B.deload?' · last week is a deload':'')]].map(f=>'<div><span>'+f[0]+'</span><b>'+lvEsc(f[1])+'</b></div>').join('')+'</div><div class="lv-days">';
+  B.workouts.forEach((w,i)=>{h+='<div class="lv-day"><div class="lv-dh">'+lvEsc(LV_DOW[B.days[i]]+' · '+w.name)+'</div>';
+    w.ex.forEach(x=>{if(x.none){h+='<div class="lv-slot"><span class="lv-role r'+x.sl.role+'">'+RL[x.sl.role]+'</span><div class="lv-sb"><span class="lv-warn">No '+lvEsc(lvPatName(x.sl.p))+' exercise fits here. Check where they train.</span></div></div>';return;}
+      h+='<div class="lv-slot"><span class="lv-role r'+x.sl.role+'">'+RL[x.sl.role]+'</span><div class="lv-sb"><div class="lv-sn">'+lvEsc(x.name)+' <small>T'+x.tier+'</small></div><div class="lv-ex"><span class="lvb-tag'+(/Kept/.test(x.tag)?' kept':/Swapped/.test(x.tag)?' sw':'')+'">'+lvEsc(x.tag)+'</span>'+(x.n>1?' <button type="button" class="lv-lnk" onclick="lvbSwap(\''+x.key+'\')" title="Next option: '+lvEsc(x.alt||'')+'">Swap</button>':'')+'</div></div><div class="lv-rx">'+x.sets+' × '+lvEsc(x.reps)+'<small>'+x.rir+' RIR</small></div></div>';});
+    h+='</div>';});
+  h+='</div>';
+  const M=B.macros;h+='<div class="lvb-mac"><div class="lv-k">SUGGESTED MACROS</div>';
+  if(!M)h+='<div class="lv-sub">Add weight, height, age and sex to the profile to get a macro suggestion.</div>';
+  else{const row=(l,a,b,u)=>'<tr><td>'+l+'</td><td>'+(a==null?'—':a.toLocaleString()+u)+'</td><td><b>'+b.toLocaleString()+u+'</b></td></tr>';
+    h+='<table class="lvb-mt"><tr><th></th><th>Now (average)</th><th>Suggested</th></tr>'+row('Calories',M.now&&M.now.cal,M.sug.cal,'')+row('Protein',M.now&&M.now.p,M.sug.p,' g')+row('Carbs',M.now&&M.now.c,M.sug.c,' g')+row('Fat',M.now&&M.now.f,M.sug.f,' g')+'</table>'
+     +'<div class="lv-sub">'+lvEsc(B.phaseName)+' = maintenance '+(M.factor>0?'+':M.factor<0?'−':'±')+Math.abs(Math.round(M.factor*1000)/10)+'% at '+M.w+' kg (maintenance '+M.maint.toLocaleString()+'). '+lvEsc(M.adj||'')+' Training and rest days keep their difference. The meal plan is not changed.</div>';
+    if(M.auto)h+='<div class="lv-sub lv-warn">This client’s macros update automatically from their weight, so they won’t be changed here.</div>';
+    else if(!M.hasTypes)h+='<div class="lv-sub lv-warn">No nutrition day types are set up, so macros won’t be changed.</div>';
+    else h+='<label class="lvb-chk"><input type="checkbox"'+(o.macros?' checked':'')+' onchange="LVB.o.macros=this.checked;lvbRender()"> Update macros with the block</label>';}
+  const macOn=M&&!M.auto&&M.hasTypes&&o.macros;
+  h+='</div><div class="lvb-note"><div class="lv-k">NOTE TO THE CLIENT (sent as a message when you apply)</div><textarea class="lv-sel" rows="3" oninput="LVB.o.note=this.value">'+lvEsc(o.note!=null?o.note:B.note)+'</textarea><label class="lvb-chk"><input type="checkbox"'+(o.noMsg?'':' checked')+' onchange="LVB.o.noMsg=!this.checked"> Send this note</label></div>'
+   +'<div class="lvb-act"><button type="button" class="lvb-red" onclick="lvbApply()"'+(LVB.busy?' disabled':'')+'>'+(LVB.busy?'Applying…':'Apply block'+(macOn?' + macros':''))+'</button><button type="button" class="lv-open" onclick="lvbClose()">Not now</button><span class="lv-sub">Adds '+B.workouts.length*(B.deload?2:1)+' workouts to the calendar from '+lvEsc(fmtDateShort(B.start))+'. Workouts already on the calendar from that date come off (Undo puts them back). Logged history is never touched.</span></div></div>';
+  m.innerHTML=h;}
+async function lvbApply(){if(LVB.busy||!LVB.B)return;const B=Object.assign({},LVB.B,{note:LVB.o.note!=null?LVB.o.note:LVB.B.note});LVB.busy=true;lvbRender();
+  try{const raw=(await DB.getPlan(LVB.cid))||{client_id:LVB.cid};const rec=lvApplyToPlan(raw,B,{macros:!!LVB.o.macros});await DB.savePlanRow(raw);
+    try{if(typeof edPlan!=='undefined'&&edPlan&&typeof edClient!=='undefined'&&edClient&&edClient.id===LVB.cid){edPlan.training=raw.training;edPlan.dayTypes=raw.dayTypes;}}catch(e){}
+    try{if(typeof tkGenSoon==='function')tkGenSoon();}catch(e){}
+    if(!LVB.o.noMsg&&String(B.note||'').trim()){try{await DB.sendMessage(LVB.cid,String(B.note).trim());}catch(e){toast('Block applied, but the note could not be sent: '+((e&&e.message)||'error'),true);}}
+    LVB.plan=raw;LVB.busy=false;lvbClose();toast('✓ Block applied: '+B.workouts.length+' days a week from '+fmtDateShort(rec.start)+(rec.macroBefore?' · macros updated':''));lvbCardFor(LVB.cid,raw,LVB.r);
+  }catch(e){LVB.busy=false;lvbRender();toast('Could not apply the block: '+((e&&e.message)||'error')+'. Nothing was saved.',true);}}
+async function lvbUndo(id){if(!LVB.cid)return;let ok=true;try{if(typeof uiConfirm==='function')ok=await uiConfirm({title:'Undo this block?',text:'Its workouts come off the calendar, the workouts it replaced go back, and macros return to what they were. Anything the client already logged stays in their history.',ok:'Undo block'});}catch(e){}if(!ok)return;
+  try{const raw=await DB.getPlan(LVB.cid);if(!raw||!lvUndoOnPlan(raw,id)){toast('That block was already undone',true);return;}await DB.savePlanRow(raw);
+    try{if(typeof edPlan!=='undefined'&&edPlan&&typeof edClient!=='undefined'&&edClient&&edClient.id===LVB.cid){edPlan.training=raw.training;edPlan.dayTypes=raw.dayTypes;}}catch(e){}
+    LVB.plan=raw;toast('Block undone');lvbCardFor(LVB.cid,raw,LVB.r);}
+  catch(e){toast('Could not undo: '+((e&&e.message)||'error'),true);}}
+(function(){try{const st=document.createElement('style');st.id='lv-s4-css';st.textContent=
+ '.lvb-card{background:#fff;border:1px solid #e2e2e2;border-radius:16px;padding:14px 16px;margin:-4px 0 14px;display:flex;flex-direction:column;gap:8px;color:#141414}.lvb-card.due{border:2px solid #c8102e}'
++'.lvb-mini{font-size:13px;color:#4a4a4a;margin:-4px 0 14px;padding:0 4px}.lvb-why{font-size:14px;line-height:1.45}'
++'.lvb-red{padding:10px 18px;border-radius:999px;border:0;background:#c8102e;color:#fff;font-weight:800;cursor:pointer;font-size:14px}.lvb-red[disabled]{opacity:.6}'
++'#lvb-modal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9100;display:none;align-items:flex-start;justify-content:center;padding:4vh 12px;overflow:auto}#lvb-modal.open{display:flex}'
++'#lvb-modal .lv-box{background:#f4f4f5;border-radius:18px;max-width:1180px;width:100%;padding:22px 24px;display:flex;flex-direction:column;gap:14px;color:#141414;box-sizing:border-box}'
++'.lvb-ctl{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}.lvb-ctl label{display:flex;flex-direction:column;gap:4px;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#4a4a4a}'
++'.lvb-days{display:flex;flex-wrap:wrap;gap:4px;align-items:center}.lvb-days span{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#4a4a4a;margin-right:4px}.lvb-days small{color:#5a5a5a;margin-left:6px}'
++'.lvb-days button{min-width:44px;min-height:36px;border-radius:10px;border:1px solid #d0d0d0;background:#fff;font-weight:700;cursor:pointer}.lvb-days button.on{background:#141414;color:#fff;border-color:#141414}.lvb-days button[disabled]{color:#9a9a9a;cursor:default}'
++'.lvb-tag{font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px;background:#fde8ea;color:#a00d25}.lvb-tag.kept{background:#e4f4ea;color:#1a7a43}.lvb-tag.sw{background:#ececec;color:#141414}'
++'.lvb-mac,.lvb-note{background:#fff;border:1px solid #e2e2e2;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}.lvb-note textarea{width:100%;box-sizing:border-box;font:inherit;font-size:14px;line-height:1.45}'
++'.lvb-mt{border-collapse:collapse;font-size:14px;max-width:420px}.lvb-mt th,.lvb-mt td{text-align:left;padding:5px 14px 5px 0;border-bottom:1px solid #eee}.lvb-mt th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#5a5a5a}'
++'.lvb-chk{display:flex;gap:8px;align-items:center;font-size:13.5px;font-weight:600}.lvb-act{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.lvb-act .lv-sub{flex:1 1 280px}';
  document.head.appendChild(st);}catch(e){}})();
 
 </script>
