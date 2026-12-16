@@ -10238,7 +10238,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05gk';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05gl';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -10339,6 +10339,12 @@ function toast(msg,isErr){const t=$('toast');t.textContent=icStrip(msg);t.classN
 let NET_BUSY=0, _netShowT=null, _netSafeT=null;
 /* background heartbeats that must NEVER flash the top "Loading…" pill (silent polls) */
 const NET_SILENT_ACTIONS={chatUnread:1};
+/* gl: reads that may be shared between screens for up to 4 s (never chat, messages, KV or anything read-then-saved) */
+const API_SHARED_READS={getPlan:1,listClients:1,overview:1,listWorkoutLogs:1,listProgress:1,listJournal:1,listCheckins:1,listCallLogs:1,getLog:1,listLogs:1,listIssues:1,getSops:1,getTaskLibrary:1,listTasks:1};
+const API_RC=new Map();
+/* a save that goes to any other server function (Levels, Power, challenge…) also clears the shared reads, so the next read is fresh */
+try{(function(){const of=window.fetch;if(!of||of.__gl)return;const wf=function(u,o){try{const m=(o&&o.method)||'GET';if(m!=='GET'&&String((u&&u.url)||u)!==API_URL)API_RC.clear();}catch(e){}return of.apply(this,arguments);};wf.__gl=1;window.fetch=wf;})();}catch(e){}
+function apiClone(v){try{return (typeof structuredClone==='function')?structuredClone(v):JSON.parse(JSON.stringify(v));}catch(e){return v;}}
 function netSetVisible(on){const b=document.getElementById('net-bar'),p=document.getElementById('net-pill');if(b)b.className=on?'on':'';if(p)p.className=on?'on':'';}
 function netPill(txt){const e=document.getElementById('net-pill-tx');if(e&&txt)e.textContent=txt;}
 function netBusy(delta,label){
@@ -10511,12 +10517,25 @@ const DB={
     if(dd){dd.className='dot '+(live?'live':'loading');if(tt)tt.textContent=label;}
   },
   async _api(action,payload){
+    const _ns=(typeof NET_SILENT_ACTIONS!=='undefined')&&NET_SILENT_ACTIONS[action];   // silent background heartbeat → no top pill
+    const _body=JSON.stringify(Object.assign({action,token:this.token},payload||{}));
+    /* gl (16 Dec): identical read requests made within 4 s share one server call (screens often ask for the same thing
+       twice while drawing). Each caller gets its own copy. Any other action (a save, send, delete…) clears the store. */
+    const _rd=(typeof API_SHARED_READS!=='undefined')&&API_SHARED_READS[action];
+    if(!_rd&&!/^(get|list|chatUnread|chatThreads|chatGroupThreads|overview|touch)/.test(action)){try{API_RC.clear();}catch(_){}}
+    if(_rd){const h=API_RC.get(_body);if(h&&Date.now()-h.t<4000){const v=await h.p;return v==null?v:apiClone(v);}
+      const pr=this._apiRaw(action,_body,_ns);API_RC.set(_body,{t:Date.now(),p:pr});
+      pr.catch(function(){try{const c=API_RC.get(_body);if(c&&c.p===pr)API_RC.delete(_body);}catch(_){}});
+      if(API_RC.size>80){try{API_RC.delete(API_RC.keys().next().value);}catch(_){}}
+      const v=await pr;return v==null?v:apiClone(v);}
+    return this._apiRaw(action,_body,_ns);
+  },
+  async _apiRaw(action,_body,_ns){
+    try{const st=window.__apiStats||(window.__apiStats={});st[action]=(st[action]||0)+1;}catch(_){}   // gl: server calls actually made, per action
     const headers={'Content-Type':'application/json'};
     if(SUPABASE_ANON_KEY){headers['apikey']=SUPABASE_ANON_KEY;headers['Authorization']='Bearer '+SUPABASE_ANON_KEY;}
     let res;
-    const _ns=(typeof NET_SILENT_ACTIONS!=='undefined')&&NET_SILENT_ACTIONS[action];   // silent background heartbeat → no top pill
     try{if(!_ns&&typeof netBusy==='function')netBusy(1);}catch(_){}
-    const _body=JSON.stringify(Object.assign({action,token:this.token},payload||{}));
     /* fb: chat reads get a time limit + one retry. After an iPhone wakes the app, the first request can hang for minutes on a
        dead connection, so new messages only showed 3-4 minutes after the notification. Writes are never retried. */
     const _fast=(typeof API_FAST_READS!=='undefined')&&API_FAST_READS[action];
@@ -10749,8 +10768,8 @@ const DB={
     if(this.mode==='cloud'){const{error}=await this.sb.from('dp_plans').upsert({client_id:clientId,milestones},{onConflict:'client_id'});if(error)throw error;return;}
     const arr=this._get('plans');const i=arr.findIndex(p=>p.client_id===clientId);if(i>=0)arr[i].milestones=milestones;else arr.push({client_id:clientId,milestones});this._set('plans',arr);
   },
-  async getConfig(){
-    if(this.mode==='api'){try{return await this._api('getConfig');}catch(e){return null;}}
+  async getConfig(lite){
+    if(this.mode==='api'){try{return await this._api('getConfig',lite?{lite:true}:undefined);}catch(e){return null;}}
     if(this.mode==='cloud'){const{data}=await this.sb.from('dp_config').select('value').eq('key','sections').maybeSingle();return data?data.value:null;}
     const a=this._get('config');return a.length?a[0]:null;
   },
@@ -14139,8 +14158,10 @@ async function enterPortal(restore){
   $('p-hello').textContent='Welcome back';$('p-title').textContent=(SESSION.name||SESSION.email);
   const sw=$('client-switch');if(sw)sw.value=SESSION.id;
   try{pushGoFromUrl();}catch(e){}   /* ca: a tapped notification opened the app with ?go=<screen> */
-  PLAN=migratePlan(await DB.getPlan(SESSION.id))||migratePlan({client_id:SESSION.id,title:'Your Diet Plan',dayTypes:[],schedule:{},meals:[],target:{}});
-  try{await accLoad();}catch(e){}try{accRedoCheck();}catch(e){}try{pwClaimMaybe();}catch(e){}   // dc: account approval status + "change of account type → redo set-up"
+  const __accP=(async function(){try{await accLoad();}catch(e){}})();   // gl: account status loads alongside the plan
+  let __pre=null;try{const pp=window.__PLAN_PRE;window.__PLAN_PRE=null;if(pp&&pp.id===SESSION.id&&!ADMIN_OK)__pre=await pp.p;}catch(e){__pre=null;}
+  PLAN=migratePlan(__pre?__pre.v:await DB.getPlan(SESSION.id))||migratePlan({client_id:SESSION.id,title:'Your Diet Plan',dayTypes:[],schedule:{},meals:[],target:{}});
+  await __accP;try{accRedoCheck();}catch(e){}try{pwClaimMaybe();}catch(e){}   // dc: account approval status + "change of account type → redo set-up"
   FREE_MODE=!!(PLAN&&(PLAN.archived||PLAN.paused||(ACC&&ACC.status==='free'))&&(!ADMIN_OK||PREVIEW));   // ch: archived clients get the free version (food log + progress, Book a call); co: paused clients too; dc: free sign-ups
   CLIENT_SECTIONS=Object.assign({nutrition:true,training:false,cardio:false,time:true,availability:true,goals:false,checkins:false,habits:false,mytasks:false,reports:false,rewards:false,chat:true,livechal:false,buddy:false,knowledge:false,suspension:false,sleep:false,formcheck:true},SECTION_LIVE||{},(PLAN&&PLAN.sections)||{});
   if(FREE_MODE)CLIENT_SECTIONS=freeSections();
@@ -35752,7 +35773,9 @@ function chatOnResume(){if(document.hidden||!SESSION||(typeof ADMIN_OK!=='undefi
   try{if(CHAT_OPEN&&!(typeof CHAT_THREAD_OPEN!=='undefined'&&CHAT_THREAD_OPEN))renderChatList();}catch(e){}}
 try{document.addEventListener('visibilitychange',chatOnResume);window.addEventListener('pageshow',chatOnResume);window.addEventListener('focus',chatOnResume);window.addEventListener('online',chatOnResume);}catch(e){}
 function startChatPolling(){if(CHAT_POLL)clearInterval(CHAT_POLL);
-  const tick=()=>{if(ADMIN_OK)chatAdmPoll();else if(SESSION){chatClientBadge();try{msgPopCheck();}catch(e){}if(CHAT_OPEN&&!(typeof CHAT_THREAD_OPEN!=='undefined'&&CHAT_THREAD_OPEN)){try{renderChatList();}catch(e){}}}};   // keep the client inbox re-sorted by recency while it's open
+  let hid=0;
+  const tick=()=>{if(document.hidden&&(hid++%4))return;if(!document.hidden)hid=0;   // gl: in the background, check every 60 s instead of 15 s
+    if(ADMIN_OK)chatAdmPoll();else if(SESSION){chatClientBadge();try{msgPopCheck();}catch(e){}if(CHAT_OPEN&&!(typeof CHAT_THREAD_OPEN!=='undefined'&&CHAT_THREAD_OPEN)){try{renderChatList();}catch(e){}}}};   // keep the client inbox re-sorted by recency while it's open
   tick();CHAT_POLL=setInterval(tick,15000);}
 
 /* ═══════════════ 10a · CALENDAR — embedded Priority Planner ═══════════════ */
@@ -47442,10 +47465,16 @@ try{applyTheme(getThemePref());}catch(e){}
   // Defer the food DB + supplement loads off the critical boot path so their network fetches don't compete with first paint.
   // requestIdleCallback runs only AFTER the browser's critical render work; on-demand callers (Nutrition/challenge/admin) still trigger them, and both loaders are idempotent, so nothing breaks if the user navigates first.
   (window.requestIdleCallback||function(fn){return setTimeout(fn,800);})(function(){try{loadIngredients();}catch(e){}try{loadSupplements();}catch(e){}},{timeout:2500});
-  try{const cfg=await DB.getConfig();if(cfg&&typeof cfg==='object')SECTION_LIVE=Object.assign({nutrition:true,training:false,cardio:false,time:true,availability:true,goals:false,checkins:false,habits:false,mytasks:false,reports:false,rewards:false,livechal:false,buddy:false,knowledge:false,suspension:false,sleep:false,formcheck:true},cfg);}catch(e){}
+  /* gl (16 Dec): speed — the start-up calls run side by side instead of one after another, and a signed-in client's plan
+     starts loading straight away (enterPortal picks it up). The settings come as the "lite" copy (no coach-only What's-new). */
+  try{if(DB.mode==='api'&&!DB.token){let s0=null,a0=null;try{s0=JSON.parse(localStorage.getItem('s2s_session')||'null');a0=JSON.parse(localStorage.getItem('s2s_admin')||'null');}catch(e){}
+    if(s0&&s0.client&&s0.client.id&&s0.token&&s0.exp>Date.now()&&s0.mode===DB.mode&&!(a0&&a0.exp>Date.now())&&localStorage.getItem('s2s_is_coach_device')!=='1'){
+      DB.token=s0.token;window.__PLAN_PRE={id:s0.client.id,p:DB.getPlan(s0.client.id).then(function(v){return {v:v};},function(e){return null;})};}}}catch(e){}
+  const __cfgP=DB.getConfig(true),__sopsP=DB.getSops().catch(function(){return null;});
+  try{const cfg=await __cfgP;if(cfg&&typeof cfg==='object')SECTION_LIVE=Object.assign({nutrition:true,training:false,cardio:false,time:true,availability:true,goals:false,checkins:false,habits:false,mytasks:false,reports:false,rewards:false,livechal:false,buddy:false,knowledge:false,suspension:false,sleep:false,formcheck:true},cfg);}catch(e){}
   try{pricesApply(SECTION_LIVE&&SECTION_LIVE._prices);}catch(e){}
   window.addEventListener('load',function(){try{pricesApply(SECTION_LIVE&&SECTION_LIVE._prices);}catch(e){}});
-  try{const sp=await DB.getSops();if(sp&&typeof sp==='object')SOPS=sp;}catch(e){}
+  try{const sp=await __sopsP;if(sp&&typeof sp==='object')SOPS=sp;}catch(e){}
   try{updBootNotice();}catch(e){}
   loadOnboardTpl();
   const hint=$('demo-hint');
