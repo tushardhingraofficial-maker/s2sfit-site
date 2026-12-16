@@ -7106,6 +7106,22 @@ html.calm #portal #view-checkins .pill.muted{text-transform:none;letter-spacing:
 
 </style>
 <script>document.documentElement.classList.add('calm');</script>
+<style id="gq-readable">/* gq (16 Dec): nothing a client reads smaller than 11 px; small links get a full 40 px tap area */
+.mcx-eye{font-size:11px}
+.exh-d,.exh-tile span,.exh-dt span,.exh-badge span,.exh-badge-u{font-size:12px}
+.exh-pr span,.exh-prdot{font-size:11px}
+#exhist-body .tag,#exhist-body .up{font-size:11px}
+#exhist-body svg text{font-size:11px}
+.exh-seg{gap:6px}.exh-seg button{font-size:13px;min-height:40px;padding:8px 12px}
+.ai-ok-l{padding:10px 0;min-height:40px}
+.trk-link{min-height:40px;padding:8px 10px}
+.lc2-link{min-height:40px;padding:8px 0}
+/* food log: the summary is drawn twice while it loads (saved copy, then fresh) with slightly different heights; give both the same height so the meals below don't jump */
+#view-log>.card>.card-head{min-height:72px}#log-summary .ftsum-l{min-height:20px}#log-summary .ftsum-bars{min-height:49px}
+/* food log: the calorie label on each food arrives a moment later; keep its space from the start so long food names don't re-wrap */
+html.calm #portal .mfood .calm-kc{min-width:66px;text-align:right}
+html.calm #portal .mfood:not(.calm-open):not(:has(.calm-kc))::after{content:'';flex:none;width:66px}
+</style>
 </head>
 <body>
 <style>.hd-ic{width:20px;height:20px;flex:none;display:inline-block;vertical-align:-3px;margin-right:4px;color:inherit}
@@ -8187,7 +8203,7 @@ textarea.annb-in{min-height:58px;resize:vertical}
     <!-- ---- WEEKLY CHECK-INS VIEW ---- -->
     <section id="view-checkins" class="hidden">
       <div class="card"><div class="card-head"><span class="step-no"><svg class="ic ic-emo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 10h18M8 2v4M16 2v4"/></svg></span><h2>Book your weekly check-in call</h2>
-        <span class="sp"></span><span class="pill" id="ci-booked-pill"></span></div>
+        <span class="sp"></span><span class="pill muted" id="ci-booked-pill">Checking…</span></div>
         <div class="card-body">
           <p class="small" style="margin-bottom:10px">Your weekly check-in is a call with your coach. Pick a time below and the app records your booking. If it doesn't show as booked, tap “I've booked my call” and your coach will confirm it.</p>
           <div id="ci-book-reward" style="margin-bottom:12px"></div>
@@ -10227,6 +10243,11 @@ function DB_MODE_DEMO_SAFE(){return !/supabase\.co\//.test(API_URL);}
    request past Supabase's gateway to the Edge Function). */
 const SUPABASE_URL      = 'https://iiaqezfiqkonajqqcrcj.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_sNBfL6rf0cJwO2Sh8GSZqA_3hkEGkax';
+/* gq (16 Dec): the other server functions also go by the faster route next to the database (super-api already does, see apiUrlNow).
+   Any network failure on that route quietly retries the old route and stops using it for this session. Demo copies: untouched. */
+(function(){try{if(DB_MODE_DEMO_SAFE()||typeof window.fetch!=='function')return;const base=SUPABASE_URL+'/functions/v1/';const of=window.fetch.bind(window);let off=false;
+  window.fetch=function(u,o){try{if(!off&&typeof u==='string'&&u.indexOf(base)===0&&u.indexOf('forceFunctionRegion')<0&&u.indexOf(base+'super-api')!==0){
+    const pu=u+(u.indexOf('?')<0?'?':'&')+'forceFunctionRegion=ap-southeast-1';return of(pu,o).catch(function(){off=true;return of(u,o);});}}catch(e){}return of(u,o);};}catch(e){}})();
 /* Push notifications — the s2s-push edge function + the PUBLIC VAPID key (public by design; the private key lives server-side). */
 const PUSH_URL      = 'https://iiaqezfiqkonajqqcrcj.supabase.co/functions/v1/s2s-push';
 const VAPID_PUBLIC  = 'BFYyDtgiEsQ1cGZLNnmkt9nSYXz-fytzBWviiPw0GGD81DjANCXktL9zsf3zLhyzzjXBPUF1B54Cdns8dfr86l8';
@@ -10244,7 +10265,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05gp';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05gq';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -11182,6 +11203,14 @@ const DB={
     if(this.mode==='cloud'){const{error}=await this.sb.from('dp_call_logs').delete().eq('id',id);if(error)throw error;return;}
     this._set('call_logs',this._get('call_logs').filter(x=>x.id!==id));}
 };
+/* gq (16 Dec): the same read asked for again within a moment (the food log asked for the photo journal, comments and likes
+   two or three times while opening) shares one trip to the server. Any save, send or delete clears the shared answers. */
+(function(){try{const READ=['listJournal','listComments','listLikes'];const C=new Map();const T=1500;
+  for(const k of Object.getOwnPropertyNames(DB)){const f=DB[k];if(typeof f!=='function'||k.charAt(0)==='_')continue;
+    if(READ.indexOf(k)>=0){DB[k]=function(){let key;try{key=k+'|'+JSON.stringify([].slice.call(arguments))+'|'+((typeof SESSION!=='undefined'&&SESSION&&SESSION.id)||'');}catch(e){return f.apply(DB,arguments);}
+      const hit=C.get(key);if(hit&&(!hit.done||Date.now()-hit.at<T))return hit.p.then(v=>Array.isArray(v)?v.slice():v);
+      const o={at:Date.now(),done:false,p:null};o.p=Promise.resolve().then(()=>f.apply(DB,arguments)).then(v=>{o.done=true;o.at=Date.now();return v;},e=>{C.delete(key);throw e;});C.set(key,o);return o.p.then(v=>Array.isArray(v)?v.slice():v);};}
+    else if(!/^(get|list|count|search|load|fetch|is|has)/.test(k)){DB[k]=function(){C.clear();return f.apply(DB,arguments);};}}}catch(e){}})();
 
 /* ═══════════════ 3 · LIVE SHEETS (ingredients + supplements) ═══════════════ */
 let INGREDIENTS=[], ingState='loading';
@@ -17508,6 +17537,7 @@ async function renderDashboard(){
     '<div class="dash-glance-h" id="dash-glance-h" style="display:none">Today at a glance</div>'+
     '<div class="dash-glance" id="dash-glance"></div>'+
     '<div id="dash-quick"></div>';
+  try{hmHold(['dash-resume','dash-trk','dash-lc2','dash-pt','dash-fl','dash-pw','dash-rw']);}catch(e){}
   try{dashPtRender();}catch(e){}
   try{flHomeCard();}catch(e){}
   try{pwHomeCard();}catch(e){}
@@ -18446,11 +18476,13 @@ async function gwLoad(force){
   if(GW_LOADING)return GW_LOADING;
   GW_LOADING=(async()=>{try{
     const cfg=await rewardsCfg();const g=gwCfg(cfg);
+    const _t0=todayISO(),_ws0=weekMonday(_t0);let _f0=addDaysISO(_ws0,-63);const _lw0=weekMonday(g.launch);if(_lw0>_f0)_f0=_lw0;
+    const _pA=gwLoadActivity(_f0,addDaysISO(_ws0,6));   // gq: activity loads while the points record loads (same dates as below)
     let rw=null;try{rw=await gwRpc('dp_rw_get',{});}catch(e){rw=null;}
     const preview=Array.isArray(rw);if(preview)rw=rw.find(x=>x&&x.client_id===SESSION.id)||{client_id:SESSION.id};   // coach previewing as this client: read only
     const ok=!!rw&&!preview;rw=rw||{};rw.weeks=rw.weeks||{};rw.coach=rw.coach||{};rw.reqs=Array.isArray(rw.reqs)?rw.reqs:[];rw.prefs=rw.prefs||{};
     const today=todayISO(),thisWs=weekMonday(today);let from=addDaysISO(thisWs,-63);const lw=weekMonday(g.launch);if(lw>from)from=lw;
-    const A=await gwLoadActivity(from,addDaysISO(thisWs,6));
+    const A=(from===_f0&&thisWs===_ws0)?await _pA:await gwLoadActivity(from,addDaysISO(thisWs,6));
     let curProg=null;
     for(let w=from;w<=thisWs;w=addDaysISO(w,7)){const rec=rw.weeks[w];if(rec&&rec.fin)continue;
       const pr=gwWeekProg(w,A,PLAN);const fin=w<thisWs||gwLockedNow();const nr={p:pr.p,t:pr.t,n:gwN(pr),fin:fin};
@@ -18564,14 +18596,18 @@ function gwMomentumHTML(){const chat=(typeof sectionLive==='function'&&sectionLi
   return '<div class="gw"><h1 class="gw-h1">Rewards</h1><div class="gw-card" style="align-items:center;text-align:center;padding:28px 18px">'+GWI.lock+'<h2 class="gw-h2">Rewards are included with Premium coaching</h2><p class="gw-sm" style="margin:0;color:#4A5159">You’re on Momentum coaching. Good weeks, points and rewards come with Premium coaching.</p>'+(chat?'<button class="gw-btn red" onclick="navGo(\'chat\')">Ask your coach about Premium coaching</button>':'')+'</div></div>';}
 async function renderRewards(){
   const host=$('rewards-host');if(!host||!PLAN)return;
+  const _pts=gwFreshPoints();   // gq: started together with the settings instead of after them
   const cfg=await rewardsCfg(true);
   if(!gwOn(cfg)){if(isMomentumMember()){host.innerHTML=rwMomentumLockHTML();return;}return renderRewardsLegacy();}
   if(isMomentumMember()){host.innerHTML=gwMomentumHTML();try{pwRewardsBanner(host.firstElementChild||host);}catch(e){}return;}
   if(!GW)host.innerHTML='<div class="gw"><h1 class="gw-h1">Rewards</h1><div class="gw-card"><div class="gw-sm gw-muted">Loading your week…</div></div></div>';
   else gwPaint();
-  await Promise.all([gwFreshPoints(),gwLoad(true)]);
+  let _pb=null;try{const _g=gwCfg(cfg);if(_g&&_g.leaderboard&&(!GW||((GW.lbWeek||'season')==='season'&&!GW.seasonNo)))_pb=gwRpc('dp_rw_season_board',{}).catch(()=>null);}catch(e){_pb=null;}   // gq: leaderboard fetched alongside
+  await Promise.all([_pts,gwLoad(true)]);
   if(!GW){host.innerHTML='<div class="gw"><div class="gw-card">Couldn’t load your rewards. Pull down to refresh, or try again in a minute.</div></div>';return;}
-  gwPaint();gwLoadBoard();setTimeout(gwMaybePop,500);}
+  gwPaint();
+  if(_pb)_pb.then(b=>{if(b&&GW&&(GW.lbWeek||'season')==='season'&&!GW.seasonNo){GW.boardSeason=b;if(GW.screen!=='shop')gwPaint();}else gwLoadBoard();});else gwLoadBoard();
+  setTimeout(gwMaybePop,500);}
 function gwPaint(){const host=$('rewards-host');if(!host||!GW)return;
   host.innerHTML=GW.screen==='board'?gwBoardHTML():GW.screen==='shop'?gwShopHTML():gwMainHTML();if(GW.screen!=='board'&&GW.screen!=='shop')try{pwRewardsBanner(host.firstElementChild||host);}catch(e){}}
 async function gwLoadBoard(){if(!GW||!GW.g.leaderboard)return;const ws=weekMonday(todayISO());const mode=GW.lbWeek||'season';
@@ -29683,6 +29719,12 @@ async function loadDayLog(){
   // saved over the real day, wiping the food already logged).
   if(!DAYLOG||DAYLOG.log_date!==date){DAYLOG={client_id:SESSION.id,log_date:date,items:[],_loading:true};DAY_JOURNAL=[];}
   try{renderDayLog();}catch(e){}
+  // gq: journal, comments and likes start loading now, side by side with the day's log (they used to wait for it)
+  const _pJ=Promise.all([
+    DB.listJournal(SESSION.id).catch(function(){return [];}),
+    DB.listComments({clientId:SESSION.id,postType:'journal'}).catch(function(){return [];}),
+    DB.listLikes({clientId:SESSION.id,postType:'journal'}).catch(function(){return [];})
+  ]).catch(function(){return [[],[],[]];});
   try{await _fl;}catch(e){}
   // Primary log fetch — GUARDED so a hiccup keeps the painted view instead of blanking the whole section.
   try{const row=await DB.getLog(SESSION.id,date);
@@ -29691,11 +29733,7 @@ async function loadDayLog(){
   }catch(e){if(DAYLOG&&DAYLOG._loading&&DAYLOG.log_date===date)DAYLOG._loadFail=true;}
   // Journal + comments + likes in PARALLEL (not 4 serial awaits), each self-guarded.
   let res=[[],[],[]];
-  try{res=await Promise.all([
-    DB.listJournal(SESSION.id).catch(function(){return [];}),
-    DB.listComments({clientId:SESSION.id,postType:'journal'}).catch(function(){return [];}),
-    DB.listLikes({clientId:SESSION.id,postType:'journal'}).catch(function(){return [];})
-  ]);}catch(e){}
+  try{res=await _pJ;}catch(e){}
   if(($('log-date').value||todayISO())!==date)return;
   DAY_JOURNAL=(res[0]||[]).filter(function(e){return e&&String(e.date||'').slice(0,10)===date;});   // journaled meals for this day (count toward macros)
   DAY_JR_CMT={};DAY_JR_LIKE={};
@@ -33591,16 +33629,22 @@ function ciInjectCalendar(){
     '<div class="small" style="margin-top:10px;color:var(--muted)">Calendar not loading?</div><a class="ci-book-alt" href="'+CHECKIN_BOOKING_URL+'" target="_blank" rel="noopener">Open booking calendar ↗</a>';
   if(!document.getElementById('ghl-embed-js')){const s=document.createElement('script');s.id='ghl-embed-js';s.src='https://link.msgsndr.com/js/form_embed.js';document.body.appendChild(s);}
 }
+/* gq: cards that fill in after the screen opens keep the height they had last time, so nothing jumps down under the client's finger */
+function hmHold(ids){let mem={};try{mem=JSON.parse(localStorage.getItem('s2s_hmem')||'{}')||{};}catch(e){}
+  const els=ids.map(id=>document.getElementById(id)).filter(Boolean);
+  els.forEach(el=>{const h=+mem[el.id]||0;if(h>0&&h<900)el.style.minHeight=h+'px';});
+  setTimeout(()=>{els.forEach(el=>{if(!el.isConnected)return;el.style.minHeight='';mem[el.id]=Math.round(el.getBoundingClientRect().height);});try{localStorage.setItem('s2s_hmem',JSON.stringify(mem));}catch(e){}},2500);}
 async function renderCheckins(){
-  try{await ciLoadQuestions(true);await ciLoadHideStd(true);}catch(e){}   // forms sent before ze still show with their questions
+  const _pMy=ciMyCalls().catch(()=>[]);const _pList=DB.listCheckins(SESSION.id).then(v=>({v:v}),e=>({e:e}));   // gq: fetched side by side, not one after another
+  try{await Promise.all([ciLoadQuestions(true),ciLoadHideStd(true)]);}catch(e){}   // forms sent before ze still show with their questions
   ciInjectCalendar();
   const hh=$('ci-history');
-  let list=[];try{list=await DB.listCheckins(SESSION.id);}catch(e){if(hh)hh.innerHTML='<div class="empty">Could not load check-ins.</div>';return;}
+  let list=[];{const _r=await _pList;if(_r.e){if(hh)hh.innerHTML='<div class="empty">Could not load check-ins.</div>';return;}list=_r.v;}
   const forms=list.filter(x=>x.kind!=='booking');const wk=weekMonday(todayISO());
   const booked=CI_BOOKED_WEEK===wk||list.some(x=>x&&x.kind==='booking'&&ciWeekOf(x)===wk);
   CI_LIST=forms;
   const bp=$('ci-booked-pill');if(bp){let _pend=false;try{_pend=((((PLAN||{}).milestones||{}).rewards||{}).claims||[]).some(c=>c&&c.kind==='checkin_call'&&c.week===wk&&String(c.status||'pending')==='pending');}catch(e){}bp.textContent=booked?(_pend?'Booked · coach to confirm points':'Booked this week'):'Not booked this week';bp.className='pill '+(booked?'good':'muted');}
-  let myCalls=[];try{myCalls=await ciMyCalls();}catch(e){myCalls=[];}
+  let myCalls=[];try{myCalls=await _pMy;}catch(e){myCalls=[];}
   const nAll=forms.length+myCalls.length;
   const cnt=$('ci-count');if(cnt)cnt.textContent=nAll+(nAll===1?' check-in':' check-ins');
   const tc=$('ci-trends-card');if(tc)tc.style.display=(forms.length&&(CI_QUESTIONS||[]).some(q=>q.graph&&(q.type==='number'||q.type==='scale')))?'':'none';
@@ -45311,11 +45355,14 @@ function igAgg(a){const o={inst:false,push:false,old:false,os:'',at:'',n:0,site:
     const r=(d.push?4:0)+(d.inst?2:0)+(d.os!=='desk'?1:0);if(r>rank){rank=r;o.os=d.os||'';}});
   if(o.push)o.old=false;return o;}
 function igMine(){try{return igAgg(PLAN&&PLAN.milestones&&PLAN.milestones.appInstall);}catch(e){return igAgg(null);}}
+let IG_REP_SIG='';
 async function igReport(e,on){try{
   if(ADMIN_OK||(typeof PREVIEW!=='undefined'&&PREVIEW)||!SESSION||!SESSION.id||!PLAN)return;
   const id=igDevId(),cur={os:e.os,inst:!!(e.standalone&&e.hostOk),push:!!on,old:!!e.iosOld,site:e.hostOk?'app':'old'};
   const a=(PLAN.milestones&&PLAN.milestones.appInstall)||{},p=(a.dev||{})[id];
   if(p&&p.os===cur.os&&!!p.inst===cur.inst&&!!p.push===cur.push&&!!p.old===cur.old&&(p.site||'app')===cur.site)return;   // nothing changed on this device
+  const _sig=id+'|'+JSON.stringify(cur);if(IG_REP_SIG===_sig)return;IG_REP_SIG=_sig;   // gq: the same change is written once, even when two checks run at the same moment
+  try{
   const fresh=await DB.getPlan(SESSION.id);
   const ms=(fresh&&fresh.milestones)||PLAN.milestones||{goals:[]};                                                  // write on top of the server copy, never a stale local one
   const dev=Object.assign({},(ms.appInstall&&ms.appInstall.dev)||{});
@@ -45325,6 +45372,7 @@ async function igReport(e,on){try{
   ms.appInstall={dev:dev,upd:cur.at};
   await DB.saveMilestones(SESSION.id,ms);
   PLAN.milestones=PLAN.milestones||{goals:[]};PLAN.milestones.appInstall=ms.appInstall;
+  }catch(err){IG_REP_SIG='';}   // not saved: allow a later try
 }catch(err){}}
 
 /* ── the guide ── */
