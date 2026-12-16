@@ -10238,7 +10238,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05gl';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05gm';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -35622,8 +35622,18 @@ function chatAvatar(name,grp){const n=String(name||'?').trim();const L=grp?'':((
    messages from the other side appear without a manual refresh. Self-stops when the chat closes. The smart renderer
    skips the DOM when nothing changed, and chatLoadMeta throttles its fetches, so this stays light. */
 let CHAT_LIVE=null;
+/* gm (16 Dec, speed): a coach panel left open was refreshing the chat ~50 times a minute all day and night. When the coach has
+   not touched the mouse or keyboard for 10 minutes, or the tab is hidden, the panel only checks the unread count once a minute.
+   The moment the coach is back, everything refreshes straight away. Clients are not affected. */
+let COACH_ACT=Date.now(),COACH_WAS_IDLE=false;
+function coachBgIdle(){try{return !!(typeof ADMIN_OK!=='undefined'&&ADMIN_OK&&(document.hidden||Date.now()-COACH_ACT>600000));}catch(e){return false;}}
+(function(){let t=0;const mark=function(){const now=Date.now();if(now-t<2000&&!COACH_WAS_IDLE)return;t=now;COACH_ACT=now;
+    if(COACH_WAS_IDLE&&!document.hidden){COACH_WAS_IDLE=false;try{if(typeof ADMIN_OK!=='undefined'&&ADMIN_OK){chatAdmPoll();chatLiveTick();}}catch(e){}}};
+  ['pointerdown','keydown','wheel','touchstart','mousemove','focus'].forEach(function(ev){try{window.addEventListener(ev,mark,{passive:true,capture:true});}catch(e){}});
+  try{document.addEventListener('visibilitychange',function(){if(!document.hidden)mark();});}catch(e){}})();
 function chatLiveTick(){
   if(document.hidden)return;
+  if(coachBgIdle()){COACH_WAS_IDLE=true;return;}
   const adm=(typeof ADMIN_OK!=='undefined'&&ADMIN_OK&&(CHAT_ADM_CLIENT||CHAT_ADM_GROUP));
   const cli=(typeof CHAT_OPEN!=='undefined'&&CHAT_OPEN&&typeof CHAT_THREAD_OPEN!=='undefined'&&CHAT_THREAD_OPEN&&!adm);
   if(!adm&&!cli){chatStopLive();return;}
@@ -35649,7 +35659,7 @@ async function chatAdmBadge(){try{const u=await DB.chatUnread();const n=(u&&u.to
   CHAT_ADM_LASTUNREAD=n;   // no bottom popup for new messages — the pulsing chat widget is the indicator now
   try{coachChatFabUpdate(n,chatVisible);}catch(e){}}catch(e){}}
 async function chatAdmPoll(){await chatAdmBadge();const cd=$('chat-dock'),td=$('tasks-dock');
-  if(cd&&getComputedStyle(cd).display!=='none'&&!cd.classList.contains('hidden')){renderChatThreadsList();if(CHAT_ADM_CLIENT||CHAT_ADM_GROUP)renderChatAdmBody();}
+  if(cd&&getComputedStyle(cd).display!=='none'&&!cd.classList.contains('hidden')){renderChatThreadsList();if((CHAT_ADM_CLIENT||CHAT_ADM_GROUP)&&!(typeof CHAT_LIVE!=='undefined'&&CHAT_LIVE))renderChatAdmBody();}
   if(td&&getComputedStyle(td).display!=='none'&&!td.classList.contains('hidden'))renderDrawerTasks();}
 /* ---- "All Members" auto-group: every active client is always in it, so the whole of S2S Fit can chat together ---- */
 const ALL_GROUP_ID='grp-all-members';
@@ -35773,9 +35783,9 @@ function chatOnResume(){if(document.hidden||!SESSION||(typeof ADMIN_OK!=='undefi
   try{if(CHAT_OPEN&&!(typeof CHAT_THREAD_OPEN!=='undefined'&&CHAT_THREAD_OPEN))renderChatList();}catch(e){}}
 try{document.addEventListener('visibilitychange',chatOnResume);window.addEventListener('pageshow',chatOnResume);window.addEventListener('focus',chatOnResume);window.addEventListener('online',chatOnResume);}catch(e){}
 function startChatPolling(){if(CHAT_POLL)clearInterval(CHAT_POLL);
-  let hid=0;
+  let hid=0,idn=0;
   const tick=()=>{if(document.hidden&&(hid++%4))return;if(!document.hidden)hid=0;   // gl: in the background, check every 60 s instead of 15 s
-    if(ADMIN_OK)chatAdmPoll();else if(SESSION){chatClientBadge();try{msgPopCheck();}catch(e){}if(CHAT_OPEN&&!(typeof CHAT_THREAD_OPEN!=='undefined'&&CHAT_THREAD_OPEN)){try{renderChatList();}catch(e){}}}};   // keep the client inbox re-sorted by recency while it's open
+    if(ADMIN_OK){if(coachBgIdle()){COACH_WAS_IDLE=true;if(document.hidden||(idn++%4)===0){try{chatAdmBadge();}catch(e){}}return;}idn=0;chatAdmPoll();}else if(SESSION){chatClientBadge();try{msgPopCheck();}catch(e){}if(CHAT_OPEN&&!(typeof CHAT_THREAD_OPEN!=='undefined'&&CHAT_THREAD_OPEN)){try{renderChatList();}catch(e){}}}};   // keep the client inbox re-sorted by recency while it's open
   tick();CHAT_POLL=setInterval(tick,15000);}
 
 /* ═══════════════ 10a · CALENDAR — embedded Priority Planner ═══════════════ */
