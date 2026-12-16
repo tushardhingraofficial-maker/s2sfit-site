@@ -10237,7 +10237,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05gd';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05ge';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -50480,6 +50480,186 @@ renderDashboard=async function(){const r=await _ezRD5.apply(this,arguments);try{
   '.ez-chal.due .ez-ic{background:var(--red)}'+
   '.ez-chal.done .ez-ic{background:var(--good,#1a8f4c)}';
   document.head.appendChild(st);})();
+
+</script>
+<script id="s2s-levels">
+/* ===== S2S Fit · LEVELS ENGINE (stage 1, coach only) =====
+   Scores each client 1a–10c from app data: Strength, Consistency, Stamina, Body composition.
+   Overall = weakest scored area. First 14 days = "starting level" (provisional).
+   Pure scoring in lvScore(); UI: coach Overview card + Levels board. */
+const LV_NAMES=['','Start','Spark','Steady','Stride','Solid','Strong','Sharp','Soar','Summit','Splendid'];
+const LV_AREAS=[['str','Strength'],['cons','Consistency'],['sta','Stamina'],['body','Body composition']];
+/* thresholds = value where each level 1..10 STARTS (index 0 = level 1) */
+const LV_T={
+  squat:[0,0.25,0.40,0.50,0.65,0.80,1.00,1.25,1.50,1.75],          /* squat 1RM ÷ bodyweight, men; women ×0.7 */
+  freq:[0,1,2,2.25,2.5,3,3.5,4,4.5,5],                               /* sessions a week (8-week average) */
+  total:[0,3,8,25,50,100,150,250,400,600],                           /* sessions ever logged */
+  steps:[0,3000,5000,7000,8500,9500,10500,11500,12500,14000],        /* 4-week average daily steps */
+  bfM:[99,35,30,27,24,21,18,15,13,10],                               /* body fat % (lower is better), men; women +8 */
+  whtr:[9,0.60,0.57,0.54,0.52,0.50,0.48,0.46,0.44,0.42]              /* waist ÷ height */
+};
+/* pattern → factor applied to the squat table (how heavy this lift is relative to a back squat) */
+const LV_PAT=[
+  ['squat',/leg press/i,2.0],['squat',/hack squat/i,1.4],['squat',/goblet/i,0.55],['squat',/split squat|lunge|step.?up/i,0.6],['squat',/squat/i,1.0],
+  ['hinge',/hip thrust|glute bridge/i,1.6],['hinge',/romanian|rdl|stiff/i,1.0],['hinge',/deadlift/i,1.25],
+  ['pushV',/(dumbbell|db).*(shoulder|overhead)|(shoulder|overhead).*(dumbbell|db)|arnold/i,0.22],['pushV',/shoulder press|overhead press|military|\bohp\b/i,0.5],
+  ['pushH',/(dumbbell|db).*(press|bench)|(press|bench).*(dumbbell|db)/i,0.32],['pushH',/chest press/i,0.8],['pushH',/bench|chest press|floor press/i,0.75],
+  ['pull',/pulldown|pull.?down/i,0.7],['pull',/(dumbbell|db).*row|row.*(dumbbell|db)|one.?arm row/i,0.35],['pull',/row/i,0.65]
+];
+function lvLevelUp(v,t){if(v==null||isNaN(v))return null;if(v<t[1])return 1+Math.max(0,Math.min(0.99,v/(t[1]||1)));
+  for(let i=1;i<10;i++){const a=t[i],b=i<9?t[i+1]:null;if(b==null)return Math.min(10.99,10+(v-a)/(a*0.25||1));if(v<b){return (i+1)+(b>a?(v-a)/(b-a):0);}}return 10.99;}
+function lvLevelDown(v,t){if(v==null||isNaN(v))return null;if(v>=t[1])return 1.5;
+  for(let i=1;i<10;i++){const a=t[i],b=i<9?t[i+1]:null;if(b==null)return Math.min(10.99,10+(a-v)/(a*0.25||1));if(v>b){return (i+1)+(a>b?(a-v)/(a-b):0);}}return 10.99;}
+function lvTag(x){if(x==null)return '—';const L=Math.max(1,Math.min(10,Math.floor(x)));const f=x-L;return L+(f<1/3?'a':f<2/3?'b':'c');}
+function lvName(x){if(x==null)return '';return LV_NAMES[Math.max(1,Math.min(10,Math.floor(x)))];}
+function lvPct(x){if(x==null)return 0;const f=(x-Math.floor(x))*3;return Math.round((f-Math.floor(f))*100);}
+function lvNextTag(x){if(x==null)return '';const t=lvTag(x),L=+t.slice(0,-1),s=t.slice(-1);return s==='a'?L+'b':s==='b'?L+'c':(L>=10?'10c':(L+1)+'a');}
+function lvDays(a,b){return Math.round((new Date(b+'T00:00:00')-new Date(a+'T00:00:00'))/864e5);}
+function lvFemale(pr){return /^f/i.test(String((pr&&pr.sex)||''));}
+function lvHeight(plan){const pr=plan.profile||{},ob=(plan.milestones||{}).onboardProfile||{};const h=parseFloat(pr.height||ob.height);return h>100&&h<230?h:null;}
+
+function lvScore(plan,wl,today){
+  plan=plan||{};wl=Array.isArray(wl)?wl:[];today=today||todayISO();
+  const pr=plan.profile||{},ms=plan.milestones||{},fem=lvFemale(pr),out={areas:{},need:{}};
+  const d56=addDaysISO(today,-55),d28=addDaysISO(today,-27),d30=addDaysISO(today,-30),d90=addDaysISO(today,-90);
+  /* bodyweight */
+  let bw=null,bwDate='';try{const ws=weightSorted(plan);const l=ws[ws.length-1];if(l){bw=+l.value;bwDate=String(l.date||'').slice(0,10);if(String(l.unit||'kg').toLowerCase().indexOf('lb')===0)bw=bw*0.4536;}}catch(e){}
+  if(!bw){const p=parseFloat(pr.weight);if(p>30)bw=p;}
+  /* workouts */
+  const logs=wl.filter(w=>w&&w.date&&w.kind!=='cardio').map(w=>Object.assign({},w,{d:String(w.date).slice(0,10)})).filter(w=>w.d<=today);
+  const days=[...new Set(logs.map(w=>w.d))].sort();
+  /* --- strength --- */
+  const best={};logs.filter(w=>w.d>=d56).forEach(w=>(Array.isArray(w.entries)?w.entries:[]).forEach(en=>{if(!en||en.skipped)return;const nm=String(en.name||en.origName||'');
+    const m=LV_PAT.find(p=>p[1].test(nm));if(!m)return;let b=0;(Array.isArray(en.sets)?en.sets:[]).forEach(s=>{const e=est1RM(s&&s.weight,s&&s.reps);if(e>b)b=e;});if(!b)return;
+    const eq=b/m[2];if(!best[m[0]]||eq>best[m[0]].eq)best[m[0]]={eq:eq,name:nm,rm:b};}));
+  const pats=Object.keys(best);out.strPats=best;
+  if(bw&&pats.length>=3&&bwDate>=d30){const t=LV_T.squat.map(v=>v*(fem?0.7:1));const lv=pats.map(k=>lvLevelUp(best[k].eq/bw,t)).sort((a,b)=>a-b);out.areas.str=lv[Math.floor(lv.length/2)];}
+  else out.need.str=!bw||bwDate<d30?'a weigh-in in the last 30 days':'lifts from '+(3-pats.length)+' more pattern'+(3-pats.length===1?'':'s')+' (squat/leg press, hinge, chest press, row, shoulder press) in 8 weeks';
+  /* --- consistency --- */
+  const start=String(pr.startDate||'').slice(0,10)||days[0]||today;const span=Math.max(7,Math.min(56,lvDays(start>d56?start:d56,today)+1));
+  const recent=days.filter(d=>d>=d56&&d>=start).length,freq=recent/(span/7);out.freq=Math.round(freq*10)/10;out.total=days.length;
+  if(lvDays(start,today)>=14||days.length>=4)out.areas.cons=lvLevelUp(freq,LV_T.freq);   /* decided 16 Dec: training frequency over the last 8 weeks only (no lifetime total) */
+  else out.need.cons='2 weeks of membership';
+  /* --- stamina --- */
+  const fl=((ms.cardio||{}).fatloss||{}).logs;const st=(Array.isArray(fl)?fl:[]).filter(l=>l&&l.date&&+l.steps>0&&String(l.date).slice(0,10)>=d28&&String(l.date).slice(0,10)<=today);
+  out.steps=st.length?Math.round(st.reduce((s,l)=>s+(+l.steps),0)/st.length):null;out.stepDays=st.length;
+  if(st.length>=10)out.areas.sta=lvLevelUp(out.steps,LV_T.steps);else out.need.sta=(10-st.length)+' more day'+(10-st.length===1?'':'s')+' of steps in 4 weeks';
+  /* --- body composition --- */
+  const tests=(((ms.composition||{}).tests)||[]).filter(t=>t&&t.date&&t.fat!=null&&!isNaN(+t.fat)).sort((a,b)=>a.date<b.date?-1:1);const lt=tests[tests.length-1];
+  if(lt&&String(lt.date).slice(0,10)>=d90){out.bf=+lt.fat;out.bfDate=String(lt.date).slice(0,10);out.areas.body=lvLevelDown(+lt.fat,LV_T.bfM.map(v=>v+(fem?8:0)));}
+  else{const ml=(((ms.measurements||{}).logs)||[]).filter(l=>l&&l.values&&+l.values.waist>0).sort((a,b)=>a.date<b.date?-1:1);const lw=ml[ml.length-1];const h=lvHeight(plan);
+    let waist=lw?+lw.values.waist:(+((ms.measLatest||{}).waist)||null);if(waist&&lw&&String(lw.unit||'cm')==='in')waist*=2.54;if(waist&&h&&waist/h<0.35)waist*=2.54;
+    if(waist&&h){out.whtr=Math.round(waist/h*100)/100;out.areas.body=lvLevelDown(waist/h,LV_T.whtr);}
+    else if(lt){out.bf=+lt.fat;out.bfDate=String(lt.date).slice(0,10);out.areas.body=lvLevelDown(+lt.fat,LV_T.bfM.map(v=>v+(fem?8:0)));out.stale='body';}
+    else out.need.body=h?'a body-fat test or a waist measurement':'height in the profile + a waist measurement';}
+  /* --- overall --- */
+  const sc=LV_AREAS.map(a=>a[0]).filter(k=>out.areas[k]!=null);
+  out.starting=lvDays(start,today)<14;out.provisional=out.starting||sc.length<4;
+  if(sc.length){out.weakest=sc.reduce((a,b)=>out.areas[a]<=out.areas[b]?a:b);out.overall=out.areas[out.weakest];}
+  else{/* starting level from set-up answers */const ob=ms.onboardProfile||{};const lvAns=String(ob.level||pr.trainingLevel||'').toLowerCase();
+    out.overall=/adv/.test(lvAns)?5.2:/inter/.test(lvAns)?3.5:/begin|new|never/.test(lvAns)?1.5:2.0;out.fromSetup=true;}
+  out.tag=lvTag(out.overall);out.name=lvName(out.overall);out.next=lvNextTag(out.overall);out.pct=lvPct(out.overall);
+  out.firstFull=addDaysISO(start,14);return out;}
+
+/* ===== UI ===== */
+function lvEsc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function lvHint(r){if(r.starting)return 'Starting level until '+fmtDateShort(r.firstFull)+'. Full level after 2 weeks of logging.';
+  if(!r.weakest)return 'Needs data in every area.';const k=r.weakest;
+  const why={str:'Strength is lowest: progress the main lifts.',cons:'Consistency is lowest: '+r.freq+' sessions a week, '+r.total+' logged.',sta:'Stamina is lowest: '+(r.steps!=null?r.steps.toLocaleString()+' steps a day.':''),body:'Body composition is lowest'+(r.bf!=null?': '+r.bf+'% body fat.':r.whtr?': waist ÷ height '+r.whtr+'.':'.')};
+  return why[k];}
+function fmtDateShort(d){try{return new Date(d+'T00:00:00').toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short'});}catch(e){return d;}}
+function lvCardHTML(r){
+  const rows=LV_AREAS.map(([k,l])=>{const v=r.areas[k],w=r.weakest===k&&!r.starting;
+    return '<div class="lv-ar'+(w?' weak':'')+'"><span class="lv-al">'+l+'</span><span class="lv-bar"><i style="width:'+(v==null?0:Math.round((v-1)/9.99*100))+'%"></i></span><b>'+(v==null?'—':lvTag(v))+'</b>'
+      +(v==null?'<div class="lv-need">Needs '+lvEsc(r.need[k]||'data')+'</div>':'')+'</div>';}).join('');
+  return '<div class="lv-card"><div class="lv-k">S2S FIT LEVEL · COACHES ONLY (STAGE 1)</div>'
+    +'<div class="lv-top"><div class="lv-big'+(r.provisional?' prov':'')+'">'+r.tag+'</div><div><div class="lv-nm">'+lvEsc(r.name)+(r.starting?' <span class="lv-pill">Starting level</span>':r.provisional?' <span class="lv-pill">Provisional</span>':'')+'</div>'
+    +'<div class="lv-sub">'+(r.starting?'Full level on '+fmtDateShort(r.firstFull):r.pct+'% of the way to '+r.next)+'</div></div></div>'+rows
+    +'<div class="lv-hint">'+lvEsc(lvHint(r))+(r.fromSetup?' Based on set-up answers only.':'')+'</div>'
+    +'<div class="lv-sub" style="font-size:12px">'+(r.week?'Scored Sunday '+lvEsc(fmtDateShort(r.week))+(r.prevTag&&r.prevTag!==r.tag?' · was '+lvEsc(r.prevTag):''):'Estimate from current data (not saved yet)')+'</div></div>';}
+
+const LV_CSS='.lv-card{background:#fff;border:1px solid #e2e2e2;border-radius:16px;padding:16px 18px;margin:14px 0;display:flex;flex-direction:column;gap:10px;color:#141414}'
++'.lv-k{font-size:11px;letter-spacing:.08em;font-weight:700;color:#5a5a5a}.lv-top{display:flex;gap:14px;align-items:center}'
++'.lv-big{font:700 44px/1 Oswald,Inter,sans-serif;min-width:70px}.lv-big.prov{color:#5a5a5a}.lv-nm{font-weight:700;font-size:17px}.lv-sub{font-size:13px;color:#5a5a5a;margin-top:2px}'
++'.lv-pill{font-size:11px;font-weight:700;background:#141414;color:#fff;padding:3px 8px;border-radius:999px;vertical-align:2px}'
++'.lv-ar{display:grid;grid-template-columns:130px 1fr 34px;align-items:center;gap:8px;font-size:13.5px}.lv-ar b{text-align:right}'
++'.lv-ar.weak .lv-al,.lv-ar.weak b{color:#c8102e;font-weight:700}.lv-bar{height:7px;background:#ececec;border-radius:9px;overflow:hidden}.lv-bar i{display:block;height:7px;background:#141414;border-radius:9px}'
++'.lv-ar.weak .lv-bar i{background:#e8170d}.lv-need{grid-column:1/-1;font-size:12px;color:#5a5a5a;margin-top:-4px}.lv-hint{font-size:12.5px;color:#4a4a4a;line-height:1.45}'
++'#lv-modal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9000;display:none;align-items:flex-start;justify-content:center;padding:4vh 12px;overflow:auto}#lv-modal.open{display:flex}'
++'#lv-modal .lv-box{background:#f4f4f5;border-radius:18px;max-width:1180px;width:100%;padding:22px 24px;display:flex;flex-direction:column;gap:14px;color:#141414}'
++'.lv-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.lv-title{font:700 26px Oswald,Inter,sans-serif;text-transform:uppercase}'
++'.lv-x{margin-left:auto;padding:9px 16px;border-radius:999px;border:2px solid #141414;background:#fff;font-weight:700;cursor:pointer}'
++'.lv-kpis{display:flex;gap:10px;flex-wrap:wrap}.lv-kpi{flex:1 1 130px;background:#fff;border:1px solid #e2e2e2;border-radius:12px;padding:10px 12px}.lv-kpi b{display:block;font:700 24px Oswald,Inter,sans-serif}.lv-kpi span{font-size:12px;color:#5a5a5a;font-weight:600}'
++'.lv-tw{overflow-x:auto}.lv-t{width:100%;border-collapse:separate;border-spacing:0;background:#fff;border:1px solid #e2e2e2;border-radius:12px;font-size:13.5px;min-width:820px}'
++'.lv-t th{text-align:left;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:#4a4a4a;padding:9px 10px;border-bottom:2px solid #141414;background:#fafafa}'
++'.lv-t td{padding:9px 10px;border-bottom:1px solid #ececec}.lv-t tr:last-child td{border-bottom:0}.lv-t td.w{color:#c8102e;font-weight:700}.lv-t .lv-lvl{font:700 17px Oswald,Inter,sans-serif}'
++'.lv-t .lv-lvl small{font:600 12px Inter,sans-serif;color:#4a4a4a}.lv-t .muted{color:#6a6a6a}.lv-open{white-space:nowrap;padding:6px 12px;border-radius:999px;border:2px solid #141414;background:#fff;font-weight:700;cursor:pointer;font-size:12.5px}'
++'.lv-flt{display:flex;gap:6px;flex-wrap:wrap}.lv-flt button{padding:7px 12px;border-radius:999px;border:1px solid #d0d0d0;background:#fff;font-weight:600;cursor:pointer;font-size:13px}.lv-flt button.on{background:#141414;color:#fff;border-color:#141414}';
+(function(){try{const st=document.createElement('style');st.id='lv-css';st.textContent=LV_CSS;document.head.appendChild(st);}catch(e){}})();
+
+/* server: saved Sunday levels (edge fn s2s-levels); demo mode works them out in the browser */
+const LV_URL=(typeof API_URL!=='undefined'&&API_URL)?API_URL.replace(/\/[^\/]+$/,'/s2s-levels'):'';
+function lvLive(){return !!LV_URL&&DB.mode!=='demo';}
+async function lvApi(action,payload){const r=await fetch(LV_URL,{method:'POST',headers:{'Content-Type':'application/json','apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+SUPABASE_ANON_KEY},body:JSON.stringify(Object.assign({action:action,token:DB.token},payload||{}))});
+  let j={};try{j=await r.json();}catch(e){}if(!r.ok||j.error)throw new Error(j.error||('levels '+r.status));return j.data;}
+function lvNorm(d,week){d=Object.assign({},d||{});d.areas=d.areas||{};d.need=d.need||{};if(d.overall!=null){d.tag=lvTag(d.overall);d.name=lvName(d.overall);d.pct=lvPct(d.overall);d.next=lvNextTag(d.overall);}if(week)d.week=week;return d;}
+/* coach Overview card */
+const LV_CACHE={};
+async function lvForClient(cid,plan){const c=LV_CACHE[cid];if(c&&Date.now()-c.at<300000&&c.plan===plan)return c.r;
+  if(lvLive()){try{const rows=await lvApi('get',{client_id:cid});if(rows&&rows.length){const r=lvNorm(rows[0].data,rows[0].week);r.prevTag=rows[1]&&rows[1].data?lvTag(rows[1].data.overall):'';LV_CACHE[cid]={at:Date.now(),r:r,plan:plan};return r;}}catch(e){}}
+  let wl=[];try{wl=((await DB.listWorkoutLogs(cid))||[]).filter(w=>w&&w.client_id===cid);}catch(e){}
+  const r=lvScore(plan,wl);LV_CACHE[cid]={at:Date.now(),r:r,plan:plan};return r;}
+(function(){if(typeof edRenderOverviewAdmin!=='function')return;const orig=edRenderOverviewAdmin;
+  edRenderOverviewAdmin=function(){const res=orig.apply(this,arguments);try{
+    const host=$('ed-overview-host');if(!host||!edPlan||!edClient)return res;const cid=edClient.id,plan=edPlan;
+    let box=document.getElementById('lv-ed-card');if(!box){box=document.createElement('div');box.id='lv-ed-card';}host.insertBefore(box,host.firstChild);
+    box.innerHTML='<div class="lv-card"><div class="lv-k">S2S FIT LEVEL</div><div class="lv-sub">Working out level…</div></div>';
+    lvForClient(cid,plan).then(r=>{if(edClient&&edClient.id===cid)box.innerHTML=lvCardHTML(r);});}catch(e){}return res;};})();
+
+/* Levels board */
+let LV_ROWS=[],LV_F='all',LV_WEEK='';
+function lvBoardShell(){let m=document.getElementById('lv-modal');if(m)return m;m=document.createElement('div');m.id='lv-modal';
+  m.innerHTML='<div class="lv-box"><div class="lv-head"><div><div class="lv-k" style="color:#c8102e">CLIENTS · LEVELS · COACHES ONLY</div><div class="lv-title">Levels board</div></div><button type="button" class="lv-x" onclick="lvClose()">Close</button></div><div id="lv-body"><div class="lv-sub">Scoring clients…</div></div></div>';
+  m.addEventListener('click',e=>{if(e.target===m)lvClose();});document.body.appendChild(m);return m;}
+function lvClose(){const m=document.getElementById('lv-modal');if(m)m.classList.remove('open');}
+async function lvOpen(){const m=lvBoardShell();m.classList.add('open');const body=document.getElementById('lv-body');body.innerHTML='<div class="lv-sub">Scoring clients…</div>';
+  let ov=null;try{ov=await DB.overview();}catch(e){}
+  const clients=((ov&&ov.clients)||[]),plans={};((ov&&ov.plans)||[]).forEach(p=>{if(p&&p.client_id)plans[p.client_id]=p;});
+  LV_WEEK='';if(lvLive()){try{const d=await lvApi('list');const nm={};clients.forEach(c=>{nm[c.id]=c.name||c.email||'Client';});
+      LV_WEEK=d.week||'';LV_ROWS=(d.rows||[]).filter(x=>nm[x.client_id]).map(x=>{const r=lvNorm(x.data,d.week);r.prevTag=(d.prev||{})[x.client_id]||'';return {id:x.client_id,name:nm[x.client_id],r:r};});lvRender();return;}
+    catch(e){body.innerHTML='<div class="lv-sub">Could not load levels: '+lvEsc(e.message)+'</div>';return;}}
+  const act=clients.filter(c=>c&&c.id&&!/^g/.test(String(c.id))&&plans[c.id]&&!plans[c.id].archived&&!plans[c.id].paused);
+  LV_ROWS=[];let i=0;const work=async()=>{while(i<act.length){const c=act[i++];let plan=plans[c.id];try{plan=migratePlan(plan);}catch(e){}
+    try{const r=await lvForClient(c.id,plan);LV_ROWS.push({id:c.id,name:c.name||c.email||'Client',r:r});}catch(e){}
+    if(LV_ROWS.length%8===0)body.innerHTML='<div class="lv-sub">Scoring clients… '+LV_ROWS.length+' of '+act.length+'</div>';}};
+  await Promise.all([work(),work(),work(),work()]);lvRender();}
+function lvSetF(f){LV_F=f;lvRender();}
+function lvRender(){const body=document.getElementById('lv-body');if(!body)return;const R=LV_ROWS;
+  const band=(a,b)=>R.filter(x=>x.r.overall>=a&&x.r.overall<b).length;
+  const wc={};R.forEach(x=>{if(x.r.weakest&&!x.r.starting)wc[x.r.weakest]=(wc[x.r.weakest]||0)+1;});const top=Object.keys(wc).sort((a,b)=>wc[b]-wc[a])[0];
+  const lab=k=>(LV_AREAS.find(a=>a[0]===k)||[,''])[1];
+  const needs=R.filter(x=>Object.keys(x.r.need).length),start=R.filter(x=>x.r.starting);
+  let rows=R.slice();if(LV_F==='needs')rows=needs;else if(LV_F==='start')rows=start;
+  rows.sort((a,b)=>(a.r.starting-b.r.starting)||((b.r.overall||0)-(a.r.overall||0)));
+  let h='<div class="lv-kpis"><div class="lv-kpi"><span>Levels 1–2</span><b>'+band(1,3)+'</b></div><div class="lv-kpi"><span>Levels 3–4</span><b>'+band(3,5)+'</b></div><div class="lv-kpi"><span>Levels 5–6</span><b>'+band(5,7)+'</b></div><div class="lv-kpi"><span>Levels 7+</span><b>'+band(7,11)+'</b></div>'
+   +'<div class="lv-kpi" style="flex:2 1 240px;background:#141414;color:#fff;border-color:#141414"><span style="color:#cfcfcf">Most common weakest area</span><b>'+(top?lab(top)+' · '+wc[top]:'—')+'</b></div></div>'
+   +'<div class="lv-flt"><button type="button" class="'+(LV_F==='all'?'on':'')+'" onclick="lvSetF(\'all\')">All · '+R.length+'</button><button type="button" class="'+(LV_F==='needs'?'on':'')+'" onclick="lvSetF(\'needs\')">Needs data · '+needs.length+'</button><button type="button" class="'+(LV_F==='start'?'on':'')+'" onclick="lvSetF(\'start\')">First 2 weeks · '+start.length+'</button></div>'
+   +'<div class="lv-tw"><table class="lv-t"><thead><tr><th style="width:16%">Client</th><th style="width:13%">Level</th><th style="width:7%">Change</th>'+LV_AREAS.map(a=>'<th style="width:9%">'+a[1].replace(' composition','')+'</th>').join('')+'<th style="width:20%">What holds them back</th><th style="width:8%"></th></tr></thead><tbody>';
+  rows.forEach(x=>{const r=x.r;h+='<tr><td><b>'+lvEsc(x.name)+'</b></td><td class="lv-lvl">'+r.tag+' <small>'+lvEsc(r.name)+'</small>'+(r.starting?'<br><small>starting</small>':r.provisional?'<br><small>provisional</small>':'')+'</td><td>'+(r.prevTag?(r.prevTag===r.tag?'<span class="muted">same</span>':(lvCmp(r.tag,r.prevTag)>0?'<b style="color:#1a7a43">▲ '+r.prevTag+'</b>':'<b style="color:#c8102e">▼ '+r.prevTag+'</b>')):'<span class="muted">new</span>')+'</td>'
+    +LV_AREAS.map(([k])=>{const v=r.areas[k];return '<td class="'+(v==null?'muted':(r.weakest===k&&!r.starting?'w':''))+'">'+(v==null?'needs data':lvTag(v))+'</td>';}).join('')
+    +'<td class="muted" style="font-size:12.5px">'+lvEsc(lvHint(r))+'</td><td><button type="button" class="lv-open" onclick="lvGo(\''+x.id+'\')">Open</button></td></tr>';});
+  if(!rows.length)h+='<tr><td colspan="9" class="muted">No clients here.</td></tr>';
+  body.innerHTML=h+'</tbody></table></div><div class="lv-sub">'+(LV_WEEK?'Scored Sunday '+lvEsc(fmtDateShort(LV_WEEK))+' · ':'')+'Scored every Sunday night from what each client logs. Overall = weakest area. Coaches only for now; clients do not see this yet.'
+   +(lvLive()&&lvOwner()?' <button type="button" class="lv-open" style="margin-left:8px" onclick="lvRescore(this)">Re-score now</button>':'')+'</div>';}
+function lvCmp(a,b){const v=t=>(+String(t).slice(0,-1))*3+'abc'.indexOf(String(t).slice(-1));return v(a)-v(b);}
+function lvOwner(){try{return (typeof staffOwner==='function'&&staffOwner())||(typeof isMaster==='function'&&isMaster());}catch(e){return false;}}
+async function lvRescore(btn){if(btn){btn.disabled=true;btn.textContent='Scoring…';}try{await lvApi('run');Object.keys(LV_CACHE).forEach(k=>delete LV_CACHE[k]);await lvOpen();}catch(e){if(btn){btn.disabled=false;btn.textContent='Re-score now';}toast('Could not re-score: '+e.message,true);}}
+function lvGo(cid){lvClose();try{editClient(cid);}catch(e){}}
+
+/* side-menu entry under Clients, right after Progress check */
+(function(){try{if(typeof NG_MAP==='object')NG_MAP.lvOpen='clients';if(typeof NG_ORDER==='object'&&Array.isArray(NG_ORDER.clients)&&NG_ORDER.clients.indexOf('lvOpen')<0){const i=NG_ORDER.clients.indexOf('openProgressCheck');NG_ORDER.clients.splice(i+1,0,'lvOpen');}
+  const pc=document.querySelector('button.adash-navbtn[onclick="openProgressCheck()"]');if(pc&&!document.querySelector('button.adash-navbtn[onclick="lvOpen()"]')){const b=document.createElement('button');b.className='adash-navbtn';b.setAttribute('onclick','lvOpen()');b.title='Levels board: every client’s S2S Fit level and what holds them back';
+    b.innerHTML='<svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V14M10 20V9M16 20V4M22 20H2"/></svg> Levels';pc.parentNode.insertBefore(b,pc.nextSibling);}}catch(e){}})();
 
 </script>
 </body>
