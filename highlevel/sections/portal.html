@@ -10244,7 +10244,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05go';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05gp';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -45752,8 +45752,17 @@ async function verForceSync(){
   if(guard===latest)return;   // already force-reloaded for this build and we're STILL behind (source can't update) → stop; the banner takes over
   let ok=false;try{localStorage.setItem('s2s_force_ver',latest);ok=(localStorage.getItem('s2s_force_ver')===latest);}catch(e){ok=false;}
   if(!ok)return;              // can't persist a loop-guard (private mode?) → don't auto-reload, just let the banner show
-  try{if('caches'in window){const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)));}}catch(e){}
-  try{if('serviceWorker'in navigator){const rs=await navigator.serviceWorker.getRegistrations();await Promise.all(rs.map(x=>x.unregister()));}}catch(e){}
+  /* gB: the app opens from the copy saved on the phone. Ask the app's helper (service worker) to fetch and save the new build,
+     then reload, so the new build opens from the saved copy at once. If that does not work in 6 s, fall back to the old way:
+     clear the saved copies and reload from the internet. */
+  let fresh=false;
+  try{const sw=navigator.serviceWorker&&navigator.serviceWorker.controller;
+    if(sw){fresh=await new Promise(function(res){const ch=new MessageChannel();const t=setTimeout(function(){res(false);},6000);
+      ch.port1.onmessage=function(ev){clearTimeout(t);res(!!(ev.data&&ev.data.ok));};sw.postMessage({type:'shell-update',want:latest},[ch.port2]);});}}catch(e){fresh=false;}
+  if(!fresh){
+    try{if('caches'in window){const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)));}}catch(e){}
+    try{if('serviceWorker'in navigator){const rs=await navigator.serviceWorker.getRegistrations();await Promise.all(rs.map(x=>x.unregister()));}}catch(e){}
+  }
   try{location.reload();}catch(e){try{location.href=location.pathname+location.search;}catch(_){}}
 }
 function updLatest(){try{return (SECTION_LIVE&&SECTION_LIVE._appUpdate)||null;}catch(e){return null;}}

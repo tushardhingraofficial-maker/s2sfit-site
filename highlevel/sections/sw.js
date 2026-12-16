@@ -1,6 +1,6 @@
 /* S2S Transformation Portal — service worker
    Makes the portal installable and usable offline. Bump CACHE on each release. */
-const CACHE = 's2s-portal-2026-08-05go';
+const CACHE = 's2s-portal-2026-08-05gp';
 /* served as /sections/portal.html on the standalone origin; icons/manifest are absolute (Supabase bucket). */
 const SHELL = ['./portal.html'];
 const PUSH_ICON = 'https://iiaqezfiqkonajqqcrcj.supabase.co/storage/v1/object/public/app/icon-192.png';
@@ -33,7 +33,24 @@ self.addEventListener('fetch', (e) => {
   // The coach app's own version probe (?vp=…): straight to the network, never cached.
   if (url.searchParams.has('vp')) return;
 
-  // App shell (the HTML page): network-first so updates land fast, fall back to cache offline.
+  // gB (speed): the app itself opens straight from the copy saved on the phone, and a fresh copy is fetched in the
+  // background for next time. The app checks version.txt on every open and, when a newer build is out, asks this worker
+  // to refresh the saved copy ('shell-update') and reloads — so updates still land on the first open after a release.
+  if (url.pathname.endsWith('/portal.html')) {
+    e.respondWith((async () => {
+      const c = await caches.open(CACHE);
+      const hit = await c.match('./portal.html', { ignoreSearch: true });
+      const net = fetch(req).then((res) => {
+        if (res && res.ok && res.status === 200 && res.type !== 'opaqueredirect') c.put('./portal.html', res.clone()).catch(() => {});
+        return res;
+      });
+      if (hit) { e.waitUntil(net.catch(() => {})); return hit; }
+      try { return await net; } catch (_) { return (await caches.match('./portal.html', { ignoreSearch: true })) || Response.error(); }
+    })());
+    return;
+  }
+
+  // Other pages: network-first so updates land fast, fall back to cache offline.
   if (req.mode === 'navigate' || url.pathname.endsWith('.html')) {
     e.respondWith(
       fetch(req)
@@ -49,6 +66,25 @@ self.addEventListener('fetch', (e) => {
       const cp = res.clone(); caches.open(CACHE).then((c) => c.put(req, cp)); return res;
     }))
   );
+});
+
+/* gB: the app asks for a fresh saved copy when version.txt shows a newer build; reply when it is stored. */
+self.addEventListener('message', (e) => {
+  const d = e.data || {};
+  if (d.type !== 'shell-update') return;
+  const port = e.ports && e.ports[0];
+  e.waitUntil((async () => {
+    let ok = false;
+    try {
+      const res = await fetch('./portal.html', { cache: 'no-store' });
+      if (res && res.ok) {
+        const txt = await res.clone().text();
+        ok = !d.want || txt.indexOf("APP_VERSION = '" + d.want + "'") >= 0;
+        if (ok) await (await caches.open(CACHE)).put('./portal.html', res);
+      }
+    } catch (_) { ok = false; }
+    try { if (port) port.postMessage({ ok }); } catch (_) {}
+  })());
 });
 
 /* ---- Web Push: show the notification, and focus/open the app on tap ---- */
