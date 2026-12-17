@@ -7891,7 +7891,7 @@ button.gw-card{cursor:pointer;font:inherit}
 .ldb-score{font-size:10px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;border-radius:6px;padding:2px 6px;margin-left:4px;background:var(--card2);color:var(--muted)}.ldb-stg{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#f1f2f4;color:#374151;vertical-align:1px;white-space:nowrap}.ldb-stg.ok{background:#e8f6ee;color:#16774a}.ldb-stg.bad{background:#fdecec;color:#b42318}.ldb-stg.mut{background:#f3f4f6;color:#6b7280}.ldb-nowst{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 12px;font-size:13px}.ldb-mode{display:flex;gap:6px;margin:0 0 14px;padding:4px;background:#f3f4f6;border-radius:12px}.ldb-mode button{flex:1;border:0;background:transparent;padding:9px 10px;border-radius:9px;font-weight:700;font-size:13px;color:#374151;cursor:pointer}.ldb-mode button.on{background:#111;color:#fff}[data-theme="dark"] .ldb-stg{background:rgba(255,255,255,.1);color:#e5e7eb}[data-theme="dark"] .ldb-stg.ok{background:rgba(34,197,94,.18);color:#86efac}[data-theme="dark"] .ldb-stg.bad{background:rgba(239,68,68,.18);color:#fca5a5}[data-theme="dark"] .ldb-mode{background:rgba(255,255,255,.08)}[data-theme="dark"] .ldb-mode button{color:#e5e7eb}[data-theme="dark"] .ldb-mode button.on{background:#fff;color:#111}
 .ldb-score.hot{background:#FDE3E1;color:#B3120A}
 .ldb-chips{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
-.ldb-chip{font-size:12px;font-weight:600;background:var(--card2);color:var(--text);border-radius:999px;padding:4px 9px}
+.ldb-chip{font-size:12px;font-weight:600;background:var(--card2);color:var(--text);border-radius:999px;padding:4px 9px}.ldb-chip.ldb-chip-sf{background:rgba(232,23,13,.12);color:var(--red);font-weight:800}
 .ldb-next{font-size:14px;font-weight:600;color:var(--text);min-width:0}.ldb-next.bad{color:var(--red)}.ldb-next.ok{color:#0F7A3A}
 .ldb-btns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .ldb-empty{padding:28px 16px;color:var(--muted);text-align:center;min-width:900px}
@@ -10410,7 +10410,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05gs';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05gt';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -15637,6 +15637,10 @@ async function subApi(action,extra){
     if(action==='sub_check')return {ready:true,customer:{id:'cus_demo',name:'',email:''},card:D.noCard?null:{brand:'visa',last4:'4242'},live:0,ptBusy:false};
     if(action==='sub_create'){const r=Object.assign({ok:true,steps:['Created subscription for demo'],schedule:'sub_sched_demo'},extra);D.log.unshift(r);return r;}
     if(action==='sub_undo')return {ok:true,undone:[extra.schedule]};
+    if(action==='sub_lead_list')return {pays:Object.values(D.lp||{})};
+    if(action==='sub_lead_create'){D.lp=D.lp||{};const p={lead_id:extra.leadId,status:'open',amount:extra.amount,gst:Math.round(extra.amount/11),desc:extra.desc,url:'https://invoice.stripe.com/i/demo',invoice:'in_demo',email:extra.email,created_at:new Date().toISOString()};D.lp[extra.leadId]=p;return {ok:true,pay:p};}
+    if(action==='sub_lead_status'){const p=(D.lp||{})[extra.leadId];if(p&&D.payNow&&p.status==='open'){p.status='paid';p.paid_at=new Date().toISOString();p.card_saved=!D.noSave;if(!D.noSave){p.card_brand='visa';p.card_last4='4242';}}return {pay:p||null};}
+    if(action==='sub_lead_void'){const p=(D.lp||{})[extra.leadId];if(p)p.status='void';return {pay:p||null};}
     return {};}
   return payApi(action,extra);}
 function subCents(v){const n=Number(String(v==null?'':v).replace(/[^0-9.]/g,''));return isFinite(n)?Math.round(n*100):0;}
@@ -47014,12 +47018,13 @@ function ldbStage(l){var st=ldbSt(l),na=Date.parse(l.next_at||'')||0,now=ldbNow(
   return ['Trying to reach',''];}
 function ldbNoNext(l){return ldbOpen(l)&&!ldbIsNow(l)&&!(Date.parse(l.next_at||'')>ldbNow())&&!ldbFutureAppt(l)&&(ldbNow()-Date.parse(l.received_at||l.created_at))<14*864e5;}
 function ldbAdName(id){var o=((LDB.d&&LDB.d.meta)||[]).find(function(x){return x.id===id;});return o?o.name:'';}
-function ldbChips(l){var c=(l.channels||[]).slice();
+function ldbChips(l){var c=(l.channels||[]).slice();var sfi=c.indexOf('Strategy page form'),sf='';if(sfi>=0){c.splice(sfi,1);sf='<span class="ldb-chip ldb-chip-sf" title="They filled in the pre-call form on the Strategy Call page; open the lead to see their answers">✓ Strategy form filled</span>';}
   if(l.meta_ad_id){var n=ldbAdName(l.meta_ad_id);c.push('Meta ad'+(n?' · '+n:''));}
   else if(l.meta_campaign_id){var cn=ldbAdName(l.meta_campaign_id);c.push('Meta ad'+(cn?' · '+cn:''));}
   else if(l.meta_channel==='meta_chat')c.push('Meta chat · ad unknown');else if(l.meta_channel==='meta_organic')c.push('Instagram / Facebook, not an ad');
   var st=ldbSt(l);if(st==='noshow')c.push('No-show');else if(st==='cancelled')c.push('Cancelled');
-  return c.map(function(x){return '<span class="ldb-chip">'+esc(x)+'</span>';}).join('');}
+  var pp=(typeof LFP!=='undefined'&&LFP.pays)?LFP.pays[l.id]:null;if(pp&&pp.status==='paid')sf+='<span class="ldb-chip lfp-chip-paid">Paid $'+esc(subDollars(pp.amount))+'</span>';else if(pp&&pp.status==='open')sf+='<span class="ldb-chip lfp-chip-wait">Waiting for payment</span>';
+  return sf+c.map(function(x){return '<span class="ldb-chip">'+esc(x)+'</span>';}).join('');}
 function ldbGoal(l){var a=l.answers||{},S=a._strategy||{};
   if(l.goal)return l.goal+(l.timeline?' · '+l.timeline:'');if(S.goal)return S.goal+(S.startwhen?' · '+S.startwhen:'');
   if(l.appt_at)return 'Strategy call '+ldbWhen(l.appt_at);return '';}
@@ -47058,7 +47063,7 @@ function ldbNext(l){var na=Date.parse(l.next_at||'')||0,now=ldbNow(),st=ldbSt(l)
   return {t:'No next step',k:'bad'};}
 
 /* ---- load ---- */
-function ldbLoad(){return leadApi('board.list',{limit:600}).then(function(d){LDB.d=d||{leads:[],calls:[],meta:[]};LDB.err='';
+function ldbLoad(){return leadApi('board.list',{limit:600}).then(function(d){LDB.d=d||{leads:[],calls:[],meta:[]};LDB.err='';try{lfpLoad();}catch(_e){}
     if(d&&d.now)LDB.off=Date.parse(d.now)-Date.now();ldbRender();ldbBarFrom(LDB.d.leads);}).catch(function(e){LDB.err=(e&&e.message)||'error';ldbRender();});}
 function leadsOpen(){
   if(!(typeof ADMIN_OK!=='undefined'&&ADMIN_OK)){toast('Coaches only',true);return;}
@@ -47107,7 +47112,7 @@ function ldbRender(){var body=$('leads-body');if(!body)return;var d=LDB.d;
         (ldbGoal(l)?'<div class="gl">'+esc(ldbGoal(l))+'</div>':'')+'</div>'+
       '<div class="ldb-chips">'+ldbChips(l)+'</div>'+
       '<div class="ldb-next '+nx.k+'">'+esc(nx.t)+'</div>'+
-      '<div class="ldb-btns">'+(ldbOpen(l)?'<button class="btn-sm solid" onclick="ldbCall(\''+l.id+'\')">Call</button>':'')+'<button class="btn-sm" onclick="ldbSheet(\''+l.id+'\')">'+(ldbOpen(l)?'Update':'Open')+'</button></div></div>';});
+      '<div class="ldb-btns">'+(ldbOpen(l)?'<button class="btn-sm solid" onclick="ldbCall(\''+l.id+'\')">Call</button>':'')+(payIsOwner()&&!(LFP.pays[l.id]&&LFP.pays[l.id].status==='paid')?'<button class="btn-sm" onclick="lfpOpenFor(\''+l.id+'\')">'+(LFP.pays[l.id]&&LFP.pays[l.id].status==='open'?'Payment link':'First payment')+'</button>':'')+'<button class="btn-sm" onclick="ldbSheet(\''+l.id+'\')">'+(ldbOpen(l)?'Update':'Open')+'</button></div></div>';});
   h+='</div><div class="rt-foot">Every lead gets a 5-minute clock from when it lands (inside 7 am–8 pm Adelaide; outside those hours it starts at 7 am). Log every try: a spoken-to lead can’t be saved without a next meeting booked or a reason it’s closed. GHL bookings, no-shows and cancellations sync every 5 minutes.</div>';
   body.innerHTML=h;}
 function ldbTickRows(){var L=(LDB.d&&LDB.d.leads)||[];L.forEach(function(l){var p=document.querySelector('[data-clk="'+l.id+'"]');if(!p)return;var c=ldbClock(l);
@@ -47153,6 +47158,7 @@ function ldbSheetRender(){var c=$('ldb-sheet-card');if(!c||!LDB.sheet)return;var
     '<button class="annb-x" onclick="ldbSheetClose()" aria-label="Close">×</button></div><div class="ldb-sh-body">';
   if(l.phone&&ldbOpen(l))h+='<div class="ldb-phone"><a class="btn-sm solid" href="tel:'+esc(l.phone)+'">Call '+esc(l.phone)+'</a><button class="btn-sm" onclick="slCopy(\''+esc(l.phone).replace(/'/g,'')+'\',\'Number copied\')">Copy number</button>'+(l.owner===ldbMe()?'':'<button class="btn-sm" onclick="ldbClaim(\''+l.id+'\')">I’ve got it</button>')+'</div>';
   var sg=ldbStage(l);h+='<div class="ldb-nowst">Stage now: <span class="ldb-stg '+sg[1]+'">'+esc(sg[0])+'</span> <span class="small">'+esc(ldbNext(l).t)+'</span></div>';
+  try{h+=lfpBlock(l);}catch(_e){}
   if(ldbOpen(l))h+='<div class="ldb-mode" role="tablist"><button role="tab" aria-selected="'+(s.mode==='call')+'" class="'+(s.mode==='call'?'on':'')+'" onclick="ldbSet(\'mode\',\'call\')">Log a call</button><button role="tab" aria-selected="'+(s.mode==='stage')+'" class="'+(s.mode==='stage'?'on':'')+'" onclick="ldbSet(\'mode\',\'stage\')">Change stage</button></div>';
   if(!ldbOpen(l)||s.mode==='stage'){
     if(!ldbOpen(l))h+='<div class="ldb-note">Closed: <b>'+esc(l.closed_reason||'Joined')+'</b>. To bring it back, pick a new stage below.</div>';
@@ -47175,6 +47181,70 @@ function ldbSheetRender(){var c=$('ldb-sheet-card');if(!c||!LDB.sheet)return;var
   if(l.notes)h+='<details class="ldb-det"><summary>Earlier notes</summary><div class="ldb-pre">'+esc(l.notes)+'</div></details>';
   h+='<div class="ldb-lbl">History</div><div class="ldb-hist">'+ldbHist(l).map(function(x){return '<div>'+esc(x)+'</div>';}).join('')+'</div></div>';
   c.innerHTML=h;}
+/* ── Leads board: first payment through Stripe (owner only, 2026-08-05gt). The card is typed on Stripe's own page,
+   never in the portal. Server: s2s-billing sub_lead_* (dp_lead_payments). ── */
+var LFP={pays:{},form:null,busy:false,err:'',at:0};
+var LFP_DESC='Onboarding fee + 4 weeks of online coaching';
+function lfpLoad(force){if(!payIsOwner())return;if(!force&&Date.now()-LFP.at<60000)return;LFP.at=Date.now();
+  subApi('sub_lead_list').then(function(d){var m={};((d&&d.pays)||[]).forEach(function(p){if(p&&p.lead_id)m[p.lead_id]=p;});LFP.pays=m;try{ldbRender();}catch(e){}try{ldbSheetRender();}catch(e){}}).catch(function(){});}
+function lfpCss(){if($('lfp-css'))return;var st=document.createElement('style');st.id='lfp-css';st.textContent=
+  '.lfp{margin:10px 0 4px;border:1px solid var(--border);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}'+
+  '.lfp .ldb-field{margin:0}.lfp-ok{background:rgba(20,128,74,.12);border-radius:10px;padding:10px 12px;font-size:14px;color:var(--text)}.lfp-ok b{color:#14804a}'+
+  '.lfp-chips{display:flex;flex-wrap:wrap;gap:6px}.lfp-chip{font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px;background:var(--card2);color:var(--text)}'+
+  '.lfp-chip.good,.ldb-chip.lfp-chip-paid{background:rgba(20,128,74,.14);color:#14804a;font-weight:800}.ldb-chip.lfp-chip-wait{background:rgba(232,23,13,.1);color:var(--red);font-weight:800}'+
+  '.lfp-warn{font-size:13px;background:rgba(232,23,13,.08);border-radius:10px;padding:9px 12px;color:var(--text)}'+
+  '.lfp-black{background:#111214!important;color:#fff!important;border-color:#111214!important}'+
+  '.lfp-link{align-self:flex-start;background:none;border:none;padding:0;font-size:13px;color:var(--muted);text-decoration:underline;cursor:pointer}';
+  document.head.appendChild(st);}
+function lfpGstText(v){var c=subCents(v);return c>0?'Includes $'+(Math.round(c/11)/100).toFixed(2)+' GST. The invoice says so.':'Type the amount including GST.';}
+function lfpGst(){var e=$('lfp-gst');if(e&&LFP.form)e.textContent=lfpGstText(LFP.form.amount);}
+function lfpOpenFor(id){if(!payIsOwner())return;var p=LFP.pays[id];if(!(p&&(p.status==='open'||p.status==='paid')))lfpStart(id,true);ldbSheet(id);setTimeout(function(){try{ldbSheetRender();}catch(e){}},60);}
+function lfpStart(id,quiet){var l=ldbLead(id);if(!l)return;LFP.form={lead:id,email:l.email||'',desc:LFP_DESC,amount:'',idem:'lp'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)};LFP.err='';if(!quiet)ldbSheetRender();}
+function lfpCancel(){LFP.form=null;LFP.err='';ldbSheetRender();}
+function lfpBlock(l){if(!payIsOwner())return '';lfpCss();var p=LFP.pays[l.id],f=(LFP.form&&LFP.form.lead===l.id)?LFP.form:null,id=l.id,h='<div class="lfp">';
+  if(f){
+    h+='<div class="ldb-lbl">First payment</div>'+
+      '<label class="ldb-field">Email (Stripe sends the receipt here)<input type="email" value="'+esc(f.email)+'" oninput="LFP.form.email=this.value"></label>'+
+      '<label class="ldb-field">Description<input value="'+esc(f.desc)+'" oninput="LFP.form.desc=this.value"></label>'+
+      '<label class="ldb-field">Amount, AUD (includes GST)<input inputmode="decimal" placeholder="0.00" value="'+esc(f.amount)+'" oninput="LFP.form.amount=this.value;lfpGst()"></label>'+
+      '<div class="small" id="lfp-gst">'+esc(lfpGstText(f.amount))+'</div>'+
+      '<div class="small">Already in Stripe? They are found by email, so nobody is added twice. The invoice is not emailed.</div>'+
+      (LFP.err?'<div class="sub-bad" style="margin-top:0">'+esc(LFP.err)+'</div>':'')+
+      '<div class="ldb-phone"><button class="btn-sm solid" '+(LFP.busy?'disabled ':'')+'onclick="lfpCreate()">'+(LFP.busy?'Creating…':'Create invoice')+'</button><button class="btn-sm" onclick="lfpCancel()">Cancel</button></div>';
+  } else if(p&&p.status==='open'){
+    h+='<div class="lfp-ok"><b>Invoice ready in Stripe</b><br>$'+esc(subDollars(p.amount))+' incl. GST · '+esc(p.desc||'')+' · not emailed</div>'+
+      '<div class="ldb-phone"><a class="btn-sm solid" href="'+esc(p.url||'#')+'" target="_blank" rel="noopener">Open payment page</a>'+
+      '<button class="btn-sm" onclick="slCopy(LFP.pays[\''+id+'\'].url,\'Payment link copied\')">Copy link</button>'+
+      (l.phone?'<button class="btn-sm" onclick="lfpText(\''+id+'\')">Text link to '+esc(String(l.name||'them').split(' ')[0])+'</button>':'')+
+      '<button class="btn-sm" onclick="lfpCheck(\''+id+'\')">Check payment</button></div>'+
+      '<div class="ldb-note">On Stripe’s page tick <b>Save card for future payments</b> once they say yes, so their subscription can charge it.</div>'+
+      '<button class="lfp-link" onclick="lfpVoid(\''+id+'\')">Cancel this invoice</button>';
+  } else if(p&&p.status==='paid'){
+    h+='<div class="lfp-chips"><span class="lfp-chip good">Paid $'+esc(subDollars(p.amount))+' incl. GST</span>'+(p.paid_at?'<span class="lfp-chip">'+esc(ldbWhen(p.paid_at))+'</span>':'')+
+      (p.card_saved?'<span class="lfp-chip good">Card saved for subscription'+(p.card_last4?' · '+esc(String(p.card_brand||'card'))+' ••'+esc(p.card_last4):'')+'</span>':'')+'</div>'+
+      (p.card_saved?'':'<div class="lfp-warn">The card wasn’t saved. When you set up their subscription, choose “Email invoice”, or send them a link to save a card.</div>')+
+      '<div class="ldb-phone"><a class="btn-sm" href="https://dashboard.stripe.com/invoices/'+esc(p.invoice||'')+'" target="_blank" rel="noopener">View in Stripe</a>'+
+      (ldbOpen(l)?'<button class="btn-sm lfp-black" onclick="lfpClient(\''+id+'\')">Mark as client</button>':'')+'</div>';
+  } else {
+    h+='<div class="ldb-lbl">First payment</div>'+(p&&p.status==='void'?'<div class="small">The last invoice was cancelled.</div>':'')+
+      '<div class="ldb-phone"><button class="btn-sm solid" onclick="lfpStart(\''+id+'\')">Take first payment</button></div>';
+  }
+  return h+'</div>';}
+function lfpCreate(){var f=LFP.form;if(!f||LFP.busy)return;var c=subCents(f.amount);
+  if(!(c>=100)){LFP.err='Enter the amount, including GST.';ldbSheetRender();return;}
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(f.email||'').trim())){LFP.err='Add their email. Stripe sends the receipt there.';ldbSheetRender();return;}
+  LFP.busy=true;LFP.err='';ldbSheetRender();
+  subApi('sub_lead_create',{leadId:f.lead,amount:c,desc:(f.desc||LFP_DESC).trim(),email:String(f.email).trim(),idem:f.idem}).then(function(d){
+    LFP.busy=false;if(d&&d.pay){LFP.pays[f.lead]=d.pay;LFP.form=null;toast('Invoice ready in Stripe ✓');}else{LFP.err='Stripe didn’t confirm it. Check payment before trying again.';}
+    ldbSheetRender();try{ldbRender();}catch(e){}
+  }).catch(function(e){LFP.busy=false;LFP.err=(e&&e.message)||'Could not create the invoice';ldbSheetRender();});}
+function lfpCheck(id){subApi('sub_lead_status',{leadId:id}).then(function(d){if(d&&d.pay){LFP.pays[id]=d.pay;toast(d.pay.status==='paid'?'Paid ✓':'Not paid yet');}ldbSheetRender();try{ldbRender();}catch(e){}}).catch(function(e){toast((e&&e.message)||'Could not check',true);});}
+async function lfpVoid(id){if(!(await uiConfirm('The invoice is cancelled in Stripe and the link stops working. Use this for a wrong amount, then make a new one.',{title:'Cancel this invoice?',ok:'Cancel invoice',cancel:'Keep it'})))return;
+  subApi('sub_lead_void',{leadId:id}).then(function(d){if(d&&d.pay)LFP.pays[id]=d.pay;toast(d&&d.pay&&d.pay.status==='paid'?'It was already paid, so nothing was cancelled':'Invoice cancelled');ldbSheetRender();try{ldbRender();}catch(e){}}).catch(function(e){toast((e&&e.message)||'Could not cancel',true);});}
+function lfpText(id){var l=ldbLead(id),p=LFP.pays[id];if(!l||!p||!p.url)return;var first=String(l.name||'').split(' ')[0]||'there';
+  var t='Hi '+first+', here is the secure Stripe link for your S2S Fit onboarding and first 4 weeks: '+p.url;
+  leadApi('board.sms',{id:id,text:t,by:ldbMe()}).then(function(){toast('Link texted from the S2S Fit number ✓');}).catch(function(e){toast('Text not sent: '+((e&&e.message)||''),true);});}
+function lfpClient(id){leadApi('board.stage',{id:id,by:ldbMe(),stage:'closed',reason:'Joined',note:'Paid the first payment in Stripe'}).then(function(){toast('Marked as joined ✓');ldbSheetClose();ldbLoad();}).catch(function(e){toast((e&&e.message)||'Could not save',true);});}
 function ldbClaim(id){var l=ldbLead(id);leadApi('board.claim',{id:id,by:ldbMe(),force:true}).then(function(){if(l)l.owner=ldbMe();toast('It’s yours. Reminders to the other coaches stop.');ldbSheetRender();ldbRender();}).catch(function(e){toast('Could not claim: '+((e&&e.message)||''),true);});}
 function ldbSendSms(id){var t=(($('ldb-sms')||{}).value||'').trim();if(!t){toast('Write the text first',true);return;}
   leadApi('board.sms',{id:id,text:t,by:ldbMe()}).then(function(){toast('Text sent from the S2S Fit number ✓');var C=LDB.d.calls||(LDB.d.calls=[]);C.unshift({lead_id:id,at:new Date().toISOString(),by_name:ldbMe(),outcome:'sms',note:t});ldbSheetRender();}).catch(function(e){toast('Text not sent: '+((e&&e.message)||''),true);});}
