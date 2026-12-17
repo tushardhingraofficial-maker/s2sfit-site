@@ -10410,7 +10410,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05gt';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05gu';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -10550,6 +10550,7 @@ function logError(source,message,extra){
     message=String(message||'Unknown error').trim();if(!message)return;
     if(/No account found|Incorrect password|already registered|already exists/i.test(message))return; // benign auth/validation
     if(source==='api:login'||source==='api:adminLogin'||source==='api:register')return;
+    try{diagFromLog(source,message,extra);}catch(_){}
     const now=new Date().toISOString();
     // de-dupe: same/overlapping message within ~8s → bump count
     const recent=ERR_LOG[0];
@@ -15326,6 +15327,7 @@ function ownerToolBtns(){try{
     b=document.createElement('button');b.id=d[0];b.className='adash-navbtn master-only';b.type='button';b.title=d[2];b.innerHTML=d[1];b.onclick=d[3];
     if(anchor&&anchor.parentNode===nav)nav.insertBefore(b,anchor.nextSibling);else nav.appendChild(b);});
   const pb=$('price-navbtn'),ub=$('ptu-navbtn');if(pb&&ub&&ub.parentNode===nav&&pb.parentNode===nav&&ub.nextSibling!==pb)nav.insertBefore(pb,ub.nextSibling);
+  try{errbBtn();}catch(e){}
 }catch(e){}}
 function priceOpen(){let m=$('price-board');
   if(!m){m=document.createElement('div');m.className='overlay';m.id='price-board';
@@ -47864,7 +47866,131 @@ try{applyTheme(getThemePref());}catch(e){}
   if(await tryRestore())return;   // resume a saved client session (90 days, sliding) without re-login — retries transient failures instead of logging out
   showLogin();
 })().finally(()=>{try{bootSplashHide();}catch(_){}});
-function bootSplashHide(){const s=document.getElementById('boot-splash');if(!s||s.classList.contains('hide'))return;s.classList.add('hide');setTimeout(()=>{if(s)s.style.display='none';},450);}
+function bootSplashHide(){const s=document.getElementById('boot-splash');if(!s||s.classList.contains('hide'))return;try{diagOpened();}catch(e){}s.classList.add('hide');setTimeout(()=>{if(s)s.style.display='none';},450);}
+/* ===== gu (17 Dec): APP ERROR REPORTER. Any error, freeze, stuck loading screen, very slow server reply or failed request on a
+   member's or coach's phone is sent (quietly, in the background) to the s2s-diag server function with the phone type, browser,
+   app version and the screen they were on, so the owner can see what really went wrong (side menu → Team → App errors).
+   No personal details: the server blanks emails, phone numbers and codes. Off in the demo. Max 30 reports per open, same
+   problem counted not repeated. ===== */
+var DIAG={q:[],seen:{},sent:0,t:null,t0:Date.now(),lastTick:0,lastVis:Date.now(),pend:{},inited:false,local:[]};
+function diagUrl(){try{return (typeof SUPABASE_URL==='string'&&SUPABASE_URL)?SUPABASE_URL.replace(/\/+$/,'')+'/functions/v1/s2s-diag':'';}catch(e){return '';}}
+function diagOn(){try{return typeof DB==='object'&&DB&&DB.mode==='api'&&!!diagUrl();}catch(e){return false;}}
+function diagDev(){try{let d=localStorage.getItem('s2s_diag_dev');if(!d){d='d'+Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);localStorage.setItem('s2s_diag_dev',d);}return d;}catch(e){return 'nostore';}}
+function diagCtx(){const ua=navigator.userAgent||'';let os='other',osVer='',browser='other',model='';
+  let m;if((m=ua.match(/Android\s([\d.]+)/))){os='Android';osVer=m[1];const mm=ua.match(/Android[^;)]*;\s*([^;)]+?)(?:\sBuild|\))/);if(mm&&!/^(K|wv|Linux)$/i.test(mm[1].trim()))model=mm[1].trim();}
+  else if((m=ua.match(/(iPhone|iPad|iPod).*?OS\s([\d_]+)/))){os='iOS';osVer=m[2].replace(/_/g,'.');model=m[1];}
+  else if(/Macintosh/.test(ua)){os=(navigator.maxTouchPoints>1)?'iOS':'Mac';model=os==='iOS'?'iPad':'';}
+  else if(/Windows/.test(ua))os='Windows';
+  if(/SamsungBrowser/.test(ua))browser='Samsung';else if(/;\swv\)/.test(ua))browser='WebView';else if(/CriOS/.test(ua))browser='Chrome iOS';else if(/FxiOS|Firefox/.test(ua))browser='Firefox';else if(/EdgA|EdgiOS|Edg\//.test(ua))browser='Edge';else if(/Chrome\//.test(ua))browser='Chrome';else if(/Safari\//.test(ua))browser='Safari';
+  let installed=false;try{installed=!!(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;}catch(e){}
+  let shell='';try{if(window.Capacitor&&(window.Capacitor.isNativePlatform?window.Capacitor.isNativePlatform():true))shell='store-app';}catch(e){}
+  let net='';try{net=(navigator.connection&&navigator.connection.effectiveType)||'';}catch(e){}
+  return {ver:(typeof APP_VERSION!=='undefined'?APP_VERSION:''),os:os,osVer:osVer,browser:browser,model:model,installed:installed,shell:shell,
+    width:Math.round(window.innerWidth||0),net:net,mem:(navigator.deviceMemory||null),online:navigator.onLine!==false,screen:diagScreen()};}
+function diagScreen(){try{const ov=[].slice.call(document.querySelectorAll('.overlay.open,.modal-bg.show,.sheet.open')).pop();
+  const an=document.querySelector('.adash-nav');const base=(typeof ADMIN_OK!=='undefined'&&ADMIN_OK&&an&&an.offsetParent)?'coach':((typeof CUR_SECTION!=='undefined'&&CUR_SECTION)||'');
+  const bs=document.getElementById('boot-splash');const booting=bs&&!bs.classList.contains('hide')&&bs.style.display!=='none';
+  return (booting?'opening':base)+(ov&&ov.id?':'+ov.id:'');}catch(e){return '';}}
+function diagAdd(kind,message,detail,sig){try{
+  message=String(message||'').trim().slice(0,400);if(!message)return;
+  if(/ResizeObserver loop|chrome-extension:|moz-extension:|safari-extension:/i.test(message+' '+(detail||'')))return;
+  const key=kind+'|'+String(sig||message).replace(/\d{3,}/g,'#').slice(0,160);
+  const ex=DIAG.seen[key];if(ex){ex.n++;if(!ex.queued){ex.queued=true;DIAG.q.push(ex);diagSoon();}return;}
+  if(DIAG.sent+DIAG.q.length>=30)return;
+  const it={kind:kind,message:message,detail:String(detail||'').slice(0,1500),sig:String(sig||message).replace(/\d{3,}/g,'#').slice(0,160),screen:diagScreen(),t:Math.round((Date.now()-DIAG.t0)/1000),at:new Date().toISOString(),n:1,queued:true};
+  DIAG.seen[key]=it;DIAG.q.push(it);DIAG.local.push(it);if(DIAG.local.length>40)DIAG.local.shift();diagSoon();
+}catch(e){}}
+function diagSoon(){if(DIAG.t)return;DIAG.t=setTimeout(function(){DIAG.t=null;diagFlush(false);},4000);}
+function diagFlush(beacon){try{
+  if(!DIAG.q.length)return;if(!diagOn()){DIAG.q.forEach(function(x){x.queued=false;});DIAG.q=[];return;}
+  const items=DIAG.q.splice(0,20).map(function(x){x.queued=false;const n=x.n;x.n=0;return {kind:x.kind,message:x.message,detail:x.detail,sig:x.sig,screen:x.screen,t:x.t,at:x.at,n:Math.max(1,n)};});
+  DIAG.sent+=items.length;
+  const body=JSON.stringify({action:'report',dev:diagDev(),token:(DB&&DB.token)||'',ctx:diagCtx(),items:items});
+  const url=diagUrl();
+  /* text/plain keeps it a "simple" request: no extra pre-check round trip, and it can go out as the app closes */
+  if(beacon&&navigator.sendBeacon){try{if(navigator.sendBeacon(url,new Blob([body],{type:'text/plain'})))return;}catch(e){}}
+  fetch(url,{method:'POST',headers:{'Content-Type':'text/plain'},body:body,keepalive:true}).catch(function(){});
+  if(DIAG.q.length)diagSoon();
+}catch(e){}}
+/* called from logError: failed server requests and other logged problems (js/promise come from the listeners below, with the stack) */
+function diagFromLog(source,message,extra){try{
+  source=String(source||'');if(source==='js'||source==='promise')return;
+  if(source.indexOf('api:')===0){const act=source.slice(4);if(/^(touch|heartbeat)/i.test(act))return;
+    diagAdd('api',act+': '+message,(extra&&extra.detail)||'',act+': '+String(message).replace(/\(\d+\)/,'(…)'));return;}
+  diagAdd('error',source+': '+message,(extra&&extra.detail)||'',source+': '+message);
+}catch(e){}}
+function diagInit(){if(DIAG.inited)return;DIAG.inited=true;
+  window.addEventListener('error',function(ev){try{
+    if(ev&&ev.target&&ev.target!==window&&ev.target.tagName){const tg=ev.target.tagName;if(tg==='SCRIPT'||tg==='LINK'){const src=String(ev.target.src||ev.target.href||'').split('?')[0];diagAdd('resource','Could not load '+tg.toLowerCase()+': '+src.split('/').slice(-2).join('/'),src,'load '+src);}return;}
+    const m=(ev&&ev.message)||'Script error';const at=(ev&&ev.filename)?(String(ev.filename).split('/').pop().split('?')[0]+':'+ev.lineno+':'+ev.colno):'';
+    if(/^Script error\.?$/i.test(m)&&!at)return;
+    const st=(ev&&ev.error&&ev.error.stack)?String(ev.error.stack):'';diagAdd('error',m,(at?at+'\n':'')+st,m+' @'+at.replace(/:\d+$/,''));}catch(_){}},true);
+  window.addEventListener('unhandledrejection',function(ev){try{const r=ev&&ev.reason;const m=(r&&r.message)||String(r||'Unhandled promise rejection');
+    if(/Failed to fetch|Load failed|NetworkError|The network connection was lost|AbortError|aborted/i.test(m))return;   // offline blips: the api reports cover these
+    diagAdd('promise',m,(r&&r.stack)?String(r.stack):'',m);}catch(_){}});
+  /* freezes: the screen stops responding for 5 s or more while the app is open in front of them */
+  document.addEventListener('visibilitychange',function(){DIAG.lastVis=Date.now();DIAG.lastTick=0;if(document.visibilityState==='hidden')diagFlush(true);});
+  window.addEventListener('pagehide',function(){diagFlush(true);});
+  setInterval(function(){const now=Date.now();
+    if(document.visibilityState==='visible'&&DIAG.lastTick&&DIAG.lastTick>DIAG.lastVis){const gap=now-DIAG.lastTick;
+      if(gap>=5000&&gap<120000)diagAdd('freeze','Screen stopped responding for '+Math.round(gap/1000)+' s','pending: '+diagPending(),'freeze on '+diagScreen().split(':')[0]);}
+    DIAG.lastTick=now;},1000);
+  /* stuck on the opening screen */
+  setTimeout(function(){try{const bs=document.getElementById('boot-splash');if(bs&&!bs.classList.contains('hide')&&bs.style.display!=='none'&&document.visibilityState==='visible')
+    diagAdd('stuck','Still on the loading screen after 15 s','pending: '+diagPending()+' · online '+(navigator.onLine!==false),'stuck opening');}catch(e){}},15000);
+  /* every server call: remember what is waiting (for freeze / stuck reports) and flag replies slower than 8 s */
+  try{if(typeof DB==='object'&&DB&&DB._apiRawOne&&!DB._apiRawOne.__diag){const orig=DB._apiRawOne;
+    DB._apiRawOne=async function(action,_body,_ns){const id=action+'#'+Math.random().toString(36).slice(2,6),t=Date.now();DIAG.pend[id]=t;
+      try{return await orig.call(this,action,_body,_ns);}finally{delete DIAG.pend[id];const ms=Date.now()-t;if(ms>8000&&document.visibilityState==='visible')diagAdd('slow','Server reply took '+Math.round(ms/1000)+' s: '+action,'',action+' slow');}};
+    DB._apiRawOne.__diag=true;}}catch(e){}
+}
+function diagOpened(){try{const s=Math.round((Date.now()-DIAG.t0)/1000);if(s>=10)diagAdd('slow','App took '+s+' s to open','','slow open');}catch(e){}}
+function diagPending(){try{const now=Date.now();const a=Object.keys(DIAG.pend).map(function(k){return k.split('#')[0]+' '+Math.round((now-DIAG.pend[k])/1000)+'s';});return a.length?a.slice(0,6).join(', '):'nothing';}catch(e){return '?';}}
+try{diagInit();}catch(e){}
+
+/* ── Owner page: side menu → Team → App errors ── */
+var ERRB={days:7,d:null,err:'',open:'',rows:{},loading:false};
+const ERRB_IC='<svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>';
+function errbApi(action,extra){return fetch(diagUrl(),{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(Object.assign({action:action,token:(DB&&DB.token)||''},extra||{}))})
+  .then(function(r){return r.json().then(function(j){if(!r.ok||j.error)throw new Error(j.error||('Error '+r.status));return j.data;});});}
+function errbBtn(){try{if(!(typeof payIsOwner==='function'&&payIsOwner()))return;const nav=document.querySelector('.adash-nav');if(!nav||$('err-navbtn'))return;
+  const b=document.createElement('button');b.id='err-navbtn';b.className='adash-navbtn master-only';b.type='button';b.title='What went wrong on members’ and coaches’ phones: errors, freezes, stuck loading (owner only)';b.innerHTML=ERRB_IC+' App errors';b.onclick=function(){errbOpen();};nav.appendChild(b);
+  try{if(typeof NG_MAP==='object')NG_MAP['#err-navbtn']='team';if(typeof NG_ORDER==='object'&&NG_ORDER.team&&NG_ORDER.team.indexOf('#err-navbtn')<0)NG_ORDER.team.push('#err-navbtn');}catch(e){}
+  try{if(typeof ngPlace==='function')ngPlace();if(typeof ngSort==='function')ngSort();}catch(e){}}catch(e){}}
+function errbOpen(){let m=$('errb-board');
+  if(!m){m=document.createElement('div');m.className='overlay';m.id='errb-board';
+    m.innerHTML='<div class="modal" style="max-width:860px"><div class="modal-head"><div class="brand-logo admin-logo" role="img" aria-label="S2S Fit"></div><h2>App errors</h2><span class="sync"><span class="small">owner only</span></span><span class="sp"></span><button class="icon-x" onclick="errbClose()">×</button></div><div class="modal-body" id="errb-body"></div></div>';
+    document.body.appendChild(m);m.addEventListener('click',function(e){if(e.target===m)errbClose();});}
+  m.classList.add('open');errbLoad();}
+function errbClose(){const m=$('errb-board');if(m)m.classList.remove('open');}
+function errbLoad(){ERRB.loading=true;ERRB.err='';errbRender();
+  if(!diagOn()){ERRB.loading=false;ERRB.d={days:ERRB.days,total:DIAG.local.length,devices:1,groups:DIAG.local.map(function(x){return {sig:x.kind+'|'+x.sig,kind:x.kind,message:x.message,n:x.n||1,last:x.at,first:x.at,people:0,devs:1,os:{},screens:{[x.screen||'?']:1},vers:{}};}),demo:true};errbRender();return;}
+  errbApi('list',{days:ERRB.days}).then(function(d){ERRB.d=d;ERRB.loading=false;errbRender();}).catch(function(e){ERRB.err=e.message;ERRB.loading=false;errbRender();});}
+const ERRB_KIND={error:['App error','The app hit a bug while running'],promise:['App error','A background step failed'],freeze:['Freeze','The screen stopped responding'],stuck:['Stuck loading','The opening screen never finished'],api:['Server request failed','A request to the server was refused or failed'],resource:['File didn’t load','Part of the app could not be downloaded'],slow:['Slow','Opening or a server reply took too long']};
+function errbAgo(iso){const s=(Date.now()-Date.parse(iso))/1000;if(s<90)return 'just now';if(s<3600)return Math.round(s/60)+' min ago';if(s<86400)return Math.round(s/3600)+' h ago';return Math.round(s/86400)+' d ago';}
+function errbTop(o,k){return Object.keys(o||{}).sort(function(a,b){return o[b]-o[a];}).slice(0,k||3).map(function(x){return esc(x)+' ('+o[x]+')';}).join(' · ');}
+function errbRender(){const h=$('errb-body');if(!h)return;let s='';
+  s+='<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">'+[1,7,30].map(function(d){return '<button class="btn-sm'+(ERRB.days===d?' solid':'')+'" onclick="ERRB.days='+d+';errbLoad()">'+(d===1?'Last 24 h':'Last '+d+' days')+'</button>';}).join('')+'<button class="btn-sm" onclick="errbLoad()">Refresh</button></div>';
+  if(ERRB.loading){h.innerHTML=s+'<div class="small">Loading…</div>';return;}
+  if(ERRB.err){h.innerHTML=s+'<div class="sub-bad">'+esc(ERRB.err)+'</div>';return;}
+  const d=ERRB.d||{groups:[]};
+  s+='<div class="small" style="margin-bottom:10px">'+(d.demo?'Demo: problems seen on this device only. ':'')+'<b>'+(d.total||0)+'</b> reports from <b>'+(d.devices||0)+'</b> phones or computers. The same problem is grouped; tap one for every report, who it happened to and their phone.</div>';
+  if(!d.groups.length){h.innerHTML=s+'<div class="empty" style="padding:24px">Nothing reported in this period.</div>';return;}
+  d.groups.forEach(function(g){const k=ERRB_KIND[g.kind]||[g.kind,''];const op=ERRB.open===g.sig;
+    s+='<div class="card" style="padding:12px 14px;margin-bottom:8px;cursor:pointer" onclick="errbToggle(\''+encodeURIComponent(g.sig).replace(/'/g,'%27')+'\')">'+
+      '<div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><span class="ldb-chip" style="font-weight:800">'+esc(k[0])+'</span><b style="flex:1;min-width:0;overflow-wrap:anywhere">'+esc(g.message)+'</b><span class="small">'+g.n+'× · '+esc(errbAgo(g.last))+'</span></div>'+
+      '<div class="small" style="margin-top:4px">'+(g.people?g.people+(g.people===1?' person':' people')+' · ':'')+g.devs+(g.devs===1?' device':' devices')+(Object.keys(g.os||{}).length?' · '+errbTop(g.os,3):'')+(Object.keys(g.screens||{}).length?' · screen '+errbTop(g.screens,2):'')+(Object.keys(g.vers||{}).length?' · version '+errbTop(g.vers,2):'')+'</div>'+
+      (op?errbRows(g.sig):'')+'</div>';});
+  h.innerHTML=s;}
+function errbToggle(enc){const sig=decodeURIComponent(enc);ERRB.open=ERRB.open===sig?'':sig;errbRender();
+  if(ERRB.open&&!ERRB.rows[sig]&&diagOn()){errbApi('detail',{sig:sig,days:ERRB.days}).then(function(d){ERRB.rows[sig]=d.rows||[];errbRender();}).catch(function(e){ERRB.rows[sig]={err:e.message};errbRender();});}}
+function errbRows(sig){const r=ERRB.rows[sig];if(!diagOn())return '<div class="small" style="margin-top:8px">Details show on the live app.</div>';
+  if(!r)return '<div class="small" style="margin-top:8px">Loading…</div>';if(r.err)return '<div class="sub-bad">'+esc(r.err)+'</div>';
+  return '<div style="margin-top:10px;display:flex;flex-direction:column;gap:8px" onclick="event.stopPropagation()">'+r.map(function(x){
+    return '<div style="border-top:1px solid var(--border);padding-top:8px"><div class="small"><b>'+esc(x.who)+'</b> · '+esc(new Date(x.at).toLocaleString('en-AU',{timeZone:'Australia/Adelaide',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}))+
+      ' · '+esc([x.os+(x.os_ver?' '+x.os_ver:''),x.model,x.browser,x.installed?'home-screen app':'',x.shell==='store-app'?'store app':'',x.width?x.width+' px':'',x.net,x.online===false?'offline':''].filter(Boolean).join(' · '))+
+      ' · screen '+esc(x.screen||'?')+' · v'+esc(String(x.ver||'').replace('2026-08-05',''))+(x.since_open_s!=null?' · '+x.since_open_s+' s after opening':'')+(x.n>1?' · '+x.n+'×':'')+'</div>'+
+      (x.detail?'<pre style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:11.5px;margin:6px 0 0;max-height:160px;overflow:auto;background:var(--card2);padding:8px;border-radius:8px">'+esc(x.detail)+'</pre>':'')+'</div>';}).join('')+'</div>';}
 setTimeout(function(){try{bootSplashHide();}catch(_){}},6000);   // hard fallback so the splash never sticks
 window.FL_PC_DATA={"0872":[-26.2617,131.6331],"5000":[-34.9365,138.6078],"5001":[-34.9285,138.6007],"5005":[-34.9194,138.6035],"5006":[-34.9115,138.5845],"5007":[-34.9033,138.5679],"5008":[-34.8875,138.5594],"5009":[-34.8969,138.5425],"5010":[-34.8575,138.5583],"5011":[-34.8803,138.5307],"5012":[-34.863,138.5416],"5013":[-34.842,138.5535],"5014":[-34.8648,138.5092],"5015":[-34.8191,138.5203],"5016":[-34.8245,138.4938],"5017":[-34.8065,138.4981],"5018":[-34.7791,138.4996],"5019":[-34.8477,138.4771],"5020":[-34.8673,138.4816],"5021":[-34.8663,138.4929],"5022":[-34.9055,138.4926],"5023":[-34.9007,138.512],"5024":[-34.9488,138.5061],"5025":[-34.9124,138.5296],"5031":[-34.9369,138.5709],"5032":[-34.9357,138.5444],"5033":[-34.9389,138.5585],"5034":[-34.9562,138.5881],"5035":[-34.9521,138.5752],"5037":[-34.9574,138.5458],"5038":[-34.9681,138.5484],"5039":[-34.9763,138.5707],"5040":[-34.9631,138.5274],"5041":[-35.003,138.5942],"5042":[-35.0077,138.5744],"5043":[-35.0055,138.5539],"5044":[-35.0012,138.5163],"5045":[-34.9771,138.517],"5046":[-35.0038,138.5354],"5047":[-35.0307,138.5466],"5048":[-35.0174,138.5205],"5049":[-35.0454,138.5227],"5050":[-35.0263,138.6013],"5051":[-35.0338,138.6204],"5052":[-35.0039,138.6187],"5061":[-34.9572,138.6065],"5062":[-35.0041,138.6024],"5063":[-34.9543,138.6215],"5064":[-34.9632,138.6492],"5065":[-34.9404,138.634],"5066":[-34.941,138.6603],"5067":[-34.92,138.6306],"5068":[-34.9226,138.655],"5069":[-34.9076,138.6235],"5070":[-34.9005,138.6422],"5071":[-34.9229,138.623],"5072":[-34.9121,138.6961],"5073":[-34.8953,138.6832],"5074":[-34.8842,138.6693],"5075":[-34.8613,138.6753],"5076":[-34.8738,138.7037],"5081":[-34.8914,138.6177],"5082":[-34.886,138.5871],"5083":[-34.8794,138.6099],"5084":[-34.8644,138.5816],"5085":[-34.8572,138.6154],"5086":[-34.8542,138.6434],"5087":[-34.877,138.6377],"5088":[-34.8471,138.6738],"5089":[-34.851,138.7245],"5090":[-34.8433,138.7046],"5091":[-34.8226,138.7356],"5092":[-34.8213,138.6802],"5093":[-34.8398,138.658],"5094":[-34.8027,138.5815],"5095":[-34.8207,138.6199],"5096":[-34.7985,138.6447],"5097":[-34.8196,138.7073],"5098":[-34.8296,138.6389],"5106":[-34.7932,138.6295],"5107":[-34.7844,138.6099],"5108":[-34.7616,138.6188],"5109":[-34.7745,138.6623],"5110":[-34.7221,138.565],"5111":[-34.7129,138.6353],"5112":[-34.7262,138.6666],"5113":[-34.7027,138.6726],"5114":[-34.7187,138.7543],"5115":[-34.6695,138.6817],"5116":[-34.6228,138.7241],"5117":[-34.6413,138.6365],"5118":[-34.5846,138.7074],"5120":[-34.6686,138.5079],"5121":[-34.683,138.6248],"5125":[-34.7732,138.7387],"5126":[-34.7934,138.725],"5127":[-34.7967,138.6747],"5131":[-34.7953,138.7581],"5132":[-34.8573,138.757],"5133":[-34.8109,138.777],"5134":[-34.8919,138.7606],"5136":[-34.9211,138.7351],"5137":[-34.9458,138.736],"5138":[-34.9349,138.7686],"5139":[-34.9248,138.7887],"5140":[-34.9392,138.7102],"5141":[-34.9573,138.7224],"5142":[-34.9608,138.7402],"5144":[-34.9685,138.769],"5150":[-35.0109,138.6549],"5151":[-34.9743,138.7239],"5152":[-34.9984,138.704],"5153":[-35.0983,138.7614],"5154":[-35.0233,138.7359],"5155":[-35.0201,138.7567],"5156":[-35.0302,138.6567],"5157":[-35.1435,138.6331],"5158":[-35.082,138.5193],"5159":[-35.0617,138.6039],"5160":[-35.1101,138.5017],"5161":[-35.0964,138.5157],"5162":[-35.1121,138.5652],"5163":[-35.1508,138.5462],"5164":[-35.1248,138.5004],"5165":[-35.1374,138.4751],"5166":[-35.1182,138.4768],"5167":[-35.1669,138.4812],"5168":[-35.1497,138.4963],"5169":[-35.1942,138.478],"5170":[-35.2373,138.4789],"5171":[-35.1965,138.5534],"5172":[-35.2878,138.5552],"5173":[-35.2906,138.47],"5174":[-35.3306,138.4712],"5201":[-35.2079,138.718],"5202":[-35.386,138.5059],"5203":[-35.4508,138.3881],"5204":[-35.5722,138.3246],"5210":[-35.3877,138.6557],"5211":[-35.5637,138.6194],"5212":[-35.5208,138.6688],"5213":[-35.5006,138.7102],"5214":[-35.4912,138.8348],"5220":[-35.745,137.2367],"5221":[-35.7938,137.7202],"5222":[-35.8031,137.9201],"5223":[-35.7862,137.5397],"5231":[-34.8029,138.8272],"5232":[-34.8554,138.816],"5233":[-34.8438,138.8859],"5234":[-34.8051,138.9661],"5235":[-34.688,139.0782],"5236":[-34.8294,139.0517],"5237":[-34.8231,139.1919],"5238":[-34.8649,139.4846],"5240":[-34.9069,138.8153],"5241":[-34.8972,138.8644],"5242":[-34.9984,138.8191],"5243":[-34.9632,138.8282],"5244":[-34.9387,138.9464],"5245":[-35.0316,138.8],"5250":[-35.0436,138.8619],"5251":[-35.0851,138.8912],"5252":[-35.0501,138.9459],"5253":[-35.1115,139.2762],"5254":[-35.0807,139.3898],"5255":[-35.2485,138.9759],"5256":[-35.4887,139.0136],"5259":[-35.5144,139.2444],"5260":[-35.2587,139.5296],"5261":[-35.596,139.9352],"5262":[-36.7805,140.9045],"5263":[-37.307,140.8384],"5264":[-35.6699,139.2757],"5265":[-35.7188,139.7434],"5266":[-35.9028,139.8155],"5267":[-36.0842,140.3424],"5268":[-36.1894,140.7882],"5269":[-36.3893,140.8426],"5270":[-36.4077,140.5956],"5271":[-36.8794,140.6471],"5272":[-37.1629,140.3218],"5273":[-36.9426,140.2461],"5275":[-36.6132,139.9371],"5276":[-37.2141,139.9174],"5277":[-37.4097,140.8183],"5278":[-37.5056,140.6762],"5279":[-37.5747,140.4625],"5280":[-37.5061,140.3045],"5290":[-37.8398,140.7645],"5291":[-37.9227,140.7243],"5301":[-35.4565,140.0235],"5302":[-35.5795,140.3253],"5303":[-35.1914,140.6853],"5304":[-35.4264,140.7448],"5306":[-35.0968,139.6909],"5307":[-35.0376,140.2421],"5308":[-34.6271,140.0507],"5309":[-34.8507,140.1144],"5310":[-34.7948,140.3673],"5311":[-34.6893,140.7312],"5320":[-34.005,139.6235],"5321":[-34.0485,139.7707],"5322":[-34.1779,139.9559],"5330":[-33.9726,140.0295],"5331":[-34.2171,140.3182],"5332":[-34.2511,140.281],"5333":[-34.4728,140.6336],"5340":[-34.1956,140.8001],"5341":[-33.7751,140.7337],"5342":[-34.2403,140.5519],"5343":[-34.3213,140.5562],"5344":[-34.2853,140.5144],"5345":[-34.187,140.4545],"5346":[-34.25,140.3972],"5350":[-34.5509,138.8342],"5351":[-34.6409,138.8865],"5352":[-34.547,138.9595],"5353":[-34.5789,139.37],"5354":[-34.5412,139.6227],"5355":[-34.444,139.0079],"5356":[-34.3728,139.2811],"5357":[-34.335,139.5409],"5360":[-34.4468,138.898],"5371":[-34.4923,138.763],"5372":[-34.4359,138.7986],"5373":[-34.303,138.9303],"5374":[-34.1525,139.1249],"5381":[-33.9561,139.1321],"5400":[-34.4575,138.68],"5401":[-34.2977,138.6599],"5410":[-34.3668,138.7683],"5411":[-34.2564,138.7723],"5412":[-34.1829,138.7753],"5413":[-34.0803,138.8835],"5414":[-33.9494,138.7737],"5415":[-33.9427,138.7229],"5416":[-33.8141,138.8367],"5417":[-33.4674,139.8658],"5418":[-33.3573,139.1438],"5419":[-33.3977,138.8933],"5420":[-33.2526,138.9612],"5421":[-33.1347,138.9858],"5422":[-32.9398,138.8038],"5431":[-32.2784,138.869],"5432":[-32.0724,138.7748],"5433":[-32.2314,138.0799],"5434":[-31.6381,138.758],"5440":[-32.0899,140.1534],"5451":[-34.0922,138.6209],"5452":[-33.9695,138.6528],"5453":[-33.8029,138.5827],"5454":[-33.4861,138.6161],"5455":[-33.6739,138.6335],"5460":[-34.3124,138.518],"5461":[-34.0953,138.4445],"5462":[-33.8964,138.4301],"5464":[-33.6764,138.3941],"5470":[-33.5754,138.4827],"5471":[-33.4761,138.4243],"5472":[-33.3872,138.4103],"5473":[-33.2571,138.3513],"5480":[-33.1258,138.3198],"5481":[-33.0124,138.2397],"5482":[-32.8422,138.3573],"5483":[-32.8863,138.1237],"5485":[-32.5464,138.207],"5490":[-33.1474,138.4519],"5491":[-33.2171,138.5921],"5493":[-33.015,138.7466],"5495":[-32.9526,137.9713],"5501":[-34.5951,138.548],"5502":[-34.5055,138.5707],"5510":[-33.9491,138.189],"5520":[-33.7691,138.1202],"5521":[-33.5675,138.21],"5522":[-33.5782,138.0033],"5523":[-33.3719,138.1401],"5540":[-33.2171,138.0666],"5550":[-34.093,138.2438],"5552":[-34.0711,137.9341],"5554":[-33.9296,137.7715],"5555":[-33.6521,138.1935],"5556":[-33.9509,137.6108],"5558":[-34.1052,137.5984],"5560":[-33.8951,138.0319],"5570":[-34.2727,137.9453],"5571":[-34.4981,137.8233],"5572":[-34.2371,137.8125],"5573":[-34.503,137.5057],"5575":[-34.8201,137.5413],"5576":[-35.0508,137.5605],"5577":[-34.9808,137.2577],"5580":[-34.6532,137.7868],"5581":[-34.7896,137.7488],"5582":[-34.9423,137.7346],"5583":[-35.1179,137.797],"5600":[-33.0363,137.2773],"5601":[-32.93,137.6745],"5602":[-33.524,136.8494],"5603":[-33.8312,136.5],"5604":[-34.0033,136.3018],"5605":[-34.2583,136.1541],"5606":[-35.1567,136.5114],"5607":[-35.1008,136.3791],"5608":[-33.0389,137.5268],"5609":[-33.1676,137.3953],"5611":[-32.9422,137.0225],"5630":[-34.4202,135.6408],"5631":[-34.2858,135.6645],"5632":[-34.0711,135.6235],"5633":[-33.4381,135.625],"5640":[-33.606,136.4377],"5641":[-33.0587,136.3111],"5642":[-33.5587,136.1032],"5650":[-33.1523,135.7402],"5651":[-33.1696,135.5284],"5652":[-33.0321,135.3125],"5653":[-32.968,135.2293],"5654":[-32.8608,134.9908],"5655":[-32.5927,135.0027],"5660":[-32.5682,134.5862],"5661":[-32.3494,134.5955],"5670":[-33.4094,135.0208],"5671":[-33.1449,134.6017],"5680":[-32.6888,134.3921],"5690":[-31.9864,133.2525],"5700":[-32.6348,137.7492],"5701":[-32.5778,137.961],"5710":[-27.4672,134.43],"5713":[-31.7489,137.6314],"5715":[-32.3213,137.224],"5717":[-32.0857,135.9064],"5719":[-30.6922,135.1262],"5720":[-30.4171,136.4262],"5722":[-30.718,137.1828],"5723":[-28.5805,135.0133],"5724":[-27.2523,133.5852],"5725":[-30.4965,136.7203],"5730":[-31.011,138.5463],"5731":[-29.7001,139.3418],"5732":[-30.5337,139.0784],"5733":[-28.4807,138.4274],"5734":[-26.7864,135.5077],"5800":[-34.9285,138.6007],"5801":[-34.9285,138.6007],"5810":[-34.9285,138.6007],"5839":[-34.9285,138.6007],"5942":[-34.86,138.5659],"5950":[-34.9451,138.5302]};
 /* ═══ S2S Fit Form Lab (2026-12-11, LIVE portal cy) ═══
