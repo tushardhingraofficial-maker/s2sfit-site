@@ -6018,6 +6018,7 @@ tr.tr-gr td:first-child{border-left:3px solid var(--red)}
 .td-modal{max-width:720px}
 @media (max-width:640px){.td-chip{width:auto}.td-extra{padding-left:0}.td-acts{margin-left:0}.bz-v{font-size:22px}}
 .bz-tog{margin-left:auto;display:inline-flex;gap:6px}
+.bz-bar{fill:var(--red);opacity:.38}.bz-bar.on{opacity:1}.bz-base{stroke:var(--line-strong,var(--border));stroke-width:1}
 
 /* ═════════ Admin notification centre ═════════ */
 .notif-card{border-color:var(--border)}
@@ -10465,7 +10466,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05gy';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05gz';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -39154,22 +39155,27 @@ function bizChartHTML(a,b){const k=BIZ.metric,m=bizM(k),C=bizBuckets(k,a,b),P0=C
   const F=v=>pm?bizPctFmt(v,!hasRate):bizFmt(k,v);
   const W=900,H=240,L=64,R=16,T=14,Bm=30,vals=P.map(p=>p.v==null?0:p.v);
   let mn=Math.min(0,Math.min.apply(null,vals)),mx=Math.max.apply(null,vals);if(mx===mn)mx=mn+1;mx=mx+(mx-mn)*0.08;
-  const x=i=>L+(P.length===1?(W-L-R)/2:i/(P.length-1)*(W-L-R)),y=v=>T+(1-(v-mn)/(mx-mn))*(H-T-Bm);
+  /* Numbers = bars (one per day / week / month); % = line */
+  const bars=!pm,band=(W-L-R)/P.length;
+  const x=i=>bars?L+(i+0.5)*band:L+(P.length===1?(W-L-R)/2:i/(P.length-1)*(W-L-R)),y=v=>T+(1-(v-mn)/(mx-mn))*(H-T-Bm);
   const line=P.map((p,i)=>(i?'L':'M')+x(i).toFixed(1)+' '+y(p.v==null?0:p.v).toFixed(1)).join(' ');
   const area=line+' L'+x(P.length-1).toFixed(1)+' '+y(mn).toFixed(1)+' L'+x(0).toFixed(1)+' '+y(mn).toFixed(1)+' Z';
   const hi=BIZ.hover>=0&&BIZ.hover<P.length?BIZ.hover:P.length-1;
   const grid=[0,.5,1].map(f=>{const v=mn+(mx-mn)*f;return '<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y(v).toFixed(1)+'" y2="'+y(v).toFixed(1)+'" class="bz-grid"/><text x="'+(L-8)+'" y="'+(y(v)+4).toFixed(1)+'" text-anchor="end" class="bz-ax">'+esc(F(v))+'</text>';}).join('');
   const step=Math.max(1,Math.ceil(P.length/7));let xl='';for(let i=0;i<P.length;i+=step)xl+='<text x="'+x(i).toFixed(1)+'" y="'+(H-8)+'" text-anchor="middle" class="bz-ax">'+esc(P[i].short)+'</text>';
-  const hw=(W-L-R)/Math.max(1,P.length-1);
+  const hw=bars?band:(W-L-R)/Math.max(1,P.length-1);
+  const bw=Math.max(2,Math.min(56,band-Math.max(2,band*0.28))),y0=y(0);
+  const barsSvg=bars?P.map((p,i)=>{const v=p.v==null?0:p.v,yt=Math.min(y(v),y0),h=Math.max(v?1.5:0,Math.abs(y(v)-y0));
+      return '<rect x="'+(x(i)-bw/2).toFixed(1)+'" y="'+yt.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+h.toFixed(1)+'" rx="'+Math.min(4,bw/3).toFixed(1)+'" class="bz-bar'+(i===hi?' on':'')+'"/>';}).join('')+'<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y0.toFixed(1)+'" y2="'+y0.toFixed(1)+'" class="bz-base"/>':'';
   const hits=P.map((p,i)=>'<rect x="'+(x(i)-hw/2).toFixed(1)+'" y="0" width="'+Math.max(6,hw).toFixed(1)+'" height="'+H+'" fill="transparent" onmouseenter="bizHover('+i+')" onclick="bizHover('+i+')"><title>'+esc(p.lbl+': '+F(p.v))+'</title></rect>').join('');
   const hp=P[hi];
   const second=pm?(esc(m[1])+' '+bizFmt(k,P0[hi].v)):(hp.r==null?'':(hasRate?bizPctFmt(hp.r)+' '+hp.how:bizPctFmt(hp.r,true)+' '+hp.how));
   const tog=pctOK?'<span class="bz-tog" role="group" aria-label="Show as"><button type="button" class="bz-pill'+(pm?'':' on')+'" onclick="bizPctSet(0)">Numbers</button><button type="button" class="bz-pill'+(pm?' on':'')+'" onclick="bizPctSet(1)">%</button></span>':'';
   return '<div class="bz-read"><b>'+esc(F(hp.v))+'</b><span>'+(pm?esc(hasRate?hp.how:'change '+hp.how):esc(m[1]))+' · '+esc(hp.lbl)+(hp.partial?' (so far)':'')+(second?' · '+esc(second):'')+'</span>'+tog+'</div>'+
     '<svg class="bz-chart" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(m[1]+' by '+C.u)+'" onmouseleave="bizHover(-1)">'+grid+
-    '<path d="'+area+'" class="bz-area"/><path d="'+line+'" class="bz-line"/>'+
-    '<line x1="'+x(hi).toFixed(1)+'" x2="'+x(hi).toFixed(1)+'" y1="'+T+'" y2="'+(H-Bm)+'" class="bz-cross"/><circle cx="'+x(hi).toFixed(1)+'" cy="'+y(hp.v==null?0:hp.v).toFixed(1)+'" r="5" class="bz-dot"/>'+xl+hits+'</svg>'+
-    '<div class="small bz-note">'+(C.u==='day'?'By day':C.u==='week'?'By week':'By month')+'. Point at the line, or tap it, to see the number on that date.</div>';}
+    (bars?barsSvg:'<path d="'+area+'" class="bz-area"/><path d="'+line+'" class="bz-line"/>'+
+    '<line x1="'+x(hi).toFixed(1)+'" x2="'+x(hi).toFixed(1)+'" y1="'+T+'" y2="'+(H-Bm)+'" class="bz-cross"/><circle cx="'+x(hi).toFixed(1)+'" cy="'+y(hp.v==null?0:hp.v).toFixed(1)+'" r="5" class="bz-dot"/>')+xl+hits+'</svg>'+
+    '<div class="small bz-note">'+(C.u==='day'?'By day':C.u==='week'?'By week':'By month')+'. '+(bars?'Point at a bar, or tap it,':'Point at the line, or tap it,')+' to see the number for that date.</div>';}
 function bizInsights(a,b){const ups=[],downs=[];
   BIZ_M.forEach(m=>{const c=bizCmp(m[0],a,b);if(c.prev==null||c.cur==null||!c.prev||c.cur===c.prev)return;
     const ch=(c.cur-c.prev)/Math.abs(c.prev),good=(c.cur>c.prev)===!!m[4];
