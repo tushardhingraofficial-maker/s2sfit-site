@@ -163,6 +163,18 @@
 #s2sv .mode p{font-size:14px;color:var(--mu)}
 #s2sv .fg{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 #s2sv .fg .full{grid-column:1/-1}
+#s2sv .ac{position:relative}
+#s2sv .ac input{width:100%;background:var(--s2);border:1.5px solid var(--line);border-radius:10px;color:var(--tx);font:500 16px 'Barlow',sans-serif;padding:12px 13px;outline:none}
+#s2sv .ac input:focus{border-color:var(--red)}
+#s2sv .ac-list{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:40;background:#18181a;border:1.5px solid var(--line);border-radius:10px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+#s2sv .ac-list button{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);color:var(--tx);font:500 15px 'Barlow',sans-serif;padding:11px 13px;cursor:pointer}
+#s2sv .ac-list button:last-child{border-bottom:0}
+#s2sv .ac-list button:hover,#s2sv .ac-list button:focus{background:rgba(232,23,13,.14);outline:none}
+#s2sv .ac-list small{display:block;color:var(--fa);font-size:12.5px;margin-top:2px}
+#s2sv .ac-list .ac-msg{padding:11px 13px;color:var(--mu);font-size:14px}
+#s2sv .ac-ok{margin-top:8px;font-size:13.5px;color:#9fe3b9;font-weight:600}
+#s2sv .ac-ok:empty{display:none}
+#s2sv .ac-out{margin-top:8px;background:none;border:0;padding:4px 0;color:var(--mu);font:500 13px 'Barlow',sans-serif;text-decoration:underline;cursor:pointer}
 #s2sv label.f{display:block;font-size:13px;font-weight:600;color:#d5d1cb;margin-bottom:6px}
 #s2sv label.f small{color:var(--fa);font-weight:500}
 #s2sv input[type=text],#s2sv input[type=email],#s2sv input[type=tel],#s2sv input[type=number],#s2sv select,#s2sv textarea{width:100%;background:var(--s2);border:1.5px solid var(--line);border-radius:10px;color:var(--tx);font:500 16px 'Barlow',sans-serif;padding:12px 13px;outline:none;transition:border-color .15s}
@@ -533,7 +545,7 @@ html.sv-gated,html.sv-gated body{overflow:hidden}
 @media(max-width:560px){#pa .gr{grid-template-columns:1fr}#pa .row img,#pa .row .ph{width:58px;height:42px}}
 </style>
 
-<div id="s2sv" data-version="2026-12-18c">
+<div id="s2sv" data-version="2026-12-19a">
     <div class="top"><div class="wrap">
     <div class="logo">S2S <b>FIT</b></div><span class="sp"></span>
     <span class="booked" style="margin-right:12px">✓ Call booked</span><a class="vpill" href="#sv-voucher" id="sv-vpill">🎁 <span id="sv-vpilltxt">$0 of $500 banked</span></a>
@@ -1214,7 +1226,7 @@ function render(){
       row('Your main goal',chips('goal',GOALS,1),1)+
       row('Where are you right now?',chips('exp',NOW,1),1)+
       row('Days a week you could realistically train',chips('days',['1–2','3','4','5+'],1))+
-      row('Where are you based?',chips('where',['Adelaide','Elsewhere in Australia','Outside Australia'],1))+
+      '<div class="full"><label class="f" for="sv-i-addr">Your suburb or home address <small>start typing, then pick from the list</small></label><div class="ac"><input id="sv-i-addr" type="search" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="e.g. Mawson Lakes, or 12 Main St, Prospect" value="'+esc(I.where==='Outside Australia'?'':(A.addrQ||I.address||I.suburbName||''))+'"><div class="ac-list" id="sv-ac" hidden></div></div><div class="ac-ok" id="sv-acok">'+esc(acOkText(I))+'</div><button type="button" class="ac-out" id="sv-out">'+(I.where==='Outside Australia'?'✓ I live outside Australia (tap to undo)':'I live outside Australia')+'</button></div>'+
       row('How you eat',chips('diet',['Vegetarian','Eggetarian','Non-vegetarian','Vegan','Something else'],1),1)+
       '<div class="full"><label class="f" for="sv-i-why">Why now? What made you book this call?</label><textarea id="sv-i-why">'+esc(I.why||'')+'</textarea></div>'+
       '</div>';
@@ -1238,11 +1250,51 @@ function render(){
   if(k!=='result')h+='<div class="err" id="sv-aerr"></div><div class="nav">'+(A.step>0?'<button class="btn ghost" id="sv-back">← Back</button>':'<span></span>')+'<button class="btn" id="sv-next">'+(k==='match'?'Send to my coach →':k==='decision'?'See my support match →':'Next →')+'</button></div>';
   b.innerHTML=h;wire(k);
 }
+/* suburb / address search (Photon, OpenStreetMap data, Australia only) */
+var GYMS=[{n:'Derrimut Gepps Cross',lat:-34.8388,lon:138.6062},{n:'Derrimut Windsor Gardens',lat:-34.8628,lon:138.6491}];
+var ST_AB={'South Australia':'SA','New South Wales':'NSW','Victoria':'VIC','Queensland':'QLD','Western Australia':'WA','Tasmania':'TAS','Northern Territory':'NT','Australian Capital Territory':'ACT'};
+function acKm(a,b,c,d){var R=6371,r=Math.PI/180,x=(c-a)*r,y=(d-b)*r,h=Math.sin(x/2)*Math.sin(x/2)+Math.cos(a*r)*Math.cos(c*r)*Math.sin(y/2)*Math.sin(y/2);return 2*R*Math.asin(Math.sqrt(h));}
+function acOkText(I){if(I.where==='Outside Australia')return '';if(!I.suburbName)return '';var t='✓ '+I.suburbName+(I.state?' '+I.state:'')+(I.postcode?' '+I.postcode:'');if(I.gymKm!=null&&I.gymKm<=60)t+=' · about '+I.gymKm+' km from our '+I.gymName.replace('Derrimut ','')+' gym';else t+=' · we can coach you online';return t;}
+function acFmt(p){var sub=p.district||p.locality||(p.type==='city'||p.type==='district'?p.name:'')||p.city||'',st=ST_AB[p.state]||p.state||'',l1='';
+  if(p.type==='house'&&p.housenumber&&p.street)l1=p.housenumber+' '+p.street;else if(p.type==='street')l1=p.name||p.street||'';else if(p.type==='house'&&p.street)l1=p.street;
+  if(p.osm_value==='postcode'){sub=p.district||p.locality||p.city||'';}
+  if(p.type==='city'||p.type==='district'||p.type==='locality')sub=p.name||sub;
+  return {l1:l1,sub:sub,st:st,pc:p.postcode||(p.osm_value==='postcode'?p.name:'')||''};}
+var acT=null,acCtl=null,acRes=[];
+function acSearch(q){var L=$('sv-ac');if(acCtl)try{acCtl.abort();}catch(e){}
+  if(q.length<3){L.hidden=true;return;}
+  acCtl=window.AbortController?new AbortController():null;
+  L.hidden=false;L.innerHTML='<div class="ac-msg">Searching…</div>';
+  fetch('https://photon.komoot.io/api/?q='+encodeURIComponent(q)+'&limit=12&lang=en&bbox=112,-44,154,-10&lat=-34.85&lon=138.62',acCtl?{signal:acCtl.signal}:{}).then(function(r){return r.json();}).then(function(d){
+    var seen={};acRes=(d.features||[]).filter(function(f){var p=f.properties||{};if(p.countrycode!=='AU')return false;
+      return p.type==='house'||p.type==='street'||p.type==='district'||p.type==='city'||p.type==='locality'||p.osm_value==='postcode';}).map(function(f){var p=f.properties,x=acFmt(p);
+      return {x:x,lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0],house:!!(p.type==='house'&&p.housenumber)};}).filter(function(o){var k=[o.x.l1,o.x.sub,o.x.st].join('|');if(!o.x.sub||seen[k])return false;seen[k]=1;return true;}).slice(0,6);
+    if(!acRes.length){L.innerHTML='<div class="ac-msg">No match yet. Try just your suburb, or your postcode.</div>';return;}
+    L.innerHTML=acRes.map(function(o,i){var x=o.x;return '<button type="button" data-i="'+i+'">'+esc(x.l1||x.sub)+'<small>'+esc((x.l1?x.sub+' ':'')+x.st+(x.pc?' '+x.pc:''))+'</small></button>';}).join('');
+    L.querySelectorAll('button').forEach(function(bt){bt.onmousedown=function(e){e.preventDefault();};bt.onclick=function(){acPick(acRes[+bt.getAttribute('data-i')]);};});
+  }).catch(function(e){if(e&&e.name==='AbortError')return;L.innerHTML='<div class="ac-msg">Search is not loading. Check your connection and try again.</div>';});}
+function acPick(o){var I=A.intake,x=Object.assign({},o.x),inp=$('sv-i-addr');var hn=/^\s*(\d+[a-z]?(?:\s*\/\s*\d+[a-z]?)?)\s+\S/i.exec(A.addrQ||'');
+  if(hn&&!o.house&&x.l1&&!/^\d/.test(x.l1)){x.l1=hn[1].replace(/\s+/g,'')+' '+x.l1;o={x:x,lat:o.lat,lon:o.lon,house:true};}
+  I.suburbName=x.sub;I.state=x.st;I.postcode=x.pc||'';I.address=o.house?(x.l1+', '+x.sub+' '+x.st+(x.pc?' '+x.pc:'')):'';I.geo=o.lat.toFixed(5)+','+o.lon.toFixed(5);
+  var best=null;GYMS.forEach(function(g){var k=acKm(o.lat,o.lon,g.lat,g.lon);if(!best||k<best.k)best={n:g.n,k:k};});
+  I.gymKm=Math.round(best.k);I.gymName=best.n;I.where=(x.st==='SA'&&best.k<=60)?'Adelaide':'Elsewhere in Australia';
+  acSetSuburb();A.addrQ=(x.l1?x.l1+', ':'')+x.sub+' '+x.st+(x.pc?' '+x.pc:'');if(inp)inp.value=A.addrQ;$('sv-ac').hidden=true;$('sv-acok').textContent=acOkText(I);acOutBtn();save();
+  if(!I.postcode){fetch('https://photon.komoot.io/reverse?lat='+o.lat+'&lon='+o.lon+'&limit=5&lang=en').then(function(r){return r.json();}).then(function(d){var f=(d.features||[]).find(function(f){return f.properties&&f.properties.postcode;});
+    if(f&&!I.postcode){I.postcode=f.properties.postcode;if(I.address)I.address+=' '+I.postcode;A.addrQ+=' '+I.postcode;if(inp)inp.value=A.addrQ;acSetSuburb();$('sv-acok').textContent=acOkText(I);save();}}).catch(function(){});}}
+function acSetSuburb(){var I=A.intake;I.suburb=I.suburbName+(I.state?' '+I.state:'')+(I.postcode?' '+I.postcode:'')+(I.gymKm!=null?' · '+I.gymKm+' km from '+I.gymName:'');}
+function acClear(){var I=A.intake;['suburb','suburbName','state','postcode','address','geo','gymKm','gymName'].forEach(function(k){delete I[k];});if(I.where!=='Outside Australia')delete I.where;}
+function acOutBtn(){var b=$('sv-out');if(b)b.textContent=A.intake.where==='Outside Australia'?'✓ I live outside Australia (tap to undo)':'I live outside Australia';}
+function acWire(){var inp=$('sv-i-addr');if(!inp)return;
+  inp.addEventListener('input',function(){var q=inp.value.trim();A.addrQ=inp.value;if(A.intake.suburbName){acClear();$('sv-acok').textContent='';}if(A.intake.where==='Outside Australia'){delete A.intake.where;acOutBtn();}
+    clearTimeout(acT);acT=setTimeout(function(){acSearch(q);},300);});
+  inp.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();var f=$('sv-ac').querySelector('button');if(f)f.click();}else if(e.key==='ArrowDown'){var f2=$('sv-ac').querySelector('button');if(f2){e.preventDefault();f2.focus();}}});
+  inp.addEventListener('blur',function(){setTimeout(function(){var L=$('sv-ac');if(L&&!L.contains(document.activeElement))L.hidden=true;},150);});
+  $('sv-out').onclick=function(){var I=A.intake;if(I.where==='Outside Australia'){delete I.where;}else{acClear();I.where='Outside Australia';A.addrQ='';inp.value='';$('sv-ac').hidden=true;}$('sv-acok').textContent=acOkText(I);acOutBtn();save();};}
 function fi(id,label,type,val){return '<div><label class="f" for="sv-i-'+id+'">'+label+'</label><input id="sv-i-'+id+'" type="'+type+'"'+(type==='number'?' step="any" inputmode="decimal"':'')+' value="'+esc(val==null?'':val)+'"></div>';}
 function startOnce(e){if(st.fx.assess_start||!e.target||!e.target.closest||!e.target.closest('.chip,input,textarea'))return;fx('assess_start');}
 $('sv-abody').addEventListener('click',startOnce);$('sv-abody').addEventListener('input',startOnce);
 function wire(k){
-  var b=$('sv-abody');
+  var b=$('sv-abody');if(k==='intake')acWire();
   b.querySelectorAll('[data-chips]').forEach(function(g){var key=g.getAttribute('data-chips'),single=g.hasAttribute('data-single');
     g.querySelectorAll('.chip').forEach(function(c){c.onclick=function(){var v=c.getAttribute('data-v');
       if(single){A.intake[key]=v;g.querySelectorAll('.chip').forEach(function(o){o.classList.toggle('on',o===c);});}
@@ -1252,7 +1304,7 @@ function wire(k){
   if(nx)nx.onclick=function(){
     var e=$('sv-aerr');readIntake();var I=A.intake,miss=[];
     if(k==='intake'){
-      if(!I.name)miss.push('first name');if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(I.email||''))miss.push('a valid email');if(!I.sex)miss.push('sex');if(!I.weight)miss.push('weight');if(!I.exp)miss.push('where you are right now');
+      if(!I.name)miss.push('first name');if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(I.email||''))miss.push('a valid email');if(!I.sex)miss.push('sex');if(!I.weight)miss.push('weight');if(!I.exp)miss.push('where you are right now');if(!I.postcode&&!I.suburbName&&I.where!=='Outside Australia')miss.push('your suburb or address (pick it from the list)');
       if(miss.length){e.textContent='Please add '+miss.join(', ')+'.';return;}
       st.id.name=I.name;st.id.email=I.email.toLowerCase();st.id.phone=I.phone||st.id.phone;
       var nv=vidOf(st.id.email);if(nv!==st.vid){st.vidOld=st.vid;st.vid=nv;}
