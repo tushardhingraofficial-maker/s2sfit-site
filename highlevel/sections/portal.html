@@ -10466,7 +10466,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05ha';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05hb';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -10734,6 +10734,9 @@ function calOf(t){return (t&&t.cal)||round((+t.p||0)*4+(+t.c||0)*4+(+t.f||0)*9);
 
 /* ═══════════════ 2 · BACKEND ═══════════════ */
 /* gs: read batching (see DB._apiRaw) */
+/* hb (18 Dec): iPhones drop the connection while the app is closed; the first requests after opening or coming back fail at once
+   ("Load failed"). A READ that fails like that is quietly tried again after 0.6 s and 1.5 s. Saves are never sent twice. */
+const API_NET_ERR=/load failed|failed to fetch|network ?(connection|error|request)|internet connection|networkerror/i;
 const API_BATCH_OK={getLog:1,listLogs:1,listJournal:1,listComments:1,listLikes:1,getPlan:1,getKV:1,listAssignments:1,listCheckins:1,listCallLogs:1,getExercises:1,chatUnread:1,listGroupMessages:1,listMyGroups:1,listGroups:1,listMessages:1,listWorkoutLogs:1};
 let API_BQ=[],API_BT=null,API_BATCH_OFF=false;
 const DB={
@@ -10793,8 +10796,12 @@ const DB={
     /* fb: chat reads get a time limit + one retry. After an iPhone wakes the app, the first request can hang for minutes on a
        dead connection, so new messages only showed 3-4 minutes after the notification. Writes are never retried. */
     const _fast=(typeof API_FAST_READS!=='undefined')&&API_FAST_READS[action];
-    try{if(_fast){res=await apiFetchTimed(apiUrlNow(),headers,_body,9000).catch(function(e1){API_RGN_OFF=true;return apiFetchTimed(API_URL,headers,_body,12000);});}
-      else res=await fetch(apiUrlNow(),{method:'POST',headers,body:_body});}
+    const _go=function(){return _fast?apiFetchTimed(apiUrlNow(),headers,_body,9000).catch(function(e1){API_RGN_OFF=true;return apiFetchTimed(API_URL,headers,_body,12000);}):fetch(apiUrlNow(),{method:'POST',headers,body:_body});};
+    const _rdOk=/^(get|list|chatUnread|chatThreads|chatGroupThreads|overview)/.test(action);
+    try{try{res=await _go();}
+      catch(e0){if(!_rdOk||!API_NET_ERR.test((e0&&e0.message)||''))throw e0;API_RGN_OFF=true;let le=e0;res=null;   // hb: reads only
+        for(const d of [600,1500]){await new Promise(function(r){setTimeout(r,d);});try{res=await _go();break;}catch(e1){le=e1;}}
+        if(!res)throw le;try{const st=window.__apiStats||(window.__apiStats={});st.netRetryOk=(st.netRetryOk||0)+1;}catch(_){}}}
     catch(e){API_RGN_OFF=true;try{if(!_ns&&typeof netBusy==='function')netBusy(-1);}catch(_){}try{if(typeof logError==='function')logError('api:'+action,(e&&e.message)||'Network request failed');}catch(_){}throw e;}
     try{if(!_ns&&typeof netBusy==='function')netBusy(-1);}catch(_){}
     let j={};try{j=await res.json();}catch(e){}
