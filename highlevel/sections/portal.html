@@ -10466,7 +10466,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05gz';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05ha';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -14376,7 +14376,7 @@ function touchSession(){try{if(DB.mode!=='api'||!DB.token||typeof SUPABASE_URL==
   fetch(SUPABASE_URL+'/rest/v1/rpc/dp_touch_session',{method:'POST',headers:{'Content-Type':'application/json','apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+SUPABASE_ANON_KEY},body:JSON.stringify({p_token:DB.token})}).catch(function(){});
 }catch(e){}}
 /* Only a genuine auth rejection should force a re-login. Offline / 5xx / a hiccup during an update reload are transient → keep the client signed in and retry. Default: NOT auth (fail safe toward staying logged in). */
-function isSessionAuthError(e){var m=((e&&e.message)||'').toLowerCase();return /\(401\)|\(403\)|unauthor|forbidden|invalid token|token (is )?(invalid|expired|missing)|session (is )?(expired|invalid|not found|missing)|no session|not (signed|logged) ?in/.test(m);}
+function isSessionAuthError(e){var m=((e&&e.message)||'').toLowerCase();return /\(401\)|\(403\)|unauthor|forbidden|invalid token|token (is )?(invalid|expired|missing)|session (is )?(expired|invalid|not found|missing)|no session|not (signed|logged) ?in|please sign in again/.test(m);}   // ha: the server's own wording for an expired session (super-api 401)
 async function tryRestore(){
   let s;try{s=JSON.parse(localStorage.getItem('s2s_session'));}catch(e){return false;}
   if(!s||!s.client||!s.exp||s.exp<Date.now()||s.mode!==DB.mode){try{localStorage.removeItem('s2s_session');}catch(e){}return false;}
@@ -14397,12 +14397,15 @@ function restoreSoftFail(){
   if(!sc){sc=document.createElement('div');sc.id='reconnect-screen';
     sc.style.cssText='position:fixed;inset:0;z-index:4000;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:var(--bg,#F4F6F9);color:var(--text,#161A1E);text-align:center;padding:24px';
     sc.innerHTML='<div style="font-size:16px;font-weight:700;font-family:var(--disp,inherit)">Reconnecting…</div><div style="font-size:13px;color:var(--muted,#697079);max-width:280px;line-height:1.5">You’re still signed in — we’re just waiting for a connection. This retries on its own.</div><button id="reconnect-btn" style="margin-top:4px;padding:10px 18px;border-radius:12px;border:1px solid var(--border,#E2E6EB);background:var(--card,#fff);color:inherit;font:inherit;font-weight:600;cursor:pointer">Retry now</button>';
-    document.body.appendChild(sc);try{document.getElementById('reconnect-btn').onclick=reconnectNow;}catch(e){}
+    sc.insertAdjacentHTML('beforeend','<button id="reconnect-out" style="display:none;padding:8px 14px;border:0;background:none;color:var(--muted,#697079);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer">Still stuck? Sign in again</button>');document.body.appendChild(sc);try{document.getElementById('reconnect-btn').onclick=reconnectNow;document.getElementById('reconnect-out').onclick=reconnectSignIn;}catch(e){}
   }
   sc.style.display='flex';
+  try{var ro=document.getElementById('reconnect-out');if(ro){ro.style.display='none';clearTimeout(window.__reconnectOutT);window.__reconnectOutT=setTimeout(function(){ro.style.display='';},20000);}}catch(e){}   // ha: a way out if it never connects
   try{if(window.__reconnectT)clearTimeout(window.__reconnectT);}catch(e){}
   window.__reconnectT=setTimeout(reconnectNow,8000);
 }
+/* ha: the client chose to sign in again from the Reconnecting screen (their saved data on the server is untouched). */
+function reconnectSignIn(){try{if(window.__reconnectT){clearTimeout(window.__reconnectT);window.__reconnectT=null;}}catch(e){}try{localStorage.removeItem('s2s_session');}catch(e){}DB.token=null;SESSION=null;var sc=document.getElementById('reconnect-screen');if(sc)sc.style.display='none';showLogin();}
 function reconnectNow(){
   try{if(window.__reconnectT){clearTimeout(window.__reconnectT);window.__reconnectT=null;}}catch(e){}
   var s;try{s=JSON.parse(localStorage.getItem('s2s_session'));}catch(e){}
