@@ -6017,6 +6017,7 @@ tr.tr-gr td:first-child{border-left:3px solid var(--red)}
 .td-empty{padding:16px 2px;font:700 16px Barlow,system-ui,sans-serif}
 .td-modal{max-width:720px}
 @media (max-width:640px){.td-chip{width:auto}.td-extra{padding-left:0}.td-acts{margin-left:0}.bz-v{font-size:22px}}
+.bz-tog{margin-left:auto;display:inline-flex;gap:6px}
 
 /* ═════════ Admin notification centre ═════════ */
 .notif-card{border-color:var(--border)}
@@ -10464,7 +10465,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05gx';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05gy';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -39112,7 +39113,7 @@ function bizBuckets(k,a,b){const D=BIZ.data.days,u=bizUnit(b-a+1,k),out=[];let s
     else if(u==='month'){const m=D[s].slice(0,7);while(e+1<=b&&D[e+1].slice(0,7)===m)e++;}
     const lbl=u==='day'?bizDayLbl(D[s],true):u==='week'?'Week of '+bizDayLbl(D[s],true):bizMon(D[s])+' '+D[s].slice(0,4);
     const short=u==='day'?bizDayLbl(D[s]):u==='week'?bizDayLbl(D[s]):bizMon(D[s])+(D[s].slice(5,7)==='01'||s===a?' '+D[s].slice(2,4):'');
-    out.push({v:bizAgg(k,s,e),lbl:lbl,short:short,partial:(u!=='day'&&e===D.length-1&&(u==='month'||e-s<6))});s=e+1;}
+    out.push({v:bizAgg(k,s,e),i0:s,i1:e,lbl:lbl,short:short,partial:(u!=='day'&&e===D.length-1&&(u==='month'||e-s<6))});s=e+1;}
   return {u:u,pts:out};}
 /* compare a range with the same length just before it */
 function bizCmp(k,a,b){const len=b-a+1,m=bizM(k);const cur=bizAgg(k,a,b);let prev=null;
@@ -39127,30 +39128,44 @@ function bizSpark(k,a,b){const B=bizBuckets(k,a,b).pts.map(p=>p.v==null?0:p.v);i
   const mn=Math.min.apply(null,B),mx=Math.max.apply(null,B),r=(mx-mn)||1;
   const pts=B.map((v,i)=>(i/(B.length-1)*100).toFixed(1)+','+(22-(v-mn)/r*20).toFixed(1)).join(' ');
   return '<svg class="bz-spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points="'+pts+'" fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>';}
-function bizSub(k,a,b){const S=BIZ.data.series;
+/* percentage that goes with a number over days i0..i1: a rate where one makes sense, else null */
+function bizRate(k,i0,i1){const S=BIZ.data.series;const pay=i0>0?S.paying[i0-1]:S.paying[i0];const sum=x=>bizAgg(x,i0,i1)||0;
+  const R={churned:[sum('churned'),pay,'churn rate'],signups:[sum('signups'),pay,'of paying clients joined'],net:[sum('net'),pay,'growth in paying clients'],
+    booked:[sum('booked'),sum('leads'),'of leads booked a call'],showed:[sum('showed'),sum('booked'),'of booked calls showed up'],joined:[sum('joined'),sum('leads'),'of leads joined'],act:null}[k];
+  if(!R)return null;return R[1]?{v:R[0]/R[1]*100,lbl:R[2]}:{v:null,lbl:R[2]};}
+function bizPctFmt(v,sign){if(v==null||!isFinite(v))return '—';const r=Math.round(v*10)/10;return (sign&&r>0?'+':'')+r+'%';}
+function bizSub(k,a,b){const S=BIZ.data.series;const rt=bizRate(k,a,b);
   if(k==='cash'){let t=0;for(let i=a;i<=b;i++)t+=S.cashEx[i]||0;return 'incl. GST · '+bizMoney(t)+' before GST';}
   if(k==='paying')return 'Premium '+(S.payingPrem[b]||0)+' · Momentum '+(S.payingMom[b]||0);
-  if(k==='churned'){const p=a>0?S.paying[a-1]:S.paying[a];const c=bizAgg('churned',a,b);return p?'churn rate '+(Math.round(c/p*1000)/10)+'%':'churn rate —';}
+  if(rt&&k!=='net')return bizPctFmt(rt.v)+' '+rt.lbl;
   if(k==='mrr')return 'monthly, from live subscriptions';
   if(k==='arr')return 'MRR × 12';
-  if(k==='net')return 'sign-ups minus churned';
+  if(k==='net')return 'sign-ups minus churned · '+bizPctFmt(rt&&rt.v,true)+' growth';
   if(k==='fast'){let x=0,y=0;for(let i=a;i<=b;i++){x+=S.fast[i]||0;y+=S.fastBase[i]||0;}return x+' of '+y+' leads';}
   return '';}
 function bizTile(k,a,b){const c=bizCmp(k,a,b),on=BIZ.metric===k;
   return '<button type="button" class="bz-tile'+(on?' on':'')+'" onclick="bizPick(\''+k+'\')" aria-pressed="'+on+'"><span class="bz-k">'+esc(bizM(k)[1])+'</span><b class="bz-v">'+bizFmt(k,c.cur)+'</b>'+bizChip(k,c)+'<span class="bz-sub">'+esc(bizSub(k,a,b))+'</span>'+bizSpark(k,a,b)+'</button>';}
-function bizChartHTML(a,b){const k=BIZ.metric,m=bizM(k),C=bizBuckets(k,a,b),P=C.pts;if(!P.length)return '';
+function bizChartHTML(a,b){const k=BIZ.metric,m=bizM(k),C=bizBuckets(k,a,b),P0=C.pts;if(!P0.length)return '';
+  const hasRate=!!bizRate(k,a,b),pctOK=m[2]!=='pct',pm=!!BIZ.pct&&pctOK;
+  /* % view: the rate for that period (churn rate, conversion), or the change on the period before */
+  const P=P0.map((p,i)=>{let r=null,how='';if(hasRate){const t=bizRate(k,p.i0,p.i1);r=t.v;how=t.lbl;}
+      else{const pv=i>0?P0[i-1].v:null;r=(pv&&p.v!=null)?(p.v-pv)/Math.abs(pv)*100:null;how='on the '+(C.u==='day'?'day':C.u)+' before';}
+      return Object.assign({},p,{r:r,how:how,v:pm?(r==null?0:r):p.v});});
+  const F=v=>pm?bizPctFmt(v,!hasRate):bizFmt(k,v);
   const W=900,H=240,L=64,R=16,T=14,Bm=30,vals=P.map(p=>p.v==null?0:p.v);
   let mn=Math.min(0,Math.min.apply(null,vals)),mx=Math.max.apply(null,vals);if(mx===mn)mx=mn+1;mx=mx+(mx-mn)*0.08;
   const x=i=>L+(P.length===1?(W-L-R)/2:i/(P.length-1)*(W-L-R)),y=v=>T+(1-(v-mn)/(mx-mn))*(H-T-Bm);
   const line=P.map((p,i)=>(i?'L':'M')+x(i).toFixed(1)+' '+y(p.v==null?0:p.v).toFixed(1)).join(' ');
   const area=line+' L'+x(P.length-1).toFixed(1)+' '+y(mn).toFixed(1)+' L'+x(0).toFixed(1)+' '+y(mn).toFixed(1)+' Z';
   const hi=BIZ.hover>=0&&BIZ.hover<P.length?BIZ.hover:P.length-1;
-  const grid=[0,.5,1].map(f=>{const v=mn+(mx-mn)*f;return '<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y(v).toFixed(1)+'" y2="'+y(v).toFixed(1)+'" class="bz-grid"/><text x="'+(L-8)+'" y="'+(y(v)+4).toFixed(1)+'" text-anchor="end" class="bz-ax">'+esc(bizFmt(k,v))+'</text>';}).join('');
+  const grid=[0,.5,1].map(f=>{const v=mn+(mx-mn)*f;return '<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y(v).toFixed(1)+'" y2="'+y(v).toFixed(1)+'" class="bz-grid"/><text x="'+(L-8)+'" y="'+(y(v)+4).toFixed(1)+'" text-anchor="end" class="bz-ax">'+esc(F(v))+'</text>';}).join('');
   const step=Math.max(1,Math.ceil(P.length/7));let xl='';for(let i=0;i<P.length;i+=step)xl+='<text x="'+x(i).toFixed(1)+'" y="'+(H-8)+'" text-anchor="middle" class="bz-ax">'+esc(P[i].short)+'</text>';
   const hw=(W-L-R)/Math.max(1,P.length-1);
-  const hits=P.map((p,i)=>'<rect x="'+(x(i)-hw/2).toFixed(1)+'" y="0" width="'+Math.max(6,hw).toFixed(1)+'" height="'+H+'" fill="transparent" onmouseenter="bizHover('+i+')" onclick="bizHover('+i+')"><title>'+esc(p.lbl+': '+bizFmt(k,p.v))+'</title></rect>').join('');
+  const hits=P.map((p,i)=>'<rect x="'+(x(i)-hw/2).toFixed(1)+'" y="0" width="'+Math.max(6,hw).toFixed(1)+'" height="'+H+'" fill="transparent" onmouseenter="bizHover('+i+')" onclick="bizHover('+i+')"><title>'+esc(p.lbl+': '+F(p.v))+'</title></rect>').join('');
   const hp=P[hi];
-  return '<div class="bz-read"><b>'+esc(bizFmt(k,hp.v))+'</b><span>'+esc(m[1])+' · '+esc(hp.lbl)+(hp.partial?' (so far)':'')+'</span></div>'+
+  const second=pm?(esc(m[1])+' '+bizFmt(k,P0[hi].v)):(hp.r==null?'':(hasRate?bizPctFmt(hp.r)+' '+hp.how:bizPctFmt(hp.r,true)+' '+hp.how));
+  const tog=pctOK?'<span class="bz-tog" role="group" aria-label="Show as"><button type="button" class="bz-pill'+(pm?'':' on')+'" onclick="bizPctSet(0)">Numbers</button><button type="button" class="bz-pill'+(pm?' on':'')+'" onclick="bizPctSet(1)">%</button></span>':'';
+  return '<div class="bz-read"><b>'+esc(F(hp.v))+'</b><span>'+(pm?esc(hasRate?hp.how:'change '+hp.how):esc(m[1]))+' · '+esc(hp.lbl)+(hp.partial?' (so far)':'')+(second?' · '+esc(second):'')+'</span>'+tog+'</div>'+
     '<svg class="bz-chart" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(m[1]+' by '+C.u)+'" onmouseleave="bizHover(-1)">'+grid+
     '<path d="'+area+'" class="bz-area"/><path d="'+line+'" class="bz-line"/>'+
     '<line x1="'+x(hi).toFixed(1)+'" x2="'+x(hi).toFixed(1)+'" y1="'+T+'" y2="'+(H-Bm)+'" class="bz-cross"/><circle cx="'+x(hi).toFixed(1)+'" cy="'+y(hp.v==null?0:hp.v).toFixed(1)+'" r="5" class="bz-dot"/>'+xl+hits+'</svg>'+
@@ -39185,6 +39200,7 @@ function bizHTML(){const n=(typeof TODO_ITEMS!=='undefined'?TODO_ITEMS.length:0)
     (BIZ.data.warnings&&BIZ.data.warnings.length?'<p class="small">'+esc(BIZ.data.warnings.join(' · '))+'</p>':'')+
     '<p class="small bz-foot">Sign-ups and churn count paying Stripe subscriptions (tests under $10 left out). A pause is not churn. Lead sources and reasons for leaving you typed are still in <button type="button" class="bz-link" onclick="openBH()">Business health</button>.</p>';}
 function bizRender(){const h=$('biz-host');if(!h)return;h.innerHTML=bizHTML();}
+function bizPctSet(on){BIZ.pct=!!on;BIZ.hover=-1;const c=$('bz-chart');if(c&&BIZ.data){const [a,b]=bizSpan();c.innerHTML=bizChartHTML(a,b);}}
 function bizPick(k){BIZ.metric=k;BIZ.hover=-1;bizRender();try{$('bz-chart').scrollIntoView({block:'nearest',behavior:'smooth'});}catch(e){}}
 function bizRange(r){BIZ.range=r;BIZ.hover=-1;if(r==='custom'&&BIZ.data&&!BIZ.from){const [a,b]=bizSpan();BIZ.from=BIZ.data.days[Math.max(0,b-27)];BIZ.to=BIZ.data.days[b];}bizRender();}
 function bizDates(){const f=($('bz-from')||{}).value,t=($('bz-to')||{}).value;if(!f||!t){toast('Pick both dates',true);return;}BIZ.from=f;BIZ.to=t;BIZ.hover=-1;bizRender();}
