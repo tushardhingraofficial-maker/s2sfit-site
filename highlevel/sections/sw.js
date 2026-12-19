@@ -1,13 +1,24 @@
 /* S2S Transformation Portal — service worker
    Makes the portal installable and usable offline. Bump CACHE on each release. */
-const CACHE = 's2s-portal-2026-08-05hc';
+const CACHE = 's2s-portal-2026-08-05hd';
+/* hd (20 Dec 2026, speed): the app's code is published as its own file, portal.js?v=<build>, next to portal.html
+   (tools/split.js). Both are saved here so the app opens from the phone's copy, and the phone keeps the compiled
+   code with the saved file, which makes every open after the first much quicker. */
+const VER = CACHE.replace(/^s2s-portal-/, '');
+const JS = './portal.js?v=' + VER;
 /* served as /sections/portal.html on the standalone origin; icons/manifest are absolute (Supabase bucket). */
-const SHELL = ['./portal.html'];
+const SHELL = ['./portal.html', JS];
 const PUSH_ICON = 'https://iiaqezfiqkonajqqcrcj.supabase.co/storage/v1/object/public/app/icon-192.png';
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL).catch(() => {})));
+  e.waitUntil((async () => {
+    const c = await caches.open(CACHE);
+    try { await c.add('./portal.html'); } catch (_) {}
+    /* the code file's address carries its build number, so a copy already saved by the previous worker (the app's
+       'shell-update' stores it before reloading) is the right one: reuse it instead of downloading it again */
+    try { const have = await caches.match(JS); if (have) await c.put(JS, have); else await c.add(JS); } catch (_) {}
+  })());
 });
 
 self.addEventListener('activate', (e) => {
@@ -17,6 +28,9 @@ self.addEventListener('activate', (e) => {
       .then(() => self.clients.claim())
   );
 });
+
+/* the code file a copy of portal.html points at (portal.js?v=<build>), or '' */
+function jsOf(html) { const m = /<script[^>]*\ssrc=["'](portal\.js\?v=[0-9A-Za-z-]+)["']/.exec(html || ''); return m ? './' + m[1] : ''; }
 
 self.addEventListener('fetch', (e) => {
   const req = e.request;
@@ -40,12 +54,30 @@ self.addEventListener('fetch', (e) => {
     e.respondWith((async () => {
       const c = await caches.open(CACHE);
       const hit = await c.match('./portal.html', { ignoreSearch: true });
-      const net = fetch(req).then((res) => {
-        if (res && res.ok && res.status === 200 && res.type !== 'opaqueredirect') c.put('./portal.html', res.clone()).catch(() => {});
+      const net = fetch(req).then(async (res) => {
+        if (res && res.ok && res.status === 200 && res.type !== 'opaqueredirect') {
+          await c.put('./portal.html', res.clone()).catch(() => {});
+          /* hd: a fresh page may point at a newer code file - save that too, so the next open needs no network */
+          try { const js = jsOf(await res.clone().text()); if (js && !(await c.match(js))) await c.add(js).catch(() => {}); } catch (_) {}
+        }
         return res;
       });
       if (hit) { e.waitUntil(net.catch(() => {})); return hit; }
       try { return await net; } catch (_) { return (await caches.match('./portal.html', { ignoreSearch: true })) || Response.error(); }
+    })());
+    return;
+  }
+
+  // hd: the app's code file. Its address carries the build number, so a saved copy is always the right one: serve it
+  // from the phone when we have it, else fetch it once and keep it.
+  if (url.pathname.endsWith('/portal.js')) {
+    e.respondWith((async () => {
+      const c = await caches.open(CACHE);
+      const hit = await c.match(req);
+      if (hit) return hit;
+      const res = await fetch(req);
+      if (res && res.ok && res.status === 200) c.put(req, res.clone()).catch(() => {});
+      return res;
     })());
     return;
   }
@@ -68,7 +100,8 @@ self.addEventListener('fetch', (e) => {
   );
 });
 
-/* gB: the app asks for a fresh saved copy when version.txt shows a newer build; reply when it is stored. */
+/* gB: the app asks for a fresh saved copy when version.txt shows a newer build; reply when it is stored.
+   hd: the code file the fresh page points at is saved as well, before the app reloads. */
 self.addEventListener('message', (e) => {
   const d = e.data || {};
   if (d.type !== 'shell-update') return;
@@ -78,9 +111,18 @@ self.addEventListener('message', (e) => {
     try {
       const res = await fetch('./portal.html', { cache: 'no-store' });
       if (res && res.ok) {
-        const txt = await res.clone().text();
-        ok = !d.want || txt.indexOf("APP_VERSION = '" + d.want + "'") >= 0;
-        if (ok) await (await caches.open(CACHE)).put('./portal.html', res);
+        const c = await caches.open(CACHE);
+        const html = await res.clone().text();
+        const js = jsOf(html);
+        if (js) {
+          /* a copy of this exact build may already be saved (a newer worker installed while this one was asked) */
+          let jr = null; try { jr = await caches.match(js); } catch (_) { jr = null; }
+          if (!jr) jr = await fetch(js, { cache: 'no-store' });
+          if (!(jr && jr.ok)) throw new Error('code file not fetched');
+          await c.put(js, jr);
+        }
+        await c.put('./portal.html', res);
+        ok = true;
       }
     } catch (_) { ok = false; }
     try { if (port) port.postMessage({ ok }); } catch (_) {}

@@ -3255,6 +3255,7 @@ details.meal-add-choose[open]>summary{background:none;color:var(--muted);box-sha
 
 #topbar{position:sticky;top:0;z-index:40;background:var(--bar);backdrop-filter:blur(10px);border-bottom:1px solid var(--border);padding:calc(11px + env(safe-area-inset-top)) 16px 11px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:9px}
+#topbar .brand{min-height:40px}   /* hd: same height as the Back pill, so the top bar does not grow 8 px (and push the screen down) when a section opens */
 .brand .mk{width:30px;height:30px;border-radius:8px;background:var(--red);display:grid;place-items:center;font-family:var(--disp);font-weight:900;color:#fff;font-size:13px;box-shadow:var(--glow)}
 .brand .bt{font-family:var(--disp);font-weight:800;font-size:15px;text-transform:uppercase;letter-spacing:.02em;line-height:1}
 .brand .bs{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
@@ -10470,7 +10471,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05hc';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05hd';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -10575,7 +10576,9 @@ const NET_SILENT_ACTIONS={chatUnread:1};
 const API_SHARED_READS={getPlan:1,listClients:1,overview:1,listWorkoutLogs:1,listProgress:1,listJournal:1,listCheckins:1,listCallLogs:1,getLog:1,listLogs:1,listIssues:1,getSops:1,getTaskLibrary:1,listTasks:1};
 const API_RC=new Map();
 /* a save that goes to any other server function (Levels, Power, challenge…) also clears the shared reads, so the next read is fresh */
-try{(function(){const of=window.fetch;if(!of||of.__gl)return;const wf=function(u,o){try{const m=(o&&o.method)||'GET';if(m!=='GET'&&String((u&&u.url)||u)!==API_URL)API_RC.clear();}catch(e){}return of.apply(this,arguments);};wf.__gl=1;window.fetch=wf;})();}catch(e){}
+try{(function(){const of=window.fetch;if(!of||of.__gl)return;const wf=function(u,o){try{const m=(o&&o.method)||'GET';if(m!=='GET'&&String((u&&u.url)||u)!==API_URL){let act='';try{const b=o&&o.body;if(typeof b==='string'&&b.length<4000)act=String((JSON.parse(b)||{}).action||'');}catch(_){}
+    /* hd (20 Dec): a read sent to another server function (power state, PT list, chat latest, billing status, ingredients) is not a save - it leaves the shared reads alone; everything else still clears them */
+    const read=/^(get|list|state|status|latest|supplements|read|my|check|who|peek|fetch|load)/i.test(act)||(act===''&&/\/(s2s-ingredients|dp_touch_session|dp_access_get)\b/.test(String((u&&u.url)||u)));if(!read)API_RC.clear();}}catch(e){}return of.apply(this,arguments);};wf.__gl=1;window.fetch=wf;})();}catch(e){}
 function apiClone(v){try{return (typeof structuredClone==='function')?structuredClone(v):JSON.parse(JSON.stringify(v));}catch(e){return v;}}
 function netSetVisible(on){const b=document.getElementById('net-bar'),p=document.getElementById('net-pill');if(b)b.className=on?'on':'';if(p)p.className=on?'on':'';}
 function netPill(txt){const e=document.getElementById('net-pill-tx');if(e&&txt)e.textContent=txt;}
@@ -11478,11 +11481,18 @@ window.s2sIngredients=function(resp){
 };
 function ingFail(){if(ingState==='live')return;if(!INGREDIENTS.length)INGREDIENTS=FALLBACK_INGREDIENTS.slice();ingState='fallback';syncIng();}
 let ingTimer=null;
+/* hd (20 Dec): the food library (about 1,300 foods) and the supplement list are kept on the phone for 6 h, so opening the app
+   does not fetch them every time; when the copy is older it is used at once and refreshed in the background. */
+const LIB_KEEP_MS=6*60*60*1000;
+function libCacheGet(k){try{const o=JSON.parse(localStorage.getItem('s2s_lib_'+k)||'null');if(o&&Array.isArray(o.rows)&&o.rows.length&&o.at)return o;}catch(e){}return null;}
+function libCachePut(k,rows){try{localStorage.setItem('s2s_lib_'+k,JSON.stringify({at:Date.now(),rows:rows}));}catch(e){}}
 async function loadIngredients(force){
   if(ingState==='live'&&!force){syncIng();return;}
   ingState='loading';syncIng();
   if(DB.mode==='api'){                                   // fetch via Edge Function (CSP/ad-block proof)
-    try{const lib=await DB.ingredientLibrary();if(Array.isArray(lib)&&lib.length){INGREDIENTS=lib;ingState='live';syncIng();return;}}catch(e){console.warn('ing library',e);}   // editable in-app library takes precedence
+    const c=force?null:libCacheGet('ing');
+    if(c){INGREDIENTS=c.rows;ingState='live';syncIng();if(Date.now()-c.at>LIB_KEEP_MS){DB.ingredientLibrary().then(function(lib){if(Array.isArray(lib)&&lib.length){INGREDIENTS=lib;libCachePut('ing',lib);syncIng();}}).catch(function(){});}return;}
+    try{const lib=await DB.ingredientLibrary();if(Array.isArray(lib)&&lib.length){INGREDIENTS=lib;ingState='live';libCachePut('ing',lib);syncIng();return;}}catch(e){console.warn('ing library',e);}   // editable in-app library takes precedence
     ingFail();return;
   }
   try{const lib=await DB.ingredientLibrary();if(Array.isArray(lib)&&lib.length){INGREDIENTS=lib;ingState='live';syncIng();return;}}catch(e){}
@@ -11755,7 +11765,8 @@ let suppTimer=null;
 async function loadSupplements(force){
   if(suppState==='live'&&!force){syncSupp();return;}
   suppState='loading';syncSupp();
-  try{const rows=await DB.supplementLibrary();if(Array.isArray(rows)&&rows.length){SUPP_LIB=rows;suppState='live';syncSupp();return;}}catch(e){console.warn('supplements',e);}
+  if(DB.mode==='api'&&!force){const c=libCacheGet('supp');if(c){SUPP_LIB=c.rows;suppState='live';syncSupp();if(Date.now()-c.at>LIB_KEEP_MS){DB.supplementLibrary().then(function(rows){if(Array.isArray(rows)&&rows.length){SUPP_LIB=rows;libCachePut('supp',rows);syncSupp();}}).catch(function(){});}return;}}
+  try{const rows=await DB.supplementLibrary();if(Array.isArray(rows)&&rows.length){SUPP_LIB=rows;suppState='live';if(DB.mode==='api')libCachePut('supp',rows);syncSupp();return;}}catch(e){console.warn('supplements',e);}
   suppFail();
 }
 function syncSupp(){const dot=$('supp-dot'),txt=$('supp-text');if(!dot)return;
@@ -17791,7 +17802,7 @@ async function renderDashboard(){
     '<div class="dash-glance-h" id="dash-glance-h" style="display:none">Today at a glance</div>'+
     '<div class="dash-glance" id="dash-glance"></div>'+
     '<div id="dash-quick"></div>';
-  try{hmHold(['dash-resume','dash-trk','dash-lc2','dash-pt','dash-fl','dash-pw','dash-rw']);}catch(e){}
+  try{hmHold(['dash-resume','dash-trk','dm-focus','dash-lc2','dash-pt','dash-fl','dash-pw','dash-rw']);}catch(e){}   /* hd: dm-focus too - it grew from 125 to 243 px and pushed the cards below */
   try{dashPtRender();}catch(e){}
   try{flHomeCard();}catch(e){}
   try{pwHomeCard();}catch(e){}
@@ -17830,7 +17841,7 @@ async function renderDashboard(){
     const hasData=function(l){if(l.summary&&(+l.summary.totalSets>0||+l.summary.volume>0))return true;return (l.entries||[]).some(function(en){return (en.sets||[]).some(function(s){return (s.weight!==''&&s.weight!=null)||(s.reps!==''&&s.reps!=null)||s.dur||s.dist||s.done;});});};
     wkIncomplete=Object.keys(byDate).map(k=>byDate[k]).filter(function(l){return !wkLogDone(l)&&hasData(l);}).sort((a,b)=>b.date<a.date?-1:1);
   }catch(_){}}
-  {const rh=$('dash-resume');if(rh){
+  {const rh=$('dash-resume');if(rh){try{localStorage.setItem('s2s_wk_resume',wkIncomplete.length?'1':'0');}catch(e){}
     if(wkIncomplete.length){const l=wkIncomplete[0];const pct=Math.max(0,Math.min(100,Math.round(+l.completion||0)));
       const more=wkIncomplete.length>1?(' <span class="small" style="opacity:.85;font-weight:600">+'+(wkIncomplete.length-1)+' more</span>'):'';
       const label=(l.date===today)?'today':(l.date===addDaysISO(today,-1)?'yesterday':fmtDate(l.date));
@@ -19066,7 +19077,8 @@ function pwDemo(action,p){const D=window.__pwD=window.__pwD||{gifts:[]};
   return Promise.reject(new Error('Not available in the demo'));}
 function pwFmtD(iso){try{const s=String(iso||'');const d=s.length>10?new Date(s):new Date(s.slice(0,10)+'T12:00:00');return d.toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short'}).replace(',','');}catch(e){return iso;}}
 async function pwLoad(force){if(PW.st&&!force&&Date.now()-PW.at<5*60000)return PW.st;
-  try{PW.st=await pwApi('state');PW.at=Date.now();}catch(e){if(!PW.st)PW.st=null;}return PW.st;}
+  if(PW.inflight)return PW.inflight;   /* hd (20 Dec): callers that ask at the same moment share one request */
+  PW.inflight=(async()=>{try{PW.st=await pwApi('state');PW.at=Date.now();}catch(e){if(!PW.st)PW.st=null;}finally{PW.inflight=null;}return PW.st;})();return PW.inflight;}
 function pwCssOnce(){if(document.getElementById('pw-css'))return;const s=document.createElement('style');s.id='pw-css';s.textContent=
 '#pw-ov [hidden]{display:none!important}'+
 '.pw-pi{position:relative;flex:none;border-radius:50%;display:grid;place-items:center}.pw-pi svg{position:relative;z-index:1;width:58%;height:58%}'+
@@ -33961,7 +33973,8 @@ function ciInjectCalendar(){
 /* gq: cards that fill in after the screen opens keep the height they had last time, so nothing jumps down under the client's finger */
 function hmHold(ids,until){let mem={};try{mem=JSON.parse(localStorage.getItem('s2s_hmem')||'{}')||{};}catch(e){}
   const els=ids.map(id=>document.getElementById(id)).filter(Boolean);
-  els.forEach(el=>{const h=+mem[el.id]||0;if(h>0&&h<900)el.style.minHeight=h+'px';});
+  els.forEach(el=>{let h=+mem[el.id]||0;try{if(el.id==='dash-resume'&&!h&&localStorage.getItem('s2s_wk_resume')==='1')h=86;}catch(e){}   /* hd: the unfinished-workout card keeps its space when one was shown last time */
+    if(h>0&&h<900)el.style.minHeight=h+'px';});
   /* gs (17 Dec): the very first time (no size remembered yet), what sits below a card that is still loading stays hidden until
      that card has filled in (at most 0.9 s), so it appears in its final place instead of jumping down */
   try{const unk=els.filter(el=>!(el.id in mem));if(unk.length){const box=el=>el.closest('section[id^=view-]')||document.body;const hid=new Set();
@@ -33972,7 +33985,8 @@ function hmHold(ids,until){let mem={};try{mem=JSON.parse(localStorage.getItem('s
     const iv=setInterval(()=>{if(until){if(Date.now()-t0>1500)show();return;}const now=unk.map(el=>el.isConnected?el.offsetHeight:0);const sig=now.join(',');still=(sig===last)?still+1:0;last=sig;
       if((now.every(h=>h>0)&&still>=1)||Date.now()-t0>900)show();},100);
     if(until&&until.then)until.then(()=>requestAnimationFrame(show),show);}}catch(e){}
-  setTimeout(()=>{els.forEach(el=>{if(!el.isConnected)return;el.style.minHeight='';mem[el.id]=Math.round(el.getBoundingClientRect().height);});try{localStorage.setItem('s2s_hmem',JSON.stringify(mem));}catch(e){}},2500);}
+  setTimeout(()=>{els.forEach(el=>{if(!el.isConnected)return;el.style.minHeight='';if(el.offsetParent===null)return;   /* hd: the screen was left before 2.5 s - a hidden card measures 0, which used to wipe the remembered size */
+    mem[el.id]=Math.round(el.getBoundingClientRect().height);});try{localStorage.setItem('s2s_hmem',JSON.stringify(mem));}catch(e){}},2500);}
 async function renderCheckins(){
   const _pMy=ciMyCalls().catch(()=>[]);const _pList=DB.listCheckins(SESSION.id).then(v=>({v:v}),e=>({e:e}));   // gq: fetched side by side, not one after another
   try{await Promise.all([ciLoadQuestions(true),ciLoadHideStd(true)]);}catch(e){}   // forms sent before ze still show with their questions
@@ -46501,9 +46515,34 @@ async function verProbe(){
   try{const r=await fetch(VER_URL+'?cb='+Date.now(),{cache:'no-store'});if(!r.ok)return '';
     const v=((await r.text()).match(/\d{4}-\d{2}-\d{2}[a-z]+/i)||[''])[0].trim();if(v)VER_LATEST=v;return v;}catch(e){return '';}
 }
-async function verForceSync(){
+/* hd (19 Dec): phones were staying on old builds for days. The check ran only once, when the app first opened; if it failed
+   (an iPhone's connection is often not ready in the first second) or the app was only brought back from the background,
+   it never looked again. Now it also checks a few seconds after opening if the first try failed, and whenever the app comes
+   back to the front after a minute or more away (at most every 10 min). Those later checks never reload in the middle of
+   something: not during a workout, with a sheet or pop-up open, or with words typed in a box; it waits for the next time. */
+let VER_LAST_CHECK=Date.now(),VER_HIDDEN_AT=0;
+function verBusy(){try{
+  const wm=document.getElementById('workout-modal');if(wm&&wm.classList.contains('open'))return true;
+  const ae=document.activeElement;if(ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))return true;
+  if(document.querySelector('.modal.open,.wkc-overlay.open,.sheet.open,.ovl.open'))return true;
+  const tb=document.querySelectorAll('textarea,input[type=text],input:not([type])');
+  for(let i=0;i<tb.length;i++){if(tb[i].offsetParent&&String(tb[i].value||'').trim()&&!/search|find/i.test((tb[i].id||'')+' '+(tb[i].placeholder||'')))return true;}
+  return false;}catch(e){return true;}}
+function verRecheck(force){try{
+  if(document.visibilityState!=='visible')return;
+  if(!force&&Date.now()-VER_LAST_CHECK<10*60*1000)return;
+  VER_LAST_CHECK=Date.now();verForceSync(true);}catch(e){}}
+try{document.addEventListener('visibilitychange',function(){
+  if(document.visibilityState==='hidden'){VER_HIDDEN_AT=Date.now();return;}
+  if(VER_HIDDEN_AT&&Date.now()-VER_HIDDEN_AT>=60*1000)verRecheck(false);});
+  window.addEventListener('online',function(){if(!VER_LATEST)verRecheck(true);});
+  setTimeout(function(){if(!VER_LATEST)verRecheck(true);},8000);
+  setTimeout(function(){if(!VER_LATEST)verRecheck(true);},30000);
+}catch(e){}
+async function verForceSync(careful){
   const latest=await verProbe();
-  if(!latest||!updNewer(latest,APP_VERSION)){try{localStorage.removeItem('s2s_force_ver');}catch(e){}return;}   // up to date (or probe failed) → nothing to do
+  if(!latest||!updNewer(latest,APP_VERSION)){try{localStorage.removeItem('s2s_force_ver');}catch(e){}return;}
+  if(careful&&verBusy())return;   // hd: a later check never interrupts; it tries again next time the app comes back   // up to date (or probe failed) → nothing to do
   let guard='';try{guard=localStorage.getItem('s2s_force_ver')||'';}catch(e){}
   if(guard===latest)return;   // already force-reloaded for this build and we're STILL behind (source can't update) → stop; the banner takes over
   let ok=false;try{localStorage.setItem('s2s_force_ver',latest);ok=(localStorage.getItem('s2s_force_ver')===latest);}catch(e){ok=false;}
@@ -48296,9 +48335,9 @@ async function updRefresh(){
 function updDismiss(){const l=updLatest();try{if(l)localStorage.setItem('s2s_upd_seen',String(l.at));}catch(e){}UPD_PENDING=null;if(UPD_RETRY){clearInterval(UPD_RETRY);UPD_RETRY=null;}updHide();}
 function updBootNotice(){
   try{updCheck();}catch(e){}
-  if(UPD_TIMER)clearInterval(UPD_TIMER);UPD_TIMER=setInterval(()=>{try{updPoll();}catch(e){}},180000);   // re-check every ~3 min
+  if(UPD_TIMER)clearInterval(UPD_TIMER);UPD_TIMER=setInterval(()=>{try{updPoll();}catch(e){}},(ADMIN_OK&&!PREVIEW)?180000:600000);   // re-check every ~3 min (coach) / 10 min (client; hd - the open/resume check covers clients)
   try{document.addEventListener('visibilitychange',()=>{if(!document.hidden){try{updPoll();}catch(e){}}});}catch(e){}
-  setTimeout(()=>{try{updPoll();}catch(e){}},5000);   // once shortly after boot (lets an admin session auto-mark its build)
+  setTimeout(()=>{try{if(ADMIN_OK&&!PREVIEW)updPoll();}catch(e){}},5000);   // once shortly after boot, coach sessions only (lets an admin session auto-mark its build)
 }
 /* ─── Theme LOCKED to white/light (toggle removed — dark broke colours) ─── */
 function getThemePref(){return 'light';}
@@ -48326,7 +48365,7 @@ try{applyTheme(getThemePref());}catch(e){}
   DB.init();
   // Defer the food DB + supplement loads off the critical boot path so their network fetches don't compete with first paint.
   // requestIdleCallback runs only AFTER the browser's critical render work; on-demand callers (Nutrition/challenge/admin) still trigger them, and both loaders are idempotent, so nothing breaks if the user navigates first.
-  (window.requestIdleCallback||function(fn){return setTimeout(fn,800);})(function(){try{loadIngredients();}catch(e){}try{loadSupplements();}catch(e){}},{timeout:2500});
+  setTimeout(function(){(window.requestIdleCallback||function(fn){return setTimeout(fn,800);})(function(){try{loadIngredients();}catch(e){}try{loadSupplements();}catch(e){}},{timeout:4000});},3500);   /* hd: after the first screen has settled */
   /* gl (16 Dec): speed — the start-up calls run side by side instead of one after another, and a signed-in client's plan
      starts loading straight away (enterPortal picks it up). The settings come as the "lite" copy (no coach-only What's-new). */
   try{if(DB.mode==='api'&&!DB.token){let s0=null,a0=null;try{s0=JSON.parse(localStorage.getItem('s2s_session')||'null');a0=JSON.parse(localStorage.getItem('s2s_admin')||'null');}catch(e){}
@@ -48429,8 +48468,10 @@ function diagInit(){if(DIAG.inited)return;DIAG.inited=true;
   /* every server call: remember what is waiting (for freeze / stuck reports) and flag replies slower than 8 s */
   try{if(typeof DB==='object'&&DB&&DB._apiRawOne&&!DB._apiRawOne.__diag){const orig=DB._apiRawOne;
     DB._apiRawOne=async function(action,_body,_ns){const id=action+'#'+Math.random().toString(36).slice(2,6),t=Date.now();DIAG.pend[id]=t;
-      try{return await orig.call(this,action,_body,_ns);}finally{delete DIAG.pend[id];const ms=Date.now()-t;if(ms>8000&&document.visibilityState==='visible')diagAdd('slow','Server reply took '+Math.round(ms/1000)+' s: '+action,'',action+' slow');}};
+      const h0=DIAG.hid||0;try{return await orig.call(this,action,_body,_ns);}finally{delete DIAG.pend[id];const ms=Date.now()-t;if(ms>8000&&document.visibilityState==='visible'&&(DIAG.hid||0)===h0)diagAdd('slow','Server reply took '+Math.round(ms/1000)+' s: '+action,'',action+' slow');}};
     DB._apiRawOne.__diag=true;}}catch(e){}
+  /* hd: a reply that waited while the phone was locked is not a slow server; don't report it (we saw '5825 s' reports) */
+  try{document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')DIAG.hid=(DIAG.hid||0)+1;});}catch(e){}
 }
 function diagOpened(){try{const s=Math.round((Date.now()-DIAG.t0)/1000);if(s>=10)diagAdd('slow','App took '+s+' s to open','','slow open');}catch(e){}}
 function diagPending(){try{const now=Date.now();const a=Object.keys(DIAG.pend).map(function(k){return k.split('#')[0]+' '+Math.round((now-DIAG.pend[k])/1000)+'s';});return a.length?a.slice(0,6).join(', '):'nothing';}catch(e){return '?';}}
@@ -52235,5 +52276,7 @@ async function lvMdOpen(id){const x=(LVMD.rows||[]).find(r=>r.id===id);if(!x)ret
 }catch(e){}})();
 
 </script>
+<script>/* hd: the app code lives in portal.js when published; if it did not load here (e.g. the old copy embedded in the website), open the app itself */
+try{if(typeof APP_VERSION==='undefined'){var __h=location.hostname||'';if(__h&&!/^(app\.s2sfit\.com|s2sfit-sections\.netlify\.app|localhost|127\.0\.0\.1)$/.test(__h))location.replace('https://app.s2sfit.com/sections/portal.html'+(location.hash||''));else document.body.insertAdjacentHTML('beforeend','<div style="position:fixed;inset:0;background:#fff;display:flex;align-items:center;justify-content:center;font-family:sans-serif;padding:24px;text-align:center;z-index:99999"><div>The app did not finish loading.<br><button onclick="location.reload()" style="margin-top:14px;padding:12px 22px;border:0;border-radius:10px;background:#E8170D;color:#fff;font-weight:700">Try again</button></div></div>');}}catch(e){}</script>
 </body>
 </html>
