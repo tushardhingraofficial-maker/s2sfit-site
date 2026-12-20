@@ -545,7 +545,7 @@ html.sv-gated,html.sv-gated body{overflow:hidden}
 @media(max-width:560px){#pa .gr{grid-template-columns:1fr}#pa .row img,#pa .row .ph{width:58px;height:42px}}
 </style>
 
-<div id="s2sv" data-version="2026-12-19b">
+<div id="s2sv" data-version="2026-12-20a">
     <div class="top"><div class="wrap">
     <div class="logo">S2S <b>FIT</b></div><span class="sp"></span>
     <span class="booked" style="margin-right:12px">✓ Call booked</span><a class="vpill" href="#sv-voucher" id="sv-vpill">🎁 <span id="sv-vpilltxt">$0 of $500 banked</span></a>
@@ -1375,6 +1375,7 @@ function dayStr(t,withDate){var n=now(),o={weekday:'long'};if(withDate){o.day='n
 function whenStr(t,withDate){var d=dayStr(t,withDate);return d+' at '+timeStr(t);}
 function exactStr(t){return new Intl.DateTimeFormat('en-AU',{weekday:'long',day:'numeric',month:'short'}).format(new Date(t)).replace(',','')+', '+timeStr(t);}
 function status(){var t=now(),cs=Date.parse(D.callStart),ce=Date.parse(D.callEnd),f=D.formAt?Date.parse(D.formAt):null,ok=f!=null&&f<cs;
+  if(D.lost)return 'expired';
   if(t<cs)return ok?'unlocked':'open';if(!ok)return 'locked';if(t<ce)return 'unlocked';if(t<ce+GRACE)return 'countdown';return 'expired';}
 function setTerms(on){window.s2sTerms=on?function(x){return String(x||'').replace(/within \d+ days of your strategy call/i,'within 24 hours of your strategy call');}:null;
   var v=$('sv-vterms');if(v&&on)v.textContent=window.s2sTerms(v.textContent);
@@ -1382,6 +1383,17 @@ function setTerms(on){window.s2sTerms=on?function(x){return String(x||'').replac
 var BOOK_URL='https://api.leadconnectorhq.com/widget/booking/gb7kmF0LFwqHhnW1pABp';
 function paint(){
   var bar=$('sv-tbar');if(!D){bar.hidden=true;root.classList.remove('sv-nov');root.classList.remove('sv-cx');var cc=$('sv-ccard');if(cc)cc.hidden=true;mirror();return;}
+  /* missed call (no-show, 20 Dec 2026): voucher held for 48 h after the missed call while they book a new time */
+  if(D.status==='noshow'||D.status==='noshow_expired'){var by=Date.parse(D.rebookBy),held=D.status==='noshow'&&isFinite(by)&&now()<by;
+    root.classList.add('sv-cx');root.classList.toggle('sv-nov',!held);setTerms(held);
+    var cc3=$('sv-ccard');if(cc3)cc3.hidden=true;mirror();
+    var g3=$('sv-greet');g3.textContent='';if(D.firstName){var n3=document.createElement('span');n3.className='gname';n3.textContent=D.firstName+',';g3.appendChild(n3);g3.appendChild(document.createTextNode('we missed you on your strategy call.'));}else g3.textContent='We missed you on your strategy call.';g3.hidden=false;
+    var hi3=$('sv-hi');if(hi3)hi3.textContent='Book a new time';
+    var b3=$('sv-tbbtn');$('sv-tbclock').hidden=true;bar.className=held?'tbar':'tbar gone';$('sv-tbico').textContent=held?'🎁':'📅';
+    var m3=$('sv-tbmsg');m3.textContent='';var u1=document.createElement('b');u1.className='tb-l1';u1.textContent=withName('we missed you on your call');var u2=document.createElement('span');u2.className='tb-l2';
+    u2.textContent=held?'Your '+amt()+' voucher is held until '+exactStr(by)+'. Book a new time before then to keep it.':'The voucher has expired, but you can still book a free call.';
+    m3.appendChild(u1);m3.appendChild(u2);
+    b3.href=BOOK_URL;b3.textContent='Rebook →';b3.hidden=false;bar.hidden=false;return;}
   /* latest booking was cancelled and nothing new is booked: offer a new time, keep the voucher on offer */
   if(D.status==='cancelled'){root.classList.add('sv-cx');root.classList.remove('sv-nov');setTerms(true);
     var cc2=$('sv-ccard');if(cc2)cc2.hidden=true;mirror();
@@ -1464,7 +1476,8 @@ function load(){lastLoad=Date.now();
   return fetch(URL_FN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(byId?{cid:cid}:{email:em,phone:ph})})
     .then(function(r){return r.json();}).then(function(j){
       if(j&&typeof j.now==='number')off=j.now-Date.now();
-      D=(j&&j.found&&j.status==='cancelled')?{status:'cancelled',firstName:String(j.firstName||'').slice(0,40)}:(j&&j.found&&j.callStart&&j.callEnd&&j.deadline)?{firstName:String(j.firstName||'').slice(0,40),callStart:j.callStart,callEnd:j.callEnd,formAt:j.formAt||null,deadline:j.deadline,location:String(j.location||'').slice(0,300)}:null;
+      D=(j&&j.found&&j.status==='cancelled')?{status:'cancelled',firstName:String(j.firstName||'').slice(0,40)}:
+        (j&&j.found&&(j.status==='noshow'||j.status==='noshow_expired'))?{status:j.status,firstName:String(j.firstName||'').slice(0,40),rebookBy:String(j.rebookBy||'')}:(j&&j.found&&j.callStart&&j.callEnd&&j.deadline)?{firstName:String(j.firstName||'').slice(0,40),callStart:j.callStart,callEnd:j.callEnd,formAt:j.formAt||null,deadline:j.deadline,location:String(j.location||'').slice(0,300),lost:!!j.lost}:null;
       paint();if(D&&!tick)tick=setInterval(paint,1000);if(!D&&tick){clearInterval(tick);tick=null;}
     }).catch(function(){});}
 window.s2sVT={refresh:load};
