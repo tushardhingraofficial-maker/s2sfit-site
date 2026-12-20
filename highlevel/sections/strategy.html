@@ -545,7 +545,7 @@ html.sv-gated,html.sv-gated body{overflow:hidden}
 @media(max-width:560px){#pa .gr{grid-template-columns:1fr}#pa .row img,#pa .row .ph{width:58px;height:42px}}
 </style>
 
-<div id="s2sv" data-version="2026-12-20a">
+<div id="s2sv" data-version="2026-12-20b">
     <div class="top"><div class="wrap">
     <div class="logo">S2S <b>FIT</b></div><span class="sp"></span>
     <span class="booked" style="margin-right:12px">✓ Call booked</span><a class="vpill" href="#sv-voucher" id="sv-vpill">🎁 <span id="sv-vpilltxt">$0 of $500 banked</span></a>
@@ -1395,12 +1395,13 @@ function paint(){
     m3.appendChild(u1);m3.appendChild(u2);
     b3.href=BOOK_URL;b3.textContent='Rebook →';b3.hidden=false;bar.hidden=false;return;}
   /* latest booking was cancelled and nothing new is booked: offer a new time, keep the voucher on offer */
-  if(D.status==='cancelled'){root.classList.add('sv-cx');root.classList.remove('sv-nov');setTerms(true);
+  if(D.status==='cancelled'||D.status==='cancelled_expired'){var byc=D.rebookBy?Date.parse(D.rebookBy):NaN,hasBy=isFinite(byc),heldc=D.status==='cancelled'&&(!hasBy||now()<byc);
+    root.classList.add('sv-cx');root.classList.toggle('sv-nov',!heldc);setTerms(heldc);
     var cc2=$('sv-ccard');if(cc2)cc2.hidden=true;mirror();
     var g2=$('sv-greet');g2.textContent='';if(D.firstName){var n2=document.createElement('span');n2.className='gname';n2.textContent=D.firstName+',';g2.appendChild(n2);g2.appendChild(document.createTextNode('your strategy call was cancelled.'));}else g2.textContent='Your strategy call was cancelled.';g2.hidden=false;
     var hi2=$('sv-hi');if(hi2)hi2.textContent='Book a new time';
-    var b2=$('sv-tbbtn');$('sv-tbclock').hidden=true;bar.className='tbar';$('sv-tbico').textContent='📅';
-    var m2=$('sv-tbmsg');m2.textContent='';var t1=document.createElement('b');t1.className='tb-l1';t1.textContent=withName('your call was cancelled');var t2=document.createElement('span');t2.className='tb-l2';t2.textContent='Book a new time to keep your '+amt()+' voucher.';m2.appendChild(t1);m2.appendChild(t2);
+    var b2=$('sv-tbbtn');$('sv-tbclock').hidden=true;bar.className=heldc?'tbar':'tbar gone';$('sv-tbico').textContent=heldc&&hasBy?'🎁':'📅';
+    var m2=$('sv-tbmsg');m2.textContent='';var t1=document.createElement('b');t1.className='tb-l1';t1.textContent=withName('your call was cancelled');var t2=document.createElement('span');t2.className='tb-l2';t2.textContent=!heldc?'The voucher has expired, but you can still book a free call.':hasBy?'Your '+amt()+' voucher is held until '+exactStr(byc)+'. Book a new time before then to keep it.':'Book a new time to keep your '+amt()+' voucher.';m2.appendChild(t1);m2.appendChild(t2);
     b2.href=BOOK_URL;b2.textContent='Rebook →';b2.hidden=false;bar.hidden=false;return;}
   root.classList.remove('sv-cx');
   var st=status(),cs=Date.parse(D.callStart),ce=Date.parse(D.callEnd),dl=Date.parse(D.deadline),t=now();
@@ -1476,7 +1477,7 @@ function load(){lastLoad=Date.now();
   return fetch(URL_FN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(byId?{cid:cid}:{email:em,phone:ph})})
     .then(function(r){return r.json();}).then(function(j){
       if(j&&typeof j.now==='number')off=j.now-Date.now();
-      D=(j&&j.found&&j.status==='cancelled')?{status:'cancelled',firstName:String(j.firstName||'').slice(0,40)}:
+      D=(j&&j.found&&(j.status==='cancelled'||j.status==='cancelled_expired'))?{status:j.status,firstName:String(j.firstName||'').slice(0,40),rebookBy:String(j.rebookBy||'')}:
         (j&&j.found&&(j.status==='noshow'||j.status==='noshow_expired'))?{status:j.status,firstName:String(j.firstName||'').slice(0,40),rebookBy:String(j.rebookBy||'')}:(j&&j.found&&j.callStart&&j.callEnd&&j.deadline)?{firstName:String(j.firstName||'').slice(0,40),callStart:j.callStart,callEnd:j.callEnd,formAt:j.formAt||null,deadline:j.deadline,location:String(j.location||'').slice(0,300),lost:!!j.lost}:null;
       paint();if(D&&!tick)tick=setInterval(paint,1000);if(!D&&tick){clearInterval(tick);tick=null;}
     }).catch(function(){});}
