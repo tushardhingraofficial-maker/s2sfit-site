@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light" data-version="2026-12-18a">
+<html lang="en" data-theme="light" data-version="2026-12-20a">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -375,6 +375,18 @@ button.cx-chip{cursor:pointer;min-height:30px;position:relative}button.cx-chip::
 .cx-kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}
 .cx-kv small{display:block;font-size:12.5px;color:var(--muted);font-weight:600}.cx-kv b{font-size:13.5px;font-weight:700;overflow-wrap:anywhere}
 .cx-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:46px;padding:0 16px;border-radius:12px;font-family:inherit;font-weight:800;font-size:14px;cursor:pointer;border:1.5px solid transparent;text-decoration:none;line-height:1.2;text-align:center}
+/* medical flags (12-20a) */
+.med-card{background:#fff5f6;border:2px solid #c8102e;border-radius:16px;padding:12px 14px;margin:0 0 12px;display:flex;flex-direction:column;gap:8px}
+.med-card .med-h{font-weight:800;font-size:15px;color:#8f0b20;display:flex;align-items:center;gap:6px}
+.med-r{font-size:13.5px;line-height:1.45;overflow-wrap:anywhere}.med-r b{color:#8f0b20;margin-right:6px}
+.med-r.big{background:#fff5f6;border-radius:12px;padding:9px 11px;font-size:14.5px}.med-r.big b{display:block;margin:0 0 2px}
+.med-bar{display:flex;align-items:center;gap:8px;width:100%;border:0;border-radius:12px;background:#c8102e;color:#fff;font:700 13px/1.3 inherit;font-family:inherit;padding:10px 12px;margin:0 0 10px;text-align:left;cursor:pointer}
+.med-sheet{position:fixed;inset:0;z-index:9999;background:rgba(20,20,20,.55);display:flex;flex-direction:column;justify-content:flex-end}
+.med-sheet-in{background:var(--surface,#fff);border-radius:22px 22px 0 0;padding:20px 16px calc(22px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:10px;max-height:88vh;overflow:auto}
+.med-sheet-h{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px}
+.med-sheet .med-ic{width:32px;height:32px;border-radius:50%;background:#c8102e;color:#fff;display:inline-grid;place-items:center;flex:none}
+.med-acts{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.cx-btn.sm{width:auto;min-height:36px;padding:0 12px;font-size:12.5px;margin:0}
+.cx-note.med-res{opacity:.62}
 .cx-btn.red{background:var(--red);color:#fff}.cx-btn.blk{background:#161A1E;color:#fff}.cx-btn.ol{background:var(--surface);color:var(--text);border-color:var(--text)}
 .cx-btn.sm{min-height:44px;padding:0 12px;font-size:13px;flex:none}
 .cx-btn[disabled]{opacity:.5;cursor:default}
@@ -730,6 +742,7 @@ function loadClients(){
 }
 function clientStatus(c){
   var p=PLANS[c.id]||{};var badges=[];
+  try{if(cmMedInfo(p).n)badges.push(['due',''+eicon('warn')+' Medical']);}catch(e){}
   if(p.archived)badges.push(['due',''+eicon('box')+' archived']);
   // plan-update overdue (from alloc dates + review cycle) — best effort
   try{var st=p.status||{};if(st.nutrition==='overdue'||st.training==='overdue')badges.push(['due',''+eicon('warn')+' plan due']);}catch(e){}
@@ -2727,7 +2740,7 @@ function wkRender(){
   var upd=WK.editId?('<div style="border:1px solid var(--border);border-left:4px solid var(--red);border-radius:12px;padding:10px 12px;margin:0 0 10px;font-size:13px;line-height:1.45"><b>Already logged for '+esc(fmtDate(WK.date))+'</b><br>'+
     ((WK.updating&&WK.updating.by==='coach')?'Logged in the coach app':('Logged by '+first+' in their app'))+((WK.updating&&WK.updating.pct)?(' · '+WK.updating.pct+'% done'):'')+
     '. You are updating that saved session. Saving will not add a second one.</div>'):'';
-  var body='<div class="cm-body">'+upd+'<div class="small muted" style="margin:0 0 10px">Enter what '+first+' actually did. A set counts once it has numbers in it or is ticked ✓.</div>';
+  var body='<div class="cm-body">'+cxMedBarHTML()+upd+'<div class="small muted" style="margin:0 0 10px">Enter what '+first+' actually did. A set counts once it has numbers in it or is ticked ✓.</div>';
   var lastSec=null;
   WK.entries.forEach(function(en,ei){var sc=en.sec||'';if(sc!==lastSec){lastSec=sc;if(sc)body+='<div class="wk-sec">'+esc(sc)+'</div>';}body+=wkExHTML(en,ei);});
   body+='<button class="btn ghost" style="margin:4px 0 14px" onclick="wkAddFreeEx()">+ Add exercise</button>';
@@ -3739,7 +3752,7 @@ function cxHeadHTML(){
   var coach=safeName(prof.coach||prof.coachName||'');
   var sub=[p.archived?'Free version':tier,cxProgTxt(cxProgram(p)),coach].filter(Boolean).join(' · ');
   var w=cxWaiting(cxMbr(p)).length;
-  var chips=cxStatusChip()+cxPayChip()+(w?'<button class="cx-chip bad" onclick="setCTab(\'membership\')">'+w+' request'+(w===1?'':'s')+' waiting</button>':'');
+  var chips=(cmMedInfo(p).n?'<button class="cx-chip bad med-chip" onclick="cxMoreGo(\'details\')">'+eicon('warn')+' Medical · '+cmMedInfo(p).n+'</button>':'')+cxStatusChip()+cxPayChip()+(w?'<button class="cx-chip bad" onclick="setCTab(\'membership\')">'+w+' request'+(w===1?'':'s')+' waiting</button>':'');
   var tabs=[['overview','Overview'],['activity','Activity'],['progress','Progress'],['plan','Plan'],['calls','Calls'],['membership','Membership']];
   if(cxOwner())tabs.push(['payments','Payments']);tabs.push(['more','More']);
   return '<div class="cx-head"><div class="cx-hr">'+
@@ -4040,7 +4053,7 @@ function cxPlanWrite(mut,okMsg){if(!CUR||CX.busy)return Promise.resolve(false);C
 
 /* Details & notes */
 var CX_PF=[['startDate','Start date'],['goal','Goal'],['goalWeight','Goal weight'],['startWeight','Start weight'],['weight','Current weight'],['height','Height'],['age','Age'],['sex','Sex'],['bodyFat','Body fat'],['diet','Diet'],['trainingLevel','Training level'],['activity','Activity'],['bodyType','Body type'],['phone','Phone']];
-var CX_NOTE_CATS=['Injury','Strength','Weakness','Preference','Other'];
+var CX_NOTE_CATS=['Medical condition','Medication','Injury','Strength','Weakness','Preference','Other'];
 var CX_PARQ=['Heart condition (doctor said)','Chest pain during activity','Chest pain at rest (past month)','Dizziness or losing consciousness','Bone or joint problem','On prescribed medication','Another reason not to exercise'];
 function cxSec_details(){
   var p=CURPLAN||{},prof=p.profile||{},ms=p.milestones||{};
@@ -4056,28 +4069,91 @@ function cxSec_details(){
     '<span class="cx-fine">'+(p.feedback_at?'Updated '+esc(ago(p.feedback_at)):'')+'</span></div>'+
     '<button class="cx-btn red" onclick="cxFbSave()">Save feedback</button></div>';
   /* client notes (injury / preference …) + internal notes */
-  var notes=(Array.isArray(p.client_notes)?p.client_notes:[]).slice().sort(function(a,b){return String(b.created_at||'').localeCompare(String(a.created_at||''));});
-  o+='<div class="cx-card"><div class="cx-h">Coach notes</div>'+(notes.length?notes.map(function(n){return '<div class="cx-note"><span class="cx-chip'+(n.category==='Injury'?' bad':'')+'">'+esc(n.category||'Other')+'</span><div style="flex:1;min-width:0"><div style="font-size:14px;line-height:1.4;overflow-wrap:anywhere">'+esc(n.text||'')+'</div><small class="cx-fine">'+esc(cxShort(n.created_at))+'</small></div>'+
-      '<button class="cx-ib sm" aria-label="Delete note" onclick="cxNoteDel(\''+esc(n.id)+'\')">'+'<svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>';}).join(''):'<div class="cx-fine">No notes yet.</div>')+
-    '<div class="row" style="gap:8px"><select id="cx-nc" style="max-width:130px">'+CX_NOTE_CATS.map(function(c){return '<option>'+c+'</option>';}).join('')+'</select><input id="cx-nt" placeholder="e.g. Left knee sore on deep squats"></div>'+
+  o+='<div class="cx-card"><div class="cx-h">Medical, injuries &amp; coach notes</div><div class="cx-fine">Coaches only. Active medical, medication and injury notes flag on the profile and before every workout.</div>'+cxNotesListHTML(p)+
+    '<div class="row" style="gap:8px"><select id="cx-nc" style="max-width:170px">'+CX_NOTE_CATS.map(function(c){return '<option>'+c+'</option>';}).join('')+'</select><input id="cx-nt" placeholder="e.g. Type 2 diabetes, takes metformin"></div>'+
     '<button class="cx-btn ol" onclick="cxNoteAdd()">Add note</button>'+
     '<div class="cx-k" style="margin-top:6px">Internal notes</div><textarea id="cx-in" rows="4" placeholder="Only coaches see this">'+esc(p.internal_notes||'')+'</textarea>'+
     '<button class="cx-btn ol" onclick="cxInternalSave()">Save internal notes</button></div>';
   /* health questions + onboarding */
   var pq=ms.parq;
   if(pq&&Array.isArray(pq.answers)){var yes=pq.answers.map(function(a,i){return a==='yes'?CX_PARQ[i]||('Question '+(i+1)):null;}).filter(Boolean);
-    o+='<div class="cx-card"><div class="cx-h">Health questions (PAR-Q)</div><div class="cx-fine">Answered '+esc(cxDate(pq.at))+'</div>'+(yes.length?'<div class="cx-ban bad"><b>Said yes to '+yes.length+'</b><span>'+esc(yes.join(' · '))+'</span></div>':'<div style="font-size:14px">No to every question.</div>')+'</div>';}
+    o+='<div class="cx-card"><div class="cx-h">Health questions (PAR-Q)</div><div class="cx-fine">Answered '+esc(cxDate(pq.at))+'</div>'+(yes.length?(cmMedInfo(p).cleared?'<div class="cx-ban ok"><b>Cleared by a doctor</b><span>Said yes to '+esc(yes.join(' · '))+'. Marked cleared '+esc(cxShort(cmMedInfo(p).cleared.created_at))+(cmMedInfo(p).cleared.created_by?' by '+esc(cmMedInfo(p).cleared.created_by):'')+'.</span></div><button class="cx-btn ol" onclick="cxParqClear(false)">Undo cleared</button>':'<div class="cx-ban bad"><b>Said yes to '+yes.length+'</b><span>'+esc(yes.join(' · '))+'</span></div><button class="cx-btn ol" onclick="cxParqClear(true)">Mark cleared by doctor</button>'):'<div style="font-size:14px">No to every question.</div>')+'</div>';}
   var ob=ms.onboardProfile;
   if(ob){var obr=[['goal','Goal'],['goalWeight','Goal weight'],['level','Level'],['activity','Activity'],['diet','Diet'],['note','Note']].filter(function(x){return ob[x[0]];});
-    if(obr.length)o+='<div class="cx-card"><div class="cx-h">Set-up answers</div>'+obr.map(function(x){return '<div class="cx-row"><span class="cx-row-t"><b>'+x[1]+'</b></span><span class="cx-v">'+esc(ob[x[0]])+'</span></div>';}).join('')+'</div>';}
+    if(obr.length)o+='<div class="cx-card"><div class="cx-h">Set-up answers</div>'+obr.map(function(x){return '<div class="cx-row"><span class="cx-row-t"><b>'+x[1]+'</b></span><span class="cx-v">'+esc(ob[x[0]])+'</span></div>';}).join('')+(ob.note?'<button class="cx-btn ol" onclick="cxNoteFromSetup()">Make the note a medical note</button>':'')+'</div>';}
   return o;}
 function cxFbSave(){var t=(($('cx-fb')||{}).value||'').trim(),s=($('cx-fbs')||{}).value||'pending';
   cxPlanWrite(function(raw){var now=new Date().toISOString();raw.feedback_notes=t;raw.feedback_status=s;raw.feedback_at=now;
     raw.feedback_log=Array.isArray(raw.feedback_log)?raw.feedback_log:[];raw.feedback_log.push({text:t,status:s,at:now});if(raw.feedback_log.length>60)raw.feedback_log=raw.feedback_log.slice(-60);},'Feedback saved');}
 function cxNoteAdd(){var t=(($('cx-nt')||{}).value||'').trim(),c=($('cx-nc')||{}).value||'Other';if(!t){toast('Write the note first',true);return;}
-  cxPlanWrite(function(raw){raw.client_notes=Array.isArray(raw.client_notes)?raw.client_notes:[];raw.client_notes.push({id:uid(),category:c,text:t,created_at:todayISO()});},'Note added');}
+  cxPlanWrite(function(raw){raw.client_notes=Array.isArray(raw.client_notes)?raw.client_notes:[];raw.client_notes.push({id:uid(),category:c,text:t,created_at:todayISO(),created_by:cmWho()});},'Note added');}
 function cxNoteDel(id){cxPlanWrite(function(raw){raw.client_notes=(Array.isArray(raw.client_notes)?raw.client_notes:[]).filter(function(n){return n.id!==id;});},'Note deleted');}
 function cxInternalSave(){var t=($('cx-in')||{}).value||'';cxPlanWrite(function(raw){raw.internal_notes=t;},'Internal notes saved');}
+/* ===== Medical flags (12-20a): active Medical condition / Medication / Injury notes + PAR-Q "Yes" (until a coach marks it
+   cleared, kept as a coach-only note '_parq_cleared') flag the client: list badge, profile chip + card, edit/resolve notes,
+   "Before you start" check before every workout and a red bar while it runs. Same data as the portal (plan.client_notes). ===== */
+var CM_MED_CATS=['Medical condition','Medication','Injury'];
+function cmMedFlag(n){return !!(n&&CM_MED_CATS.indexOf(n.category)>=0&&n.status!=='resolved'&&String(n.text||'').trim());}
+function cmMedInfo(p){p=p||{};var all=Array.isArray(p.client_notes)?p.client_notes:[];
+  var notes=all.filter(cmMedFlag).slice().sort(function(a,b){var d=CM_MED_CATS.indexOf(a.category)-CM_MED_CATS.indexOf(b.category);return d||String(b.created_at||'').localeCompare(String(a.created_at||''));});
+  var cleared=null;all.forEach(function(n){if(n&&n.category==='_parq_cleared')cleared=n;});
+  var pq=p.milestones&&p.milestones.parq;var parq=[];
+  if(!cleared&&pq&&Array.isArray(pq.answers))pq.answers.forEach(function(a,i){if(a==='yes')parq.push(CX_PARQ[i]||('Question '+(i+1)));});
+  return {notes:notes,parq:parq,cleared:cleared,n:notes.length+(parq.length?1:0)};}
+function cmMedShort(c){return c==='Medical condition'?'Medical':c;}
+function cmMedRows(info,big){return info.notes.map(function(n){return '<div class="med-r'+(big?' big':'')+'"><b>'+esc(big?n.category:cmMedShort(n.category))+'</b><span>'+esc(n.text)+'</span></div>';}).join('')+
+  (info.parq.length?'<div class="med-r'+(big?' big':'')+'"><b>Health questions</b><span>Yes to: '+esc(info.parq.join(' · '))+'</span></div>':'');}
+function cxMedCardHTML(){var info=cmMedInfo(CURPLAN);if(!info.n)return '';
+  return '<div class="med-card" role="note"><div class="med-h">'+eicon('warn')+' Be aware before training '+esc(cxFirst())+'</div>'+cmMedRows(info,false)+
+    '<button class="cx-btn ol" onclick="cxMoreGo(\'details\')">Edit notes</button></div>';}
+function cxMedBarHTML(){var info=cmMedInfo(CURPLAN);if(!info.n)return '';
+  var words=info.notes.map(function(n){return String(n.text).split(/[.:,;(]/)[0].trim().slice(0,28);}).slice(0,2).join(', ');
+  return '<button class="med-bar" onclick="cxMedSheet(null)">'+eicon('warn')+'<span>Medical · '+esc(words||'health questions')+' · tap to see</span></button>';}
+function cxMedSheet(then){var info=cmMedInfo(CURPLAN);if(!info.n){if(then)then();return;}
+  var old=$('med-sheet');if(old)old.remove();
+  var d=document.createElement('div');d.id='med-sheet';d.className='med-sheet';d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');d.setAttribute('aria-label','Medical notes');
+  d.innerHTML='<div class="med-sheet-in"><div class="med-sheet-h"><span class="med-ic">'+eicon('warn')+'</span>'+(then?'Before you start with ':'Medical notes for ')+esc(cxFirst())+'</div>'+cmMedRows(info,true)+
+    (then?'<div class="cx-fine" style="margin:2px 0 4px">Anything new today? Ask '+esc(cxFirst())+' how they feel before you begin.</div>':'')+
+    '<button class="cx-btn red" id="med-go">'+(then?'Got it, start workout':'Close')+'</button>'+(then?'<button class="cx-btn ol" id="med-no">Not now</button>':'')+'</div>';
+  document.body.appendChild(d);
+  var close=function(){try{d.remove();}catch(e){}};
+  $('med-go').onclick=function(){close();if(then)then();};
+  var no=$('med-no');if(no)no.onclick=close;
+  d.addEventListener('click',function(e){if(e.target===d&&!then)close();});
+  try{$('med-go').focus();}catch(e){}}
+/* notes: edit / resolve / attribution */
+function cmWho(){return (ME&&ME.name)||'Coach';}
+function cxNoteEdit(id){CX.noteEdit=id;cxRerender();setTimeout(function(){var t=$('cx-ne-t');if(t)t.focus();},40);}
+function cxNoteEditCancel(){CX.noteEdit=null;cxRerender();}
+function cxNoteSave(id){var t=(($('cx-ne-t')||{}).value||'').trim(),c=($('cx-ne-c')||{}).value||'';if(!t){toast('Write the note first',true);return;}
+  CX.noteEdit=null;cxPlanWrite(function(raw){var n=(Array.isArray(raw.client_notes)?raw.client_notes:[]).filter(function(x){return x&&x.id===id;})[0];if(!n)return false;
+    if(n.text!==t||(c&&n.category!==c)){n.text=t;if(c)n.category=c;n.updated_at=new Date().toISOString();n.updated_by=cmWho();}},'Note saved');}
+function cxNoteResolve(id,on){cxPlanWrite(function(raw){var n=(Array.isArray(raw.client_notes)?raw.client_notes:[]).filter(function(x){return x&&x.id===id;})[0];if(!n)return false;
+  if(on){n.status='resolved';n.resolved_at=new Date().toISOString();n.resolved_by=cmWho();}else{delete n.status;delete n.resolved_at;delete n.resolved_by;}
+  n.updated_at=new Date().toISOString();n.updated_by=cmWho();},on?'Marked resolved':'Back to active');}
+function cxParqClear(on){cxPlanWrite(function(raw){var a=raw.client_notes=Array.isArray(raw.client_notes)?raw.client_notes:[];
+  var i=-1;a.forEach(function(n,k){if(n&&n.category==='_parq_cleared')i=k;});
+  if(on){if(i<0)a.push({id:uid(),category:'_parq_cleared',text:'Health questions cleared by a doctor',created_at:todayISO(),created_by:cmWho()});}else if(i>=0)a.splice(i,1);},on?'Marked cleared by doctor':'Flag back on');}
+function cxNoteFromSetup(){var ob=((CURPLAN||{}).milestones||{}).onboardProfile||{};var t=$('cx-nt'),c=$('cx-nc');if(t){t.value=String(ob.note||'').trim();try{t.focus();t.scrollIntoView({block:'center'});}catch(e){}}if(c)c.value='Medical condition';}
+function cxNoteMeta(n){var b=[cxShort(n.created_at)+(n.created_by?' by '+n.created_by:'')];
+  if(n.updated_at&&n.updated_by&&n.status!=='resolved')b.push('edited '+cxShort(n.updated_at)+' by '+n.updated_by);
+  if(n.status==='resolved')b.push('resolved '+cxShort(n.resolved_at||n.updated_at)+(n.resolved_by?' by '+n.resolved_by:''));return b.join(' · ');}
+function cxNotesListHTML(p){
+  var notes=(Array.isArray(p.client_notes)?p.client_notes:[]).filter(function(n){return n&&String(n.category||'').charAt(0)!=='_';}).slice().sort(function(a,b){var fa=cmMedFlag(a)?0:1,fb=cmMedFlag(b)?0:1;if(fa!==fb)return fa-fb;return String(b.created_at||'').localeCompare(String(a.created_at||''));});
+  if(!notes.length)return '<div class="cx-fine">No notes yet.</div>';
+  return notes.map(function(n){
+    if(CX.noteEdit===n.id)return '<div class="cx-note" style="flex-direction:column;align-items:stretch;gap:8px"><select id="cx-ne-c">'+CX_NOTE_CATS.map(function(c){return '<option'+(c===n.category?' selected':'')+'>'+esc(c)+'</option>';}).join('')+'</select>'+
+      '<textarea id="cx-ne-t" rows="3">'+esc(n.text||'')+'</textarea><div class="cx-sp" style="gap:8px"><button class="cx-btn red" style="flex:1" onclick="cxNoteSave(\''+esc(n.id)+'\')">Save</button><button class="cx-btn ol" style="flex:1" onclick="cxNoteEditCancel()">Cancel</button></div></div>';
+    var res=n.status==='resolved',isMed=CM_MED_CATS.indexOf(n.category)>=0;
+    return '<div class="cx-note'+(res?' med-res':'')+'" style="flex-wrap:wrap"><span class="cx-chip'+(cmMedFlag(n)?' bad':'')+'">'+esc(n.category||'Other')+(res?' · resolved':'')+'</span><div style="flex:1;min-width:0"><div style="font-size:14px;line-height:1.4;overflow-wrap:anywhere">'+esc(n.text||'')+'</div><small class="cx-fine">'+esc(cxNoteMeta(n))+'</small></div>'+
+      '<div class="med-acts"><button class="cx-btn ol sm" onclick="cxNoteEdit(\''+esc(n.id)+'\')">Edit</button>'+(isMed?'<button class="cx-btn ol sm" onclick="cxNoteResolve(\''+esc(n.id)+'\','+(res?'false':'true')+')">'+(res?'Undo resolved':'Resolved')+'</button>':'')+
+      '<button class="cx-ib sm" aria-label="Delete note" onclick="cxNoteDelAsk(\''+esc(n.id)+'\')"><svg class="cx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>';}).join('');}
+function cxNoteDelAsk(id){var p=CURPLAN||{};var n=(p.client_notes||[]).filter(function(x){return x&&x.id===id;})[0];
+  if(n&&CM_MED_CATS.indexOf(n.category)>=0&&!window.confirm('Delete this note? If the problem is over, use Resolved instead: it keeps the history and stops the flag.'))return;cxNoteDel(id);}
+(function(){
+  var _ov=overviewHTML;overviewHTML=function(){return cxMedCardHTML()+_ov.apply(this,arguments);};
+  var _ws=wkStart;wkStart=function(kind,id){var a=arguments,self=this;if(cmMedInfo(CURPLAN).n){cxMedSheet(function(){_ws.apply(self,a);});return;}return _ws.apply(this,arguments);};
+})();
 
 /* Form checks: milestones.formChecks.threads */
 function cxFcList(){var fc=((CURPLAN||{}).milestones||{}).formChecks;return (fc&&Array.isArray(fc.threads)?fc.threads:[]).slice().sort(function(a,b){return String(b.updatedAt||b.createdAt||'').localeCompare(String(a.updatedAt||a.createdAt||''));});}
