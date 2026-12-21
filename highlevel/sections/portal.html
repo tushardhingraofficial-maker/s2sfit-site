@@ -3510,7 +3510,7 @@ body.dock-resizing{cursor:col-resize;user-select:none}
 .pri-medium{border-left:4px solid var(--gold,#f5c842)!important}
 .pri-low{border-left:4px solid var(--prot)!important}
 .pri-dot{display:inline-block;width:9px;height:9px;border-radius:50%;flex:none}
-.pri-dot.high{background:var(--red)} .pri-dot.medium{background:var(--gold,#f5c842)} .pri-dot.low{background:var(--prot)}
+.pri-dot.high{background:var(--red)} .pri-dot.medium{background:var(--gold,#f5c842)} .pri-dot.low{background:var(--prot)}.pri-dot.urgent{background:var(--red);box-shadow:0 0 0 3px rgba(232,23,13,.22)}
 .dtask{display:flex;gap:8px;align-items:flex-start;padding:8px 8px 8px 8px;border:1px solid var(--border);border-radius:8px;margin-bottom:7px;font-size:12.5px;background:var(--card2)}
 .chat-head{display:flex;align-items:center;gap:8px;padding:12px 14px;background:var(--card2);border-bottom:1px solid var(--border);font-family:var(--disp);font-weight:800}
 .chat-body{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
@@ -6913,6 +6913,15 @@ a.set-item{text-decoration:none;color:inherit}
 .adash-navbtn.md-navbtn{font-weight:800;border:1.5px solid #161A1E;margin-bottom:8px}
 .md-navcnt{margin-left:auto;background:#E8170D;color:#fff;border-radius:999px;font:800 12px Barlow,sans-serif;padding:1px 8px}
 .md-urg{color:var(--md-red);font-weight:800}.md-mv{color:var(--md-ink);font-weight:800}
+.md-w5{border:2px solid var(--md-red);background:#FFF4F3;border-radius:14px;padding:12px 14px;margin:0 0 14px;color:var(--md-ink);font:600 14px/1.45 Barlow,sans-serif}
+.md-w5 b{font-weight:800}
+.md-w5h{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font:800 17px/1.25 Barlow,sans-serif;margin-bottom:4px}
+.md-w5team{border-color:var(--md-ink);background:#fff}
+.md-w5t{margin-top:8px;display:grid;gap:6px}
+.md-w5c{display:inline-flex;align-items:center;min-height:32px;border:1.5px solid var(--md-ink);background:#fff;color:var(--md-ink);border-radius:999px;padding:4px 12px;margin:4px 6px 0 0;font:700 13px Barlow,sans-serif;cursor:pointer}
+.md-it.urg{background:#FFF6F5;box-shadow:inset 4px 0 0 var(--md-red);border-radius:10px;padding-left:12px;padding-right:8px;margin-bottom:6px;border-bottom:0}
+.md-urgpill{display:inline-block;background:var(--md-red);color:#fff;font:800 12px/1.4 Barlow,sans-serif;letter-spacing:.05em;text-transform:uppercase;border-radius:999px;padding:1px 8px;margin-right:6px}
+.md-grp.urg{color:var(--md-red)}.md-grp.urg::after{background:rgba(232,23,13,.35)}
 .md-how{display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--md-line)}.md-how:first-of-type{border-top:0}
 .md-hn{flex:none;width:30px;height:30px;border-radius:50%;background:var(--md-ink);color:#fff;font:800 15px Barlow,sans-serif;display:flex;align-items:center;justify-content:center}
 .md-how>div{min-width:0}.md-how h3{margin:2px 0 4px;font:800 17px Barlow,sans-serif;color:var(--md-ink)}.md-how p{margin:0 0 6px;font-size:15px;line-height:1.5}
@@ -10498,7 +10507,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05hh';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05hj';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -11073,6 +11082,22 @@ const DB={
     if(this.mode==='cloud'){const{error}=await this.sb.from('dp_config').upsert({key:'sections',value:sections},{onConflict:'key'});if(error)throw error;return;}
     this._set('config',[sections]);
   },
+  /* hi (21 Dec): change ONLY the settings a screen changed (del = names to remove). The server merges them into the stored
+     copy in one step, so a coach screen left open for hours can't undo newer changes made elsewhere (coach What's-new
+     slides, client announcements, update notices, prices, the coach list), and a failed read can never wipe the settings. */
+  async patchConfig(set,del){
+    set=(set&&typeof set==='object'&&!Array.isArray(set))?set:{};del=Array.isArray(del)?del.filter(Boolean):[];
+    if(!Object.keys(set).length&&!del.length)return true;
+    const apply=c=>{Object.keys(set).forEach(k=>{c[k]=set[k];});del.forEach(k=>{delete c[k];});return c;};
+    if(this.mode==='api'||this.mode==='cloud'){
+      if(this.mode==='api'){try{await this._api('patchConfig',{set:set,del:del});return true;}
+        catch(e){if(!/unknown action|patchconfig failed/i.test((e&&e.message)||''))throw e;}}   // an older server, or its merge step failed: the safe way below
+      const cur=await this.getConfig(true);   // a fresh copy read just now (never an empty one); the server keeps the coach What's-new list
+      if(!cur||typeof cur!=='object'||Array.isArray(cur)||!Object.keys(cur).length)throw new Error('Could not read the current settings, so nothing was changed. Please try again.');
+      await this.saveConfig(apply(cur));return true;
+    }
+    const a=this._get('config');this._set('config',[apply((a.length&&a[0]&&typeof a[0]==='object')?a[0]:{})]);return true;
+  },
   /* ---- team notes & scripts (shared) ---- */
   async getNotes(){
     if(this.mode==='api'){try{return await this._api('getNotes');}catch(e){return [];}}
@@ -11645,7 +11670,7 @@ function renderIngLib(tableOnly){const host=$('inglib-host');if(!host)return;con
 function ingWebhookGet(){try{return (SECTION_LIVE&&SECTION_LIVE._ingWebhook)||'';}catch(e){return '';}}
 function swapWebhookGet(){try{return (SECTION_LIVE&&SECTION_LIVE._swapWebhook)||'';}catch(e){return '';}}
 async function ilWebhookSave(){const url=((($('il-webhook')||{}).value)||'').trim();const swapUrl=((($('il-swapwebhook')||{}).value)||'').trim();
-  try{const cfg=(await DB.getConfig())||{};cfg._ingWebhook=url;cfg._swapWebhook=swapUrl;await DB.saveConfig(cfg);try{if(typeof SECTION_LIVE==='object'&&SECTION_LIVE){SECTION_LIVE._ingWebhook=url;SECTION_LIVE._swapWebhook=swapUrl;}}catch(e){}toast('Webhooks saved ✓');}
+  try{await DB.patchConfig({_ingWebhook:url,_swapWebhook:swapUrl});try{if(typeof SECTION_LIVE==='object'&&SECTION_LIVE){SECTION_LIVE._ingWebhook=url;SECTION_LIVE._swapWebhook=swapUrl;}}catch(e){}toast('Webhooks saved ✓');}
   catch(e){toast('Could not save — '+((e&&e.message)||'error'),true);}
 }
 /* ── Quick add food: type a name → find it in the food source (instant) or look up macros via the AI webhook,
@@ -12035,9 +12060,10 @@ const OWNER_COACH={id:'owner',name:OWNER_NAME};   // the owner posts & is messag
 function chatAllCoaches(list){const base=(Array.isArray(list)?list:[]).filter(c=>c&&c.id&&c.name&&c.active!==false&&c.id!=='owner');return [OWNER_COACH].concat(base);}   // owner (Tushar) is always a selectable coach for client DMs + the view-as switcher
 /* keep a pre-auth-readable copy of the coach roster in the PUBLIC config (getConfig is read on the
    login screen; plain getKV is not), so the coach sign-in picker can list coaches before anyone logs in */
+let COACH_MIRROR_SIG='';   // hi: the roster this session last copied to the public settings (skip identical re-saves)
 async function coachMirrorToConfig(list){const arr=Array.isArray(list)?list:[];
   try{if(typeof SECTION_LIVE==='object'&&SECTION_LIVE)SECTION_LIVE._coaches=arr;}catch(e){}   // keep in-memory config in sync so a section-toggle save can't wipe the roster
-  try{const cfg=(await DB.getConfig())||{};cfg._coaches=arr;await DB.saveConfig(cfg);}catch(e){}}
+  try{const sig=JSON.stringify(arr);if(sig===COACH_MIRROR_SIG)return;await DB.patchConfig({_coaches:arr});COACH_MIRROR_SIG=sig;}catch(e){}}   // hi: was a full read + full save of all settings on every coach-panel load
 async function loadCoaches(force){
   if(COACHES_CACHE&&!force)return COACHES_CACHE;
   /* gv (18 Dec): clients can't read the coach-profile store (coach only), so they went refused → retry → the full ~190 KB settings.
@@ -15474,7 +15500,7 @@ async function priceSave(){
     if(f.k==='flUpfront')p.flUpfront=v;else if(f.k.indexOf('fl.')===0){const q=f.k.split('.');p.fl[q[1]][q[2]]=v;}else p[f.k]=v;});
   if(bad){toast('Check the price for '+bad,true);return;}
   const b=$('price-save');if(b){b.disabled=true;b.textContent='Saving…';}
-  try{const cfg=(await DB.getConfig())||{};p.updatedAt=new Date().toISOString();cfg._prices=p;await DB.saveConfig(cfg);
+  try{p.updatedAt=new Date().toISOString();await DB.patchConfig({_prices:p});
     if(typeof SECTION_LIVE==='object'&&SECTION_LIVE)SECTION_LIVE._prices=p;pricesApply(p);
     toast('Prices saved. Clients see them next time they open the app.');priceClose();}
   catch(e){toast('Could not save prices: '+(e.message||e),true);if(b){b.disabled=false;b.textContent='Save prices';}}}
@@ -16429,7 +16455,7 @@ function mdTier(t){return t?'<span class="md-tier">'+(String(t).toLowerCase()===
 function mdOwnView(){const me=mdMe();return !!(me&&mdViewId()===me.id);}
 
 function mdRow(o){ /* o: {id,ico,hot,name,tier,title,sub,claim,btns} */
-  return '<div class="md-it'+(o.hot?' hot':'')+'" data-mdkey="'+esc(o.id||'')+'">'+mdIco(o.ico)+'<div class="md-txt"><div class="md-ttl">'+esc(o.name||'')+mdTier(o.tier)+'</div><div class="md-what">'+esc(o.title||'')+'</div>'+(o.sub?'<div class="md-sub">'+o.sub+'</div>':'')+(o.claim||'')+'</div><div class="md-acts">'+(o.btns||'')+'</div></div>';}
+  return '<div class="md-it'+(o.hot?' hot':'')+(o.urg?' urg':'')+'" data-mdkey="'+esc(o.id||'')+'">'+mdIco(o.ico)+'<div class="md-txt"><div class="md-ttl">'+esc(o.name||'')+mdTier(o.tier)+'</div><div class="md-what">'+esc(o.title||'')+'</div>'+(o.sub?'<div class="md-sub">'+o.sub+'</div>':'')+(o.claim||'')+'</div><div class="md-acts">'+(o.btns||'')+'</div></div>';}
 function mdBtn(label,on,cls){return '<button type="button" class="md-btn'+(cls?' '+cls:'')+'" onclick="'+on+'">'+esc(label)+'</button>';}
 function mdQ(s){return String(s==null?'':s).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/"/g,'&quot;');}
 
@@ -16465,7 +16491,8 @@ function mdMineCard(d){
     return mdRow({id:c.key,ico:'call',hot,name:c.name,tier:c.tier,title:(c.target===14?'Fortnightly':'Weekly')+' call due',sub,btns:mdBtn('Full log',"mdLogCall('"+mdQ(c.client_id)+"','"+mdQ(c.name)+"')")+mdBtn('Done ✓',"mdDone('"+mdQ(c.key)+"',this)",'red')});});
   const isTk=p=>p.src==='team'||p.src==='manual';
   const tasks=(d.plan||[]).filter(isTk).map(p=>mdTaskRow(p,d));
-  const plan=(d.plan||[]).filter(p=>!isTk(p)).map(p=>{const so=p.src==='auto'&&(p.code==='W4'||p.code==='N3'||p.code==='N2');
+  const isW5=p=>p.src==='auto'&&p.code==='W5';const w5=(d.plan||[]).filter(isW5).map(p=>mdW5Row(p,d));
+  const plan=(d.plan||[]).filter(p=>!isTk(p)&&!isW5(p)).map(p=>{const so=p.src==='auto'&&(p.code==='W4'||p.code==='N3'||p.code==='N2');
     let btns;
     if(p.src==='team')btns=mdBtn('Open task',"mdOpenTeamTask()",'red');
     else if(so)btns=mdBtn('Open plan',"mdOpenClient('"+mdQ(p.client_id)+"','"+mdTabFor(p.code)+"')")+mdBtn('Done ✓',"mdDone('"+mdQ(p.key)+"',this)",'done')+mdBtn('Sign off',"mdSignoffFromTask('"+mdQ(p.client_id)+"','"+(p.code==='W4'?'program':'nutrition')+"','"+mdQ(p.name)+"')",'red');
@@ -16479,13 +16506,14 @@ function mdMineCard(d){
     else if(a.kind==='onb')btns=mdBtn('Open',"mdOpenClient('"+mdQ(a.client_id)+"','client')",'red')+dn;
     else btns=mdBtn('Review',"mdReviewSignoff('"+mdQ(a.key.slice(3))+"')",'red');
     return mdRow({id:a.key,ico:a.kind==='roadmap'?'road':'ok',hot:a.rag==='r',name:a.name,tier:a.tier,title:a.title,sub:esc(a.sub||''),btns});});
+  if(w5.length)G.push('<div class="md-grp urg">'+(mdW5This(d.plan.filter(isW5))?'Training missing this week':'Next week’s training')+' · '+w5.length+'</div>'+w5.join(''));
   if(calls.length)G.push('<div class="md-grp">Calls due · '+calls.length+'</div>'+calls.join(''));
   if(tasks.length)G.push('<div class="md-grp">Tasks · '+tasks.length+'</div>'+tasks.join(''));
   if(plan.length)G.push('<div class="md-grp">Plan work · '+plan.length+'</div>'+plan.join(''));
   if(appr.length)G.push('<div class="md-grp">Approvals · '+appr.length+'</div>'+appr.join(''));
   const T=d.covering||[];
   const cov=T.length?'<div class="md-cov">'+(own?"You're covering ":'Covering ')+T.length+' client'+(T.length>1?'s':'')+': '+T.map(s=>esc(s.name)+' for '+esc(mdFirst(s.from))+' (until '+(s.until&&s.until!==d.today?esc(mdDate(s.until)):'end of today')+')').join(', ')+'.</div>':'';
-  const n=calls.length+plan.length+appr.length+tasks.length;
+  const n=w5.length+calls.length+plan.length+appr.length+tasks.length;
   const L=d.later||[];
   const later=L.length?'<details class="md-later"><summary>Coming up · '+L.length+' <small>due later, nothing to do yet</small></summary>'+L.map(p=>mdTaskRow(Object.assign({},p,{overdue:false}),d,true)).join('')+'</details>':'';
   return '<div class="md-card"><div class="md-h2row"><h2>My clients <span class="md-c">'+n+'</span> <small>'+(own?"you're":esc(mdFirst(((d.staff||{}).name)||''))+' is')+' the primary coach for these</small></h2><button type="button" class="md-btn blk" onclick="mdAddTask()">＋ Add task</button></div>'+cov+(G.join('')||'<div class="md-empty">Nothing due for '+(own?'your':'these')+' clients.</div>')+later+'</div>';}
@@ -16498,6 +16526,29 @@ function mdTaskRow(p,d,later){const cid=p.client_id;const pr=p.priority==='high'
   const done=mdBtn('Done ✓',"mdDone('"+mdQ(p.key)+"',this)",later?'done':'red');
   const btns=(cid?mdBtn(auto?'Open':'Open client',"mdOpenClient('"+mdQ(cid)+"','"+(auto?mdTabFor(p.code):'client')+"')"):'')+done;
   return mdRow({id:p.key,ico:'plan',hot:!!p.overdue,name:p.name||(p.src==='manual'?'Task':'Team task'),tier:p.tier,title:p.title,sub,btns});}
+/* hj (21 Dec 2026, his ask): next week's training must be put on the calendar every Friday and Saturday and must never be missed.
+   W5 tasks come from the server (dp_client_status_at): urgent, their own red group at the top of My Day, a banner, and no
+   "Not needed" option. Each one ticks itself off once the week is on the calendar. The owner also sees the whole team. */
+function mdW5This(L){return (L||[]).some(p=>/this week/i.test(p.title||''));}
+function mdW5Row(p,d){const ln=String(p.details||'').split('\n')[0].slice(0,140);
+  const due=p.overdue?'<span class="md-age">Overdue since '+esc(mdDate(p.due))+'</span>':(p.due===d.today?'Due today':'Due '+esc(mdDate(p.due)));
+  const btns=mdBtn('Open training',"mdOpenClient('"+mdQ(p.client_id)+"','training')",'red')+mdBtn('Done ✓',"mdDone('"+mdQ(p.key)+"',this)",'done')+mdBtn('Client away',"mdW5Away('"+mdQ(p.key)+"')");
+  return mdRow({id:p.key,ico:'plan',hot:true,urg:true,name:p.name,tier:p.tier,title:p.title,sub:'<b class="md-urgpill">Urgent</b>'+due+(ln?' · '+esc(ln):''),btns});}
+function mdW5SkipUntil(){const t=todayISO();const dw=((new Date(t+'T12:00:00').getDay()+6)%7)+1;const tw=dw>=5?addDaysISO(t,8-dw):addDaysISO(t,1-dw);return addDaysISO(tw,4);}
+async function mdW5Away(key){const it=mdFind(key);if(!it)return;const until=mdW5SkipUntil();
+  const v=await uiChoice({title:'No training that week?',msg:'Only for when '+(it.name||'the client')+' is away or on a planned break, so no workouts are needed that week. This hides the task until '+fmtDate(until)+', then the next week is checked as usual. If they are stopping for longer, pause their coaching instead (Membership → Pause coaching).',a:'Yes, client is away',b:'Cancel'});
+  if(v!=='a')return;
+  if(mdDemo()){const r=await mdDemoApi('task.done',{key,src:'auto'});if(r&&r.ok){toast('Hidden until '+fmtDate(until));mdLoad(true);}return;}
+  await tkSkipSet(it.client_id,'W5',until);mdLoad(true);}
+function mdW5Banner(d){const L=(d.plan||[]).filter(p=>p.src==='auto'&&p.code==='W5');if(!L.length)return '';
+  const od=L.filter(p=>p.overdue).length;const tw=mdW5This(L);const n=L.length;
+  return '<div class="md-w5" role="alert"><div class="md-w5h"><span class="md-urgpill">Urgent</span>'+(tw?'Training missing this week':'Next week’s training')+' · '+n+' client'+(n>1?'s':'')+'</div>'+
+    (tw?(n>1?'These clients have':'This client has')+' no workouts on the calendar this week. Put them on now.':'Put next week’s workouts on the calendar for '+(n>1?'these clients':'this client')+' by Saturday night.')+
+    (od?' <b>'+od+' overdue.</b>':'')+' Each one ticks itself off once the week is on the calendar.</div>';}
+function mdW5TeamCard(d){if(!mdOwnView())return '';const me=(mdMe()||{}).id;const T=(d.w5team||[]).filter(t=>t.coach_id!==me);if(!T.length)return '';
+  const by={};T.forEach(t=>{const k=t.coach||'No coach yet';(by[k]=by[k]||[]).push(t);});const od=T.filter(t=>t.overdue).length;
+  return '<div class="md-w5 md-w5team"><div class="md-w5h">Team check · '+(mdW5This(T)?'this week’s':'next week’s')+' training</div>'+T.length+' client'+(T.length>1?'s':'')+' still to do across the team'+(od?', '+od+' overdue':'')+'.'+
+    '<div class="md-w5t">'+Object.keys(by).sort().map(k=>'<div><b>'+esc(k)+'</b> · '+by[k].map(t=>'<button type="button" class="md-w5c" onclick="mdOpenClient(\''+mdQ(t.client_id)+'\',\'training\')">'+esc(t.name||'Client')+(t.overdue?' (overdue)':'')+'</button>').join('')+'</div>').join('')+'</div></div>';}
 async function mdTaskDone(key,src,btn){if(btn)btn.disabled=true;
   const it=mdFind(key)||{key,src};const r=await mdTaskOp('done',{key,src});
   if(!r.ok){if(btn)btn.disabled=false;toast(r.error||'Could not tick it off',true);return;}
@@ -16636,7 +16687,7 @@ function mdRender(){
   const ho=d.handover&&own?'<div class="md-ho-in"><b>Handover from '+esc(mdFirst(d.handover.from))+'</b> · '+esc(mdT(d.handover.at))+'<ul>'+(d.handover.items||[]).map(i=>'<li><b>'+esc(i.client||'')+'</b> '+esc(i.title||'')+' <span>· '+esc(i.reason||'')+'</span></li>').join('')+'</ul><button type="button" class="md-btn" onclick="mdHandoverSeen(\''+mdQ(d.handover.id)+'\')">Got it</button></div>':'';
   const endOffer=own&&me&&me.role!=='owner'&&mdShiftEnded()&&!mdHandedOver()?'<div class="md-cov">Your shift has ended. Hand over what is still open before you go. <button type="button" class="md-btn blk" onclick="mdHandover()">Hand over</button></div>':'';
   const body0='<div class="md-wrap"><div class="md-top">'+mdRing()+'<div class="md-who"><h1>My Day'+(st.name?' · '+esc(mdFirst(st.name)):'')+'</h1><p>'+esc(mdShiftLine(d))+' · '+mdLeft()+' left</p></div><div class="md-sp"></div>'+picker+hoBtn+'</div>';
-  const rest=viewing+ho+endOffer+mdRoute(d)+'<div class="md-grid"><div>'+mdSharedCard(d,false)+mdMineCard(d)+'</div><div class="md-right"></div></div></div>';
+  const rest=viewing+ho+endOffer+mdW5Banner(d)+mdW5TeamCard(d)+mdRoute(d)+'<div class="md-grid"><div>'+mdSharedCard(d,false)+mdMineCard(d)+'</div><div class="md-right"></div></div></div>';
   hosts.forEach(h=>{h.innerHTML=body0+(h.id==='md-tab-host'?mdOverviewHTML():'')+rest;});
   mdRenderRight();
 }
@@ -16880,7 +16931,7 @@ function mdDemoStore(){if(MD_DEMO)return MD_DEMO;
     shared:[{k:'msg:'+id('Priya S.'),kind:'msg',c:id('Priya S.'),text:'Can I swap Thursday legs to Friday?',h:14,n:2},{k:'msg:'+id('Daniel R.'),kind:'msg',c:id('Daniel R.'),text:'Scale says 2 kg up, is that normal?',h:5,n:1},{k:'msg:'+id('Aisha K.'),kind:'msg',c:id('Aisha K.'),text:'[photo / voice note]',h:1,n:1},
       {k:'fc:'+id('Marcus L.')+':t1',kind:'form',c:id('Marcus L.'),text:'Form check: Romanian deadlift',h:20,n:1},{k:'fc:'+id('Hannah W.')+':t2',kind:'form',c:id('Hannah W.'),text:'Form check: Bulgarian split squat',h:3,n:1}],
     calls:[[id('Jordan P.'),9,0],[id('Sana M.'),7,2],[id('Leo T.'),19,0],[id('Marcus L.'),8,0],[id('Tom B.'),null,0]],
-    plan:[[id('Priya S.'),'N3','Sign off the nutrition plan',ago(4)],[id('Ravi N.'),'W2','Add more weeks to the training calendar',ago(-2)],[id('Hannah W.'),'R3','Plan the next roadmap block',T],[id('Zoe F.'),'W4','Sign off the training program',ago(1)]],
+    plan:[[id('Priya S.'),'N3','Sign off the nutrition plan',ago(4)],[id('Ravi N.'),'W5','Allocate next week’s training',ago(-1),'Nothing is on the training calendar next week.'],[id('Hannah W.'),'R3','Plan the next roadmap block',T],[id('Zoe F.'),'W4','Sign off the training program',ago(1)],[id('Zoe F.'),'W5','Allocate next week’s training',ago(1),'Only 2 of the usual 4 workouts are on next week’s calendar.']],
     team:[{k:'team:t1',title:'Record the new onboarding call script',due:ago(-1),to:S,c:null,pri:'medium'},
       {k:'team:t2',title:'Check in about the knee pain mentioned on Monday',due:ago(1),to:S,c:id('Daniel R.'),pri:'high'},
       {k:'team:t3',title:'Send the new grocery list',due:T,to:G,c:id('Hannah W.'),pri:'medium'},
@@ -16920,7 +16971,8 @@ function mdDemoDay(sid){const S=mdDemoStore(),T=mdDemoToday(),cur=mdDemoCur();co
     shared:mdDemoShared(sid,S,by,sn,T),offshift:mdDemoOff().map(id=>({id,name:sn(id)})),
     calls:S.calls.filter(x=>isMine(x[0])).map(x=>{const c=by(x[0]);return {key:'call:'+x[0],client_id:x[0],name:c.name,tier:c.tier,last:x[1]==null?null:new Date(Date.now()-x[1]*86400000).toISOString(),days:x[1],misses:x[2],target:c.tier==='momentum'?14:7,cover:!!c.cover_id&&c.primary_coach!==sid,cover_until:c.cover_until,primary:c.primary_coach,primary_name:sn(c.primary_coach)};})
       .filter(x=>(x.days==null||x.days>=x.target)&&!(x.days!=null&&x.days>=x.target+3)&&!mdDemoCalled(x.client_id,x.target)),
-    plan:S.plan.filter(x=>isMine(x[0])&&!S.tdone['task:d'+S.plan.indexOf(x)+x[0]]).map((x,i)=>{const c=by(x[0]);return {key:'task:d'+i+x[0],src:'auto',client_id:x[0],name:c.name,tier:c.tier,code:x[1],title:x[2],due:x[3],overdue:x[3]<T,details:''};})
+    w5team:(st.role==='owner'||st.supervises.length)?S.plan.filter(x=>x[1]==='W5'&&!S.tdone['task:d'+S.plan.indexOf(x)+x[0]]).map(x=>{const c=by(x[0]);return c?{key:'task:d'+S.plan.indexOf(x)+x[0],client_id:x[0],name:c.name,tier:c.tier,coach_id:c.coach_id,coach:sn(c.coach_id),title:x[2],due:x[3],overdue:x[3]<T}:null;}).filter(Boolean):[],
+    plan:S.plan.filter(x=>isMine(x[0])&&!S.tdone['task:d'+S.plan.indexOf(x)+x[0]]).map(x=>{const i=S.plan.indexOf(x);const c=by(x[0]);return {key:'task:d'+i+x[0],src:'auto',client_id:x[0],name:c.name,tier:c.tier,code:x[1],title:x[2],due:x[3],overdue:x[3]<T,details:x[4]||'',priority:x[1]==='W5'?'urgent':'medium'};})
       .concat(mdDemoTeam(S,sid,T,by).filter(t=>t.due<=mdDemoAdd(T,2)))
       .concat(S.signoffs.filter(s=>s.by===sid&&s.status==='sent back').map(s=>{const c=by(s.client_id);return {key:'so:'+s.id,src:'signoff',client_id:s.client_id,name:c.name,tier:c.tier,code:'S',title:'Sign-off sent back: '+(s.kind==='program'?'training program':'nutrition plan'),due:null,overdue:true,details:s.note||''};})),
     approvals:S.appr.filter(x=>isMine(x[0])).map((x,i)=>{const c=by(x[0]);return {key:'appr:'+i+x[0],kind:x[1],client_id:x[0],name:c.name,tier:c.tier,title:x[2],sub:x[3],rag:x[4],ref:''};})
@@ -19771,7 +19823,7 @@ async function rwSave(){
   if(!kvGuard('rewards_config'))return;
   try{await DB.setKV('rewards_config',RW_EDIT);RW_CFG=JSON.parse(JSON.stringify(RW_EDIT));toast('S2S Fit Points programme saved ✓');}catch(e){toast('Could not save — '+((e&&e.message)||'error'),true);}
 }
-async function rwTogglePublish(on){SECTION_LIVE.rewards=!!on;const l=$('rw-publish-lbl');if(l)l.textContent=on?'Live':'Draft';try{await DB.saveConfig(SECTION_LIVE);toast('Rewards '+(on?'is now live for clients':'set to draft'));if(typeof renderSectionsToggles==='function')renderSectionsToggles();}catch(e){toast('Could not update',true);}}
+async function rwTogglePublish(on){const was=SECTION_LIVE.rewards;SECTION_LIVE.rewards=!!on;const l=$('rw-publish-lbl');if(l)l.textContent=on?'Live':'Draft';try{await DB.patchConfig({rewards:!!on});toast('Rewards '+(on?'is now live for clients':'set to draft'));if(typeof renderSectionsToggles==='function')renderSectionsToggles();}catch(e){SECTION_LIVE.rewards=was;if(l)l.textContent=(was!==false)?'Live':'Draft';toast('Could not update',true);}}
 /* ---- admin: all-clients S2S Fit Points dashboard ---- */
 let RW_DASH_ROWS=null;
 /* au: the balance a client sees = official total + phone-earned entries (rewardsEarned) not yet in the ledger and not deleted by a coach. Pure, read-only. */
@@ -29227,8 +29279,7 @@ function lcSetField(f,v){const c=lcCur();if(!c)return;c[f]=v;lcTouch(c);if(f==='
   if(f==='live'&&(v===true||v==='true'||v===1)){try{lcEnsureSectionOn();}catch(e){}}}   // going Live auto-turns-on the client Live Challenge section
 async function lcEnsureSectionOn(){
   try{ if(typeof SECTION_LIVE==='object'&&SECTION_LIVE&&SECTION_LIVE.livechal===true)return;
-    const cfg=(await DB.getConfig())||{};
-    if(cfg.livechal!==true){cfg.livechal=true;await DB.saveConfig(cfg);}
+    await DB.patchConfig({livechal:true});   // hi: only this one setting
     if(typeof SECTION_LIVE==='object'&&SECTION_LIVE)SECTION_LIVE.livechal=true;
     toast('✓ “Live Challenge” section turned on for clients');
   }catch(e){}
@@ -35618,7 +35669,7 @@ function chatShowFab(){const ib=$('issue-fab');   // client chat is now a sectio
 function chatFabClick(){if(!ADMIN_OK)setSection('chat');}
 function openChatAdmin(){openDock('chat');try{$('chat-adm-text').focus();}catch(e){}}
 /* task priority ranking */
-const PRI_RANK={high:0,medium:1,low:2};
+const PRI_RANK={urgent:-1,high:0,medium:1,low:2};
 /* ===== Shared Team-&-Calendar task helpers — surface team/project tasks in the Tasks panel ===== */
 /* These read the SAME TEAM.events objects as the Team & Calendar section, so toggling a task here
    completes it there too (true sync — no duplicated task). */
@@ -35967,7 +36018,7 @@ function chatGifOpen(ctx){GIF_CTX=ctx||'client';let ov=$('gif-ov');if(!ov){ov=do
 function chatGifClose(){const ov=$('gif-ov');if(ov)ov.classList.add('hidden');}
 function chatGifSetKey(){const k=prompt('Paste your free Giphy API key (from developers.giphy.com → Create an App → API):');if(k==null)return;const t=k.trim();if(!t)return;GIF_KEY=t;
   // store in the PUBLIC config so every client can read it (not just the admin KV); keep the KV copy for back-compat
-  (async function(){try{const cfg=(await DB.getConfig())||{};cfg._gifKey=t;await DB.saveConfig(cfg);}catch(e){}try{DB.setKV('gif_api_key',t);}catch(e){}})();
+  (async function(){try{await DB.patchConfig({_gifKey:t});}catch(e){}try{DB.setKV('gif_api_key',t);}catch(e){}})();
   chatGifSearch((($('gif-q')||{}).value)||'');}
 function chatGifSearch(q){clearTimeout(_gifDeb);const g=$('gif-grid');
   if(!GIF_KEY){if(g)g.innerHTML='<div class="gif-load">GIFs need a free Giphy API key.'+((typeof ADMIN_OK!=='undefined'&&ADMIN_OK)?'<br><button class="sr-add" style="margin-top:12px" onclick="chatGifSetKey()">Add Giphy key</button>':'<br>Ask your coach to enable this.')+'</div>';return;}
@@ -38802,9 +38853,10 @@ function renderSectionsToggles(){
     return '<label class="switch"><input type="checkbox"'+(on?' checked':'')+' onchange="toggleSection(\''+k+'\',this.checked)"><span class="track"></span><span style="font-weight:700">'+esc(label)+'</span> <span class="pill '+(on?'good':'muted')+'" id="secpill-'+k+'">'+(on?'Live':'Coming soon')+'</span></label>';}).join('');
 }
 async function toggleSection(k,on){
-  SECTION_LIVE[k]=on;
+  const was=SECTION_LIVE[k];SECTION_LIVE[k]=on;
   const pill=$('secpill-'+k);if(pill){pill.textContent=on?'Live':'Coming soon';pill.className='pill '+(on?'good':'muted');}
-  try{await DB.saveConfig(SECTION_LIVE);toast((SECTION_TITLES[k]||k)+(on?' is now live for clients':' set to coming soon'));}catch(e){console.error('saveConfig',e);toast('Could not save — '+((e&&e.message)||'error'),true);}
+  try{await DB.patchConfig({[k]:on});toast((SECTION_TITLES[k]||k)+(on?' is now live for clients':' set to coming soon'));}   // hi: only this switch, never the whole copy loaded when the panel opened
+  catch(e){console.error('patchConfig',e);SECTION_LIVE[k]=was;try{renderSectionsToggles();}catch(_){}toast('Could not save — '+((e&&e.message)||'error'),true);}
 }
 async function loadJournalRetention(){try{const d=await DB.getJournalDays();JOURNAL_DAYS=d||30;const el=$('jr-retention');if(el&&!el.value)el.value=JOURNAL_DAYS;}catch(e){}}
 async function saveJournalRetention(){const v=parseInt(($('jr-retention')||{}).value)||30;try{const d=await DB.saveJournalDays(v);JOURNAL_DAYS=d;$('jr-retention').value=d;toast('Food journal kept for '+d+' days');}catch(e){console.error(e);toast('Could not save — '+((e&&e.message)||'error'),true);}}
@@ -38924,7 +38976,7 @@ function tkAutoStepHTML(t,today){const code=String(t.rule_code||'').toUpperCase(
     (inf.auto?'<div class="tk-stepauto">'+eicon('repeat')+' '+esc(inf.auto)+'</div>':'')+
     '</div></div>';}
 function tkAutoGroupsHTML(list,today){
-  const PR={high:0,medium:1,low:2},CR={W:0,N:1,R:2,O:3,P:4};
+  const PR={urgent:-1,high:0,medium:1,low:2},CR={W:0,N:1,R:2,O:3,P:4};
   const byC={};list.forEach(t=>{const g=(byC[t.client_id]=byC[t.client_id]||{cid:t.client_id,name:t.client_name||'—',pri:(t.priority||'medium'),items:[]});g.items.push(t);if((PR[t.priority]??3)<(PR[g.pri]??3))g.pri=t.priority;});
   const groups=Object.keys(byC).map(k=>byC[k]);
   groups.sort((a,b)=>{const d=(PR[a.pri]??3)-(PR[b.pri]??3);return d!==0?d:String(a.name).localeCompare(String(b.name));});
@@ -38937,7 +38989,7 @@ function tkAutoSectionHTML(list,rowFn){
   const today=todayISO();
   const nC=new Set(list.map(t=>t.client_id)).size;
   const byC={};list.forEach(t=>{(byC[t.client_id]=byC[t.client_id]||[]).push(t);});
-  let shown=list;if(!TK_AUTO_ALL&&nC>6){const PR={high:0,medium:1,low:2};const keep=Object.keys(byC).map(k=>({k,p:Math.min.apply(null,byC[k].map(t=>PR[t.priority]??3)),n:(byC[k][0].client_name||'')})).sort((a,b)=>a.p-b.p||String(a.n).localeCompare(String(b.n))).slice(0,6).map(x=>x.k);shown=list.filter(t=>keep.indexOf(t.client_id)>=0);}
+  let shown=list;if(!TK_AUTO_ALL&&nC>6){const PR={urgent:-1,high:0,medium:1,low:2};const keep=Object.keys(byC).map(k=>({k,p:Math.min.apply(null,byC[k].map(t=>PR[t.priority]??3)),n:(byC[k][0].client_name||'')})).sort((a,b)=>a.p-b.p||String(a.n).localeCompare(String(b.n))).slice(0,6).map(x=>x.k);shown=list.filter(t=>keep.indexOf(t.client_id)>=0);}
   return '<div class="tk-auto"><div class="uline" style="margin:2px 0 2px">'+eicon('clipboard')+' Client set-up <span class="funit" style="font-weight:600">· '+list.length+' step'+(list.length===1?'':'s')+' for '+nC+' client'+(nC===1?'':'s')+'</span></div>'+
     '<div class="tk-autohelp">Found each morning in the client records. Tap a client to see what is missing and how to fix it. A step ticks itself off once it is fixed.</div>'+
     tkAutoGroupsHTML(shown,today)+
@@ -38984,6 +39036,7 @@ async function tkAutoFix(id){const t=(TASKS||[]).find(x=>x.id===id);if(!t)return
     await tkRegen();toast(fx[1]+' — ticked off');}
   catch(e){toast('Could not save — '+((e&&e.message)||'error'),true);}}
 async function tkAutoLater(id){const t=(TASKS||[]).find(x=>x.id===id);if(!t)return;
+  if(String(t.rule_code||'').toUpperCase()==='W5'){const until=mdW5SkipUntil();const v=await uiChoice({title:'No training that week?',msg:'Next week’s training cannot be switched off. Only if '+(t.client_name||'the client')+' is away or on a planned break: this hides it until '+fmtDate(until)+', then the next week is checked as usual.',a:'Yes, client is away',b:'Cancel'});if(v==='a')await tkSkipSet(t.client_id,'W5',until);return;}
   const v=await uiChoice({title:'Not now',msg:'“'+tkPlainTitle(t)+'” for '+(t.client_name||'this client')+'. Remind me in 7 days hides it for a week. Not needed hides it for this client until you bring it back (under Hidden set-up steps).',a:'Remind me in 7 days',b:'Not needed for this client'});
   if(v==='a')await tkSkipSet(t.client_id,t.rule_code,addDaysISO(todayISO(),7));
   else if(v==='b')await tkSkipSet(t.client_id,t.rule_code,'never');}
@@ -39597,7 +39650,7 @@ function ovPriRank(r){return {High:0,Medium:1,Low:2,None:3}[(r.st&&r.st.priority
 function ovShowCodeKey(){
   const old=document.getElementById('ov-codekey');if(old){old.remove();return;}
   const groups=[
-    ['Workout','var(--prot)',[['W1','Build workout program'],['W2','Extend workout schedule'],['W3','Activate program'],['W4','Mark training done']]],
+    ['Workout','var(--prot)',[['W1','Build workout program'],['W2','Extend workout schedule'],['W3','Activate program'],['W4','Mark training done'],['W5','Allocate next week’s training (urgent, Fri–Sat)']]],
     ['Nutrition','var(--green)',[['N1','Build nutrition plan'],['N2','Finish pending nutrition'],['N3','Sign off nutrition'],['N4','Review (+ sign off) nutrition']]],
     ['Roadmap','var(--gold)',[['R1','Build roadmap'],['R2','Fix roadmap dates']]],
     ['Onboarding','#e0863d',[['O1','Record onboarding'],['O2','Finish onboarding']]],
@@ -46419,9 +46472,9 @@ function openInstallBoard(){let m=document.getElementById('igb-modal');if(!m){m=
   m.innerHTML=installBoardHTML();m.classList.add('open');}
 function installBoardClose(){const m=document.getElementById('igb-modal');if(m)m.classList.remove('open');}
 function igbRerender(){const m=document.getElementById('igb-modal');if(m&&m.classList.contains('open'))m.innerHTML=installBoardHTML();}
-async function igCampaignSet(on){try{const cfg=(await DB.getConfig())||{};
+async function igCampaignSet(on){try{const cfg={};   // hi: only this setting is sent
   cfg._installNudge={active:!!on,at:new Date().toISOString(),by:(typeof rtWho==='function'?rtWho():'coach')};
-  await DB.saveConfig(cfg);if(typeof SECTION_LIVE==='object'&&SECTION_LIVE)SECTION_LIVE._installNudge=cfg._installNudge;
+  await DB.patchConfig(cfg);if(typeof SECTION_LIVE==='object'&&SECTION_LIVE)SECTION_LIVE._installNudge=cfg._installNudge;
   toast(on?'The reminder pop-up is on for clients':'The reminder pop-up is off');igbRerender();}catch(e){toast('Could not save — '+((e&&e.message)||'error'),true);}}
 async function igbSend(x){await DB.sendMessage(x.r.id,igbMsg(x));const rem=igbReminded();rem[x.r.id]=new Date().toISOString();try{localStorage.setItem('s2s_ig_reminded',JSON.stringify(rem));}catch(e){}}
 async function igbRemind(cid,btn){const x=igbRows().find(function(y){return y.r.id===cid;});if(!x)return;
@@ -46703,7 +46756,7 @@ function updLatest(){try{return (SECTION_LIVE&&SECTION_LIVE._appUpdate)||null;}c
 function updSeen(){try{return localStorage.getItem('s2s_upd_seen')||'';}catch(e){return '';}}
 async function updPublish(msg){
   const rec={version:APP_VERSION,msg:(msg||'').trim(),at:Date.now()};
-  try{const cfg=(await DB.getConfig())||{};cfg._appUpdate=rec;await DB.saveConfig(cfg);}catch(e){return false;}
+  try{await DB.patchConfig({_appUpdate:rec});}catch(e){return false;}
   try{if(typeof SECTION_LIVE==='object'&&SECTION_LIVE)SECTION_LIVE._appUpdate=rec;}catch(e){}
   return true;
 }
@@ -47010,10 +47063,10 @@ async function annSend(){
   if(!(ANN_DRAFT.title||'').trim()){toast('Add a title first',true);return;}
   var _imgs=(ANN_DRAFT.imgs||[]).map(function(s){return (s||'').trim();}).filter(Boolean);
   var rec={id:Date.now(),title:ANN_DRAFT.title.trim(),msg:(ANN_DRAFT.msg||'').trim(),cta:(ANN_DRAFT.cta||'Got it').trim(),emoji:ANN_DRAFT.emoji,color:ANN_DRAFT.color,anim:ANN_DRAFT.anim,img:_imgs[0]||'',imgs:_imgs,ackRequired:!!ANN_DRAFT.ackRequired,at:Date.now(),active:true};
-  try{var cfg=(await DB.getConfig())||{};cfg._announce=rec;await DB.saveConfig(cfg);if(typeof SECTION_LIVE==='object'&&SECTION_LIVE)SECTION_LIVE._announce=rec;toast('📣 Announcement is live for clients');annBuilderClose();}catch(e){toast('Could not publish \u2014 try again',true);}
+  try{await DB.patchConfig({_announce:rec});if(typeof SECTION_LIVE==='object'&&SECTION_LIVE)SECTION_LIVE._announce=rec;toast('📣 Announcement is live for clients');annBuilderClose();}catch(e){toast('Could not publish \u2014 try again',true);}
 }
 async function annClear(){
-  try{var cfg=(await DB.getConfig())||{};if(cfg._announce)cfg._announce.active=false;await DB.saveConfig(cfg);if(typeof SECTION_LIVE==='object'&&SECTION_LIVE&&SECTION_LIVE._announce)SECTION_LIVE._announce.active=false;toast('Announcement stopped');annBuilderClose();}catch(e){toast('Could not update',true);}
+  try{var cfg=await DB.getConfig(true);if(!cfg||typeof cfg!=='object')throw new Error('read');if(cfg._announce){cfg._announce.active=false;await DB.patchConfig({_announce:cfg._announce});}if(typeof SECTION_LIVE==='object'&&SECTION_LIVE&&SECTION_LIVE._announce)SECTION_LIVE._announce.active=false;toast('Announcement stopped');annBuilderClose();}catch(e){toast('Could not update',true);}
 }
 
 /* ═════ WEEKLY PROGRESS CHECK — coach review board ═════
@@ -48392,7 +48445,7 @@ async function updAutoBump(){   // the newest coach session marks the latest shi
   await updPublish((cur&&cur.msg)||'We’ve shipped updates and improvements.');
 }
 async function updPoll(){
-  try{const cfg=await DB.getConfig();if(cfg&&typeof cfg==='object'&&cfg._appUpdate&&SECTION_LIVE)SECTION_LIVE._appUpdate=cfg._appUpdate;}catch(e){}
+  try{const cfg=await DB.getConfig(true);if(cfg&&typeof cfg==='object'&&cfg._appUpdate&&SECTION_LIVE)SECTION_LIVE._appUpdate=cfg._appUpdate;}catch(e){}   // hi: the small copy (4 KB, not 197 KB) - it only needs the update notice
   try{await updAutoBump();}catch(e){}
   try{await verProbe();}catch(e){}   // refresh the live-build number so the banner appears even if nobody clicked “Announce update”
   updCheck();
