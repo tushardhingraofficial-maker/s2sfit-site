@@ -10476,20 +10476,33 @@ function eicon(name){if(COLOR_ICONS[name])return COLOR_ICONS[name];var p=EMOJI_P
    client never touches the tables directly — this is the production-secure setup. */
 const API_URL           = 'https://iiaqezfiqkonajqqcrcj.supabase.co/functions/v1/super-api';
 /* go (16 Dec): run the server code in Singapore, next to the database. From Australia every call was ~2x slower because the
-   code ran in Sydney and crossed to Singapore 2-4 times per call. If a call fails to connect, the rest of the visit uses the plain address. */
+   code ran in Sydney and crossed to Singapore 2-4 times per call. If a call fails to connect, the plain address is used for a short while.
+   hk (22 Dec): that is now a pause, not the rest of the visit (see apiRgnOff). */
 const API_URL_RGN = API_URL + '?forceFunctionRegion=ap-southeast-1';
 let API_RGN_OFF = false;
-function apiUrlNow(){return (API_RGN_OFF||DB_MODE_DEMO_SAFE())?API_URL:API_URL_RGN;}
+/* hk (22 Dec): after a failed call the app uses the plain address for 2 minutes, then tries the fast route again (4, 8, 16, up to
+   30 minutes while it keeps failing; one good call on the fast route resets that). Coming back to the front or back online also
+   tries it again. Before hk one weak-signal moment kept a phone on the slower route until the app was fully closed
+   (21 Dec: 23 % of Australian calls, ~0.5 s typical instead of ~0.3 s). */
+let API_RGN_OFF_AT = 0, API_RGN_FAILS = 0;
+function apiRgnStat(k){try{const st=window.__apiStats||(window.__apiStats={});st[k]=(st[k]||0)+1;}catch(_){}}
+function apiRgnOff(){if(!API_RGN_OFF){API_RGN_OFF=true;API_RGN_OFF_AT=Date.now();API_RGN_FAILS=Math.min(API_RGN_FAILS+1,5);apiRgnStat('rgnOff');}}
+function apiRgnOn(why){if(API_RGN_OFF){API_RGN_OFF=false;apiRgnStat('rgnBack_'+(why||'timer'));}}
+function apiRgnWait(){return Math.min(1800000,120000*Math.pow(2,Math.max(0,API_RGN_FAILS-1)));}
+function apiUrlNow(){if(API_RGN_OFF&&Date.now()-API_RGN_OFF_AT>=apiRgnWait())apiRgnOn('timer');return (API_RGN_OFF||DB_MODE_DEMO_SAFE())?API_URL:API_URL_RGN;}
+try{document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&API_RGN_OFF&&Date.now()-API_RGN_OFF_AT>30000)apiRgnOn('resume');});
+  window.addEventListener('online',function(){apiRgnOn('online');});}catch(e){}
 function DB_MODE_DEMO_SAFE(){return !/supabase\.co\//.test(API_URL);}
 /* Publishable/anon key — public-safe (RLS blocks it from the tables; it only gets the
    request past Supabase's gateway to the Edge Function). */
 const SUPABASE_URL      = 'https://iiaqezfiqkonajqqcrcj.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_sNBfL6rf0cJwO2Sh8GSZqA_3hkEGkax';
 /* gq (16 Dec): the other server functions also go by the faster route next to the database (super-api already does, see apiUrlNow).
-   Any network failure on that route quietly retries the old route and stops using it for this session. Demo copies: untouched. */
-(function(){try{if(DB_MODE_DEMO_SAFE()||typeof window.fetch!=='function')return;const base=SUPABASE_URL+'/functions/v1/';const of=window.fetch.bind(window);let off=false;
-  window.fetch=function(u,o){try{if(!off&&typeof u==='string'&&u.indexOf(base)===0&&u.indexOf('forceFunctionRegion')<0&&u.indexOf(base+'super-api')!==0){
-    const pu=u+(u.indexOf('?')<0?'?':'&')+'forceFunctionRegion=ap-southeast-1';return of(pu,o).catch(function(){off=true;return of(u,o);});}}catch(e){}return of(u,o);};}catch(e){}})();
+   Any network failure on that route quietly retries the old route. hk: it then pauses the fast route like super-api does (apiRgnOff),
+   instead of dropping it for the whole session; a cancelled request doesn't count. Demo copies: untouched. */
+(function(){try{if(DB_MODE_DEMO_SAFE()||typeof window.fetch!=='function')return;const base=SUPABASE_URL+'/functions/v1/';const of=window.fetch.bind(window);
+  window.fetch=function(u,o){try{if(typeof u==='string'&&u.indexOf(base)===0&&u.indexOf('forceFunctionRegion')<0&&u.indexOf(base+'super-api')!==0&&apiUrlNow()!==API_URL){
+    const pu=u+(u.indexOf('?')<0?'?':'&')+'forceFunctionRegion=ap-southeast-1';return of(pu,o).then(function(r){API_RGN_FAILS=0;return r;},function(e){if(!(e&&e.name==='AbortError'))apiRgnOff();return of(u,o);});}}catch(e){}return of(u,o);};}catch(e){}})();
 /* Push notifications — the s2s-push edge function + the PUBLIC VAPID key (public by design; the private key lives server-side). */
 const PUSH_URL      = 'https://iiaqezfiqkonajqqcrcj.supabase.co/functions/v1/s2s-push';
 const VAPID_PUBLIC  = 'BFYyDtgiEsQ1cGZLNnmkt9nSYXz-fytzBWviiPw0GGD81DjANCXktL9zsf3zLhyzzjXBPUF1B54Cdns8dfr86l8';
@@ -10507,7 +10520,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05hj';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05hk';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -10822,9 +10835,9 @@ const DB={
     const headers={'Content-Type':'application/json'};if(SUPABASE_ANON_KEY){headers['apikey']=SUPABASE_ANON_KEY;headers['Authorization']='Bearer '+SUPABASE_ANON_KEY;}
     const silent=q.every(x=>x._ns);let out=null;
     try{if(!silent&&typeof netBusy==='function')netBusy(1);}catch(_){}
-    try{const r=await apiFetchTimed(apiUrlNow(),headers,JSON.stringify({action:'batch',token:tok,calls:calls}),9000);let j={};try{j=await r.json();}catch(_){}
+    try{const bu=apiUrlNow();const r=await apiFetchTimed(bu,headers,JSON.stringify({action:'batch',token:tok,calls:calls}),9000);if(bu!==API_URL)API_RGN_FAILS=0;let j={};try{j=await r.json();}catch(_){}
       if(r.ok&&!j.error&&Array.isArray(j.data)&&j.data.length===q.length)out=j.data;else if(j&&j.error&&/Unknown action/i.test(String(j.error)))API_BATCH_OFF=true;}
-    catch(_){out=null;API_RGN_OFF=true;}   // same as a single read that timed out: the retries go to the main address
+    catch(_){out=null;apiRgnOff();}   // same as a single read that timed out: the retries go to the main address
     try{if(!silent&&typeof netBusy==='function')netBusy(-1);}catch(_){}
     if(!out){q.forEach(one);return;}
     try{const st=window.__apiStats||(window.__apiStats={});st.batch=(st.batch||0)+1;}catch(_){}
@@ -10839,13 +10852,14 @@ const DB={
     /* fb: chat reads get a time limit + one retry. After an iPhone wakes the app, the first request can hang for minutes on a
        dead connection, so new messages only showed 3-4 minutes after the notification. Writes are never retried. */
     const _fast=(typeof API_FAST_READS!=='undefined')&&API_FAST_READS[action];
-    const _go=function(){return _fast?apiFetchTimed(apiUrlNow(),headers,_body,9000).catch(function(e1){API_RGN_OFF=true;return apiFetchTimed(API_URL,headers,_body,12000);}):fetch(apiUrlNow(),{method:'POST',headers,body:_body});};
+    const _go=function(){const u=apiUrlNow(),ok1=function(r){if(u!==API_URL)API_RGN_FAILS=0;return r;};   // hk: a good call on the fast route resets the pause length
+      return _fast?apiFetchTimed(u,headers,_body,9000).then(ok1,function(e1){apiRgnOff();return apiFetchTimed(API_URL,headers,_body,12000);}):fetch(u,{method:'POST',headers,body:_body}).then(ok1);};
     const _rdOk=/^(get|list|chatUnread|chatThreads|chatGroupThreads|overview)/.test(action);
     try{try{res=await _go();}
-      catch(e0){if(!_rdOk||!API_NET_ERR.test((e0&&e0.message)||''))throw e0;API_RGN_OFF=true;let le=e0;res=null;   // hb: reads only
+      catch(e0){if(!_rdOk||!API_NET_ERR.test((e0&&e0.message)||''))throw e0;apiRgnOff();let le=e0;res=null;   // hb: reads only
         for(const d of [600,1500]){await new Promise(function(r){setTimeout(r,d);});try{res=await _go();break;}catch(e1){le=e1;}}
         if(!res)throw le;try{const st=window.__apiStats||(window.__apiStats={});st.netRetryOk=(st.netRetryOk||0)+1;}catch(_){}}}
-    catch(e){API_RGN_OFF=true;try{if(!_ns&&typeof netBusy==='function')netBusy(-1);}catch(_){}try{if(typeof logError==='function')logError('api:'+action,(e&&e.message)||'Network request failed');}catch(_){}throw e;}
+    catch(e){apiRgnOff();try{if(!_ns&&typeof netBusy==='function')netBusy(-1);}catch(_){}try{if(typeof logError==='function')logError('api:'+action,(e&&e.message)||'Network request failed');}catch(_){}throw e;}
     try{if(!_ns&&typeof netBusy==='function')netBusy(-1);}catch(_){}
     let j={};try{j=await res.json();}catch(e){}
     if(!res.ok||j.error){const m=j.error||('Request failed ('+res.status+')');try{if(typeof logError==='function')logError('api:'+action,m);}catch(_){}throw new Error(m);}
@@ -11374,9 +11388,10 @@ const DB={
     try{return await run;}catch(e){delete this._progIn[key];throw e;}},
   _invalidateProgress(){this._progCache={};this._progIn={};},
   async saveProgress(entry){this._invalidateProgress();entry.id=entry.id||uid();entry.created_at=entry.created_at||new Date().toISOString();entry.updated_at=new Date().toISOString();
-    if(this.mode==='api')return this._api('saveProgress',{entry});
-    if(this.mode==='cloud'){const{error}=await this.sb.from('dp_progress').upsert(entry,{onConflict:'id'});if(error)throw error;return entry;}
-    const arr=this._get('progress');const i=arr.findIndex(x=>x.id===entry.id);if(i>=0)arr[i]=entry;else arr.push(entry);this._set('progress',arr);return entry;},
+    const row={};for(const k in entry){if(k.charAt(0)!=='_')row[k]=entry[k];}   // hk: the app's own "_" working fields never go to the server
+    if(this.mode==='api')return this._api('saveProgress',{entry:row});
+    if(this.mode==='cloud'){const{error}=await this.sb.from('dp_progress').upsert(row,{onConflict:'id'});if(error)throw error;return entry;}
+    const arr=this._get('progress');const i=arr.findIndex(x=>x.id===row.id);if(i>=0)arr[i]=row;else arr.push(row);this._set('progress',arr);return entry;},
   async deleteProgress(id){this._invalidateProgress();
     if(this.mode==='api')return this._api('deleteProgress',{id});
     if(this.mode==='cloud'){await this.sb.from('dp_progress').delete().eq('id',id);return;}
@@ -47076,6 +47091,7 @@ async function annClear(){
    exercise-level detail live server-side (dp_progress_checks) and are fetched per client on demand. */
 const PCK_URL=API_URL?API_URL.replace(/\/[^\/]+$/,'/s2s-progress-check'):'';
 let PCK={week:'',rows:[],prev:{},names:{},filter:'all',sel:null,detail:{},running:false};
+const PCK_SENT={};   // hk (22 Dec): report ids whose card was posted this session. Was a "_pushed" flag on the row itself, which the server refused on every later save.
 const PCK_ST={progressing:['Progressing','p'],maintenance:['Maintaining','h'],regressing:['Regressing','r'],pending:['Not enough data','n'],disengaged:['Disengaged','d']};
 const PCK_SOFT={progressing:'On track',maintenance:'Holding steady',regressing:'Needs attention',pending:'More data needed',disengaged:'We couldn\'t see your week'};
 /* what a CLIENT reads: never "Regressing" */
@@ -47424,10 +47440,10 @@ async function pckSave(push){
   const entry=Object.assign({},p,{note:text,title:PCK_ST[st][0],data:d,published:push?true:!!p.published});
   try{await DB.saveProgress(entry);Object.assign(p,entry);
     let sentNow=false;
-    if(push&&!(p.data||{}).cardSentAt&&!p._pushed){p._pushed=true;
+    if(push&&!(p.data||{}).cardSentAt&&!PCK_SENT[p.id]){PCK_SENT[p.id]=1;
       try{await pckSendCard(p);sentNow=true;}
-      catch(e){try{pushApi('send',{clientIds:[p.client_id],title:'Your weekly progress update',body:'Your coaching team has posted this week’s update. Tap to read it.',url:'/',tag:'s2s-progress',prefKey:'checkin'}).catch(function(){});}catch(_){}
-        toast('Approved, but the report could not be posted in their coaching group',true);}}
+      catch(e){if(e&&e.cardSent){sentNow=true;}else{try{pushApi('send',{clientIds:[p.client_id],title:'Your weekly progress update',body:'Your coaching team has posted this week’s update. Tap to read it.',url:'/',tag:'s2s-progress',prefKey:'checkin'}).catch(function(){});}catch(_){}
+        toast('Approved, but the report could not be posted in their coaching group',true);}}}
     toast(sentNow?'Sent to '+pckName(p.client_id)+'’s coaching group':(push?'Saved':'Draft saved'));pckRender();try{pckBadge();}catch(e){}
   }catch(e){toast('Could not save — '+((e&&e.message)||'try again'),true);}
 }
@@ -47436,7 +47452,7 @@ async function pckBulkPush(){
   if(!confirm('Approve and send '+list.length+' Progressing report'+(list.length===1?'':'s')+' as written? Each one is posted in the client’s Private Coaching Group.'))return;
   let ok=0,sent=0;const failed=[];const who=(typeof rtWho==='function')?rtWho():'Coach',now=new Date().toISOString();
   for(const p of list){try{const d=Object.assign({},p.data||{},{approvedBy:who,approvedAt:now});const entry=Object.assign({},p,{data:d,published:true});await DB.saveProgress(entry);Object.assign(p,entry);ok++;
-      if(!(p.data||{}).cardSentAt){try{await pckSendCard(p);sent++;}catch(e){failed.push(p.client_id);}}}catch(e){}}
+      if(!(p.data||{}).cardSentAt&&!PCK_SENT[p.id]){PCK_SENT[p.id]=1;try{await pckSendCard(p);sent++;}catch(e){if(e&&e.cardSent)sent++;else failed.push(p.client_id);}}}catch(e){}}
   if(failed.length){try{pushApi('send',{clientIds:failed,title:'Your weekly progress update',body:'Your coaching team has posted this week’s update. Tap to read it.',url:'/',tag:'s2s-progress',prefKey:'checkin'}).catch(function(){});}catch(e){}}
   toast(ok+' report'+(ok===1?'':'s')+' approved · '+sent+' sent to coaching groups'+(failed.length?' · '+failed.length+' could not be posted':''));pckRender();try{pckBadge();}catch(e){}
 }
@@ -47473,7 +47489,10 @@ function pckCardMedia(p){const d=(p&&p.data)||{},c=d.check||{},a=d.auto||{},st=p
     pid:p.id,by:d.approvedBy||'',at:new Date().toISOString()};}
 async function pckSendCard(p){const md=pckCardMedia(p);
   await DB.sendMessage(p.client_id,'Your weekly progress report · Week of '+fmtDate(p.week)+': '+md.label,md);
-  const d=Object.assign({},p.data||{},{cardSentAt:new Date().toISOString()});const entry=Object.assign({},p,{data:d});await DB.saveProgress(entry);Object.assign(p,entry);}
+  const d=Object.assign({},p.data||{},{cardSentAt:new Date().toISOString()});const entry=Object.assign({},p,{data:d});
+  /* hk: the card is already in their group here. If only the sent time fails to save, say it was sent (not "could not be posted"),
+     keep the time on the board so the next save records it, and never post it again this session. */
+  try{await DB.saveProgress(entry);Object.assign(p,entry);}catch(e){p.data=d;const er=new Error('Posted, but the sent time was not saved: '+((e&&e.message)||''));er.cardSent=true;throw er;}}
 function pckMissingHTML(p){const c=(p.data&&p.data.check)||{},a=(p.data&&p.data.auto)||{};const miss=c.missing||[];
   const facts=(c.metrics||[]).filter(function(m){return m.verdict==='na'||m.verdict==='bad';}).map(function(m){return '<b>'+esc(m.label)+':</b> '+esc(m.actual||'no data');});
   return '<div class="pck-miss">'+(miss.length?miss.map(function(x){return '<span>'+esc(x)+'</span>';}).join(''):'<span>'+esc(c.why||'Not enough data')+'</span>')+'</div>'+
