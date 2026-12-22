@@ -15465,12 +15465,9 @@ const PRICE_FIELDS=[
   {g:'Memberships',k:'momentum',lbl:'Momentum',unit:'$ / week',min:1,max:2000},
   {g:'Memberships',k:'onboard',lbl:'Onboarding fee (when rejoining)',unit:'$',min:0,max:5000},
   {g:'Memberships',k:'pt',lbl:'PT session (30 min)',unit:'$',min:1,max:1000},
-  {g:'Form Lab',k:'fl.momentum.twice',lbl:'Momentum · twice a week',unit:'$ / 4 weeks',min:0,max:5000},
-  {g:'Form Lab',k:'fl.momentum.once',lbl:'Momentum · once a week',unit:'$ / 4 weeks',min:0,max:5000},
-  {g:'Form Lab',k:'fl.momentum.casual',lbl:'Momentum · casual seat',unit:'$',min:0,max:1000},
-  {g:'Form Lab',k:'fl.premium.twice',lbl:'Premium · twice a week',unit:'$ / 4 weeks',min:0,max:5000},
-  {g:'Form Lab',k:'fl.premium.once',lbl:'Premium · once a week',unit:'$ / 4 weeks',min:0,max:5000},
-  {g:'Form Lab',k:'fl.premium.casual',lbl:'Premium · casual seat',unit:'$',min:0,max:1000},
+  {g:'Form Lab',k:'fl.premium.twice',lbl:'Twice a week',unit:'$ / 4 weeks',min:0,max:5000},
+  {g:'Form Lab',k:'fl.premium.once',lbl:'Once a week',unit:'$ / 4 weeks',min:0,max:5000},
+  {g:'Form Lab',k:'fl.premium.casual',lbl:'Casual seat',unit:'$',min:0,max:1000},
   {g:'Form Lab',k:'flUpfront',lbl:'16 weeks upfront discount',unit:'% off',min:0,max:50}];
 function priceGet(k){try{
   if(k==='flUpfront')return Math.round(FL_UPFRONT_OFF*100);
@@ -18733,7 +18730,7 @@ async function rwRequestRedeem(){
 }
 function rwMoney(cfg,pts){const v=(+pts||0)*(+cfg.perPoint||0);return (cfg.currency||'')+(Math.round(v*100)/100);}
 /* ---- client view ---- */
-/* membership tier (client side) — Momentum members don't get Premium-only features (rewards, food journaling, form check) */
+/* membership tier (client side) — Momentum members don't get Premium-only features (rewards, food journaling, form check, Form Lab) */
 function memberTier(){return (typeof PLAN!=='undefined'&&PLAN&&PLAN.membership==='momentum')?'momentum':'premium';}
 function isMomentumMember(){return memberTier()==='momentum';}
 /* generic "this is Premium" blur-lock card (blurred placeholder behind an upgrade prompt) */
@@ -48847,6 +48844,7 @@ function flActive(){return !freeOnSafe()&&!(typeof PLAN!=='undefined'&&PLAN&&(PL
 function flHomeCard(){const host=$('dash-fl');if(!host)return;if(!flLive()){host.innerHTML='';return;}flLoad();
   /* hl (22 Dec): on live, wait for the first Form Lab load; blank data showed the postcode card and the launch pop-up to people who had already answered */
   if(flLiveMode()&&!FL_SYNC_AT)return;
+  if(isMomentumMember()){host.innerHTML='';return;}   // Form Lab is Premium-only: no home promo for Momentum (lock lives in the tab)
   if(!flSees()){const v=flLocal(flMe());if(v===null&&!freeOnSafe()){setTimeout(flLaunchCheck,900);host.innerHTML='<div class="fl-box fl-ask"><span class="fl-k">Quick question</span><b style="font-size:16px">What’s your postcode?</b><span class="fl-small">We run small coached sessions at our Gepps Cross gym. We’ll only show them if you live within '+FL_KM+' km.</span><div class="fl-row2"><input id="fl-pc" class="fl-ta" inputmode="numeric" maxlength="4" placeholder="e.g. 5092" aria-label="Postcode" style="min-height:48px"><button class="fl-btn blk" onclick="flAskPc()">Check</button></div><button class="fl-link" onclick="flAskPc(\'skip\')">I don’t live in South Australia</button></div>';}else host.innerHTML='';return;}
   const me=flMe(),mem=FLD.members[me],ss=flSessions(14);const mine=ss.find(s=>flIn(s,me)&&FLD.decisions[s.key]!=='cancel');
   const open=ss.find(s=>FLD.decisions[s.key]!=='cancel'&&flRoster(s).length<FL_SEATS&&!flIn(s,me));const p=FL_PRICE[flTier()];
@@ -48868,7 +48866,8 @@ function flClose(id){const o=$(id);if(o)o.remove();if(!document.querySelector('.
 function flShowTab(){try{flLoad();return flOn()&&flActive()&&flSees(flMe());}catch(e){return false;}}
 function flInTab(){const v=$('view-formlab');return !!(v&&!v.classList.contains('hidden'));}
 function flPut(h){if(flInTab()){const host=$('fl-tab-host');if(host){host.innerHTML=h.replace(/<div class="fl-ph">[\s\S]*?<\/div>/,'');return;}}flOv('fl-page',h);}
-function flTabRender(){flLoad();if(!flRevealed())flLockedRender();else flPageRender();setTimeout(()=>{try{const b=[...document.querySelectorAll('button,a')].find(x=>x.offsetParent&&x.innerText.trim()==='Form Lab'&&x.closest('#view-formlab')===null);if(b&&b.parentElement){const r=b.parentElement;r.scrollLeft=b.offsetLeft-r.clientWidth+b.offsetWidth+16;}}catch(e){}},60);}
+function flMomentumLock(){const host=$('fl-tab-host');if(!host)return;host.innerHTML='<div class="fl-page">'+momentumLockHTML('Form Lab','Coached sessions on the gym floor at '+FL_VENUE.name+' \u2014 do your own S2S Fit workout while Tushar fixes your form, hands on. Form Lab comes with Premium coaching.')+'</div>';}
+function flTabRender(){flLoad();if(isMomentumMember()){flMomentumLock();return;}if(!flRevealed())flLockedRender();else flPageRender();setTimeout(()=>{try{const b=[...document.querySelectorAll('button,a')].find(x=>x.offsetParent&&x.innerText.trim()==='Form Lab'&&x.closest('#view-formlab')===null);if(b&&b.parentElement){const r=b.parentElement;r.scrollLeft=b.offsetLeft-r.clientWidth+b.offsetWidth+16;}}catch(e){}},60);}
 function flPageOpen(focus){if(!flActive())return;if(!flRevealed()){if(flShowTab()&&typeof navGo==='function')navGo('formlab');return;}flLoad();if(flShowTab()&&typeof navGo==='function'){flClose('fl-page');navGo('formlab');}else flPageRender();if(focus==='seats')setTimeout(()=>{const e=$('fl-seats-h');if(e)e.scrollIntoView({behavior:'smooth',block:'start'});},80);}
 /* before the reveal day the tab is visible but locked */
 function flRevealTxt(){return flD(FL_REVEAL);}
@@ -48898,7 +48897,7 @@ function flExplainHTML(){const open=flExplainIsOpen();
   h+='<span>A coached hour on the gym floor. You do your own S2S Fit workout, and Tushar moves between you and fixes your form as you go. It’s not a group class: nobody follows a shared routine.</span>';
   h+='<span class="fl-k" style="margin-top:6px">What it helps with</span><ul class="fl-helps">'+helps.map(x=>'<li><b>'+x[0]+'</b> '+x[1]+'</li>').join('')+'</ul>';
   h+='<span class="fl-k" style="margin-top:6px">What happens in a session</span><ol class="fl-steps">'+steps.map(x=>'<li><b>'+x[0]+'</b><span>'+x[1]+'</span></li>').join('')+'</ol>';
-  h+='<span class="fl-small">Who it’s for: Premium and Momentum members, from first-timers to experienced lifters. Runs when 3 or more are booked.</span></div></details>';
+  h+='<span class="fl-small">Who it’s for: Premium members, from first-timers to experienced lifters. Runs when 3 or more are booked.</span></div></details>';
   return h;}
 function flVid(f){return (flLiveMode()?FL_MEDIA:'')+f;}
 function flVideoHTML(){return '<div class="fl-box fl-vcard"><b style="font-size:17px">Watch: what a session looks like</b><video class="fl-vid" src="'+flVid('formlab-explainer.mp4')+'" poster="'+flVid('formlab-explainer-poster.jpg')+'" controls playsinline preload="metadata" aria-label="Video: what happens in a Form Lab session (1 minute)"></video><span class="fl-small">1 minute · animated illustration</span></div>';}
