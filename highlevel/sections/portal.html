@@ -10519,7 +10519,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-22a';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-22b';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -10626,7 +10626,7 @@ const API_RC=new Map();
 /* a save that goes to any other server function (Levels, Power, challenge…) also clears the shared reads, so the next read is fresh */
 try{(function(){const of=window.fetch;if(!of||of.__gl)return;const wf=function(u,o){try{const m=(o&&o.method)||'GET';if(m!=='GET'&&String((u&&u.url)||u)!==API_URL){let act='';try{const b=o&&o.body;if(typeof b==='string'&&b.length<4000)act=String((JSON.parse(b)||{}).action||'');}catch(_){}
     /* hd (20 Dec): a read sent to another server function (power state, PT list, chat latest, billing status, ingredients) is not a save - it leaves the shared reads alone; everything else still clears them */
-    const read=/^(get|list|state|status|latest|supplements|read|my|check|who|peek|fetch|load)/i.test(act)||(act===''&&/\/(s2s-ingredients|dp_touch_session|dp_access_get)\b/.test(String((u&&u.url)||u)));if(!read)API_RC.clear();}}catch(e){}return of.apply(this,arguments);};wf.__gl=1;window.fetch=wf;})();}catch(e){}
+    const read=/^(get|list|state|status|latest|supplements|read|my|check|who|peek|fetch|load)/i.test(act)||(act===''&&/\/(s2s-ingredients|dp_touch_session|dp_access_get)\b/.test(String((u&&u.url)||u)))||/\/s2s-voice\b/.test(String((u&&u.url)||u));if(!read)API_RC.clear();   /* ho: voice logging calls never change app data */}}catch(e){}return of.apply(this,arguments);};wf.__gl=1;window.fetch=wf;})();}catch(e){}
 function apiClone(v){try{return (typeof structuredClone==='function')?structuredClone(v):JSON.parse(JSON.stringify(v));}catch(e){return v;}}
 function netSetVisible(on){const b=document.getElementById('net-bar'),p=document.getElementById('net-pill');if(b)b.className=on?'on':'';if(p)p.className=on?'on':'';}
 function netPill(txt){const e=document.getElementById('net-pill-tx');if(e&&txt)e.textContent=txt;}
@@ -11300,7 +11300,7 @@ const DB={
     if(this.mode==='cloud'){const{error}=await this.sb.from('dp_config').upsert({key:'task_library',value:library},{onConflict:'key'});if(error)throw error;return;}
     this._set('tasklib',[library]);},
   async getSops(){
-    if(this.mode==='api'){try{return await this._api('getSops');}catch(e){return {};}}
+    if(this.mode==='api'){if(!this.token)return {};try{return await this._api('getSops');}catch(e){return {};}}
     if(this.mode==='cloud'){const{data}=await this.sb.from('dp_config').select('value').eq('key','sops').maybeSingle();return (data&&data.value)||{};}
     const a=this._get('sops');return a.length?a[0]:{};},
   async saveSops(sops){
@@ -11309,7 +11309,7 @@ const DB={
     this._set('sops',[sops]);},
   /* ---- onboarding checklist template + per-client progress ---- */
   async getOnboarding(){
-    if(this.mode==='api'){try{return await this._api('getOnboarding');}catch(e){return [];}}
+    if(this.mode==='api'){if(!this.token)return [];try{return await this._api('getOnboarding');}catch(e){return [];}}
     if(this.mode==='cloud'){const{data}=await this.sb.from('dp_config').select('value').eq('key','onboarding_template').maybeSingle();return (data&&data.value)||[];}
     const a=this._get('onboarding_tpl');return a.length?a[0]:[];},
   async saveOnboarding(template){
@@ -15465,9 +15465,12 @@ const PRICE_FIELDS=[
   {g:'Memberships',k:'momentum',lbl:'Momentum',unit:'$ / week',min:1,max:2000},
   {g:'Memberships',k:'onboard',lbl:'Onboarding fee (when rejoining)',unit:'$',min:0,max:5000},
   {g:'Memberships',k:'pt',lbl:'PT session (30 min)',unit:'$',min:1,max:1000},
-  {g:'Form Lab',k:'fl.premium.twice',lbl:'Twice a week',unit:'$ / 4 weeks',min:0,max:5000},
-  {g:'Form Lab',k:'fl.premium.once',lbl:'Once a week',unit:'$ / 4 weeks',min:0,max:5000},
-  {g:'Form Lab',k:'fl.premium.casual',lbl:'Casual seat',unit:'$',min:0,max:1000},
+  {g:'Form Lab',k:'fl.momentum.twice',lbl:'Momentum · twice a week',unit:'$ / 4 weeks',min:0,max:5000},
+  {g:'Form Lab',k:'fl.momentum.once',lbl:'Momentum · once a week',unit:'$ / 4 weeks',min:0,max:5000},
+  {g:'Form Lab',k:'fl.momentum.casual',lbl:'Momentum · casual seat',unit:'$',min:0,max:1000},
+  {g:'Form Lab',k:'fl.premium.twice',lbl:'Premium · twice a week',unit:'$ / 4 weeks',min:0,max:5000},
+  {g:'Form Lab',k:'fl.premium.once',lbl:'Premium · once a week',unit:'$ / 4 weeks',min:0,max:5000},
+  {g:'Form Lab',k:'fl.premium.casual',lbl:'Premium · casual seat',unit:'$',min:0,max:1000},
   {g:'Form Lab',k:'flUpfront',lbl:'16 weeks upfront discount',unit:'% off',min:0,max:50}];
 function priceGet(k){try{
   if(k==='flUpfront')return Math.round(FL_UPFRONT_OFF*100);
@@ -15488,7 +15491,7 @@ function ownerToolBtns(){try{
     b=document.createElement('button');b.id=d[0];b.className='adash-navbtn master-only';b.type='button';b.title=d[2];b.innerHTML=d[1];b.onclick=d[3];
     if(anchor&&anchor.parentNode===nav)nav.insertBefore(b,anchor.nextSibling);else nav.appendChild(b);});
   const pb=$('price-navbtn'),ub=$('ptu-navbtn');if(pb&&ub&&ub.parentNode===nav&&pb.parentNode===nav&&ub.nextSibling!==pb)nav.insertBefore(pb,ub.nextSibling);
-  try{errbBtn();}catch(e){}
+  try{errbBtn();}catch(e){}try{vabBtn();}catch(e){}
 }catch(e){}}
 function priceOpen(){let m=$('price-board');
   if(!m){m=document.createElement('div');m.className='overlay';m.id='price-board';
@@ -16226,11 +16229,11 @@ async function agrRequireOnRegister(){try{PLAN.milestones=PLAN.milestones||{goal
 async function edRenderAgreement(){
   const host=$('ed-onb-stages');if(!host||!edPlan)return;
   let box=$('ed-agr');if(!box){box=document.createElement('div');box.id='ed-agr';box.className='ed-agr';host.parentNode.insertBefore(box,host);}
-  const m=edPlan.milestones||{},cid=edPlan.client_id;
+  const m=edPlan.milestones||{},cid=edAgrCid();if(!cid)return;
   const req=!!m.agreementRequired;
   box.innerHTML='<div class="ed-agr-t"><b>S2S Fit agreement</b><small>Checking…</small></div>';
   let d=null;try{d=await agrApi('status',{clientId:cid});}catch(e){d={state:'unavailable'};}
-  if(!edPlan||edPlan.client_id!==cid)return;
+  if(!edPlan||edAgrCid()!==cid)return;
   const fd=function(x){try{return new Date(x).toLocaleDateString('en-AU',{day:'numeric',month:'short',year:'numeric'});}catch(e){return '';}};
   let t='',btn='';
   if(d.state==='signed'){t='<b style="color:var(--good)">Signed ✓</b><small>'+(d.signedAt?fd(d.signedAt):'')+(d.markedBy?' · marked by '+esc(d.markedBy):' · in GHL')+'</small>';btn='<button class="btn btn-ghost" onclick="edAgrMark(false)">Undo</button>';}
@@ -16240,8 +16243,9 @@ async function edRenderAgreement(){
   else {t='<b>Agreement</b><small>Couldn’t check GHL right now</small>';btn='<button class="btn btn-ghost" onclick="edRenderAgreement()">Retry</button>';}
   box.innerHTML='<div class="ed-agr-t">'+t+'</div>'+btn;
 }
+function edAgrCid(){return (edPlan&&edPlan.client_id)||(edClient&&edClient.id)||'';}
 async function edAgrMark(signed){
-  if(!edPlan)return;const cid=edPlan.client_id;
+  if(!edPlan)return;const cid=edAgrCid();if(!cid)return;
   const by=(COACH&&COACH.name)||((typeof STAFF!=='undefined'&&STAFF.me&&STAFF.me.name)||'Coach');
   try{await agrApi('mark',{clientId:cid,signed:signed,by:by});toast(signed?'Agreement marked as signed':'Agreement mark removed');}catch(e){toast('Could not update: '+(e.message||e));}
   edRenderAgreement();
@@ -18730,7 +18734,7 @@ async function rwRequestRedeem(){
 }
 function rwMoney(cfg,pts){const v=(+pts||0)*(+cfg.perPoint||0);return (cfg.currency||'')+(Math.round(v*100)/100);}
 /* ---- client view ---- */
-/* membership tier (client side) — Momentum members don't get Premium-only features (rewards, food journaling, form check, Form Lab) */
+/* membership tier (client side) — Momentum members don't get Premium-only features (rewards, food journaling, form check) */
 function memberTier(){return (typeof PLAN!=='undefined'&&PLAN&&PLAN.membership==='momentum')?'momentum':'premium';}
 function isMomentumMember(){return memberTier()==='momentum';}
 /* generic "this is Premium" blur-lock card (blurred placeholder behind an upgrade prompt) */
@@ -19302,6 +19306,7 @@ function pwDemo(action,p){const D=window.__pwD=window.__pwD||{gifts:[]};
 function pwFmtD(iso){try{const s=String(iso||'');const d=s.length>10?new Date(s):new Date(s.slice(0,10)+'T12:00:00');return d.toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short'}).replace(',','');}catch(e){return iso;}}
 async function pwLoad(force){if(PW.st&&!force&&Date.now()-PW.at<5*60000)return PW.st;
   if(PW.inflight)return PW.inflight;   /* hd (20 Dec): callers that ask at the same moment share one request */
+  if(PWR_URL&&(ADMIN_OK||PREVIEW))return PW.st;   /* ho: only the member's own sign-in can read it */
   PW.inflight=(async()=>{try{PW.st=await pwApi('state');PW.at=Date.now();}catch(e){if(!PW.st)PW.st=null;}finally{PW.inflight=null;}return PW.st;})();return PW.inflight;}
 function pwCssOnce(){if(document.getElementById('pw-css'))return;const s=document.createElement('style');s.id='pw-css';s.textContent=
 '#pw-ov [hidden]{display:none!important}'+
@@ -30256,6 +30261,7 @@ async function loadDayLog(){
   try{const _ld=$('log-date');if(_ld&&!_ld.value)_ld.value=todayISO();}catch(e){}   // show today's date instead of an empty box
   const _fl=logFlush();   // ticks still waiting to be saved go to the day they were made on, before this screen moves to another day
   const date=$('log-date').value||todayISO();migratePlan(PLAN);try{ftDateLabel(date);}catch(e){}
+  if(!PLAN)return;   /* ho: the plan has not arrived yet; the screen is painted again when it does */
   const dt=dayTypeForDate(PLAN,date);DAY_TARGET=dt.target||{p:0,c:0,f:0,cal:0};DAY_MEALS=dt.meals||[];
   const el=$('log-daytype');if(el){el.textContent=dt.name||'';el.style.background=hexA(dt.color,.16);el.style.color=dt.color;}
   // Paint the screen INSTANTLY from what we already have (last same-day data, or empty meal cards) so the section
@@ -38786,7 +38792,12 @@ function openAdminGate(){if(CLIENT_ONLY)return;if(ADMIN_OK&&(DB.mode!=='api'||DB
 function closeAdminGate(){$('admin-gate').classList.remove('open');}
 async function checkAdmin(){try{const pw=$('admin-pass').value;let ok=false;if(staffOn()){const r=await staffApi('login',{staffId:'owner',password:pw});if(r.ok){staffAdopt(r.data);ok=true;}else if(!(r.status===409&&r.notReady&&r.legacy)&&(r.status===401||r.status===429||r.status===409||r.status===400||STAFF.secure)){$('admin-err').textContent=r.error;return;}}if(!ok)ok=await DB.adminLogin(pw);if(ok){ADMIN_OK=true;saveAdminSession();try{localStorage.setItem('s2s_is_coach_device','1');}catch(e){}closeAdminGate();openAdmin();}else $('admin-err').textContent='Wrong password.';}catch(e){$('admin-err').textContent=(e&&e.message)||'Wrong password.';}}
 function applyCoachUI(){try{caNavEnsure();}catch(e){}try{caDeskBtns();}catch(e){}try{const coach=!isMaster();document.body.classList.toggle('coach-mode',coach);const chip=$('coach-id-chip');if(chip){chip.textContent=coach?(''+((COACH&&COACH.name)||'Coach')):'Owner';chip.className='pill '+(coach?'':'good');chip.style.display='';chip.style.cursor='pointer';chip.title='Change my password';chip.onclick=function(){try{openMyPassword();}catch(e){}};}}catch(e){}}
-async function openAdmin(){try{setTimeout(function(){maybeShowCoachAnnounce();},2500);}catch(e){}try{setTimeout(function(){try{trkBoot();}catch(e){}},1200);}catch(e){}$('login').classList.add('hidden');$('admin').classList.add('open');applyCoachUI();try{admInit();}catch(e){}try{admHelloRender();admWatch();}catch(e){}try{mdBoot();}catch(e){}try{caDockBoot();}catch(e){}loadSupplements();loadActiveClients();backToList();chatShowFab();chatAdmBadge();startChatPolling();loadExLib(true);
+/* ho: the owner's saved checklists and onboarding steps load once a coach is signed in */
+function admTemplates(){
+  try{if(!Object.keys(SOPS||{}).length)DB.getSops().then(function(sp){if(sp&&typeof sp==='object'&&Object.keys(sp).length)SOPS=sp;}).catch(function(){});}catch(e){}
+  try{loadOnboardTpl();}catch(e){}
+}
+async function openAdmin(){try{admTemplates();}catch(e){}try{setTimeout(function(){maybeShowCoachAnnounce();},2500);}catch(e){}try{setTimeout(function(){try{trkBoot();}catch(e){}},1200);}catch(e){}$('login').classList.add('hidden');$('admin').classList.add('open');applyCoachUI();try{admInit();}catch(e){}try{admHelloRender();admWatch();}catch(e){}try{mdBoot();}catch(e){}try{caDockBoot();}catch(e){}loadSupplements();loadActiveClients();backToList();chatShowFab();chatAdmBadge();startChatPolling();loadExLib(true);
   try{ensureAllMembersGroup();}catch(e){}   // keep the All-Members community chat populated with every active client
   try{ensureCoachGroups();}catch(e){}       // ensure each active client has a 1:1 DM group with each coach
   try{if(window.Notification&&Notification.permission==='default')Notification.requestPermission();}catch(e){}   // so plan follow-ups can fire real notifications
@@ -45594,7 +45605,7 @@ function iosViewportFix(delay){
   function typing(){const a=document.activeElement;return !!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&!a.readOnly&&!/^(checkbox|radio|button|submit|range)$/.test(a.type||''));}
   function upd(){raf=0;let sh=Math.round(vv.offsetTop+vv.height-window.innerHeight);
     const sy=window.scrollY||0,mx=Math.max(0,(root.scrollHeight||0)-window.innerHeight);   /* dp: ignore pull-down / bounce past the top or bottom */
-    if(Math.abs(sh)<2||typing()||sy<0||sy>mx+2||vv.offsetTop<0||root.classList.contains('ptr-pull'))sh=0;const v=sh+'px';if(v!==last){last=v;root.style.setProperty('--vvb',v);}}
+    if(!(vv.height>80)||Math.abs(sh)>=window.innerHeight||Math.abs(sh)<2||typing()||sy<0||sy>mx+2||vv.offsetTop<0||root.classList.contains('ptr-pull'))sh=0;const v=sh+'px';if(v!==last){last=v;root.style.setProperty('--vvb',v);}}
   function q(){if(!raf){raf=requestAnimationFrame(upd);setTimeout(function(){if(raf){try{cancelAnimationFrame(raf);}catch(e){}upd();}},120);}}
   vv.addEventListener('resize',q);vv.addEventListener('scroll',q);window.addEventListener('scroll',q,{passive:true});
   document.addEventListener('focusin',q,true);document.addEventListener('focusout',function(){q();setTimeout(q,300);setTimeout(q,700);},true);
@@ -45613,7 +45624,7 @@ function iosViewportFix(delay){
     const ih=window.innerHeight,iw=window.innerWidth,kb=Math.abs(vv.height-ih)>40;
     if(!typing()&&!kb&&ih>(BH[iw]||0))BH[iw]=ih;
     const visB=vv.offsetTop+vv.height,T=(SA&&!kb)?Math.max(visB,BH[iw]||0):visB;
-    const nb=nr.bottom-vvf;   /* where the bar sits without this fix */
+    const nb=nr.bottom-vvf;if(!(vv.height>80)||Math.abs(nb)>ih*4)return null;   /* where the bar sits without this fix */
     return {gap:Math.round(T-nb),ih:ih,iw:iw,vh:Math.round(vv.height),vt:Math.round(vv.offsetTop),bh:BH[iw]||0,nb:Math.round(nb),sy:Math.round(window.scrollY||0),mx:Math.max(0,(root.scrollHeight||0)-ih),kb:kb};}
   function watch(){wt=0;try{
     if(typing()||root.classList.contains('ptr-pull')||document.visibilityState!=='visible'){setF(0);return;}
@@ -46152,6 +46163,7 @@ async function pwrCoachSend(){if(!edClient||!edClient.id){toast('Save the client
    the screen refreshed IN PLACE (fresh plan + challenge data, current section re-drawn): no white flash, no splash, same
    place. Coaches, or a newer app version waiting, still get a full reload. ---- */
 async function ptrSoftRefresh(){
+  if(!SESSION||!SESSION.id)return;   /* ho: nobody signed in = nothing to refresh */
   try{await logFlush();}catch(e){}
   if(SESSION&&SESSION.id&&!(typeof WKO!=='undefined'&&WKO)){const fresh=await DB.getPlan(SESSION.id);if(fresh){PLAN=migratePlan(fresh)||PLAN;try{applyNavVisibility();}catch(e){}}}
   try{WD2_DONE=null;WD2_LOGS=null;}catch(e){}
@@ -48667,7 +48679,7 @@ function diagInit(){if(DIAG.inited)return;DIAG.inited=true;
   window.addEventListener('pagehide',function(){diagFlush(true);});
   setInterval(function(){const now=Date.now();
     if(document.visibilityState==='visible'&&DIAG.lastTick&&DIAG.lastTick>DIAG.lastVis){const gap=now-DIAG.lastTick;
-      if(gap>=5000&&gap<120000)diagAdd('freeze','Screen stopped responding for '+Math.round(gap/1000)+' s','pending: '+diagPending(),'freeze on '+diagScreen().split(':')[0]);}
+      if(gap>=5000&&gap<120000){const pd=diagPending(),sc=diagScreen().split(':')[0];setTimeout(function(){if(DIAG.lastVis>=now)return;diagAdd('freeze','Screen stopped responding for '+Math.round(gap/1000)+' s','pending: '+pd+' · app stayed in front','freeze on '+sc);},1500);}}
     DIAG.lastTick=now;},1000);
   /* stuck on the opening screen */
   setTimeout(function(){try{const bs=document.getElementById('boot-splash');if(bs&&!bs.classList.contains('hide')&&bs.style.display!=='none'&&document.visibilityState==='visible')
@@ -48844,7 +48856,6 @@ function flActive(){return !freeOnSafe()&&!(typeof PLAN!=='undefined'&&PLAN&&(PL
 function flHomeCard(){const host=$('dash-fl');if(!host)return;if(!flLive()){host.innerHTML='';return;}flLoad();
   /* hl (22 Dec): on live, wait for the first Form Lab load; blank data showed the postcode card and the launch pop-up to people who had already answered */
   if(flLiveMode()&&!FL_SYNC_AT)return;
-  if(isMomentumMember()){host.innerHTML='';return;}   // Form Lab is Premium-only: no home promo for Momentum (lock lives in the tab)
   if(!flSees()){const v=flLocal(flMe());if(v===null&&!freeOnSafe()){setTimeout(flLaunchCheck,900);host.innerHTML='<div class="fl-box fl-ask"><span class="fl-k">Quick question</span><b style="font-size:16px">What’s your postcode?</b><span class="fl-small">We run small coached sessions at our Gepps Cross gym. We’ll only show them if you live within '+FL_KM+' km.</span><div class="fl-row2"><input id="fl-pc" class="fl-ta" inputmode="numeric" maxlength="4" placeholder="e.g. 5092" aria-label="Postcode" style="min-height:48px"><button class="fl-btn blk" onclick="flAskPc()">Check</button></div><button class="fl-link" onclick="flAskPc(\'skip\')">I don’t live in South Australia</button></div>';}else host.innerHTML='';return;}
   const me=flMe(),mem=FLD.members[me],ss=flSessions(14);const mine=ss.find(s=>flIn(s,me)&&FLD.decisions[s.key]!=='cancel');
   const open=ss.find(s=>FLD.decisions[s.key]!=='cancel'&&flRoster(s).length<FL_SEATS&&!flIn(s,me));const p=FL_PRICE[flTier()];
@@ -48866,8 +48877,7 @@ function flClose(id){const o=$(id);if(o)o.remove();if(!document.querySelector('.
 function flShowTab(){try{flLoad();return flOn()&&flActive()&&flSees(flMe());}catch(e){return false;}}
 function flInTab(){const v=$('view-formlab');return !!(v&&!v.classList.contains('hidden'));}
 function flPut(h){if(flInTab()){const host=$('fl-tab-host');if(host){host.innerHTML=h.replace(/<div class="fl-ph">[\s\S]*?<\/div>/,'');return;}}flOv('fl-page',h);}
-function flMomentumLock(){const host=$('fl-tab-host');if(!host)return;host.innerHTML='<div class="fl-page">'+momentumLockHTML('Form Lab','Coached sessions on the gym floor at '+FL_VENUE.name+' \u2014 do your own S2S Fit workout while Tushar fixes your form, hands on. Form Lab comes with Premium coaching.')+'</div>';}
-function flTabRender(){flLoad();if(isMomentumMember()){flMomentumLock();return;}if(!flRevealed())flLockedRender();else flPageRender();setTimeout(()=>{try{const b=[...document.querySelectorAll('button,a')].find(x=>x.offsetParent&&x.innerText.trim()==='Form Lab'&&x.closest('#view-formlab')===null);if(b&&b.parentElement){const r=b.parentElement;r.scrollLeft=b.offsetLeft-r.clientWidth+b.offsetWidth+16;}}catch(e){}},60);}
+function flTabRender(){flLoad();if(!flRevealed())flLockedRender();else flPageRender();setTimeout(()=>{try{const b=[...document.querySelectorAll('button,a')].find(x=>x.offsetParent&&x.innerText.trim()==='Form Lab'&&x.closest('#view-formlab')===null);if(b&&b.parentElement){const r=b.parentElement;r.scrollLeft=b.offsetLeft-r.clientWidth+b.offsetWidth+16;}}catch(e){}},60);}
 function flPageOpen(focus){if(!flActive())return;if(!flRevealed()){if(flShowTab()&&typeof navGo==='function')navGo('formlab');return;}flLoad();if(flShowTab()&&typeof navGo==='function'){flClose('fl-page');navGo('formlab');}else flPageRender();if(focus==='seats')setTimeout(()=>{const e=$('fl-seats-h');if(e)e.scrollIntoView({behavior:'smooth',block:'start'});},80);}
 /* before the reveal day the tab is visible but locked */
 function flRevealTxt(){return flD(FL_REVEAL);}
@@ -48897,7 +48907,7 @@ function flExplainHTML(){const open=flExplainIsOpen();
   h+='<span>A coached hour on the gym floor. You do your own S2S Fit workout, and Tushar moves between you and fixes your form as you go. It’s not a group class: nobody follows a shared routine.</span>';
   h+='<span class="fl-k" style="margin-top:6px">What it helps with</span><ul class="fl-helps">'+helps.map(x=>'<li><b>'+x[0]+'</b> '+x[1]+'</li>').join('')+'</ul>';
   h+='<span class="fl-k" style="margin-top:6px">What happens in a session</span><ol class="fl-steps">'+steps.map(x=>'<li><b>'+x[0]+'</b><span>'+x[1]+'</span></li>').join('')+'</ol>';
-  h+='<span class="fl-small">Who it’s for: Premium members, from first-timers to experienced lifters. Runs when 3 or more are booked.</span></div></details>';
+  h+='<span class="fl-small">Who it’s for: Premium and Momentum members, from first-timers to experienced lifters. Runs when 3 or more are booked.</span></div></details>';
   return h;}
 function flVid(f){return (flLiveMode()?FL_MEDIA:'')+f;}
 function flVideoHTML(){return '<div class="fl-box fl-vcard"><b style="font-size:17px">Watch: what a session looks like</b><video class="fl-vid" src="'+flVid('formlab-explainer.mp4')+'" poster="'+flVid('formlab-explainer-poster.jpg')+'" controls playsinline preload="metadata" aria-label="Video: what happens in a Form Lab session (1 minute)"></video><span class="fl-small">1 minute · animated illustration</span></div>';}
@@ -49021,13 +49031,13 @@ function flPromoteWait(key){const s=flKey2S(key);if(!s)return;if(flRoster(s).len
 
 /* ───────── client: seats-open pop-up ───────── */
 function flAlertCheck(){if(!flLive())return;flLoad();const me=flMe();if(document.querySelector('.fl-ov')||document.querySelector('.overlay.open'))return;
-  const eligible=flSees(me)&&(flTier()==='momentum'||FLD.past[me]||flLocal(me)==='pt');if(!eligible)return;
+  if(!flSees(me))return;   /* 22b: every Premium and Momentum member who trains in person or lives nearby */
   const seen=FLD.seen=FLD.seen||{};
   const hit=FLD.alerts.slice().reverse().find(a=>{const s=flKey2S(a.key);return s&&!seen[a.key+'@'+a.at]&&!flIn(s,me)&&FLD.decisions[a.key]!=='cancel'&&flRoster(s).length<FL_SEATS;});
   if(!hit)return;const s=flKey2S(hit.key),n=flRoster(s).length,free=FL_SEATS-n;seen[hit.key+'@'+hit.at]=1;if(flLiveMode())flApi('seen',{id:hit.key+'@'+hit.at}).catch(()=>{});else flSave();
   let dots='';for(let i=0;i<FL_SEATS;i++)dots+='<i class="'+(i<n?'f':'')+'"></i>';
   flOv('fl-alert','<div class="fl-sheet"><span class="fl-k" style="color:#E8170D">S2S Fit Form Lab</span><h3 class="fl-title" style="font-size:28px">'+free+' seat'+(free===1?'':'s')+' open '+(s.slot.id==='sat'?'this Saturday':'this Tuesday')+'</h3>'+
-    '<b>'+esc(flWhen(s))+'</b><span class="fl-small">'+FL_VENUE.name+' · '+FL_VENUE.addr+'</span><p>Bring your own workout. Tushar moves between you and coaches your form, hands on. '+n+' '+(n===1?'person is':'people are')+' already in.</p><div class="fl-dots">'+dots+'<span>'+n+' of '+FL_SEATS+'</span></div>'+
+    '<b>'+esc(flWhen(s))+'</b><span class="fl-small">'+FL_VENUE.name+' · '+FL_VENUE.addr+'</span><p>Bring your own workout. Tushar moves between you and coaches your form, hands on. '+n+' '+(n===1?'person is':'people are')+' already in.</p><span class="fl-small">Form Lab is a paid add-on to your coaching plan.</span><div class="fl-dots">'+dots+'<span>'+n+' of '+FL_SEATS+'</span></div>'+
     '<button class="fl-btn" onclick="flClose(\'fl-alert\');flPageOpen(\'seats\');">Book a seat · $'+FL_PRICE[flTier()].casual+'</button><button class="fl-btn out" onclick="flClose(\'fl-alert\')">Not this time</button></div>');}
 /* launch pop-up: shown once to each client who can use Form Lab, from the reveal day */
 let FL_LR=0,FL_LRT=0;
@@ -49074,11 +49084,11 @@ function flAdmSessions(ss){let o='<div class="fl-grid">';ss.forEach(s=>{const R=
       if(st.need||dec==='run')o+='<div class="fl-row2">'+(dec==='run'?'<span class="fl-small">You chose to run it.</span>':'<button class="fl-btn blk" onclick="flDecide(\''+s.key+'\',\'run\')">Run it anyway</button>')+'<button class="fl-btn out" onclick="flDecide(\''+s.key+'\',\'cancel\')">Cancel + tell them</button></div>';}
     else o+='<span class="fl-small">Everyone booked was told. Plan members got their credit back (or a casual seat credit if it was their last chance that week).</span><button class="fl-btn out" onclick="flDecide(\''+s.key+'\',null)">Undo</button>';
     o+='</div>';});
-  o+='</div><div class="fl-box" style="margin-top:14px"><b style="font-size:17px">Seats-open alerts</b><span>When a session has free seats, the app sends an in-app pop-up and a phone notification automatically: 48 hours before if 2 or more seats are free, and 24 hours before if it still has under 3 booked.</span>'+
-    '<span class="fl-small">To: Momentum members who train in person or live near Adelaide, plus anyone who has booked Form Lab before. Never online clients outside Adelaide. Never people already in that session, and at most one alert per person per session.</span></div>';return o;}
+  o+='</div><div class="fl-box" style="margin-top:14px"><b style="font-size:17px">Seats-open alerts</b><span>When a session has free seats, clients see a pop-up when they open the app, automatically: from 48 hours before if 2 or more seats are free, and from 24 hours before if it still has under 3 booked.</span>'+
+    '<span class="fl-small">To: Premium and Momentum members who train in person or live near Adelaide, plus anyone who has booked Form Lab before. Never online clients outside Adelaide. Never people already in that session, and at most one alert per person per session.</span></div>';return o;}
 function flDemoDeadline(key){const s=flKey2S(key);const r=flAutoBook(s);flAdmRender();flToast(r.length?'Deadline done: '+r.join(', ')+'. They get a notification (demo).':'Nobody needed booking in.');}
 function flAudience(key){const s=flKey2S(key);const inS=new Set(flRoster(s).map(r=>r.cid));let n=0;
-  const mom=[flMe()].concat(Object.keys(FLD.past));const seen=new Set();mom.forEach(c=>{if(!inS.has(c)&&!seen.has(c)){seen.add(c);n++;}});return Math.max(n,1)+23;}   // +23 = sample Momentum members in this demo
+  const mom=[flMe()].concat(Object.keys(FLD.past));const seen=new Set();mom.forEach(c=>{if(!inS.has(c)&&!seen.has(c)){seen.add(c);n++;}});return Math.max(n,1)+23;}   // +23 = sample members in this demo
 function flSendAlert(key){if(flLiveMode()){flDo('alert',{key}).then(d=>{if(d){const a=FLD.alerts.filter(x=>x.key===key).pop();flToast('Alert sent: '+((a&&a.count)||0)+' clients see a pop-up next time they open the app.');}});return;}const n=flAudience(key);FLD.alerts.push({key,at:Date.now(),count:n});flSave();flAdmRender();flToast('Demo: alert queued for '+n+' people (sample number). Nothing was really sent; open the client view to see the pop-up.');}
 function flDecide(key,d){if(flLiveMode()){flDo('decide',{key,d},d==='cancel'?'Cancelled. Booked clients see it in the app and got their credit back.':d==='run'?'It runs. Booked clients see it’s confirmed.':'Undone.');return;}const s=flKey2S(key);if(d)FLD.decisions[key]=d;else delete FLD.decisions[key];
   if(d==='cancel')flRoster(s).forEach(r=>{if(r.plan){const m=FLD.members[r.cid];delete m.book[key];const more=flWeekSlots(flMon(s.date)).some(x=>x.date>s.date&&!m.book[x.key]);if(!more)FLD.credits[r.cid]=(FLD.credits[r.cid]||0)+1;}});
@@ -49207,6 +49217,860 @@ body.fl-noscroll{overflow:hidden}
 .fl-link{background:none;border:0;color:#B8100A;font:600 13px Barlow,sans-serif;text-decoration:underline;cursor:pointer;padding:0}
 .fl-ask .fl-link{min-height:44px;display:inline-flex;align-items:center;align-self:flex-start;padding:0 2px}
 `;const st=document.createElement('style');st.id='fl-css';st.textContent=css;document.head.appendChild(st);})();
+
+
+/* ═══ Owner page: side menu → Team → Voice assistant (ho, 22 Dec 2026) ═══
+   Who uses voice logging, what it costs, and its switch + limits. Reads s2s-voice admin_get / admin_member / admin_set with the owner's
+   own sign-in (the server refuses anyone else). Member names come from the coach panel's own list: the server never sends names.
+   Demo copies (no server) show made-up sample numbers, clearly marked. */
+var VAB={range:'month',from:'',to:'',d:null,d14:null,err:'',loading:false,open:'',rows:{},edit:null,saving:false,msg:''};
+const VAB_IC='<svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+const VAB_LANG={en:'English',hi:'Hindi',pa:'Punjabi',gu:'Gujarati',ta:'Tamil',te:'Telugu',auto:'Mixed'};
+const VAB_MAIN={workouts:'Workouts',food:'Food',weight:'Weight and steps',other:'Other'};
+const VAB_OUT={'':'Offered a call or a message, not taken','opened check-in booking':'Opened check-in booking','message to coach':'Started a message to their coach'};
+function vabUrl(){try{return String(API_URL||'').replace(/\/[^\/]+$/,'/s2s-voice');}catch(e){return '';}}
+function vabLive(){try{return DB&&DB.mode==='api'&&!!DB.token&&!!API_URL;}catch(e){return false;}}
+function vabApi(action,extra){return fetch(vabUrl(),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.assign({action:action,token:(DB&&DB.token)||''},extra||{}))})
+  .then(function(r){return r.json().catch(function(){return {};}).then(function(j){if(!r.ok||j.error)throw new Error(j.error||('Error '+r.status));return j;});});}
+function vabBtn(){try{if(!(typeof payIsOwner==='function'&&payIsOwner()))return;const nav=document.querySelector('.adash-nav');if(!nav||$('vab-navbtn'))return;
+  const b=document.createElement('button');b.id='vab-navbtn';b.className='adash-navbtn master-only';b.type='button';b.title='Voice logging: who uses it, what it costs, and its limits (owner only)';b.innerHTML=VAB_IC+' Voice assistant';b.onclick=function(){vabOpen();};nav.appendChild(b);
+  try{if(typeof NG_MAP==='object')NG_MAP['#vab-navbtn']='team';if(typeof NG_ORDER==='object'&&NG_ORDER.team&&NG_ORDER.team.indexOf('#vab-navbtn')<0)NG_ORDER.team.push('#vab-navbtn');}catch(e){}
+  try{if(typeof ngPlace==='function')ngPlace();if(typeof ngSort==='function')ngSort();}catch(e){}}catch(e){}}
+function vabCss(){if($('vab-css'))return;const st=document.createElement('style');st.id='vab-css';st.textContent=[
+  '#vab-body .vab-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:12px}',
+  '#vab-body .vab-tile{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px 14px;min-width:0}',
+  '#vab-body .vab-l{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}',
+  '#vab-body .vab-v{font-size:24px;font-weight:800;color:var(--text);margin-top:4px;font-variant-numeric:tabular-nums}',
+  '#vab-body .vab-s{font-size:12px;color:var(--muted);margin-top:2px}',
+  '#vab-body .vab-card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:12px;min-width:0}',
+  '#vab-body .vab-h{font-size:13px;font-weight:800;color:var(--text);margin:0 0 10px}',
+  '#vab-body .vab-bars{display:flex;align-items:flex-end;gap:2px;height:132px;border-bottom:1px solid var(--border);padding-top:16px}',
+  '#vab-body .vab-col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;min-width:0;position:relative}',
+  '#vab-body .vab-bar{width:min(70%,22px);background:#E8170D;border-radius:4px 4px 0 0;min-height:0}',
+  '#vab-body .vab-col .vab-top{position:absolute;font-size:10.5px;font-weight:700;color:var(--text);white-space:nowrap;transform:translateY(-14px)}',
+  '#vab-body .vab-days{display:flex;gap:2px;margin-top:4px}',
+  '#vab-body .vab-days span{flex:1;text-align:center;font-size:10.5px;color:var(--muted);min-width:0}',
+  '#vab-body .vab-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}',
+  '#vab-body table.vab-t{width:100%;border-collapse:collapse;font-size:13px}',
+  '#vab-body table.vab-t th{text-align:left;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:7px 8px;border-bottom:2px solid var(--text);white-space:nowrap}',
+  '#vab-body table.vab-t td{padding:9px 8px;border-bottom:1px solid var(--border);white-space:nowrap;color:var(--text)}',
+  '#vab-body table.vab-t td.wrap{white-space:normal;min-width:200px}',
+  '#vab-body table.vab-t .n{text-align:right;font-variant-numeric:tabular-nums}',
+  '#vab-body table.vab-t tr.vab-row{cursor:pointer}',
+  '#vab-body table.vab-t tr.vab-row:hover td{background:var(--card2)}',
+  '#vab-body .vab-lim{display:grid;grid-template-columns:1fr auto;gap:6px 14px;font-size:13px;color:var(--text)}',
+  '#vab-body .vab-lim b{font-variant-numeric:tabular-nums;text-align:right}',
+  '#vab-body .vab-btn{min-height:40px;padding:0 16px;border-radius:10px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}',
+  '#vab-body .vab-red{background:#E8170D;color:#fff;border:2px solid #E8170D}',
+  '#vab-body .vab-blk{background:#121317;color:#fff;border:2px solid #121317}',
+  '#vab-body .vab-wht{background:#fff;color:#121317;border:2px solid #121317}',
+  '#vab-body .vab-seg{display:flex;gap:6px;flex-wrap:wrap}',
+  '#vab-body .vab-seg button{min-height:38px;padding:0 14px;border-radius:10px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;background:#fff;color:#121317;border:2px solid #121317}',
+  '#vab-body .vab-seg button.on{background:#121317;color:#fff}',
+  '#vab-body .vab-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);border-radius:999px;padding:4px 6px 4px 10px;font-size:13px;margin:0 6px 6px 0;color:var(--text)}',
+  '#vab-body .vab-chip button{border:0;background:transparent;font-size:16px;line-height:1;cursor:pointer;color:var(--muted);min-width:28px;min-height:28px}',
+  '#vab-body .vab-f{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:10px 0}',
+  '#vab-body .vab-f label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:var(--muted)}',
+  '#vab-body .vab-f input,#vab-body select.vab-sel{font:inherit;font-size:15px;padding:8px 10px;border:1px solid var(--border);border-radius:9px;background:var(--card);color:var(--text);min-height:40px;max-width:100%}',
+  '#vab-body .vab-sess{border-top:1px solid var(--border);padding:8px 0;font-size:12.5px;color:var(--text);white-space:normal}',
+  '#vab-body .vab-note{font-size:12px;color:var(--muted);margin-top:8px}'].join('\n');document.head.appendChild(st);}
+function vabOpen(){let m=$('vab-board');vabCss();
+  if(!m){m=document.createElement('div');m.className='overlay';m.id='vab-board';
+    m.innerHTML='<div class="modal" style="max-width:980px"><div class="modal-head"><div class="brand-logo admin-logo" role="img" aria-label="S2S Fit"></div><h2>Voice assistant</h2><span class="sync"><span class="small">owner only</span></span><span class="sp"></span><button class="icon-x" onclick="vabClose()" aria-label="Close">×</button></div><div class="modal-body" id="vab-body"></div></div>';
+    document.body.appendChild(m);m.addEventListener('click',function(e){if(e.target===m)vabClose();});}
+  m.classList.add('open');VAB.edit=null;VAB.msg='';vabLoad();}
+function vabClose(){const m=$('vab-board');if(m)m.classList.remove('open');}
+/* Adelaide calendar days → real moments */
+function vabYmd(d){return new Date(d).toLocaleDateString('en-CA',{timeZone:'Australia/Adelaide'});}
+function vabMidnight(ymd){const g0=new Date(ymd+'T00:00:00Z');const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Australia/Adelaide',hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).formatToParts(g0);
+  const g=function(k){return +((p.find(function(x){return x.type===k;})||{}).value||0);};const local=Date.UTC(g('year'),g('month')-1,g('day'),g('hour'),g('minute'));return new Date(g0.getTime()-(local-g0.getTime()));}
+function vabAddDays(ymd,n){const d=new Date(ymd+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);}
+function vabRange(){const now=new Date(Date.now()+60000),t=vabYmd(Date.now());
+  if(VAB.range==='7d')return [new Date(Date.now()-7*864e5),now];
+  if(VAB.range==='custom'&&VAB.from&&VAB.to&&VAB.to>=VAB.from)return [vabMidnight(VAB.from),vabMidnight(vabAddDays(VAB.to,1))];
+  return [vabMidnight(t.slice(0,8)+'01'),now];}
+function vabLoad(){VAB.loading=true;VAB.err='';VAB.rows={};VAB.open='';vabRender();
+  if(!vabLive()){VAB.d=vabSample();VAB.d14=VAB.d;VAB.loading=false;vabRender();return;}
+  const r=vabRange(),t=vabYmd(Date.now());
+  Promise.all([vabApi('admin_get',{from:r[0].toISOString(),to:r[1].toISOString()}),vabApi('admin_get',{from:vabMidnight(vabAddDays(t,-13)).toISOString(),to:new Date(Date.now()+60000).toISOString()})])
+    .then(function(x){VAB.d=x[0];VAB.d14=x[1];VAB.loading=false;vabRender();})
+    .catch(function(e){VAB.err=e.message;VAB.loading=false;vabRender();});}
+function vabSet(){return (VAB.d&&VAB.d.settings)||{};}
+function vabAud(usd){return (+usd||0)*(+vabSet().audPerUsd||1.55);}
+function vabMoney(usd){return 'A$'+vabAud(usd).toFixed(2);}
+function vabName(id){try{if(VAB.d&&VAB.d.names&&VAB.d.names[id])return VAB.d.names[id];const c=(typeof ALL_CLIENTS!=='undefined'?ALL_CLIENTS:[]).find(function(x){return x&&x.id===id;});
+  if(c&&c.name){const p=String(c.name).trim().split(/\s+/);return p[0]+(p.length>1?' '+p[p.length-1].charAt(0)+'.':'');}}catch(e){}return 'Member '+String(id||'').slice(0,4);}
+function vabWhen(iso){try{const d=new Date(iso),t=vabYmd(Date.now()),y=vabAddDays(t,-1),k=vabYmd(d);const hm=d.toLocaleTimeString('en-AU',{timeZone:'Australia/Adelaide',hour:'numeric',minute:'2-digit'});
+  return k===t?'Today '+hm:k===y?'Yesterday '+hm:d.toLocaleDateString('en-AU',{timeZone:'Australia/Adelaide',day:'numeric',month:'short'})+' '+hm;}catch(e){return '';}}
+function vabRender(){const h=$('vab-body');if(!h)return;let s='';
+  s+='<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px"><div class="vab-seg" role="group" aria-label="Period">'+[['month','This month'],['7d','Last 7 days'],['custom','Custom']].map(function(x){return '<button type="button" class="'+(VAB.range===x[0]?'on':'')+'" onclick="vabPick(\''+x[0]+'\')">'+x[1]+'</button>';}).join('')+'</div>'+
+    (VAB.range==='custom'?'<input type="date" id="vab-from" value="'+esc(VAB.from)+'" class="vab-sel" aria-label="From"><input type="date" id="vab-to" value="'+esc(VAB.to)+'" class="vab-sel" aria-label="To"><button type="button" class="vab-btn vab-blk" onclick="vabCustom()">Show</button>':'')+
+    '<span class="sp" style="flex:1"></span><button type="button" class="vab-btn vab-wht" onclick="vabLoad()">Refresh</button></div>';
+  if(VAB.loading){h.innerHTML=s+'<div class="small">Loading…</div>';return;}
+  if(VAB.err){h.innerHTML=s+'<div class="sub-bad">'+esc(VAB.err)+'</div>';return;}
+  const D=VAB.d||{},d=D.data||{members:[],days:[],asks:[],totals:{}},S=vabSet(),t=d.totals||{},mem=d.members||[];
+  if(D.demo)s+='<div class="small" style="margin-bottom:10px"><b>Demo:</b> made-up sample numbers. The live app shows real usage.</div>';
+  /* tiles */
+  const r=vabRange(),wk=Math.max(1,(r[1]-r[0])/(7*864e5)),regular=mem.filter(function(m){return (+m.days||0)/wk>=4;}).length,top=mem.reduce(function(a,m){return Math.max(a,+m.usd||0);},0);
+  const tiles=[['Spent this month','A$'+vabAud(D.monthUsd).toFixed(2),'of A$'+(+S.alertAud||150)+' alert level'],
+    ['Members using it',String(t.members||0),regular+(regular===1?' uses':' use')+' it 4+ days a week'],
+    ['Check-ins',String(t.sessions||0),t.sessions?('avg '+((+t.secs||0)/t.sessions/60).toFixed(1)+' min each'):'none in this period'],
+    ['Average per member',t.members?vabMoney((+t.usd||0)/t.members):'A$0.00',top?('highest '+vabMoney(top)):'']];
+  s+='<div class="vab-tiles">'+tiles.map(function(x){return '<div class="vab-tile"><div class="vab-l">'+esc(x[0])+'</div><div class="vab-v">'+esc(x[1])+'</div><div class="vab-s">'+esc(x[2])+'</div></div>';}).join('')+'</div>';
+  /* spend per day, last 14 days */
+  const d14=((VAB.d14||{}).data||{}).days||[],by={};d14.forEach(function(x){by[String(x.dt).slice(0,10)]=x;});
+  const today=vabYmd(Date.now()),slots=[];for(let i=13;i>=0;i--)slots.push(vabAddDays(today,-i));
+  const vals=slots.map(function(k){return vabAud((by[k]||{}).usd||0);}),max=Math.max.apply(null,vals.concat([0]));
+  s+='<div class="vab-card"><div class="vab-h">Spend per day, last 14 days (A$)</div><div class="vab-bars" role="img" aria-label="Spend per day for the last 14 days">'+slots.map(function(k,i){const v=vals[i],x=by[k]||{},ht=max>0?Math.round(v/max*112):0;
+      const tip=new Date(k+'T12:00:00Z').toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'})+': A$'+v.toFixed(2)+' · '+(+x.sessions||0)+' check-ins · '+(+x.members||0)+' members';
+      return '<div class="vab-col" title="'+esc(tip)+'">'+(v>0&&v===max?'<span class="vab-top" style="bottom:'+ht+'px">'+v.toFixed(2)+'</span>':'')+'<div class="vab-bar" style="height:'+ht+'px"></div></div>';}).join('')+'</div>'+
+    '<div class="vab-days">'+slots.map(function(k,i){return '<span>'+((i%2===1||i===13)?String(+k.slice(8,10)):'')+'</span>';}).join('')+'</div>'+
+    (max>0?'':'<div class="vab-note">No voice use in the last 14 days.</div>')+'</div>';
+  /* switch + limits */
+  s+=vabLimits(D,S);
+  /* who uses it */
+  s+='<div class="vab-card"><div class="vab-h">Who uses it and how</div>';
+  if(!mem.length)s+='<div class="small">Nobody used voice logging in this period.</div>';
+  else{s+='<div class="vab-wrap"><table class="vab-t"><thead><tr><th>Member</th><th class="n">Check-ins</th><th class="n">Minutes talking</th><th>Mostly logs</th><th>Language</th><th class="n">Advice asks turned away</th><th class="n">Reports sent</th><th class="n">Cost</th></tr></thead><tbody>'+
+      mem.map(function(m){const op=VAB.open===m.client_id;return '<tr class="vab-row" onclick="vabToggle(\''+esc(m.client_id)+'\')" aria-expanded="'+op+'"><td><b>'+esc(vabName(m.client_id))+'</b></td><td class="n">'+(+m.sessions||0)+'</td><td class="n">'+Math.round((+m.secs||0)/60)+'</td><td>'+esc(VAB_MAIN[m.main]||'—')+'</td><td>'+esc(VAB_LANG[m.lang]||'—')+'</td><td class="n">'+(+m.advice_n||0)+'</td><td class="n">'+(+m.reports||0)+'</td><td class="n">'+vabMoney(m.usd)+'</td></tr>'+
+        (op?'<tr><td colspan="8" class="wrap">'+vabSessions(m.client_id)+'</td></tr>':'');}).join('')+'</tbody></table></div>'+
+      '<div class="vab-note">Tap a member to see each check-in: what was saved, how long, and the cost.</div>';}
+  s+='</div>';
+  /* advice asks */
+  const asks=d.asks||[];
+  s+='<div class="vab-card"><div class="vab-h">Advice questions it turned away</div>';
+  if(!asks.length)s+='<div class="small">None in this period.</div>';
+  else s+='<div class="vab-wrap"><table class="vab-t"><thead><tr><th>When</th><th>Member</th><th>They asked about</th><th>Outcome</th></tr></thead><tbody>'+asks.map(function(a){return '<tr><td>'+esc(vabWhen(a.at))+'</td><td>'+esc(vabName(a.client_id))+'</td><td class="wrap">'+esc(a.topic||'')+'</td><td>'+esc(VAB_OUT[a.outcome||'']||a.outcome||'')+'</td></tr>';}).join('')+'</tbody></table></div>';
+  s+='<div class="vab-note">The assistant never gives advice: it offers a check-in call or a message to the member’s coach.</div></div>';
+  h.innerHTML=s;}
+function vabLimits(D,S){const cons=(D.consent||[]).length,mode=S.mode||'off';
+  if(VAB.edit)return vabEditHTML();
+  const who=mode==='on'?(S.who==='all'?'On for every member':'On for coached members (Premium and Momentum)'):mode==='test'?'Test: only the members listed below':'Off for everyone';
+  return '<div class="vab-card"><div class="vab-h">Switch and limits</div><div class="vab-lim">'+
+    '<span>Voice logging</span><b>'+esc(who)+'</b>'+
+    (mode==='test'?'<span>Test members</span><b>'+esc((S.test||[]).map(vabName).join(', ')||'nobody yet')+'</b>':'')+
+    '<span>Live voice per member each month, then standard voice</span><b>A$'+(+S.liveCapAud||0)+'</b>'+
+    '<span>Voice stops for the month at</span><b>A$'+(+S.hardCapAud||0)+' a member</b>'+
+    '<span>Email me when the month passes</span><b>A$'+(+S.alertAud||0)+'</b>'+
+    '<span>Talking time per member a day</span><b>'+(+S.dailyMin||0)+' min</b>'+
+    '<span>Members who have turned voice on</span><b>'+cons+'</b></div>'+
+    (VAB.msg?'<div class="small" style="margin-top:8px" role="status">'+esc(VAB.msg)+'</div>':'')+
+    '<div style="margin-top:12px"><button type="button" class="vab-btn vab-blk" onclick="vabEdit()">Change switch or limits</button></div></div>';}
+function vabEdit(){const S=vabSet();VAB.msg='';VAB.edit={mode:S.mode||'off',who:S.who||'coached',test:(S.test||[]).slice(),liveCapAud:+S.liveCapAud||8,hardCapAud:+S.hardCapAud||15,alertAud:+S.alertAud||150,dailyMin:+S.dailyMin||30};vabRender();}
+function vabEditHTML(){const E=VAB.edit;const cl=(typeof ALL_CLIENTS!=='undefined'?ALL_CLIENTS:[]).filter(function(c){return c&&c.id&&E.test.indexOf(c.id)<0;}).slice().sort(function(a,b){return String(a.name||'').localeCompare(String(b.name||''));});
+  return '<div class="vab-card"><div class="vab-h">Switch and limits</div>'+
+    '<div class="vab-l" style="margin-bottom:6px">Voice logging</div><div class="vab-seg" role="group" aria-label="Voice logging switch">'+[['off','Off'],['test','Test'],['on','On']].map(function(x){return '<button type="button" class="'+(E.mode===x[0]?'on':'')+'" onclick="vabE(\'mode\',\''+x[0]+'\')">'+x[1]+'</button>';}).join('')+'</div>'+
+    (E.mode==='on'?'<div class="vab-l" style="margin:12px 0 6px">Who gets it</div><div class="vab-seg" role="group" aria-label="Who gets it">'+[['coached','Coached members'],['all','Every member']].map(function(x){return '<button type="button" class="'+(E.who===x[0]?'on':'')+'" onclick="vabE(\'who\',\''+x[0]+'\')">'+x[1]+'</button>';}).join('')+'</div>'+
+      '<div class="small" style="margin-top:8px">They see the voice button the next time they open the app. Update the privacy policy and the app store privacy forms first.</div>':'')+
+    (E.mode==='test'?'<div class="vab-l" style="margin:12px 0 6px">Test members</div><div>'+(E.test.length?E.test.map(function(id){return '<span class="vab-chip">'+esc(vabName(id))+'<button type="button" aria-label="Remove '+esc(vabName(id))+'" onclick="vabRm(\''+esc(id)+'\')">×</button></span>';}).join(''):'<span class="small">Nobody yet.</span>')+'</div>'+
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:4px"><select id="vab-add" class="vab-sel" aria-label="Add a test member"><option value="">Add a member…</option>'+cl.map(function(c){return '<option value="'+esc(c.id)+'">'+esc(c.name||c.id)+'</option>';}).join('')+'</select><button type="button" class="vab-btn vab-wht" onclick="vabAdd()">Add</button></div>':'')+
+    '<div class="vab-f">'+[['liveCapAud','Live voice per member each month (A$)'],['hardCapAud','Voice stops for the month at (A$)'],['alertAud','Email me when the month passes (A$)'],['dailyMin','Talking time per member a day (min)']].map(function(x){return '<label>'+x[1]+'<input type="number" inputmode="decimal" min="0" step="1" id="vab-'+x[0]+'" value="'+esc(E[x[0]])+'"></label>';}).join('')+'</div>'+
+    (VAB.msg?'<div class="sub-bad" role="alert">'+esc(VAB.msg)+'</div>':'')+
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button type="button" class="vab-btn vab-red" onclick="vabSave()"'+(VAB.saving?' disabled':'')+'>'+(VAB.saving?'Saving…':'Save')+'</button><button type="button" class="vab-btn vab-wht" onclick="VAB.edit=null;VAB.msg=\'\';vabRender()">Cancel</button></div></div>';}
+function vabKeep(){const E=VAB.edit;if(!E)return;['liveCapAud','hardCapAud','alertAud','dailyMin'].forEach(function(k){const el=$('vab-'+k);if(el)E[k]=el.value;});}
+function vabE(k,v){vabKeep();VAB.edit[k]=v;vabRender();}
+function vabAdd(){vabKeep();const el=$('vab-add');const v=el&&el.value;if(v&&VAB.edit.test.indexOf(v)<0)VAB.edit.test.push(v);vabRender();}
+function vabRm(id){vabKeep();VAB.edit.test=VAB.edit.test.filter(function(x){return x!==id;});vabRender();}
+function vabSave(){vabKeep();const E=VAB.edit;const n=function(k){return +E[k];};
+  if(!(n('liveCapAud')>=0&&n('hardCapAud')>=n('liveCapAud')&&n('alertAud')>=1&&n('dailyMin')>=1)){VAB.msg='Check the numbers: the stop amount can’t be lower than the live voice amount, and daily minutes must be 1 or more.';vabRender();return;}
+  if(E.mode==='test'&&!E.test.length){VAB.msg='Add at least one test member, or choose Off.';vabRender();return;}
+  if(!vabLive()){VAB.d.settings=Object.assign({},VAB.d.settings,{mode:E.mode,who:E.who,test:E.test,liveCapAud:n('liveCapAud'),hardCapAud:n('hardCapAud'),alertAud:n('alertAud'),dailyMin:n('dailyMin')});VAB.edit=null;VAB.msg='Saved (demo only).';vabRender();return;}
+  VAB.saving=true;VAB.msg='';vabRender();
+  vabApi('admin_set',{set:{mode:E.mode,who:E.who,test:E.test,liveCapAud:n('liveCapAud'),hardCapAud:n('hardCapAud'),alertAud:n('alertAud'),dailyMin:n('dailyMin')}})
+    .then(function(j){VAB.saving=false;VAB.edit=null;if(VAB.d&&j.settings)VAB.d.settings=j.settings;VAB.msg='Saved. Members see the change the next time they open the app.';
+      try{if(typeof SECTION_LIVE==='object'&&SECTION_LIVE)SECTION_LIVE._voice={mode:(j.settings&&j.settings.mode)||E.mode,at:new Date().toISOString()};}catch(e){}vabRender();})
+    .catch(function(e){VAB.saving=false;VAB.msg='Not saved: '+e.message;vabRender();});}
+function vabPick(r){VAB.range=r;if(r==='custom'){if(!VAB.to)VAB.to=vabYmd(Date.now());if(!VAB.from)VAB.from=vabAddDays(VAB.to,-30);vabRender();return;}vabLoad();}
+function vabCustom(){const f=$('vab-from'),t=$('vab-to');VAB.from=f?f.value:'';VAB.to=t?t.value:'';if(!VAB.from||!VAB.to||VAB.to<VAB.from){VAB.err='Pick a start date on or before the end date.';vabRender();VAB.err='';return;}vabLoad();}
+function vabToggle(id){VAB.open=VAB.open===id?'':id;vabRender();
+  if(VAB.open&&!VAB.rows[id]){if(!vabLive()){VAB.rows[id]=(VAB.d.sessions||{})[id]||[];vabRender();return;}
+    vabApi('admin_member',{client_id:id}).then(function(j){VAB.rows[id]=j.data||[];vabRender();}).catch(function(e){VAB.rows[id]={err:e.message};vabRender();});}}
+function vabSessions(id){const r=VAB.rows[id];if(!r)return '<div class="small">Loading…</div>';if(r.err)return '<div class="sub-bad">'+esc(r.err)+'</div>';if(!r.length)return '<div class="small">No check-ins found.</div>';
+  return r.slice(0,30).map(function(x){const sv=(x.saved||[]).join(' · '),ad=(x.advice||[]).map(function(a){return a.t;}).join(' · ');
+    return '<div class="vab-sess"><b>'+esc(vabWhen(x.started_at))+'</b> · '+Math.max(1,Math.round((+x.secs||0)/60))+' min · '+(x.engine==='classic'?'standard voice':'live voice')+(VAB_LANG[x.lang]?' · '+VAB_LANG[x.lang]:'')+' · '+vabMoney(x.usd)+
+      '<div>'+(sv?'Saved: '+esc(sv):'Nothing saved')+'</div>'+(ad?'<div>Asked about: '+esc(ad)+'</div>':'')+(+x.reports?'<div>Sent their week to the coach</div>':'')+'</div>';}).join('');}
+/* demo copies only: made-up sample numbers so the page can be checked without the server */
+function vabSample(){const t=vabYmd(Date.now()),vals=[1.1,1.6,2.4,1.9,2.8,3.4,1.2,2.2,2.9,3.1,2.6,3.3,2.7,3.0];
+  const days=vals.map(function(v,i){return {dt:vabAddDays(t,i-13),usd:v/1.55,sessions:8+i%5,members:4+i%3};});
+  const m=function(id,n,c,s,main,lang,adv,rep,aud,days){return {client_id:id,sessions:c,secs:s*60,usd:aud/1.55,main:main,lang:lang,advice_n:adv,reports:rep,days:days,_n:n};};
+  const members=[m('demo_a','Alex M.',26,96,'workouts','en',0,2,3.10,18),m('demo_p','Priya S.',22,81,'food','hi',2,1,2.85,16),m('demo_j','Jordan K.',18,60,'workouts','en',1,0,2.05,12),m('demo_r','Ravi P.',15,58,'food','pa',0,1,1.95,11),m('demo_s','Sam T.',9,24,'weight','en',3,0,0.80,6)];
+  const names={};members.forEach(function(x){names[x.client_id]=x._n;});
+  const asks=[{client_id:'demo_p',at:new Date(Date.now()-3*3600e3).toISOString(),topic:'cutting carbs when weight isn’t moving',outcome:'opened check-in booking'},{client_id:'demo_j',at:new Date(Date.now()-26*3600e3).toISOString(),topic:'training legs with a sore knee',outcome:'message to coach'},{client_id:'demo_s',at:new Date(Date.now()-8*864e5).toISOString(),topic:'which supplements to take',outcome:''}];
+  const sessions={};members.forEach(function(x){sessions[x.client_id]=[{started_at:new Date(Date.now()-2*3600e3).toISOString(),secs:220,usd:0.09,engine:'live',lang:x.lang,saved:['Weigh-in 82.6 kg','Bench Press: 3 sets'],advice:[],reports:0},{started_at:new Date(Date.now()-27*3600e3).toISOString(),secs:140,usd:0.06,engine:'live',lang:x.lang,saved:['Steps 9,500'],advice:[],reports:1}];});
+  return {demo:true,names:names,sessions:sessions,monthUsd:38.4/1.55,settings:{mode:'test',who:'coached',test:['demo_a','demo_p'],liveCapAud:8,hardCapAud:15,alertAud:150,dailyMin:30,audPerUsd:1.55},consent:[{client_id:'demo_a'},{client_id:'demo_p'}],
+    data:{members:members,days:days,asks:asks,totals:{usd:members.reduce(function(a,x){return a+x.usd;},0),sessions:90,secs:319*60,members:5}}};}
+
+/* ═══ S2S Fit voice logging (ho, 22 Dec 2026): one button, reads every number back, saves only on yes ═══
+   Shown only where the owner switched it on (side menu → Team → Voice assistant: off / test list / on) and after the member agrees once.
+   Talks to the s2s-voice server function (OpenAI: listening, understanding, voice) with the member's own sign-in; saves through the app's own functions.
+   The demo copy sets window.__VA_DEMO={url,token,logo} before this runs and talks to the test-only demo function instead. */
+try{(function(){
+'use strict';
+var VA_DEMO=window.__VA_DEMO||null;
+var VA_URL=VA_DEMO?String(VA_DEMO.url||''):(function(){try{return String(API_URL||'').replace(/\/[^\/]+$/,'/s2s-voice');}catch(e){return '';}})();
+var VA_TOKEN=VA_DEMO?String(VA_DEMO.token||''):'';
+var VL={st:null,stAt:0,p:null,pKey:'',pending:false,failAt:0};
+var MIC_MSG='Allow the microphone for S2S Fit in your phone settings, then tap the red button again.';
+var LANGS=[['auto','Auto language','en-AU'],['en','English','en-AU'],['hi','हिन्दी','hi-IN'],['pa','ਪੰਜਾਬੀ','pa-IN'],['gu','ગુજરાતી','gu-IN'],['ta','தமிழ்','ta-IN'],['te','తెలుగు','te-IN']];
+var YES=/^\s*(yes|yeah|yep|yup|ok(ay)?|sure|confirm|do it|save( it)?|send( it)?|correct|right|haan?|ha|ji|haan ji|theek hai|thik hai|kar do|ho|hā|ஆமா|ஆம்|అవును|હા|ਹਾਂ)\b/i;
+var NO=/^\s*(no|nope|nah|cancel|stop|don'?t|nahi|nahin|na|mat|வேண்டாம்|వద్దు|ના|ਨਹੀਂ)\b/i;
+var VA={engine:/[?&]classic=1/.test(location.search)?'classic':'live',vname:'cedar',speakP:null,speakDone:null,open:false,msgs:[],busy:false,lang:'auto',voice:true,rec:null,stream:null,pending:null,cost:{stt:0,chat:0,tts:0},audio:null,started:false,mode:null,savedList:[],lastAct:0};
+try{VA.vname=localStorage.getItem('va_vname2')||'cedar';VA.lang=localStorage.getItem('va_lang2')||'auto';VA.voice=localStorage.getItem('va_voice')!=='off';}catch(e){}
+
+function $(id){return document.getElementById(id);}
+function E(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function today(){try{return todayISO();}catch(e){return new Date().toISOString().slice(0,10);}}
+function sleep(ms){return new Promise(function(r){setTimeout(r,ms);});}
+function vlToken(){try{return VA_DEMO?'':String((typeof DB!=='undefined'&&DB&&DB.token)||'');}catch(e){return '';}}
+function vlMode(){try{var v=(typeof SECTION_LIVE!=='undefined'&&SECTION_LIVE)?SECTION_LIVE._voice:null;return v&&(v.mode==='on'||v.mode==='test')?v.mode:'';}catch(e){return '';}}
+function vlPreview(){try{return typeof PREVIEW!=='undefined'&&!!PREVIEW;}catch(e){return false;}}
+/* the member's own status (switched on for them? agreed yet? live voice, standard voice, or paused by a limit?), asked once and again every 30 min */
+function vlStatus(force){
+  if(VA_DEMO){var ok=false;try{ok=localStorage.getItem('vl_consent_demo')==='1';}catch(e){}VL.st={tok:'',key:'demo',enabled:true,consent:ok,engine:'live'};VL.stAt=Date.now();return Promise.resolve(VL.st);}
+  var tok=vlToken(),m=vlMode(),key=tok+'|'+m;if(!tok||!VA_URL)return Promise.resolve(null);
+  if(!force){if(VL.p&&VL.pKey===key&&(VL.pending||Date.now()-VL.stAt<1800000))return VL.p;if(VL.failAt&&Date.now()-VL.failAt<120000)return Promise.resolve(null);}
+  VL.pKey=key;VL.pending=true;
+  VL.p=fetch(VA_URL,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'status',token:tok})})
+    .then(function(r){return r.json().catch(function(){return {};}).then(function(j){
+      if(!r.ok&&r.status!==401&&r.status!==403)throw new Error('status '+r.status);
+      VL.st={tok:tok,key:key,enabled:r.ok&&!!j.enabled,consent:!!j.consent,engine:String(j.engine||'live')};VL.stAt=Date.now();VL.failAt=0;VL.pending=false;return VL.st;});})
+    .catch(function(){VL.failAt=Date.now();VL.p=null;VL.pending=false;return null;});
+  return VL.p;}
+/* the button shows only for members it is switched on for, never in a coach's preview */
+function demoOk(){try{if(vlPreview())return false;
+  if(VA_DEMO)return typeof DB!=='undefined'&&DB.mode==='demo';
+  if(typeof DB==='undefined'||DB.mode!=='api'||!VA_URL)return false;var m=vlMode();if(!m)return false;var tok=vlToken();if(!tok)return false;var key=tok+'|'+m;
+  if(!(VL.st&&VL.st.key===key&&Date.now()-VL.stAt<1800000))vlStatus(false);
+  return !!(VL.st&&VL.st.key===key&&VL.st.enabled);}catch(e){return false;}}
+function signedClient(){try{return !!(typeof SESSION!=='undefined'&&SESSION&&SESSION.id&&typeof PLAN!=='undefined'&&PLAN);}catch(e){return false;}}
+function lday(i){var d=new Date(Date.now()-i*864e5);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function r1(n){return Math.round((+n||0)*10)/10;}
+
+/* ---------- one-button view (design approved 22 Dec 2026) ----------
+   Off: one red mic button above the menu bar. On: it becomes the S2S Fit logo on a black badge (red ring breathes while listening,
+   bars while talking; tap it to stop), the app stays visible under a 25% white fade, the box being filled gets a dashed red
+   outline + "Say yes to save" (a tap on the box also saves), and two caption lines show what it says and what it heard. */
+var LOGO=(VA_DEMO&&VA_DEMO.logo)||'/sections/s2s-logo-white.png';
+function vaCss(){var css=document.createElement('style');css.id='va-css';css.textContent=[
+'#va-fab{position:fixed;right:16px;bottom:calc(var(--va-nb,72px) + 16px);z-index:2050;width:60px;height:60px;border-radius:50%;border:none;padding:0;background:#E8170D;box-shadow:0 6px 18px rgba(232,23,13,.35);display:none;align-items:center;justify-content:center;cursor:pointer}',
+'#va-fab.on{display:flex}',
+'#va-ui{display:none;font-family:Barlow,"Noto Sans Devanagari",system-ui,sans-serif;color:#121317}#va-ui.open{display:block}',
+'#va-veil{position:fixed;inset:0;z-index:2040;background:rgba(255,255,255,.25);pointer-events:none}#va-ui.lit #va-veil{display:none}',
+'#va-ring{position:fixed;z-index:2044;box-sizing:border-box;margin:0;padding:0;background:transparent;border-radius:12px;border:2.5px dashed #E8170D;box-shadow:0 0 0 4000px rgba(255,255,255,.25);display:none;cursor:pointer}',
+'#va-ring.saved{border-style:solid;border-color:#121317;cursor:default}#va-ring.pass{pointer-events:none}',
+'#va-pill{position:fixed;z-index:2047;height:26px;padding:0 11px;border-radius:999px;background:#E8170D;color:#FFFFFF;font:700 12.5px Barlow,sans-serif;letter-spacing:.02em;display:none;align-items:center;gap:5px;box-shadow:0 3px 10px rgba(18,19,23,.22);pointer-events:none;white-space:nowrap}',
+'#va-pill.saved{background:#121317}',
+'#va-card{position:fixed;left:16px;right:16px;max-width:520px;margin:0 auto;z-index:2045;box-sizing:border-box;background:#FFFFFF;border-radius:14px;padding:12px 14px;display:none;flex-direction:column;gap:8px;max-height:34vh;overflow:auto;cursor:pointer;box-shadow:0 10px 28px rgba(18,19,23,.18);font-size:14px;line-height:1.4}',
+'#va-card.info{border:1.5px solid #121317;cursor:default}',
+'#va-card table{width:100%;border-collapse:collapse;font-size:13.5px}#va-card td{padding:5px 0;border-bottom:1px solid #EFEDEA;vertical-align:top}#va-card td.r{text-align:right;white-space:nowrap;padding-left:8px}',
+'.va-row{display:flex;gap:8px;flex-wrap:wrap}.va-btn{flex:1;min-height:44px;border-radius:12px;font:700 15px Barlow,sans-serif;cursor:pointer;padding:0 12px}',
+'.va-red{border:none;background:#E8170D;color:#FFFFFF}.va-blk{border:none;background:#121317;color:#FFFFFF}.va-wht{border:1.5px solid #121317;background:#FFFFFF;color:#121317}',
+'#va-cap{position:fixed;left:16px;right:16px;max-width:520px;margin:0 auto;bottom:calc(var(--va-nb,72px) + 148px);z-index:2050;box-sizing:border-box;background:rgba(255,255,255,.96);border-radius:18px;padding:14px 16px 12px;box-shadow:0 10px 28px rgba(18,19,23,.18);display:flex;flex-direction:column;gap:6px}',
+'#va-cap.empty{display:none}',
+'#va-say{font-size:18px;line-height:1.3;font-weight:700;color:#121317;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}#va-say:empty{display:none}',
+'#va-heard{font-size:13.5px;line-height:1.35;color:#6A6A6A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#va-heard:empty{display:none}',
+'#va-orb{position:fixed;left:50%;margin:0 0 0 -50px;bottom:calc(var(--va-nb,72px) + 32px);z-index:2052;width:100px;height:100px;border-radius:50%;border:none;padding:0;background:#121317;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 0 0 4px rgba(232,23,13,.95),0 12px 28px rgba(18,19,23,.30)}',
+'#va-orb img{width:78px;height:auto;display:block;pointer-events:none}',
+'#va-orb.listen{box-shadow:0 0 0 4px rgba(232,23,13,.95),0 0 0 10px rgba(232,23,13,.16),0 12px 28px rgba(18,19,23,.30);animation:vaBreath 2.4s ease-in-out infinite}',
+'#va-orb.wait img{animation:vaWait 1.4s ease-in-out infinite}',
+'#va-bars{display:none;gap:3px;align-items:flex-end;height:14px;margin-top:7px}#va-orb.speak #va-bars{display:flex}#va-orb.speak img{margin-top:2px}',
+'.va-bar{display:block;width:4px;height:14px;border-radius:2px;background:#FFFFFF;transform-origin:50% 100%;animation:vaBar .9s ease-in-out infinite}',
+'@keyframes vaBreath{0%,100%{box-shadow:0 0 0 4px rgba(232,23,13,.95),0 0 0 10px rgba(232,23,13,.16),0 12px 28px rgba(18,19,23,.30)}50%{box-shadow:0 0 0 4px rgba(232,23,13,.95),0 0 0 20px rgba(232,23,13,.08),0 12px 28px rgba(18,19,23,.30)}}',
+'@keyframes vaBar{0%,100%{transform:scaleY(.45)}50%{transform:scaleY(1)}}@keyframes vaWait{0%,100%{opacity:1}50%{opacity:.5}}',
+'@media (prefers-reduced-motion:reduce){#va-orb,#va-orb img,.va-bar{animation:none!important}}',
+'#va-lp{position:fixed;left:0;right:0;bottom:calc(var(--va-nb,72px) + 5px);z-index:2051;display:flex;justify-content:center;pointer-events:none}',
+'#va-lp span{background:rgba(255,255,255,.95);border-radius:999px;padding:2px 10px;font:600 12.5px Barlow,"Noto Sans Devanagari",sans-serif;color:#2E2E2E;white-space:nowrap}',
+'#va-done{position:fixed;left:16px;right:16px;max-width:520px;margin:0 auto;bottom:calc(var(--va-nb,72px) + 104px);z-index:2053;box-sizing:border-box;background:#121317;color:#FFFFFF;border-radius:16px;padding:14px 16px;display:none;gap:12px;align-items:flex-start;box-shadow:0 10px 28px rgba(18,19,23,.28);font-family:Barlow,system-ui,sans-serif;cursor:pointer}',
+'#va-done.on{display:flex}#va-done b{font-size:16px}#va-done span{font-size:14px;line-height:1.45;color:#E9E8E5}',
+'#va-log,#va-st{display:none}'
+].join('\n');document.head.appendChild(css);}
+
+var MIC='<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+var TICK='<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+var fab=null,ui=null,ov=null,vaDone=null;
+function vaBuild(){if(fab||!document.body)return;vaCss();
+fab=document.createElement('button');fab.id='va-fab';fab.type='button';fab.setAttribute('aria-label','Log by voice');fab.innerHTML=MIC;document.body.appendChild(fab);
+ui=document.createElement('div');ui.id='va-ui';ui.innerHTML=
+ '<div id="va-veil"></div>'+
+ '<button id="va-ring" type="button" aria-label="Tap to save"></button><div id="va-pill" aria-hidden="true"></div>'+
+ '<div id="va-card"></div>'+
+ '<div id="va-cap" class="empty" aria-live="polite"><div id="va-say"></div><div id="va-heard"></div></div>'+
+ '<button id="va-orb" type="button" aria-label="S2S Fit voice assistant is on. Tap to stop"><img src="'+LOGO+'" alt="S2S Fit"><span id="va-bars" aria-hidden="true">'+[0,.15,.3,.45,.6].map(function(d){return '<span class="va-bar" style="animation-delay:'+d+'s"></span>';}).join('')+'</span></button>'+
+ '<div id="va-lp"><span id="va-lpt">English · tap the logo to stop</span></div>'+
+ '<div id="va-log"></div><div id="va-st"></div>';
+document.body.appendChild(ui);ov=ui;
+vaDone=document.createElement('div');vaDone.id='va-done';vaDone.setAttribute('role','status');document.body.appendChild(vaDone);
+vaDone.onclick=function(){vaDone.classList.remove('on');};
+fab.onclick=vlTap;
+$('va-orb').onclick=function(){closeVA('tap');};
+$('va-ring').onclick=function(){if(VA.pending&&!$('va-ring').classList.contains('saved'))resolvePending(true,'tap');};
+$('va-card').onclick=function(e){if(VA.pending&&$('va-card').className===''&&!(e.target&&e.target.closest&&e.target.closest('button')))resolvePending(true,'tap');};
+}
+/* the logo sits just above the app's own menu bar (measured, so it also works without one) */
+function navGap(){try{var n=document.getElementById('bottom-nav');if(n&&getComputedStyle(n).display!=='none'){var r=n.getBoundingClientRect();if(r.height>0&&r.top>innerHeight*0.55)return Math.max(0,Math.round(innerHeight-r.top));}}catch(e){}return 0;}
+function layout(){document.documentElement.style.setProperty('--va-nb',navGap()+'px');}
+setInterval(function(){var show=signedClient()&&demoOk()&&!VA.open;if(show)vaBuild();if(fab)fab.classList.toggle('on',show);if(show||VA.open)layout();},700);
+
+/* ---------- captions: one bold line (what it says) + one faint line (what it heard); language label under the logo ---------- */
+var LBL={en:['English','You said:'],hi:['हिन्दी','आपने कहा:'],pa:['ਪੰਜਾਬੀ','ਤੁਸੀਂ ਕਿਹਾ:'],gu:['ગુજરાતી','તમે કહ્યું:'],ta:['தமிழ்','நீங்கள் சொன்னது:'],te:['తెలుగు','మీరు చెప్పింది:']};
+var CAP={lang:'en'};
+function scriptLang(t){t=String(t||'');if(/[\u0A00-\u0A7F]/.test(t))return 'pa';if(/[\u0A80-\u0AFF]/.test(t))return 'gu';if(/[\u0B80-\u0BFF]/.test(t))return 'ta';if(/[\u0C00-\u0C7F]/.test(t))return 'te';if(/[\u0900-\u097F]/.test(t))return 'hi';if(/[A-Za-z]{2}/.test(t))return 'en';return '';}
+function capLang(t){var l=(VA.lang&&VA.lang!=='auto')?VA.lang:scriptLang(t);if(l&&LBL[l])CAP.lang=l;$('va-lpt').textContent=LBL[CAP.lang][0]+' · tap the logo to stop';}
+function capShort(t,max){max=max||150;t=String(t||'').replace(/\s+/g,' ').trim();if(t.length<=max)return t;var s=t.match(/[^.!?।]+[.!?।]*\s*/g)||[t];var out='';for(var i=s.length-1;i>=0;i--){if(out&&(s[i]+out).length>max)break;out=s[i]+out;}return out.trim();}
+function capPaint(){$('va-cap').classList.toggle('empty',!$('va-say').textContent&&!$('va-heard').textContent);if($('va-card').style.display==='flex')cardPlace();}
+function say(t){$('va-say').textContent=capShort(t);capPaint();}
+function heard(t,raw){$('va-heard').textContent=!t?'':raw?t:(LBL[CAP.lang][1]+' “'+capShort(t,90)+'”');capPaint();}
+function setOrb(s){var o=$('va-orb');o.classList.remove('listen','speak','wait');if(s)o.classList.add(s);}
+function addB(kind,html,raw){var t=raw?String(html).replace(/<[^>]+>/g,' '):String(html==null?'':html);
+  var d=document.createElement('div');d.className='va-b '+(kind==='u'?'va-u':kind==='n'?'va-n':'va-a');d.textContent=t;$('va-log').appendChild(d);   /* hidden transcript, read by the test harness */
+  if(kind==='u'){var sl=scriptLang(t);if(sl&&sl!=='en')capLang(t);heard(t);}
+  else if(kind==='a'){capLang(t);say(t);}
+  else if(!/^(Saved|Cancelled|Not saved|Demo with)/.test(t)){say(t);}
+  return d;}
+function scroll(){}
+function st(t){$('va-st').textContent=t;}
+function costPaint(){var c=VA.cost.stt+VA.cost.chat+VA.cost.tts;var b=document.getElementById('va-demo-badge');if(b)b.textContent='Demo · start over'+(c?(' · US$'+c.toFixed(3)):'');}
+function quick(){}
+function touch(){VA.lastAct=Date.now();}
+
+/* ---------- privacy: strip anything that identifies the member before it leaves the phone ---------- */
+function scrub(t){t=String(t==null?'':t);
+  t=t.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,'[email]');
+  t=t.replace(/(\+?\d[\d\s-]{7,}\d)/g,function(m){return m.replace(/\D/g,'').length>=9?'[phone]':m;});
+  try{var nm=String((SESSION&&(SESSION.name||''))||'').split(/\s+/).filter(function(w){return w.length>2;});
+    nm.forEach(function(w){t=t.replace(new RegExp('\\b'+w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\b','gi'),'[name]');});}catch(e){}
+  return t;}
+function scrubMsgs(ms){return ms.map(function(m){var o=Object.assign({},m);if(o.content!=null)o.content=scrub(o.content);return o;});}
+/* ---------- server ---------- */
+async function api(body){
+  body.lang=VA.lang;
+  if(!VA_DEMO){body.token=vlToken();body.sid=VA.sid||'';}
+  var h={'content-type':'application/json'};if(VA_DEMO)h['x-demo-token']=VA_TOKEN;
+  var r=await fetch(VA_URL,{method:'POST',headers:h,body:JSON.stringify(body)});
+  var j={};try{j=await r.json();}catch(e){}
+  if(!r.ok){var c=String(j.code||'');
+    if(c==='cap_hard'||c==='cap_day')vlStopWith(j.error||'Voice time is used up for now.');
+    else if(c==='off'||c==='role'||c==='signin'){if(VL.st)VL.st.enabled=false;vlStopWith('Voice logging isn’t available right now.');}
+    else if(c==='consent'){if(VL.st)VL.st.consent=false;vlStopWith('Tap the red button to turn voice logging on again.');}
+    var er=new Error(j.error||('server '+r.status));er.code=c;throw er;}
+  return j;
+}
+
+/* ---------- speaking (returns when the voice has finished) ---------- */
+function stopSpeaking(){try{if(VA.audio){VA.audio.pause();VA.audio=null;}}catch(e){}try{speechSynthesis.cancel();}catch(e){}var d=VA.speakDone;VA.speakDone=null;if(d)d();}
+function speak(text){
+  if(!VA.voice||!text)return Promise.resolve();stopSpeaking();
+  var clean=String(text).replace(/[*_#`]/g,'').slice(0,700);
+  return new Promise(function(res){var done=false;function fin(){if(done)return;done=true;if(VA.speakDone===fin)VA.speakDone=null;if(LIVE.state==='speaking'){LIVE.state='thinking';setOrb(VA.open?'wait':'');}touch();res();}VA.speakDone=fin;
+    if(LIVE.on){LIVE.state='speaking';setOrb('speak');}touch();st(LIVE.on?'Speaking… just talk to interrupt':'Speaking…');
+    api({action:'tts',text:scrub(clean),voice:VA.vname}).then(function(j){if(done)return;VA.cost.tts+=((j.chars||clean.length)/14)/60*0.015;costPaint();
+      var a=VA.au||new Audio();try{a.srcObject=null;}catch(_){}a.src='data:'+(j.mime||'audio/mpeg')+';base64,'+j.audio;VA.audio=a;a.onended=fin;a.onerror=fin;var pl=a.play();if(pl&&pl.catch)pl.catch(fin);})
+    .catch(function(){try{var u=new SpeechSynthesisUtterance(clean);var L=LANGS.find(function(l){return l[0]===VA.lang;});u.lang=L?L[2]:'en-AU';u.onend=fin;u.onerror=fin;speechSynthesis.speak(u);}catch(_){fin();}});});
+}
+
+/* ---------- hands-free: one tap, then it keeps listening and talking until you say stop ---------- */
+var LIVE={on:false,state:'off',stream:null,ac:null,an:null,buf:null,timer:null,rec:null,chunks:[],mime:'',t0:0,heard:false,quietSince:0,lastVoice:0,loud:0};
+function micPaint(){}
+async function liveStart(){
+  if(LIVE.on)return true;
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){addB('n','The microphone isn’t available on this phone.');return false;}
+  try{LIVE.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});}
+  catch(e){addB('n',MIC_MSG);return false;}
+  try{LIVE.ac=new (window.AudioContext||window.webkitAudioContext)();var src=LIVE.ac.createMediaStreamSource(LIVE.stream);LIVE.an=LIVE.ac.createAnalyser();LIVE.an.fftSize=1024;src.connect(LIVE.an);LIVE.buf=new Uint8Array(LIVE.an.fftSize);}catch(e){}
+  LIVE.mime=['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg'].find(function(m){try{return MediaRecorder.isTypeSupported(m);}catch(e){return false;}})||'';
+  LIVE.on=true;LIVE.state='thinking';LIVE.lastVoice=Date.now();LIVE.timer=setInterval(liveTick,50);micPaint();return true;
+}
+function liveStop(msg){if(!LIVE.on)return;LIVE.on=false;LIVE.state='off';clearInterval(LIVE.timer);recDrop();
+  try{LIVE.stream.getTracks().forEach(function(t){t.stop();});}catch(e){}try{LIVE.ac&&LIVE.ac.close();}catch(e){}LIVE.stream=null;LIVE.ac=null;micPaint();st(msg||'Tap the mic to talk');}
+function recDrop(){var r=LIVE.rec;LIVE.rec=null;if(r){r.onstop=null;try{r.stop();}catch(e){}}}
+function recStart(){if(!LIVE.on)return;recDrop();LIVE.chunks=[];var r;try{r=new MediaRecorder(LIVE.stream,LIVE.mime?{mimeType:LIVE.mime}:undefined);}catch(e){liveStop('Microphone problem, so type instead');return;}
+  LIVE.rec=r;r.ondataavailable=function(e){if(e.data&&e.data.size)LIVE.chunks.push(e.data);};r.start(250);
+  if(LIVE.state!=='listening')LIVE.lastVoice=Date.now();LIVE.t0=Date.now();LIVE.heard=false;LIVE.quietSince=0;LIVE.state='listening';setOrb('listen');touch();st('Listening… just talk');}
+function level(){if(!LIVE.an)return 0;LIVE.an.getByteTimeDomainData(LIVE.buf);var m=0;for(var i=0;i<LIVE.buf.length;i+=2){var v=Math.abs(LIVE.buf[i]-128);if(v>m)m=v;}return m;}
+function liveTick(){if(!LIVE.on)return;var m=level(),now=Date.now();
+  if(LIVE.state==='listening'){
+    if(m>16){LIVE.heard=true;LIVE.quietSince=0;LIVE.lastVoice=now;touch();}
+    else if(LIVE.heard){if(!LIVE.quietSince)LIVE.quietSince=now;else if(now-LIVE.quietSince>1100){recSend();return;}}
+    if(LIVE.heard&&now-LIVE.t0>30000){recSend();return;}
+    if(!LIVE.heard&&now-LIVE.t0>8000){recStart();}                       /* keep each clip short while waiting */
+    if(now-LIVE.lastVoice>40000){closeVA('quiet');return;}
+  }else if(LIVE.state==='speaking'){ if(m>26){LIVE.loud+=50;if(LIVE.loud>=300){LIVE.loud=0;stopSpeaking();}}else LIVE.loud=0; }   /* talk over it to interrupt */
+}
+function recSend(){var r=LIVE.rec;LIVE.rec=null;if(!r)return;LIVE.state='thinking';setOrb('wait');st('Got it…');var secs=(Date.now()-LIVE.t0)/1000;var type=(LIVE.mime||'audio/webm').split(';')[0];
+  r.onstop=async function(){var blob=new Blob(LIVE.chunks,{type:type});if(!blob.size){afterReply();return;}
+    var b64=await new Promise(function(res){var fr=new FileReader();fr.onload=function(){res(String(fr.result).split(',')[1]||'');};fr.readAsDataURL(blob);});
+    var text='';try{var j=await api({action:'stt',audio:b64,mime:type});VA.cost.stt+=secs/60*0.003;costPaint();text=String(j.text||'').trim();}catch(e){if(!VA.stopping)addB('n',VA_DEMO?('Couldn’t hear that: '+e.message):'Couldn’t hear that. Try again.');}
+    if(!text||text.replace(/[^\p{L}\p{N}]/gu,'').length<2){afterReply();return;}
+    if(/^\s*(stop( listening)?|that'?s all|that is all|bye|goodbye|pause|i'?m done|bas|ruko|bas karo)\s*[.!]?\s*$/i.test(text)){addB('u',text);closeVA('bye');return;}
+    await userSays(text);afterReply();};
+  try{r.stop();}catch(e){afterReply();}}
+function afterReply(){if(!LIVE.on)return;Promise.resolve(VA.speakP).then(function(){if(LIVE.on&&LIVE.state!=='listening'&&!VA.busy)recStart();});}
+async function micToggle(){if(RT.on||RT.starting){rtStop('Voice chat ended. Tap the mic to talk again.');return;}if(LIVE.on){stopSpeaking();liveStop('Hands-free off. Tap the mic to talk again.');return;}
+  if(VA.engine==='live'&&await rtStart())return;
+  stopSpeaking();if(await liveStart())afterReply();}
+
+/* ---------- context the assistant sees each turn ---------- */
+function mealList(){try{var dt=dayTypeForDate(PLAN,today());return ((dt&&dt.meals)||[]).map(function(m,i){return {id:m.id,name:m.name||m.title||m.label||('Meal '+(i+1)),done:dpMealIsDone(m.id)};});}catch(e){return [];}}
+function wlog(){return (((PLAN||{}).milestones||{}).weightLog)||[];}
+function stepLogs(){try{return ((((PLAN.milestones||{}).cardio||{}).fatloss||{}).logs)||[];}catch(e){return [];}}
+function lastTime(name){try{var hist=(typeof WKO_HISTORY!=='undefined'&&WKO_HISTORY)||[];var n=String(name||'').toLowerCase();
+  var logs=hist.slice().sort(function(a,b){return String(b.date).localeCompare(String(a.date));});
+  for(var i=0;i<logs.length;i++){if(WKO&&logs[i].date===WKO.date)continue;var en=(logs[i].entries||[]).find(function(e){return String(e.name||'').toLowerCase()===n;});
+    if(en){var s=(en.sets||[]).filter(function(x){return x.done||x.reps;}).map(function(x){return (x.weight?x.weight+'kg':'bw')+'x'+(x.reps||'?');});if(s.length)return logs[i].date+': '+s.join(', ');}}}catch(e){}return '';}
+function workoutCtx(){
+  var out=[];
+  try{if(typeof WKO!=='undefined'&&WKO&&WKO.entries){out.push('WORKOUT OPEN in the runner: '+(WKO.day_name||'')+' (mode: '+(VA.mode||'not chosen yet')+')');
+    var nextDone=false;
+    WKO.entries.forEach(function(e,i){var sets=(e.sets||[]).map(function(s,j){var t=s.target||{};if(s.done)return (j+1)+':DONE '+(s.weight||'bw')+'x'+(s.reps||'?');
+        var box=(s.reps||s.weight)?(' | app boxes show '+(s.weight?s.weight+'kg':'bw')+'x'+(s.reps||'?')):'';return (j+1)+':open, coach target '+(t.weight?t.weight+'kg':'')+'x'+(t.reps||'?')+box;}).join(' ; ');
+      var plan='';try{if(e.ovl&&!e.ovlOff&&e.ovCfg&&typeof ovlText==='function'){var tx=ovlText(e.ovl,e.ovCfg);if(tx&&tx.today)plan=' || APP PLAN TODAY (from their program, read it out as is): '+tx.today+(tx.aim?(', '+tx.aim):'');}}catch(_){}
+      var allDone=(e.sets||[]).every(function(s){return s.done;});var mark=(!nextDone&&!allDone&&!e.skipped)?' <= NEXT UP':'';if(mark)nextDone=true;
+      var lt=lastTime(e.name);out.push('Exercise '+(i+1)+' '+e.name+(e.prep?' (WARM-UP / COOL-DOWN: just ask if done, no numbers)':'')+(e.skipped?' (skipped)':'')+mark+': '+sets+plan+(lt?(' || last time '+lt):''));});return out.join('\n');}}catch(e){}
+  try{var t=ezTodayWorkout();if(!t)return 'No workout planned today.';if(t.rest)return 'Rest day today.';if(t.cardio)return 'Cardio session planned today.';
+    var w=t2cWorkout(t.id);var ex=[];((w&&w.sections)||[]).forEach(function(s){(s.exercises||[]).forEach(function(e){ex.push(e.name);});});
+    return 'Today\'s workout: '+t.name+(t.done?' (DONE)':' (not done, not opened yet; use start_workout)')+'. Exercises: '+ex.join(', ');}catch(e){return 'Workout: unknown';}
+}
+function context(){
+  var t=today();var name='';try{name=String(SESSION.name||SESSION.first_name||'').split(' ')[0];}catch(e){}
+  var w=wlog().filter(function(x){return x.date===t;});var s=stepLogs().find(function(x){return x.date===t;});
+  var meals=mealList();var lvl='';try{lvl=trkLevel();}catch(e){}
+  var open=[];try{var tw=ezTodayWorkout();if(tw&&!tw.rest&&!tw.done)open.push(tw.cardio?'cardio session':('workout '+tw.name));}catch(e){}
+  if(!w.length)open.push('weigh-in');if(!(s&&s.steps))open.push('steps');var mo=meals.filter(function(m){return !m.done;});if(mo.length)open.push('meals: '+mo.map(function(m){return m.name;}).join(', '));
+  return ['STILL OPEN TODAY: '+(open.length?open.join('; '):'nothing, all logged'),'DAYS: '+[0,1,2,3,4,5,6,7,8,9,10,11,12,13].map(function(i){var d=new Date(Date.now()-i*864e5);return (i===0?'today ':i===1?'yesterday ':'')+d.toLocaleDateString('en-AU',{weekday:'short'})+' '+lday(i);}).join(', '),'Date '+t+' ('+new Date().toLocaleDateString('en-AU',{weekday:'long'})+'), time '+new Date().toTimeString().slice(0,5)+'. (Member identity is never sent.)',
+    'Weigh-in today: '+(w.length?(w[w.length-1].value+' kg logged'):'NOT logged')+'. Last weigh-in: '+((wlog().slice(-1)[0]||{}).value||'none')+'.',
+    'Steps today: '+(s&&s.steps?(s.steps+' logged'):'NOT logged')+'.',
+    'Planned meals today: '+(meals.length?meals.map(function(m){return m.name+(m.done?' (ticked)':' (open)');}).join(', '):'none in plan')+'. Food tracking level: '+(lvl||'photo')+'.',
+    workoutCtx(),
+    'Open screen: '+(typeof CUR_SECTION!=='undefined'?CUR_SECTION:'')+'.',
+    VA.pending?('WAITING FOR A YES: the app shows '+VA.pending.label+' in the outlined box; it is NOT saved yet.'+(RT.on?' When the member answers yes or no, call confirm_pending.':' If the member says yes/no the app handles it.')):''].filter(Boolean).join('\n');
+}
+
+/* ---------- the outlined box: follows the app's own field (or the small card) while it is on screen ---------- */
+var LIT={find:null,until:0,raf:0,last:''};
+function litShow(find,kind,pill,o){o=o||{};LIT.find=find;LIT.until=o.ms?Date.now()+o.ms:0;LIT.last='';
+  var r=$('va-ring'),p=$('va-pill');r.classList.toggle('saved',kind==='saved');r.classList.toggle('pass',!!o.pass);p.classList.toggle('saved',kind==='saved');
+  p.innerHTML=(kind==='saved'?TICK:'')+E(pill);r.setAttribute('aria-label',kind==='saved'?'Saved':(pill+'. Tap to save'));
+  if(!LIT.raf)LIT.raf=requestAnimationFrame(litTick);}
+function litHide(){LIT.find=null;LIT.last='';$('va-ring').style.display='none';$('va-pill').style.display='none';ui.classList.remove('lit');if(LIT.raf){cancelAnimationFrame(LIT.raf);LIT.raf=0;}}
+function litTick(){LIT.raf=0;if(!LIT.find)return;if(LIT.until&&Date.now()>LIT.until){litHide();return;}
+  if($('va-card').style.display==='flex')cardPlace();
+  var el=null;try{el=LIT.find();}catch(e){}var b=el&&el.isConnected?el.getBoundingClientRect():null;var r=$('va-ring'),p=$('va-pill');
+  if(!b||b.width<2||b.height<2){if(LIT.last!=='x'){LIT.last='x';r.style.display='none';p.style.display='none';ui.classList.remove('lit');}}
+  else{var pad=5,x=Math.round(b.left-pad),y=Math.round(b.top-pad),w=Math.round(b.width+2*pad),h=Math.round(b.height+2*pad);var key=x+','+y+','+w+','+h+','+innerWidth;
+    if(key!==LIT.last){LIT.last=key;r.style.left=x+'px';r.style.top=y+'px';r.style.width=w+'px';r.style.height=h+'px';r.style.display='block';
+      var pt=y-14<4?y+h-10:y-14;p.style.top=pt+'px';p.style.right=Math.max(10,innerWidth-(x+w)-2)+'px';p.style.display='flex';ui.classList.add('lit');}}
+  LIT.raf=requestAnimationFrame(litTick);}
+function scrollParent(el){for(var p=el.parentElement;p&&p!==document.body&&p!==document.documentElement;p=p.parentElement){var s=getComputedStyle(p);if(/(auto|scroll)/.test(s.overflowY)&&p.scrollHeight>p.clientHeight+4)return p;}return null;}
+/* keep the box in the clear space between the top of the screen and the captions */
+function ensureVisible(el){try{var b=el.getBoundingClientRect();var c=$('va-cap').getBoundingClientRect();var lim=((c.height&&c.top>0)?c.top:innerHeight*0.6)-30,top=64;
+  if(b.top>=top&&b.bottom<=lim)return;var want=Math.max(top,Math.round((top+lim-b.height)/2));var dy=b.top-want;var sp=scrollParent(el);if(sp)sp.scrollTop+=dy;else window.scrollBy(0,dy);}catch(e){}}
+/* the field is really there (not hidden, not under one of the app's own windows) */
+function onScreen(el){try{if(!el||!el.isConnected)return false;var b=el.getBoundingClientRect();if(b.width<2||b.height<2)return false;
+  var cx=Math.min(innerWidth-2,Math.max(1,b.left+b.width/2)),cy=Math.min(innerHeight-2,Math.max(1,b.top+Math.min(b.height/2,20)));var h=document.elementFromPoint(cx,cy);
+  return !!h&&(h===el||el.contains(h)||h.contains(el)||ui.contains(h));}catch(e){return false;}}
+function cardPlace(){var c=$('va-card'),cap=$('va-cap').getBoundingClientRect();var base=(cap.height&&cap.top>0)?cap.top:(innerHeight-260);c.style.bottom=Math.max(8,Math.round(innerHeight-base+18))+'px';}
+function cardShow(html,mode){var c=$('va-card');c.className=mode==='info'?'info':'';c.innerHTML=html;c.style.display='flex';cardPlace();clearTimeout(VA.cardT);
+  if(mode==='info')VA.cardT=setTimeout(function(){if($('va-card').className==='info')cardHide();},25000);return c;}
+function cardHide(){var c=$('va-card');c.style.display='none';c.innerHTML='';c.className='';}
+function addCard(html){return cardShow(html,'info');}
+
+/* ---------- small app helpers ---------- */
+function go(s){try{if(typeof navGo==='function')navGo(s);else setSection(s);}catch(e){try{setSection(s);}catch(_){}}}
+async function waitFor(fn,ms){var t0=Date.now();while(Date.now()-t0<(ms||2000)){var v=null;try{v=fn();}catch(e){}if(v)return v;await sleep(100);}return null;}
+function shown(el){return el&&el.getBoundingClientRect().height>0?el:null;}
+/* weigh-in: Progress → Weight, open the log form, put the number in the app's own box (not saved) */
+async function weightBox(kg,d){try{if(wkoOpen())return null;
+  go('goals');await sleep(150);try{if(typeof gmBranch==='function')gmBranch('weight');}catch(e){}
+  var b=await waitFor(function(){return shown(document.querySelector('.pg-logbtn'));},2500);var wr=document.querySelector('.pg-logwrap');if(b&&wr&&wr.hidden)b.click();
+  var i=await waitFor(function(){return shown($('wt-val'));},1500);if(!i)return null;
+  var old={v:i.value,d:($('wt-date')||{}).value};i.value=String(kg);try{i.dispatchEvent(new Event('input',{bubbles:true}));}catch(e){}var dt=$('wt-date');if(dt&&d)dt.value=d;return old;}catch(e){return null;}}
+function weightCard(kg){try{var want=[String(kg),(+kg).toFixed(1)];var host=document.getElementById('weight-host')||document.querySelector('.main')||document.body;
+  var c=[].slice.call(host.querySelectorAll('*')).filter(function(e){return e.children.length===0&&want.some(function(w){return (e.textContent||'').trim().indexOf(w)===0;})&&e.getBoundingClientRect().height>0;});
+  c.sort(function(a,b){return parseFloat(getComputedStyle(b).fontSize)-parseFloat(getComputedStyle(a).fontSize);});return c[0]?(c[0].closest('.card')||c[0]):null;}catch(e){return null;}}
+/* steps: the Cardio screen's own steps box, when it shows that day */
+async function stepsBox(n,d){try{if(wkoOpen())return null;go('cardio');
+  var i=await waitFor(function(){return shown($('cx-steps'));},2500);if(!i)return null;
+  try{var c=typeof cxCtx==='function'?cxCtx():null;if(c&&c.iso&&c.iso!==d)return null;}catch(e){}
+  var old={v:i.value};i.value=String(n);try{i.dispatchEvent(new Event('input',{bubbles:true}));}catch(e){}return old;}catch(e){return null;}}
+/* workout: the row of that set in the workout runner */
+function setRowEl(ei,si){var l=document.querySelectorAll('[oninput^="wkoSet('+ei+','+si+',"]');for(var i=0;i<l.length;i++){if(l[i].getBoundingClientRect().height>0)return l[i].closest('.wk2-tr')||l[i];}return null;}
+
+/* ---------- read back, then save: the number waits in the outlined box until a yes (by voice, or a tap on the box) ---------- */
+function confirmCard(label,html,okText,apply,o){o=o||{};
+  if(VA.pending)dropPending();
+  var p={label:label,apply:apply,o:o};VA.pending=p;cardHide();litHide();
+  var el=null;if(o.target){try{el=o.target();}catch(e){}}
+  if(el)ensureVisible(el);
+  if(el&&onScreen(el)){litShow(o.target,'pending',o.pill||'Say yes to save');}
+  else{cardShow(html,'confirm');litShow(function(){return $('va-card');},'pending',o.pill||(/send/i.test(okText||'')?'Say yes to send':'Say yes to save'),{pass:true});}
+  touch();
+}
+function dropPending(){var p=VA.pending;if(!p)return;VA.pending=null;try{p.o.restore&&p.o.restore();}catch(e){}litHide();cardHide();}
+function cap1(s){s=String(s||'');return s.charAt(0).toUpperCase()+s.slice(1);}
+function savedAdd(s){if(!s)return;(Array.isArray(s)?s:[s]).forEach(function(x){if(x)VA.savedList.push(typeof x==='string'?cap1(x):x);});}
+async function applyPending(yes){
+  var p=VA.pending;if(!p)return {error:'no card is waiting'};VA.pending=null;litHide();cardHide();touch();
+  if(!yes){try{p.o.restore&&p.o.restore();}catch(e){}addB('n','Cancelled');return {label:p.label,cancelled:true,saved:false};}
+  var res;try{res=await p.apply();}catch(e){res={saved:false,error:String(e.message||e)};}
+  addB('n',res&&res.saved?('Saved: '+p.label):('Not saved: '+((res&&res.error)||'error')));
+  if(res&&res.saved){savedAdd(p.o.summary||p.label);var af=p.o.after||p.o.target;
+    if(af&&VA.open)(async function(){for(var k=0;k<6;k++){await sleep(250);if(!VA.open||VA.pending||LIT.find)return;var e=null;try{e=af();}catch(_){}if(e){ensureVisible(e);if(onScreen(e)){litShow(af,'saved','Saved',{ms:2600});return;}}}})();}
+  else{try{p.o.restore&&p.o.restore();}catch(e){}}
+  touch();return Object.assign({label:p.label},res||{});
+}
+async function resolvePending(yes,how){
+  if(!VA.pending)return;var res=await applyPending(yes);
+  var note=res.cancelled?('(App note: the member '+(how==='tap'?'tapped to cancel':'said no to')+' "'+res.label+'". Nothing was saved. Continue.)'):('(App note: the member '+(how==='tap'?'tapped the box to save':'said yes to save')+' "'+res.label+'". Result: '+JSON.stringify(res)+'. Say it is saved in a couple of words and go straight to the next question.)');
+  if(RT.on){rtNote(note);return;}
+  await turn(note,true);
+}
+/* what went in this time, shown on a small black card when the assistant stops */
+function doneText(){var out=[];VA.savedList.forEach(function(s){if(s&&s.set){var f=null;for(var i=0;i<out.length;i++){if(out[i].set===s.set)f=out[i];}if(f)f.n+=(s.n||1);else out.push({set:s.set,n:s.n||1});}else if(s)out.push(String(s));});
+  return out.map(function(o){return typeof o==='string'?o:(o.set+': '+o.n+(o.n===1?' set':' sets'));}).join(' · ');}
+function showDone(why){var t=doneText();VA.savedList=[];var pts=VA.points||0;VA.points=0;
+  var msg=why==='drop'?'The call dropped. Tap the red button to start again.':why==='quiet'?'Stopped after 40 seconds of quiet. Tap the red button to start again.':why==='mic'?MIC_MSG:why==='limit'?(VA.stopMsg||''):'';
+  if(!t&&!msg){vaDone.classList.remove('on');return;}
+  vaDone.innerHTML=(t?'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#E8170D" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-top:1px"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>':'')+
+    '<div style="display:flex;flex-direction:column;gap:4px;min-width:0"><b>'+(t?'Saved by voice':'Voice assistant stopped')+'</b><span>'+E(t||msg)+'</span>'+(t&&pts?('<span style="font-weight:700;color:#FFFFFF">+'+pts+' S2S Fit Points</span>'):'')+'</div>';
+  vaDone.classList.add('on');clearTimeout(VA.doneT);VA.doneT=setTimeout(function(){vaDone.classList.remove('on');},t?9000:6000);}
+
+/* ---------- tools ---------- */
+var SCREENS={home:'home',training:'training',nutrition:'nutrition',food_log:'nutrition',progress:'goals',checkins:'checkins',messages:'chat',rewards:'rewards',step_challenge:'livechal',cardio:'cardio',membership:'membership',settings:'settings',fit_power:'power',form_check:'formcheck',knowledge:'knowledge'};
+function wkoOpen(){return typeof WKO!=='undefined'&&WKO&&WKO.entries;}
+function findEx(ref){if(!wkoOpen())return -1;var n=+ref;if(n>=1&&n<=WKO.entries.length)return n-1;var s=String(ref||'').toLowerCase();return WKO.entries.findIndex(function(e){return String(e.name).toLowerCase().indexOf(s)>=0;});}
+function setVals(ei,si,reps,w){var en=WKO.entries[ei];while(en.sets.length<=si){var last=en.sets[en.sets.length-1]||{};en.sets.push({reps:'',weight:'',rir:'',rest:'',done:false,tech:last.tech,target:Object.assign({},last.target||{})});}
+  wkoSet(ei,si,'reps',String(reps));if(w!=null&&w!=='')wkoSet(ei,si,'weight',String(w));}
+var TOOLS={
+  open_screen:async function(a){if(a.screen==='fit_power'){try{pwOpen();return {opened:'fit_power'};}catch(e){return {error:String(e.message)};}}var s=SCREENS[a.screen];if(!s)return {error:'unknown screen'};try{navGo(s);if(a.screen==='food_log'&&typeof setNutri==='function')setNutri('log');if(a.screen==='nutrition'&&typeof setNutri==='function')setNutri('plan');}catch(e){return {error:String(e.message)};}return {opened:a.screen};},
+  start_workout:async function(a){VA.mode=a.mode||VA.mode;if(wkoOpen())return {already_open:true,mode:VA.mode};
+    var t=null;try{t=ezTodayWorkout();}catch(e){}if(!t||t.rest||t.cardio)return {error:'no strength workout planned today'};
+    try{await startWorkoutV2(t.today||today(),t.id);}catch(e){return {error:String(e.message)};}
+    for(var i=0;i<30&&!wkoOpen();i++){if(typeof WKC_PENDING!=='undefined'&&WKC_PENDING&&$('wko-confirm')){try{wkoConfirmGo();}catch(e){}}if($('ui-prompt'))return {waiting:'a question is on screen (resume or start fresh); ask the member to tap their answer'};await sleep(150);}
+    if(!wkoOpen())return {error:'workout did not open'};
+    return {opened:WKO.day_name,mode:VA.mode,exercises:WKO.entries.map(function(e,i){return (i+1)+' '+e.name+' ('+e.sets.length+' sets)';})};},
+  log_set:async function(a){if(!wkoOpen())return {error:'no workout open; call start_workout first'};var ei=findEx(a.exercise),si=(+a.set||1)-1;if(ei<0)return {error:'exercise not found'};
+    var en=WKO.entries[ei];
+    if(en.prep){var ps=en.sets[si]||en.sets[0];var pj=en.sets.indexOf(ps);if(ps&&!ps.done){try{await wkoToggleDone(ei,pj);}catch(e){}}try{renderWorkout();}catch(e){}if(ps&&ps.done)savedAdd(en.name+' done');return {saved:!!(ps&&ps.done),exercise:en.name,note:'warm-up or cool-down ticked, no numbers'};}   /* warm-up / cool-down: no numbers, so no read-back */var was=en.sets[si]?{has:true,reps:en.sets[si].reps,weight:en.sets[si].weight,n:en.sets.length}:{has:false,n:en.sets.length};
+    try{if(typeof wkoGoto==='function'&&WKO_IDX!==ei)wkoGoto(ei);}catch(e){}
+    setVals(ei,si,a.reps,a.weight_kg);try{renderWorkout();}catch(e){}await sleep(80);
+    var s=en.sets[si];var txt=(s.weight?s.weight+' kg':'bodyweight')+' × '+(s.reps||'?');var row=function(){return setRowEl(ei,si);};
+    confirmCard(en.name+' set '+(si+1)+': '+txt,'<b style="font-size:15px">Save '+E(en.name)+', set '+(si+1)+'?</b><table><tr><td>Set '+(si+1)+'</td><td class="r"><b>'+E(txt)+'</b></td></tr></table>','Save',
+      async function(){if(!wkoOpen())return {saved:false,error:'workout closed'};var s2=WKO.entries[ei].sets[si];if(!s2)return {saved:false,error:'set not found'};
+        if(!s2.done){try{await wkoToggleDone(ei,si);}catch(e){}}else{try{wkoPersist();}catch(e){}}try{renderWorkout();}catch(e){}
+        return {saved:!!WKO.entries[ei].sets[si].done,exercise:WKO.entries[ei].name,set:si+1,reps:s2.reps,weight_kg:s2.weight||null};},
+      {target:row,after:row,summary:{set:en.name,n:1},restore:function(){if(!wkoOpen())return;var e2=WKO.entries[ei];if(!e2)return;
+        if(!was.has){if(e2.sets.length>was.n)e2.sets.length=was.n;}else if(e2.sets[si]){wkoSet(ei,si,'reps',String(was.reps==null?'':was.reps));wkoSet(ei,si,'weight',String(was.weight==null?'':was.weight));}
+        try{wkoPersist();}catch(e){}try{renderWorkout();}catch(e){}}});
+    return {shown_for_confirmation:true,not_saved_yet:true,read_back:en.name+', set '+(si+1)+': '+(s.weight?s.weight+' kg':'bodyweight')+' for '+(s.reps||'?')+' reps'};},
+  log_sets_bulk:async function(a){if(!wkoOpen())return {error:'no workout open; call start_workout first'};var plan=[];
+    (a.entries||[]).forEach(function(x){var ei=findEx(x.exercise);if(ei<0)return;var en=WKO.entries[ei];var st=x.status||(x.skipped?'skipped':(x.sets&&x.sets.length?'custom_sets':(x.as_planned?'as_planned':'')));
+      if(st==='skipped'){plan.push({ei:ei,skip:true,why:x.skip_reason||'',txt:'skipped'+(x.skip_reason?(' ('+x.skip_reason+')'):'')});return;}
+      var sets=st==='custom_sets'?(x.sets||[]):en.sets.map(function(s){var t=s.target||{};return {reps:t.reps,weight_kg:t.weight};});
+      if(!sets.length)return;plan.push({ei:ei,sets:sets,txt:sets.map(function(s){return (s.weight_kg?s.weight_kg+' kg':'bw')+' × '+(s.reps||'?');}).join(', ')+(st==='as_planned'?' (as planned)':'')});});
+    if(!plan.length)return {error:'nothing to save'};
+    confirmCard('save '+plan.length+' exercise(s) in the workout','<b>Save these sets?</b><table>'+plan.map(function(p){return '<tr><td><b>'+E(WKO.entries[p.ei].name)+'</b></td><td class="r">'+E(p.txt)+'</td></tr>';}).join('')+'</table>','Save sets',
+      async function(){if(!wkoOpen())return {saved:false,error:'workout closed'};plan.forEach(function(p){var en=WKO.entries[p.ei];
+        if(p.skip){en.skipped=true;if(p.why)en.comment=(en.comment?en.comment+' · ':'')+'Skipped: '+p.why;return;}
+        p.sets.forEach(function(s,j){setVals(p.ei,j,s.reps,s.weight_kg);en.sets[j].done=true;});});
+        try{wkoPersist();renderWorkout();}catch(e){}return {saved:true,exercises:plan.map(function(p){return WKO.entries[p.ei].name+': '+p.txt;})};},{summary:plan.filter(function(p){return !p.skip;}).map(function(p){return {set:WKO.entries[p.ei].name,n:p.sets.length};})});
+    return {shown_for_confirmation:true,not_saved_yet:true,card:plan.map(function(p){return WKO.entries[p.ei].name+': '+p.txt;})};},
+  finish_workout:async function(a){if(!wkoOpen())return {error:'no workout open'};if(VA.pending)return {error:'a confirm card is still waiting; the member must confirm or cancel it first'};
+    if(a.effort_1_10||a.note){var en=WKO.entries[0];en.comment=(en.comment?en.comment+' · ':'')+(a.effort_1_10?('Effort '+a.effort_1_10+'/10'):'')+(a.note?(' '+a.note):'');}
+    var name=WKO.day_name;try{await wkoFinishConfirm();}catch(e){return {error:String(e.message)};}
+    await sleep(600);var fin=!wkoOpen()||!!$('wko-summary');if(fin)savedAdd(name+' finished');return {saved:fin,workout:name};},
+  log_weight:async function(a){var v=+a.kg;if(!(v>=20&&v<=400))return {error:'weight out of range'};var d=a.date&&a.date<=today()?a.date:today();var kg=r1(v);
+    var old=await weightBox(kg,d);var hero=null;
+    confirmCard('weigh-in '+kg+' kg'+(d===today()?' today':' on '+d),'<b style="font-size:15px">Save weigh-in?</b><table><tr><td>'+E(d===today()?'Today':fmtDay(d))+'</td><td class="r"><b>'+kg+' kg</b></td></tr></table>','Save',
+      async function(){var before=wlog().length;var tmp=null;if(!$('wt-val')){tmp=document.createElement('div');tmp.style.display='none';tmp.innerHTML='<input id="wt-val"><input id="wt-date"><input id="wt-time"><input id="wt-note">';document.body.appendChild(tmp);}
+        $('wt-val').value=kg;if($('wt-date'))$('wt-date').value=d;if($('wt-time'))$('wt-time').value=(typeof nowHM==='function'?nowHM():'');if($('wt-note'))$('wt-note').value='Logged by voice';
+        try{await weightLogSave();}catch(e){}if(tmp)tmp.remove();
+        var ok=wlog().length>before||wlog().some(function(x){return x.date===d&&Math.abs(+x.value-kg)<0.05;});return {saved:ok,kg:kg,date:d,note:ok?'':'member cancelled the typo check or it failed'};},
+      {target:old?function(){return $('wt-val');}:null,summary:'Weigh-in '+kg+' kg',
+       restore:function(){var i=$('wt-val');if(i&&old){i.value=old.v;var dt=$('wt-date');if(dt&&old.d!=null)dt.value=old.d;}},
+       after:function(){if(hero&&hero.isConnected)return hero;hero=weightCard(kg);return hero;}});
+    return {shown_for_confirmation:true,not_saved_yet:true,read_back:kg+' kg'+(d===today()?' for today':' on '+d)};},
+  log_steps:async function(a){var n=Math.round(+a.steps||0);if(!(n>0&&n<150000))return {error:'steps out of range'};var d=a.date&&a.date<=today()?a.date:today();
+    var old=await stepsBox(n,d);
+    confirmCard(n.toLocaleString()+' steps'+(d===today()?' today':' on '+d),'<b style="font-size:15px">Save steps?</b><table><tr><td>'+E(d===today()?'Today':fmtDay(d))+'</td><td class="r"><b>'+n.toLocaleString()+' steps</b></td></tr></table>','Save',
+      async function(){var ex=stepLogs().find(function(x){return x.date===d;});var made=[];['cardio-steps','cardio-cals','cardio-date'].forEach(function(id){if(!$(id)){var i=document.createElement('input');i.id=id;i.style.display='none';document.body.appendChild(i);made.push(i);}});
+        $('cardio-steps').value=n;$('cardio-cals').value=ex?(+ex.cals||0):0;$('cardio-date').value=d;   /* keep any calories already logged that day */
+        try{await cardioLogDay();}catch(e){}made.forEach(function(i){i.remove();});
+        try{if(typeof CUR_SECTION!=='undefined'&&CUR_SECTION==='cardio')go('cardio');}catch(e){}
+        var l=stepLogs().find(function(x){return x.date===d;});return {saved:!!(l&&+l.steps===n),steps:n,date:d,step_challenge_note:'challenge entries still need a screenshot in the Step challenge screen'};},
+      {target:old?function(){return $('cx-steps');}:null,after:old?function(){return $('cx-steps');}:null,summary:n.toLocaleString()+' steps',
+       restore:function(){var i=$('cx-steps');if(i&&old)i.value=old.v;}});
+    return {shown_for_confirmation:true,not_saved_yet:true,read_back:n+' steps'+(d===today()?' for today':' on '+d)};},
+  tick_meal:async function(a){var ms=mealList();var s=String(a.meal||'').toLowerCase();var m=ms.find(function(x){return x.name.toLowerCase()===s;})||ms.find(function(x){return x.name.toLowerCase().indexOf(s)>=0||s.indexOf(x.name.toLowerCase())>=0;});
+    if(!m)return {error:'meal not found',meals:ms.map(function(x){return x.name;})};
+    if(a.status==='done'&&!m.done)await dpToggleMeal(m.id);if(a.status==='skipped'&&m.done)await dpToggleMeal(m.id);
+    if(a.status==='done')savedAdd(m.name+' ticked');return {meal:m.name,status:a.status,saved:true,ticked:dpMealIsDone(m.id)};},
+  add_food:async function(a){var items=(a.items||[]).slice(0,12).map(foodItem);var meal=a.meal||'Extra';
+    var tot=items.reduce(function(t,i){t.c+=i.cal*i.qty;t.p+=i.p*i.qty;return t;},{c:0,p:0});
+    confirmCard('add '+items.length+' food item(s) to '+meal,'<b style="font-size:15px">Add to '+E(meal)+'?</b><table>'+items.map(function(i){return '<tr><td><b>'+E(i.name)+'</b><br><span style="color:#5B5B5B">'+E(i._said)+(i._lib?' · library':' · estimate')+'</span></td><td class="r">'+Math.round(i.cal*i.qty)+' kcal<br>'+r1(i.p*i.qty)+' g protein</td></tr>';}).join('')+
+      '<tr><td><b>Total</b></td><td class="r"><b>'+Math.round(tot.c)+' kcal · '+r1(tot.p)+' g</b></td></tr></table>','Add to '+meal,
+      async function(){var row=null;try{row=await DB.getLog(SESSION.id,today());}catch(e){return {saved:false,error:'could not load today'};}
+        row=row||{client_id:SESSION.id,log_date:today(),items:[]};row.items=Array.isArray(row.items)?row.items:[];
+        items.forEach(function(i){var c=Object.assign({},i);delete c._said;delete c._lib;c.meal=meal;row.items.push(c);});row.updated_at=new Date().toISOString();
+        await DB.saveLog(row);try{await DB.addAudit({client_id:SESSION.id,actor:SESSION.email,action:'Added to food log',detail:items.length+' item(s) by voice → '+meal});}catch(e){}
+        try{if(typeof NUTRI_SUB!=='undefined'&&NUTRI_SUB==='log')await loadDayLog();}catch(e){}return {saved:true,items:items.length,kcal:Math.round(tot.c)};},{summary:items.length+(items.length===1?' food':' foods')+' in '+meal});
+    return {shown_for_confirmation:true,not_saved_yet:true,items:items.map(function(i){return i.name+' '+Math.round(i.cal*i.qty)+' kcal'+(i._lib?' (library)':' (estimate)');}),total_kcal:Math.round(tot.c)};},
+  get_history:async function(a){var days=Math.min(120,Math.max(1,+a.days||28));var from=lday(days);
+    if(a.what==='weight')return {weights:wlog().filter(function(x){return x.date>=from;}).map(function(x){return x.date+' '+x.value+'kg';})};
+    if(a.what==='steps')return {steps:stepLogs().filter(function(x){return x.date>=from;}).map(function(x){return x.date+' '+x.steps;})};
+    if(a.what==='food'){var out=[];for(var i=0;i<Math.min(days,7);i++){var d=lday(i);try{var r=await DB.getLog(SESSION.id,d);var it=(r&&r.items)||[];if(it.length)out.push(d+': '+Math.round(it.reduce(function(t,x){return t+(+x.cal||0)*(+x.qty||1);},0))+' kcal, '+Math.round(it.reduce(function(t,x){return t+(+x.p||0)*(+x.qty||1);},0))+' g protein, '+it.length+' items');}catch(e){}}return {food:out};}
+    var logs=[];try{logs=await DB.listWorkoutLogs(SESSION.id);}catch(e){}logs=(logs||[]).filter(function(l){return l.date>=from;}).sort(function(x,y){return String(y.date).localeCompare(String(x.date));});
+    if(a.what==='workouts')return {workouts:logs.slice(0,20).map(function(l){return l.date+' '+(l.day_name||'')+(l.done?' done':' partial');})};
+    var n=String(a.name||'').toLowerCase();var hits=[];logs.forEach(function(l){(l.entries||[]).forEach(function(e){if(n&&String(e.name||'').toLowerCase().indexOf(n)>=0){var s=(e.sets||[]).filter(function(x){return x.done||x.reps;}).map(function(x){return (x.weight||'bw')+'kg x'+(x.reps||'?');});if(s.length)hits.push(l.date+' '+e.name+': '+s.join(', '));}});});
+    return {exercise:a.name,sessions:hits.slice(0,8)};},
+  edit_entry:async function(a){var d=a.date;if(!/^\d{4}-\d{2}-\d{2}$/.test(String(d)))return {error:'date must be YYYY-MM-DD'};
+    if(a.what==='weight'){var arr=wlog();var idx=-1;arr.forEach(function(x,i){if(x.date===d)idx=i;});if(idx<0)return {error:'no weigh-in on '+d};var cur=arr[idx];
+      if(!a.delete&&!(+a.kg>=20))return {error:'new kg missing'};
+      confirmCard((a.delete?'delete':'change')+' weigh-in '+d,'<b>'+(a.delete?'Delete':'Change')+' weigh-in · '+E(d)+'</b><table><tr><td>Now</td><td class="r">'+E(cur.value)+' kg</td></tr><tr><td>Will be</td><td class="r"><b>'+(a.delete?'deleted':(r1(a.kg)+' kg'))+'</b></td></tr></table><span style="font-size:12px;color:#5B5B5B">The old number stays in the change history.</span>',a.delete?'Yes, delete':'Yes, change it',
+        async function(){var old=cur.value;if(a.delete)arr.splice(idx,1);else{cur.value=r1(a.kg);cur.at=new Date().toISOString();cur.note=(cur.note?cur.note+' · ':'')+'changed by voice from '+old;}
+          await DB.saveMilestones(SESSION.id,PLAN.milestones);try{syncCurrentWeight();}catch(e){}try{await DB.addAudit({client_id:SESSION.id,actor:SESSION.email,action:'Edited weigh-in',detail:d+': '+old+' → '+(a.delete?'deleted':r1(a.kg))+' (voice)'});}catch(e){}return {saved:true};});
+      return {shown_for_confirmation:true,not_saved_yet:true};}
+    if(a.what==='steps'){var l=stepLogs().find(function(x){return x.date===d;});if(!l)return {error:'no steps on '+d};
+      confirmCard((a.delete?'delete':'change')+' steps '+d,'<b>'+(a.delete?'Delete':'Change')+' steps · '+E(d)+'</b><table><tr><td>Now</td><td class="r">'+E(l.steps)+'</td></tr><tr><td>Will be</td><td class="r"><b>'+(a.delete?'deleted':E(a.steps))+'</b></td></tr></table>',a.delete?'Yes, delete':'Yes, change it',
+        async function(){var old=l.steps;var logs=PLAN.milestones.cardio.fatloss.logs;if(a.delete)logs.splice(logs.indexOf(l),1);else{l.steps=Math.round(+a.steps);l.at=new Date().toISOString();}
+          await DB.saveMilestones(SESSION.id,PLAN.milestones);try{await DB.addAudit({client_id:SESSION.id,actor:SESSION.email,action:'Edited steps',detail:d+': '+old+' → '+(a.delete?'deleted':a.steps)+' (voice)'});}catch(e){}return {saved:true};});
+      return {shown_for_confirmation:true,not_saved_yet:true};}
+    if(a.what==='workout_set'){var logs2=[];try{logs2=await DB.listWorkoutLogs(SESSION.id);}catch(e){}var n=String(a.exercise||'').toLowerCase();
+      var lg=(logs2||[]).find(function(x){return x.date===d&&(x.entries||[]).some(function(e){return String(e.name||'').toLowerCase().indexOf(n)>=0;});});if(!lg)return {error:'no '+a.exercise+' logged on '+d};
+      var en=lg.entries.find(function(e){return String(e.name||'').toLowerCase().indexOf(n)>=0;});var sets=en.sets||[];var targets=a.set?[(+a.set)-1]:sets.map(function(_,i){return i;});targets=targets.filter(function(i){return sets[i];});if(!targets.length)return {error:'set not found'};
+      var nowTxt=targets.map(function(i){return (sets[i].weight||'bw')+' kg × '+(sets[i].reps||'?');}).join(', ');
+      var newTxt=a.delete?'deleted':targets.map(function(i){return (a.weight_kg!=null?a.weight_kg:(sets[i].weight||'bw'))+' kg × '+(a.reps!=null?a.reps:(sets[i].reps||'?'));}).join(', ');
+      confirmCard('change '+en.name+' on '+d,'<b>Change '+E(fmtDay(d))+' · '+E(lg.day_name||'')+' · '+E(en.name)+(a.set?(' set '+a.set):'')+'</b><table><tr><td>Now</td><td class="r">'+E(nowTxt)+'</td></tr><tr><td>Will be</td><td class="r"><b>'+E(newTxt)+'</b></td></tr></table><span style="font-size:12px;color:#5B5B5B">The old numbers stay in the change history your coach can see.</span>',a.delete?'Yes, delete':'Yes, change it',
+        async function(){targets.slice().reverse().forEach(function(i){if(a.delete)sets.splice(i,1);else{if(a.weight_kg!=null)sets[i].weight=String(a.weight_kg);if(a.reps!=null)sets[i].reps=String(a.reps);}});
+          resum(lg);await DB.saveWorkoutLog(lg);try{await DB.addAudit({client_id:SESSION.id,actor:SESSION.email,action:'Edited workout',detail:d+' '+en.name+': '+nowTxt+' → '+newTxt+' (voice)'});}catch(e){}return {saved:true};});
+      return {shown_for_confirmation:true,not_saved_yet:true};}
+    if(a.what==='food_item'){var row=null;try{row=await DB.getLog(SESSION.id,d);}catch(e){}var it=row&&(row.items||[]);var fn=String(a.food_name||'').toLowerCase();var k=it?it.findIndex(function(x){return String(x.name||'').toLowerCase().indexOf(fn)>=0;}):-1;if(k<0)return {error:'no '+a.food_name+' on '+d};
+      confirmCard('delete '+it[k].name+' on '+d,'<b>Remove from food log · '+E(d)+'</b><table><tr><td>'+E(it[k].name)+'</td><td class="r">'+Math.round((+it[k].cal||0)*(+it[k].qty||1))+' kcal</td></tr></table>','Yes, remove',
+        async function(){var gone=row.items.splice(k,1)[0];row.updated_at=new Date().toISOString();await DB.saveLog(row);try{await DB.addAudit({client_id:SESSION.id,actor:SESSION.email,action:'Removed from food log',detail:d+': '+gone.name+' (voice)'});}catch(e){}try{if(typeof NUTRI_SUB!=='undefined'&&NUTRI_SUB==='log')await loadDayLog();}catch(e){}return {saved:true};});
+      return {shown_for_confirmation:true,not_saved_yet:true,note:'only removing is supported by voice; to change an amount remove it and add it again'};}
+    return {error:'unknown entry type'};},
+  message_coach:async function(a){var t=String(a.text||'').trim().slice(0,1000);if(!t)return {error:'empty'};
+    confirmCard('send a message to the coach','<b>Send to your coach?</b><div style="font-size:14px;line-height:1.45;white-space:pre-wrap">'+E(t)+'</div>','Send',async function(){await DB.sendMessage(SESSION.id,t);return {saved:true,sent:true};},{summary:'Message sent to your coach'});return {shown_for_confirmation:true,not_saved_yet:true};},
+  weekly_report:async function(a){var from=lday(7);var w=wlog().filter(function(x){return x.date>=from;}).slice().sort(function(x,y){return String(x.date+(x.time||'')).localeCompare(String(y.date+(y.time||'')));});
+    var logs=[];try{logs=await DB.listWorkoutLogs(SESSION.id);}catch(e){}var wk=(logs||[]).filter(function(l){return l.date>=from&&(l.done||(+l.completion||0)>=100);}).length;
+    var st=stepLogs().filter(function(x){return x.date>=from&&+x.steps>0;});var avg=st.length?Math.round(st.reduce(function(t,x){return t+(+x.steps);},0)/st.length):0;
+    var md=(PLAN.milestones&&PLAN.milestones.mealDone)||{};var ticks=0;Object.keys(md).forEach(function(d){if(d>=from)ticks+=Object.keys(md[d]||{}).length;});
+    var txt='My week (by voice assistant): '+(w.length?('weight '+w[0].value+' → '+w[w.length-1].value+' kg'):'no weigh-ins')+' · '+wk+' workouts done · steps avg '+(avg?avg.toLocaleString():'—')+' · '+ticks+' meals ticked'+(a.question?('\nQuestion: '+a.question):'');
+    confirmCard('send the weekly report','<b>Your week, ready to send</b><div style="font-size:14px;line-height:1.5;white-space:pre-wrap">'+E(txt)+'</div>','Send to coach',async function(){await DB.sendMessage(SESSION.id,txt);VA.reports=(VA.reports||0)+1;return {saved:true,sent:true};},{summary:'Your week sent to your coach'});return {shown_for_confirmation:true,not_saved_yet:true,report:txt};},
+  offer_coach:async function(a){var adv={t:String(a.topic||(a.pain?'pain or injury':'a question')).slice(0,160),o:''};try{VA.advice=VA.advice||[];if(VA.advice.length<20)VA.advice.push(adv);}catch(e){}var el=addCard('<b>'+(a.pain?'Pain or injury is one for your coach':'That’s one for your coach')+'</b><span style="font-size:14px;color:#3A3A3A">I only help you log, so I can’t give advice.'+'</span><div class="va-row"><button class="va-btn va-red" type="button" data-k="c">Book a check-in call</button><button class="va-btn va-wht" type="button" data-k="m">Message my coach</button></div>');
+    el.querySelector('[data-k=c]').onclick=function(){adv.o='opened check-in booking';try{navGo('checkins');}catch(e){}closeVA();};
+    el.querySelector('[data-k=m]').onclick=function(){adv.o='message to coach';userSays('Message my coach about: '+(a.topic||'my question'));};
+    return {shown:true,topic:a.topic};},
+  book_call:async function(){try{navGo('checkins');}catch(e){return {error:String(e.message)};}return {opened:'check-in booking calendar',note:'the member picks a time on the calendar by tapping'};}
+};
+function resum(lg){var t={totalSets:0,totalReps:0,volume:0};(lg.entries||[]).forEach(function(e){(e.sets||[]).forEach(function(s){if(s.done||s.reps){t.totalSets++;t.totalReps+=(+s.reps||0);t.volume+=(+s.reps||0)*(+s.weight||0);}});});lg.summary=Object.assign({},lg.summary||{},t);}
+function fmtDay(d){try{return new Date(d+'T12:00:00').toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short'});}catch(e){return d;}}
+function foodItem(x){var said=(x.amount?(x.amount+' '+(x.unit||'')):'')+(x.grams?(' (~'+Math.round(x.grams)+' g)'):'');var lib=null;
+  try{var n=String(x.name||'').toLowerCase().trim();var words=n.split(/\s+/).filter(function(w){return w.length>2;});var best=null,score=0;
+    (typeof INGREDIENTS!=='undefined'?INGREDIENTS:[]).forEach(function(f){var fn=String(f.name||'').toLowerCase();var s=fn===n?100:(fn.indexOf(n)===0?60:(fn.indexOf(n)>=0?40:0));if(!s){var hit=words.filter(function(w){return fn.indexOf(w)>=0;}).length;if(hit&&hit===words.length)s=20+hit;}if(s>score){score=s;best=f;}});
+    if(best&&score>=20&&x.grams>0){var it=uApplyUnit(best,Math.round(+x.grams),'g');if(it&&it.cal!=null&&isFinite(it.cal)){lib=it;}}}catch(e){}
+  if(lib){lib._said=said.trim();lib._lib=true;return lib;}
+  return {name:String(x.name||'Food'),units:(x.amount?(x.amount+' '+(x.unit||'')):'serving').trim(),qty:1,p:r1(x.protein_g),carb:r1(x.carbs_g),f:r1(x.fat_g),cal:Math.round(+x.kcal||0),cat:'Voice estimate',_said:said.trim(),_lib:false};}
+
+/* ---------- LIVE CALL: speech-to-speech over WebRTC (newest OpenAI live voice model) ---------- */
+var RT={on:false,starting:false,pc:null,dc:null,audio:null,stream:null,t0:0,abub:null,ubub:{},greeted:false,speaking:false};
+var RT_PRICE={ain:32,tin:4,cin:0.4,aout:64,tout:24};
+function rtSend(o){try{if(RT.dc&&RT.dc.readyState==='open'){RT.dc.send(JSON.stringify(o));return true;}}catch(e){}return false;}
+function rtNote(text){rtSend({type:'conversation.item.create',item:{type:'message',role:'user',content:[{type:'input_text',text:scrub(text)}]}});rtSend({type:'response.create'});}
+async function rtStart(){
+  if(RT.on||RT.starting)return RT.on;
+  if(!window.RTCPeerConnection||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return false;
+  RT.starting=true;st('Connecting…');
+  var stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});}
+  catch(e){RT.starting=false;RT.micErr=true;addB('n',MIC_MSG);st('Mic blocked');return false;}
+  try{
+    var s=await api({action:'rt_session',voice:VA.vname,context:scrub(context())});
+    var pc=new window.RTCPeerConnection();RT.pc=pc;RT.stream=stream;
+    var au=VA.au||document.createElement('audio');au.autoplay=true;au.setAttribute('playsinline','');au.muted=!VA.voice;RT.audio=au;pc.ontrack=function(e){au.srcObject=e.streams[0];try{var pp=au.play();if(pp&&pp.catch)pp.catch(function(){});}catch(_){}};
+    pc.addTrack(stream.getTracks()[0],stream);
+    var dc=pc.createDataChannel('oai-events');RT.dc=dc;
+    dc.onmessage=function(e){var ev;try{ev=JSON.parse(e.data);}catch(_){return;}rtEvent(ev);};
+    dc.onopen=function(){RT.on=true;RT.starting=false;RT.t0=Date.now();VA.usedEngine='live';micPaint();st('Listening… just talk');setOrb('listen');heard('Listening…',true);touch();
+      if(!RT.greeted){RT.greeted=true;rtNote('(The member just opened the assistant. Greet them and start leading: rules 19 and 20.)');}};
+    pc.onconnectionstatechange=function(){if(['failed','closed','disconnected'].indexOf(pc.connectionState)>=0&&RT.pc===pc)closeVA('drop');};
+    var offer=await pc.createOffer();await pc.setLocalDescription(offer);
+    var r=await fetch(s.calls_url+'?model='+encodeURIComponent(s.model),{method:'POST',body:offer.sdp,headers:{'Authorization':'Bearer '+s.key,'Content-Type':'application/sdp'}});
+    var ans=await r.text();if(!r.ok)throw new Error('voice service '+r.status+' '+ans.slice(0,120));
+    await pc.setRemoteDescription({type:'answer',sdp:ans});
+    for(var i=0;i<60&&!RT.on;i++)await sleep(100);
+    if(!RT.on)throw new Error('could not connect');
+    return true;
+  }catch(e){RT.starting=false;rtStop();if(VA_DEMO)addB('n','Live voice could not start ('+String(e.message||e).slice(0,140)+'). Using the standard voice instead.');return false;}
+}
+function rtStop(msg){var was=RT.on;RT.on=false;RT.starting=false;RT.speaking=false;
+  try{RT.dc&&RT.dc.close();}catch(e){}try{RT.pc&&RT.pc.close();}catch(e){}try{RT.stream&&RT.stream.getTracks().forEach(function(t){t.stop();});}catch(e){}
+  try{if(RT.audio){RT.audio.srcObject=null;}}catch(e){}RT.dc=null;RT.pc=null;RT.stream=null;RT.audio=null;RT.abub=null;
+  micPaint();if(msg||was)st(msg||'Tap the mic to talk');}
+function rtUserBubble(id){if(!RT.ubub[id]){var d=document.createElement('div');d.className='va-b va-u';d.textContent='…';$('va-log').appendChild(d);RT.ubub[id]=d;}return RT.ubub[id];}
+function rtAsstBubble(){var d=document.createElement('div');d.className='va-b va-a';$('va-log').appendChild(d);return d;}
+async function rtEvent(ev){if(window.__VA_EVLOG)window.__VA_EVLOG.push([Date.now(),ev.type,(ev.type==='response.done'&&ev.response)?((ev.response.output||[]).map(function(o){return o.type==='function_call'?('call '+o.name+' '+o.arguments):o.type;}).join(' | ')):'']);
+  var t=ev.type||'';
+  if(t==='input_audio_buffer.speech_started'){touch();setOrb('listen');st('Listening…');if(RT.speaking)RT.abub=null;return;}
+  if(t==='input_audio_buffer.speech_stopped'){touch();setOrb('wait');st('Thinking…');if(ev.item_id)rtUserBubble(ev.item_id);return;}
+  if(t==='conversation.item.input_audio_transcription.completed'){if(ev.usage)vlUseTr(ev.usage);var b=rtUserBubble(ev.item_id);var tx=String(ev.transcript||'').trim();if(b){if(tx)b.textContent=tx;else b.remove();}if(tx){var sl=scriptLang(tx);if(sl&&sl!=='en')capLang(tx);heard(tx);}touch();return;}
+  if(t==='output_audio_buffer.started'){RT.speaking=true;touch();setOrb('speak');st('Speaking… just talk to interrupt');return;}
+  if(t==='output_audio_buffer.stopped'||t==='output_audio_buffer.cleared'){RT.speaking=false;touch();if(RT.on){setOrb('listen');st('Listening… just talk');}if(RT.endAfter){RT.endAfter=false;setTimeout(function(){closeVA('bye');},400);}return;}
+  if(t==='response.output_audio_transcript.delta'){if(!RT.abub)RT.abub=rtAsstBubble();RT.abub.textContent+=ev.delta||'';say(RT.abub.textContent);return;}
+  if(t==='response.output_audio_transcript.done'){if(RT.abub&&ev.transcript)RT.abub.textContent=ev.transcript;if(ev.transcript){capLang(ev.transcript);say(ev.transcript);}RT.abub=null;return;}
+  if(t==='error'){var m=(ev.error&&ev.error.message)||'error';if(!/no active response|cancel/i.test(m))addB('n','Voice: '+m);return;}
+  if(t==='response.done'){touch();
+    var rsp=ev.response||{};var u=rsp.usage;if(u)vlUse(u);
+    if(u){var id=u.input_token_details||{},od=u.output_token_details||{};var cached=id.cached_tokens||0;
+      VA.cost.chat+=(((id.audio_tokens||0))*RT_PRICE.ain+Math.max(0,(id.text_tokens||0)-cached)*RT_PRICE.tin+cached*RT_PRICE.cin+(od.audio_tokens||0)*RT_PRICE.aout+(od.text_tokens||0)*RT_PRICE.tout)/1e6;costPaint();}
+    RT.abub=null;
+    if(rsp.status!=='completed')return;
+    var calls=(rsp.output||[]).filter(function(o){return o&&o.type==='function_call';});
+    if(!calls.length)return;
+    st('Saving…');setOrb('wait');
+    for(var k=0;k<calls.length;k++){var c=calls[k];var args={};try{args=JSON.parse(c.arguments||'{}');}catch(e){}
+      var res=await rtTool(c.name,args);
+      rtSend({type:'conversation.item.create',item:{type:'function_call_output',call_id:c.call_id,output:scrub(JSON.stringify(res)).slice(0,7000)}});}
+    if(RT.on)rtSend({type:'response.create'});
+    return;}
+}
+async function rtTool(name,args){
+  var res;vlCount(name);
+  try{
+    if(name==='confirm_pending')res=await applyPending(String(args.answer).toLowerCase()==='yes');
+    else if(name==='end_call'){RT.endAfter=true;setTimeout(function(){if(RT.endAfter){RT.endAfter=false;closeVA('bye');}},9000);res={ok:true};}
+    else{
+      if(name==='log_set'&&args.same_as_last&&wkoOpen()){var last=null;WKO.entries.forEach(function(e,ei){(e.sets||[]).forEach(function(x){if(x.done)last={r:x.reps,w:x.weight};});});
+        if(last){args.reps=last.r;args.weight_kg=last.w;}else return {error:'no earlier set to copy: ask for the reps and weight',app_now:context()};}
+      var fn=TOOLS[name];res=fn?await fn(args):{error:'unknown tool'};
+      if(res&&(res.not_saved_yet||res.card))res.card_waiting='Nothing is saved yet. Read the numbers back and ask to save; when the member answers yes or no, call confirm_pending.';
+    }
+  }catch(e){res={error:String(e.message||e)};}
+  if(res&&typeof res==='object')res.app_now=context();
+  return res;
+}
+
+/* ---------- the conversation loop ---------- */
+async function turn(text,hidden){
+  if(!demoOk()||VA.stopping)return;
+  VA.msgs.push({role:'user',content:text});VA.busy=true;VA.speakP=null;if(LIVE.on)LIVE.state='thinking';st('Thinking…');
+  if(VA.msgs.length>34){var cut=VA.msgs.length-30;while(cut<VA.msgs.length&&VA.msgs[cut].role!=='user')cut++;VA.msgs=VA.msgs.slice(cut);}
+  try{
+    for(var loop=0;loop<5;loop++){
+      var j=await api({action:'chat',messages:scrubMsgs(VA.msgs),context:scrub(context())});
+      if(j.usage)VA.cost.chat+=((j.usage.prompt_tokens||0)*0.4+(j.usage.completion_tokens||0)*1.6)/1e6;costPaint();
+      var m=j.message||{};VA.msgs.push({role:'assistant',content:m.content||null,tool_calls:m.tool_calls||undefined});
+      if(m.tool_calls&&m.tool_calls.length){
+        for(var k=0;k<m.tool_calls.length;k++){var tc=m.tool_calls[k];vlCount(tc.function&&tc.function.name);var fn=TOOLS[tc.function&&tc.function.name];var args={};try{args=JSON.parse(tc.function.arguments||'{}');}catch(e){}
+          var res;try{res=fn?await fn(args):{error:'unknown tool'};}catch(e){res={error:String(e.message||e)};}
+          VA.msgs.push({role:'tool',tool_call_id:tc.id,content:JSON.stringify(res).slice(0,5000)});}
+        if(m.content){addB('a',m.content);}
+        continue;}
+      if(m.content){addB('a',m.content);VA.speakP=speak(m.content);}
+      break;}
+  }catch(e){if(!VA.stopping)addB('n',VA_DEMO?('Something went wrong: '+e.message):'That didn’t go through. Check your connection and try again.');}
+  VA.busy=false;if(!LIVE.on)st('Tap the mic and talk');
+}
+async function userSays(text){text=String(text||'').trim();if(!text||VA.busy)return;stopSpeaking();addB('u',text);
+  if(RT.on){if(VA.pending&&(YES.test(text)||NO.test(text))){await resolvePending(YES.test(text));return;}rtNote(text);return;}
+  if(VA.pending){if(YES.test(text)){await resolvePending(true);return;}if(NO.test(text)){await resolvePending(false);return;}}
+  if(!VA.pending)quick([]);
+  /* "same again" = exactly the member's last done set (worked out here, not by the AI) */
+  if(wkoOpen()&&/^\s*(same( again| as (before|last( set| time)?))?|repeat( that)?|wahi|vahi|same same)\s*[.!]?\s*$/i.test(text)){var last=null;WKO.entries.forEach(function(e,ei){(e.sets||[]).forEach(function(x,si){if(x.done)last={ei:ei,si:si,r:x.reps,w:x.weight,n:e.name};});});
+    if(last)text=text+' (meaning exactly '+last.r+' reps at '+(last.w||'bodyweight')+' kg on '+last.n+', the next set)';}
+  await turn(text);}
+/* ---------- on / off: one button ---------- */
+var GREET='(The member just opened the assistant. Greet them briefly (no names), say in a few words what is still open today, then ask the first specific question yourself (start with the weigh-in if open).)';
+function openVA(){if(!demoOk()||!signedClient()||VA.open)return;vaBuild();if(!ui)return;vlSessionStart();VA.stopping=false;RT.micErr=false;clearTimeout(VA.doneT);vaDone.classList.remove('on');
+  VA.open=true;VA.savedList=[];RT.greeted=false;layout();CAP.lang=(VA.lang&&VA.lang!=='auto'&&LBL[VA.lang])?VA.lang:'en';capLang('');
+  say('');heard('Connecting…',true);setOrb('wait');ui.classList.add('open');fab.classList.remove('on');touch();
+  clearInterval(VA.quietT);VA.quietT=setInterval(function(){if(!VA.open)return;
+    if(VA.busy||(RT.on&&RT.speaking)||(LIVE.on&&LIVE.state==='speaking')||RT.starting)touch();else if(Date.now()-VA.lastAct>40000)closeVA('quiet');},1000);
+  if(window.__VA_NOMIC){heard('',true);setOrb('listen');turn(GREET,true);return;}
+  (VA.engine==='live'?rtStart():Promise.resolve(false)).then(function(ok){if(ok||!VA.open||VA.stopping)return;
+    if(RT.micErr){RT.micErr=false;setOrb('');heard('',true);setTimeout(function(){if(VA.open)closeVA('mic');},4500);return;}
+    liveStart().then(function(ok2){if(!VA.open||VA.stopping)return;if(!ok2){setOrb('');heard('',true);setTimeout(function(){if(VA.open)closeVA('mic');},4500);return;}VA.usedEngine='classic';RT.greeted=true;turn(GREET,true).then(afterReply);});});}
+function closeVA(why){var was=VA.open;VA.open=false;clearInterval(VA.quietT);VA.quietT=null;clearInterval(VA.repT);VA.repT=null;if(was)vlReport(true);VA.stopping=false;dropPending();litHide();cardHide();ui.classList.remove('open');
+  stopSpeaking();liveStop();rtStop();setOrb('');if(was)showDone(why);}
+document.addEventListener('visibilitychange',function(){if(document.hidden&&VA.open)closeVA('hidden');});
+/* ---------- live version: session, usage for the owner page, limits, consent ---------- */
+function vlSid(){var a='abcdefghijklmnopqrstuvwxyz0123456789',s='';try{var b=new Uint8Array(20);crypto.getRandomValues(b);for(var i=0;i<20;i++)s+=a[b[i]%36];}catch(e){for(var j=0;j<20;j++)s+=a[Math.floor(Math.random()*36)];}return s;}
+function vlSessionStart(){VA.sid=vlSid();VA.u={ain:0,ainc:0,tin:0,tinc:0,aout:0,tout:0,trin:0,trout:0};VA.tools={};VA.advice=[];VA.reports=0;VA.points=0;VA.t0=Date.now();VA.stopMsg='';VA.usedEngine='';
+  clearInterval(VA.repT);VA.repT=VA_DEMO?null:setInterval(function(){if(VA.open)vlReport(false);},60000);}
+/* what the live voice used (OpenAI reports it after every reply); the server turns it into a cost */
+function vlUse(u){try{if(!VA.u)return;var d=u.input_token_details||{},o=u.output_token_details||{},c=d.cached_tokens_details||null,U=VA.u;
+  U.ain+=+d.audio_tokens||0;U.tin+=+d.text_tokens||0;U.aout+=+o.audio_tokens||0;U.tout+=+o.text_tokens||0;
+  if(c){U.ainc+=+c.audio_tokens||0;U.tinc+=+c.text_tokens||0;}else U.tinc+=Math.min(+d.cached_tokens||0,+d.text_tokens||0);}catch(e){}}
+function vlUseTr(u){try{if(!VA.u)return;var U=VA.u;if(u.type==='duration'){U.trin+=Math.round((+u.seconds||0)*10);return;}var d=u.input_token_details||{};U.trin+=+(d.audio_tokens||u.input_tokens)||0;U.trout+=+u.output_tokens||0;}catch(e){}}
+function vlCount(n){try{n=String(n||'');if(!/^[a-z_]{2,30}$/.test(n))return;VA.tools=VA.tools||{};VA.tools[n]=(VA.tools[n]||0)+1;}catch(e){}}
+function vlMain(){var t=VA.tools||{};var g=function(ks){return ks.reduce(function(s,k){return s+(t[k]||0);},0);};
+  var w=g(['log_set','log_sets_bulk','finish_workout','start_workout']),f=g(['add_food','tick_meal']),b=g(['log_weight','log_steps']);var mx=Math.max(w,f,b);
+  return !mx?'other':mx===w?'workouts':mx===f?'food':'weight';}
+function vlReport(final){if(VA_DEMO||!VA.sid||!VA.t0)return;var tok=vlToken();if(!tok)return;
+  var t='';try{t=doneText();}catch(e){}
+  var body={action:'rt_usage',token:tok,sid:VA.sid,engine:VA.usedEngine==='classic'?'classic':'live',usage:VA.u,secs:Math.round((Date.now()-VA.t0)/1000),
+    saved:t?t.split(' · ').slice(0,40):[],advice:VA.advice||[],reports:VA.reports||0,tools:VA.tools||{},main:vlMain(),lang:CAP.lang||VA.lang};
+  try{fetch(VA_URL,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),keepalive:!!final}).catch(function(){});}catch(e){}
+  if(final)VA.t0=0;}
+/* a monthly or daily voice limit: say it, then close */
+function vlStopWith(msg){VA.stopMsg=String(msg||'');say(VA.stopMsg);heard('',true);setOrb('');setTimeout(function(){if(VA.open)closeVA('limit');},4000);}
+function vlNotice(msg){if(!vaDone)return;vaDone.innerHTML='<div style="display:flex;flex-direction:column;gap:4px;min-width:0"><b>Voice logging</b><span>'+E(msg)+'</span></div>';
+  vaDone.classList.add('on');clearTimeout(VA.doneT);VA.doneT=setTimeout(function(){vaDone.classList.remove('on');},7000);}
+/* iPhone: sound may only start from a tap, so a silent sound plays on the tap and the live voice reuses that player */
+var VL_SILENT='data:audio/wav;base64,UklGRkQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YSAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA=';
+function vlUnlockAudio(){try{var a=document.createElement('audio');a.setAttribute('playsinline','');a.autoplay=true;a.src=VL_SILENT;var p=a.play();if(p&&p.catch)p.catch(function(){});VA.au=a;}catch(e){}}
+/* the red button: check it is still on for this member (and within the limits), ask once for consent, then start */
+function vlTap(){if(VA.open)return;vlUnlockAudio();
+  var go=function(st){
+    if(!st||!st.enabled){vlNotice('Voice logging isn’t available right now. Try again in a moment.');return;}
+    if(!st.consent){vlConsent();return;}
+    if(st.engine==='paused'){vlNotice('You’ve used this month’s voice time. It’s back on the 1st.');return;}
+    if(st.engine==='paused_day'){vlNotice('That’s today’s voice time used up. It’s back tomorrow.');return;}
+    if(!VA_DEMO)VA.engine=(st.engine==='classic'||/[?&]classic=1/.test(location.search))?'classic':'live';
+    openVA();};
+  if(VA_DEMO){vlStatus(false).then(go);return;}
+  if(VL.st&&VL.st.tok===vlToken()&&Date.now()-VL.stAt<300000){go(VL.st);return;}
+  vlStatus(true).then(go);}
+var VL_CONSENT_CSS=[
+ '#vl-consent{position:fixed;inset:0;z-index:2300;background:rgba(18,19,23,.45);display:flex;align-items:flex-end;justify-content:center}',
+ '#vl-consent .vl-sh{background:#FFFFFF;color:#121317;width:100%;max-width:520px;max-height:88vh;overflow:auto;border-radius:20px 20px 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.18);display:flex;flex-direction:column;gap:12px;',
+ ' padding:22px max(18px,env(safe-area-inset-right,0px)) calc(18px + env(safe-area-inset-bottom,0px)) max(18px,env(safe-area-inset-left,0px));box-sizing:border-box}',
+ '#vl-consent h3{margin:0;font-family:inherit;font-size:21px;font-weight:800;line-height:1.2;color:#121317}',
+ '#vl-consent p{margin:0;font-size:15px;line-height:1.5;color:#3A3A3A}',
+ '#vl-consent p b{color:#121317}',
+ '#vl-consent a{color:#121317;font-size:14px;font-weight:600;text-decoration:underline;align-self:flex-start;padding:6px 0}',
+ '#vl-consent .vl-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:4px}',
+ '#vl-consent .vl-btn{flex:1 1 150px;min-height:48px;border-radius:12px;font:inherit;font-size:16px;font-weight:700;cursor:pointer}',
+ '#vl-consent .vl-red{background:#E8170D;color:#FFFFFF;border:2px solid #E8170D}',
+ '#vl-consent .vl-wht{background:#FFFFFF;color:#121317;border:2px solid #121317}',
+ '#vl-consent .vl-err{color:#B3120A;font-size:14px;margin:0;min-height:0}',
+ '#vl-consent .vl-btn[disabled]{opacity:.6;cursor:default}'].join('\n');
+function vlConsent(){var old=document.getElementById('vl-consent');if(old)old.remove();
+  if(!document.getElementById('vl-consent-css')){var c=document.createElement('style');c.id='vl-consent-css';c.textContent=VL_CONSENT_CSS;document.head.appendChild(c);}
+  var w=document.createElement('div');w.id='vl-consent';w.setAttribute('role','dialog');w.setAttribute('aria-modal','true');w.setAttribute('aria-labelledby','vl-c-h');
+  w.innerHTML='<div class="vl-sh"><h3 id="vl-c-h">Log by voice</h3>'+
+    '<p>Talk instead of tapping: your weigh-in, steps, meals and workout sets. It <b>reads every number back</b> and only saves when you say yes, or tap the outlined box.</p>'+
+    '<p>What you say goes to our AI voice partner, OpenAI, so it can understand you and reply. OpenAI doesn’t use it to train its AI. S2S Fit keeps no recordings: only a short note of what was saved, how long voice was used, and the topic of any question it passed to your coach.</p>'+
+    '<p>It’s a logging helper, not a coach. Questions about training, food or pain go to your coach.</p>'+
+    '<a href="https://s2sfit.com/privacy-policy" target="_blank" rel="noopener">Privacy policy</a>'+
+    '<p class="vl-err" id="vl-c-err"></p>'+
+    '<div class="vl-row"><button type="button" class="vl-btn vl-red" id="vl-c-on">Turn on voice</button><button type="button" class="vl-btn vl-wht" id="vl-c-no">Not now</button></div></div>';
+  document.body.appendChild(w);
+  var close=function(){try{w.remove();}catch(e){}};
+  w.onclick=function(e){if(e.target===w)close();};
+  document.getElementById('vl-c-no').onclick=close;
+  document.getElementById('vl-c-on').onclick=async function(){var b=this;b.disabled=true;b.textContent='Turning on…';
+    try{
+      if(VA_DEMO){try{localStorage.setItem('vl_consent_demo','1');}catch(e){}}
+      else{var r=await fetch(VA_URL,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'consent',token:vlToken()})});if(!r.ok)throw new Error('consent '+r.status);}
+      if(VL.st)VL.st.consent=true;close();vlUnlockAudio();openVA();
+    }catch(e){b.disabled=false;b.textContent='Turn on voice';document.getElementById('vl-c-err').textContent='Couldn’t turn it on. Check your connection and try again.';}};
+  setTimeout(function(){try{document.getElementById('vl-c-on').focus();}catch(e){}},50);}
+/* while the voice view is open, a points pop-up would cover it: the points go on the "Saved by voice" card instead */
+try{if(typeof rwRewardPop==='function'&&!rwRewardPop.__vl){var vlRw0=rwRewardPop;
+  rwRewardPop=function(points,label){if(VA.open){try{if(!(typeof isMomentumMember==='function'&&isMomentumMember()))VA.points=(VA.points||0)+Math.max(0,Math.round(+points||0));}catch(e){}return;}return vlRw0.apply(this,arguments);};
+  rwRewardPop.__vl=1;}}catch(e){}
+
+window.__VA={rt:RT,rtEvent:rtEvent,rtTool:rtTool,live:LIVE,afterReply:afterReply,state:VA,say:userSays,open:openVA,close:closeVA,tools:TOOLS,context:context,get ui(){return ui;},saved:function(){return (VA.savedList||[]).slice();},pending:function(){return VA.pending?VA.pending.label:null;},note:rtNote};
+})();}catch(e){try{console.warn('voice logging off:',e&&e.message);}catch(_){}}
 
 </script>
 
