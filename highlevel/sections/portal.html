@@ -10520,7 +10520,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-08-05hk';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-08-05hl';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -48844,6 +48844,8 @@ function flAskLocal(ans){FLD.local=FLD.local||{};FLD.local[flMe()]=ans?'near':'f
 /* active clients only: archived and paused clients (free version) never see Form Lab */
 function flActive(){return !freeOnSafe()&&!(typeof PLAN!=='undefined'&&PLAN&&(PLAN.archived||PLAN.paused));}
 function flHomeCard(){const host=$('dash-fl');if(!host)return;if(!flLive()){host.innerHTML='';return;}flLoad();
+  /* hl (22 Dec): on live, wait for the first Form Lab load; blank data showed the postcode card and the launch pop-up to people who had already answered */
+  if(flLiveMode()&&!FL_SYNC_AT)return;
   if(!flSees()){const v=flLocal(flMe());if(v===null&&!freeOnSafe()){setTimeout(flLaunchCheck,900);host.innerHTML='<div class="fl-box fl-ask"><span class="fl-k">Quick question</span><b style="font-size:16px">What’s your postcode?</b><span class="fl-small">We run small coached sessions at our Gepps Cross gym. We’ll only show them if you live within '+FL_KM+' km.</span><div class="fl-row2"><input id="fl-pc" class="fl-ta" inputmode="numeric" maxlength="4" placeholder="e.g. 5092" aria-label="Postcode" style="min-height:48px"><button class="fl-btn blk" onclick="flAskPc()">Check</button></div><button class="fl-link" onclick="flAskPc(\'skip\')">I don’t live in South Australia</button></div>';}else host.innerHTML='';return;}
   const me=flMe(),mem=FLD.members[me],ss=flSessions(14);const mine=ss.find(s=>flIn(s,me)&&FLD.decisions[s.key]!=='cancel');
   const open=ss.find(s=>FLD.decisions[s.key]!=='cancel'&&flRoster(s).length<FL_SEATS&&!flIn(s,me));const p=FL_PRICE[flTier()];
@@ -49028,7 +49030,9 @@ function flAlertCheck(){if(!flLive())return;flLoad();const me=flMe();if(document
     '<b>'+esc(flWhen(s))+'</b><span class="fl-small">'+FL_VENUE.name+' · '+FL_VENUE.addr+'</span><p>Bring your own workout. Tushar moves between you and coaches your form, hands on. '+n+' '+(n===1?'person is':'people are')+' already in.</p><div class="fl-dots">'+dots+'<span>'+n+' of '+FL_SEATS+'</span></div>'+
     '<button class="fl-btn" onclick="flClose(\'fl-alert\');flPageOpen(\'seats\');">Book a seat · $'+FL_PRICE[flTier()].casual+'</button><button class="fl-btn out" onclick="flClose(\'fl-alert\')">Not this time</button></div>');}
 /* launch pop-up: shown once to each client who can use Form Lab, from the reveal day */
-function flLaunchCheck(){if(!flLive())return false;flLoad();const me=flMe();if(document.querySelector('.fl-ov')||document.querySelector('.overlay.open'))return false;
+let FL_LR=0,FL_LRT=0;
+function flLaunchLater(){const h=$('dash-fl');if(!h||!h.getClientRects().length||++FL_LR>12)return;clearTimeout(FL_LRT);FL_LRT=setTimeout(()=>{const h2=$('dash-fl');if(h2&&h2.getClientRects().length)flLaunchCheck();},1500);}
+function flLaunchCheck(){if(!flLive())return false;flLoad();if(flLiveMode()&&!FL_SYNC_AT)return false;const me=flMe();if(document.querySelector('.fl-ov')||document.querySelector('.overlay.open')){if(!(FLD.launchSeen||{})[me]&&flLocal(me)!=='far')flLaunchLater();return false;}
   FLD.launchSeen=FLD.launchSeen||{};if(FLD.launchSeen[me])return false;const v=flLocal(me);
   if(v==='far')return false;
   FLD.launchSeen[me]=todayISO();if(flLiveMode())flApi('launch').catch(()=>{});else flSave();
@@ -49201,6 +49205,7 @@ body.fl-noscroll{overflow:hidden}
 .fl-helps{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:15px;line-height:1.4}
 .fl-steps{margin:0;padding:0;list-style:none;counter-reset:fls;display:flex;flex-direction:column;gap:10px}.fl-steps li{counter-increment:fls;display:grid;grid-template-columns:30px 1fr;column-gap:10px;font-size:15px;line-height:1.4}.fl-steps li:before{content:counter(fls);grid-row:span 2;width:28px;height:28px;border-radius:50%;background:#121317;color:#fff;font:700 14px Barlow,sans-serif;display:flex;align-items:center;justify-content:center}.fl-steps li span{color:#5E5A55}
 .fl-link{background:none;border:0;color:#B8100A;font:600 13px Barlow,sans-serif;text-decoration:underline;cursor:pointer;padding:0}
+.fl-ask .fl-link{min-height:44px;display:inline-flex;align-items:center;align-self:flex-start;padding:0 2px}
 `;const st=document.createElement('style');st.id='fl-css';st.textContent=css;document.head.appendChild(st);})();
 
 </script>
