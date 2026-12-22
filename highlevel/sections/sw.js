@@ -1,6 +1,6 @@
 /* S2S Transformation Portal — service worker
    Makes the portal installable and usable offline. Bump CACHE on each release. */
-const CACHE = 's2s-portal-2026-12-22b';
+const CACHE = 's2s-portal-2026-12-22c';
 /* hd (20 Dec 2026, speed): the app's code is published as its own file, portal.js?v=<build>, next to portal.html
    (tools/split.js). Both are saved here so the app opens from the phone's copy, and the phone keeps the compiled
    code with the saved file, which makes every open after the first much quicker. */

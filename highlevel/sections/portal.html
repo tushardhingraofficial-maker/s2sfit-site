@@ -10519,7 +10519,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-22b';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-22c';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -49426,14 +49426,14 @@ function vlMode(){try{var v=(typeof SECTION_LIVE!=='undefined'&&SECTION_LIVE)?SE
 function vlPreview(){try{return typeof PREVIEW!=='undefined'&&!!PREVIEW;}catch(e){return false;}}
 /* the member's own status (switched on for them? agreed yet? live voice, standard voice, or paused by a limit?), asked once and again every 30 min */
 function vlStatus(force){
-  if(VA_DEMO){var ok=false;try{ok=localStorage.getItem('vl_consent_demo')==='1';}catch(e){}VL.st={tok:'',key:'demo',enabled:true,consent:ok,engine:'live'};VL.stAt=Date.now();return Promise.resolve(VL.st);}
+  if(VA_DEMO){var ok=false;try{ok=localStorage.getItem('vl_consent_demo')==='1';}catch(e){}VL.st={tok:'',key:'demo',enabled:true,consent:ok,engine:'live'};if(ok)vcLoad();VL.stAt=Date.now();return Promise.resolve(VL.st);}
   var tok=vlToken(),m=vlMode(),key=tok+'|'+m;if(!tok||!VA_URL)return Promise.resolve(null);
   if(!force){if(VL.p&&VL.pKey===key&&(VL.pending||Date.now()-VL.stAt<1800000))return VL.p;if(VL.failAt&&Date.now()-VL.failAt<120000)return Promise.resolve(null);}
   VL.pKey=key;VL.pending=true;
   VL.p=fetch(VA_URL,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'status',token:tok})})
     .then(function(r){return r.json().catch(function(){return {};}).then(function(j){
       if(!r.ok&&r.status!==401&&r.status!==403)throw new Error('status '+r.status);
-      VL.st={tok:tok,key:key,enabled:r.ok&&!!j.enabled,consent:!!j.consent,engine:String(j.engine||'live')};VL.stAt=Date.now();VL.failAt=0;VL.pending=false;return VL.st;});})
+      VL.st={tok:tok,key:key,enabled:r.ok&&!!j.enabled,consent:!!j.consent,engine:String(j.engine||'live')};if(VL.st.enabled&&VL.st.consent)vcLoad();VL.stAt=Date.now();VL.failAt=0;VL.pending=false;return VL.st;});})
     .catch(function(){VL.failAt=Date.now();VL.p=null;VL.pending=false;return null;});
   return VL.p;}
 /* the button shows only for members it is switched on for, never in a coach's preview */
@@ -49542,12 +49542,11 @@ function scrub(t){t=String(t==null?'':t);
   return t;}
 function scrubMsgs(ms){return ms.map(function(m){var o=Object.assign({},m);if(o.content!=null)o.content=scrub(o.content);return o;});}
 /* ---------- server ---------- */
-async function api(body){
-  body.lang=VA.lang;
+async function api(body,ms){
+  body.lang=VA.lang;var ctl=ms&&window.AbortController?new AbortController():null,tm=ctl?setTimeout(function(){ctl.abort();},ms):0;
   if(!VA_DEMO){body.token=vlToken();body.sid=VA.sid||'';}
   var h={'content-type':'application/json'};if(VA_DEMO)h['x-demo-token']=VA_TOKEN;
-  var r=await fetch(VA_URL,{method:'POST',headers:h,body:JSON.stringify(body)});
-  var j={};try{j=await r.json();}catch(e){}
+  var r,j={};try{r=await fetch(VA_URL,{method:'POST',headers:h,body:JSON.stringify(body),signal:ctl?ctl.signal:undefined});try{j=await r.json();}catch(e){}}finally{clearTimeout(tm);}
   if(!r.ok){var c=String(j.code||'');
     if(c==='cap_hard'||c==='cap_day')vlStopWith(j.error||'Voice time is used up for now.');
     else if(c==='off'||c==='role'||c==='signin'){if(VL.st)VL.st.enabled=false;vlStopWith('Voice logging isn’t available right now.');}
@@ -49590,7 +49589,7 @@ function level(){if(!LIVE.an)return 0;LIVE.an.getByteTimeDomainData(LIVE.buf);va
 function liveTick(){if(!LIVE.on)return;var m=level(),now=Date.now();
   if(LIVE.state==='listening'){
     if(m>16){LIVE.heard=true;LIVE.quietSince=0;LIVE.lastVoice=now;touch();}
-    else if(LIVE.heard){if(!LIVE.quietSince)LIVE.quietSince=now;else if(now-LIVE.quietSince>1100){recSend();return;}}
+    else if(LIVE.heard){if(!LIVE.quietSince)LIVE.quietSince=now;else if(now-LIVE.quietSince>750){recSend();return;}}
     if(LIVE.heard&&now-LIVE.t0>30000){recSend();return;}
     if(!LIVE.heard&&now-LIVE.t0>8000){recStart();}                       /* keep each clip short while waiting */
     if(now-LIVE.lastVoice>40000){closeVA('quiet');return;}
@@ -49676,11 +49675,11 @@ function addCard(html){return cardShow(html,'info');}
 
 /* ---------- small app helpers ---------- */
 function go(s){try{if(typeof navGo==='function')navGo(s);else setSection(s);}catch(e){try{setSection(s);}catch(_){}}}
-async function waitFor(fn,ms){var t0=Date.now();while(Date.now()-t0<(ms||2000)){var v=null;try{v=fn();}catch(e){}if(v)return v;await sleep(100);}return null;}
+async function waitFor(fn,ms){var t0=Date.now();while(Date.now()-t0<(ms||2000)){var v=null;try{v=fn();}catch(e){}if(v)return v;await sleep(40);}return null;}
 function shown(el){return el&&el.getBoundingClientRect().height>0?el:null;}
 /* weigh-in: Progress → Weight, open the log form, put the number in the app's own box (not saved) */
 async function weightBox(kg,d){try{if(wkoOpen())return null;
-  go('goals');await sleep(150);try{if(typeof gmBranch==='function')gmBranch('weight');}catch(e){}
+  go('goals');await sleep(40);try{if(typeof gmBranch==='function')gmBranch('weight');}catch(e){}
   var b=await waitFor(function(){return shown(document.querySelector('.pg-logbtn'));},2500);var wr=document.querySelector('.pg-logwrap');if(b&&wr&&wr.hidden)b.click();
   var i=await waitFor(function(){return shown($('wt-val'));},1500);if(!i)return null;
   var old={v:i.value,d:($('wt-date')||{}).value};i.value=String(kg);try{i.dispatchEvent(new Event('input',{bubbles:true}));}catch(e){}var dt=$('wt-date');if(dt&&d)dt.value=d;return old;}catch(e){return null;}}
@@ -49698,7 +49697,10 @@ function setRowEl(ei,si){var l=document.querySelectorAll('[oninput^="wkoSet('+ei
 /* ---------- read back, then save: the number waits in the outlined box until a yes (by voice, or a tap on the box) ---------- */
 function confirmCard(label,html,okText,apply,o){o=o||{};
   if(VA.pending)dropPending();
-  var p={label:label,apply:apply,o:o};VA.pending=p;cardHide();litHide();
+  var p={label:label,apply:apply,o:o};VA.pending=p;cardHide();litHide();touch();
+  if(o.later){o.later.then(function(){if(VA.pending===p)confirmPlace(html,okText,o);else if(!p.yes){try{o.restore&&o.restore();}catch(e){}}});return;}
+  confirmPlace(html,okText,o);}
+function confirmPlace(html,okText,o){
   var el=null;if(o.target){try{el=o.target();}catch(e){}}
   if(el)ensureVisible(el);
   if(el&&onScreen(el)){litShow(o.target,'pending',o.pill||'Say yes to save');}
@@ -49709,7 +49711,7 @@ function dropPending(){var p=VA.pending;if(!p)return;VA.pending=null;try{p.o.res
 function cap1(s){s=String(s||'');return s.charAt(0).toUpperCase()+s.slice(1);}
 function savedAdd(s){if(!s)return;(Array.isArray(s)?s:[s]).forEach(function(x){if(x)VA.savedList.push(typeof x==='string'?cap1(x):x);});}
 async function applyPending(yes){
-  var p=VA.pending;if(!p)return {error:'no card is waiting'};VA.pending=null;litHide();cardHide();touch();
+  var p=VA.pending;if(!p)return {error:'no card is waiting'};VA.pending=null;p.yes=!!yes;litHide();cardHide();touch();if(yes&&p.o.later){try{await p.o.later;}catch(e){}}
   if(!yes){try{p.o.restore&&p.o.restore();}catch(e){}addB('n','Cancelled');return {label:p.label,cancelled:true,saved:false};}
   var res;try{res=await p.apply();}catch(e){res={saved:false,error:String(e.message||e)};}
   addB('n',res&&res.saved?('Saved: '+p.label):('Not saved: '+((res&&res.error)||'error')));
@@ -49719,8 +49721,8 @@ async function applyPending(yes){
   touch();return Object.assign({label:p.label},res||{});
 }
 async function resolvePending(yes,how){
-  if(!VA.pending)return;var res=await applyPending(yes);
-  var note=res.cancelled?('(App note: the member '+(how==='tap'?'tapped to cancel':'said no to')+' "'+res.label+'". Nothing was saved. Continue.)'):('(App note: the member '+(how==='tap'?'tapped the box to save':'said yes to save')+' "'+res.label+'". Result: '+JSON.stringify(res)+'. Say it is saved in a couple of words and go straight to the next question.)');
+  if(!VA.pending)return;var res=await applyPending(yes),vs=!!(RT.on&&how==='tap'&&res&&res.saved&&!RT.speaking&&vcPlay('saved'));if(vs)say('Saved.');
+  var note=res.cancelled?('(App note: the member '+(how==='tap'?'tapped to cancel':'said no to')+' "'+res.label+'". Nothing was saved. Continue.)'):('(App note: the member '+(how==='tap'?'tapped the box to save':'said yes to save')+' "'+res.label+'". Result: '+JSON.stringify(res)+'. '+(vs?'You have just said Saved out loud. Do not say saved again: go':'Say it is saved in a couple of words and go')+' straight to the next question.)');
   if(RT.on){rtNote(note);return;}
   await turn(note,true);
 }
@@ -49779,25 +49781,25 @@ var TOOLS={
     var name=WKO.day_name;try{await wkoFinishConfirm();}catch(e){return {error:String(e.message)};}
     await sleep(600);var fin=!wkoOpen()||!!$('wko-summary');if(fin)savedAdd(name+' finished');return {saved:fin,workout:name};},
   log_weight:async function(a){var v=+a.kg;if(!(v>=20&&v<=400))return {error:'weight out of range'};var d=a.date&&a.date<=today()?a.date:today();var kg=r1(v);
-    var old=await weightBox(kg,d);var hero=null;
+    var old=null,hero=null,later=weightBox(kg,d).then(function(v){old=v;});if(!RT.on)await later;
     confirmCard('weigh-in '+kg+' kg'+(d===today()?' today':' on '+d),'<b style="font-size:15px">Save weigh-in?</b><table><tr><td>'+E(d===today()?'Today':fmtDay(d))+'</td><td class="r"><b>'+kg+' kg</b></td></tr></table>','Save',
       async function(){var before=wlog().length;var tmp=null;if(!$('wt-val')){tmp=document.createElement('div');tmp.style.display='none';tmp.innerHTML='<input id="wt-val"><input id="wt-date"><input id="wt-time"><input id="wt-note">';document.body.appendChild(tmp);}
         $('wt-val').value=kg;if($('wt-date'))$('wt-date').value=d;if($('wt-time'))$('wt-time').value=(typeof nowHM==='function'?nowHM():'');if($('wt-note'))$('wt-note').value='Logged by voice';
         try{await weightLogSave();}catch(e){}if(tmp)tmp.remove();
         var ok=wlog().length>before||wlog().some(function(x){return x.date===d&&Math.abs(+x.value-kg)<0.05;});return {saved:ok,kg:kg,date:d,note:ok?'':'member cancelled the typo check or it failed'};},
-      {target:old?function(){return $('wt-val');}:null,summary:'Weigh-in '+kg+' kg',
+      {later:later,target:function(){return old?$('wt-val'):null;},summary:'Weigh-in '+kg+' kg',
        restore:function(){var i=$('wt-val');if(i&&old){i.value=old.v;var dt=$('wt-date');if(dt&&old.d!=null)dt.value=old.d;}},
        after:function(){if(hero&&hero.isConnected)return hero;hero=weightCard(kg);return hero;}});
     return {shown_for_confirmation:true,not_saved_yet:true,read_back:kg+' kg'+(d===today()?' for today':' on '+d)};},
   log_steps:async function(a){var n=Math.round(+a.steps||0);if(!(n>0&&n<150000))return {error:'steps out of range'};var d=a.date&&a.date<=today()?a.date:today();
-    var old=await stepsBox(n,d);
+    var old=null,later=stepsBox(n,d).then(function(v){old=v;});if(!RT.on)await later;
     confirmCard(n.toLocaleString()+' steps'+(d===today()?' today':' on '+d),'<b style="font-size:15px">Save steps?</b><table><tr><td>'+E(d===today()?'Today':fmtDay(d))+'</td><td class="r"><b>'+n.toLocaleString()+' steps</b></td></tr></table>','Save',
       async function(){var ex=stepLogs().find(function(x){return x.date===d;});var made=[];['cardio-steps','cardio-cals','cardio-date'].forEach(function(id){if(!$(id)){var i=document.createElement('input');i.id=id;i.style.display='none';document.body.appendChild(i);made.push(i);}});
         $('cardio-steps').value=n;$('cardio-cals').value=ex?(+ex.cals||0):0;$('cardio-date').value=d;   /* keep any calories already logged that day */
         try{await cardioLogDay();}catch(e){}made.forEach(function(i){i.remove();});
         try{if(typeof CUR_SECTION!=='undefined'&&CUR_SECTION==='cardio')go('cardio');}catch(e){}
         var l=stepLogs().find(function(x){return x.date===d;});return {saved:!!(l&&+l.steps===n),steps:n,date:d,step_challenge_note:'challenge entries still need a screenshot in the Step challenge screen'};},
-      {target:old?function(){return $('cx-steps');}:null,after:old?function(){return $('cx-steps');}:null,summary:n.toLocaleString()+' steps',
+      {later:later,target:function(){return old?$('cx-steps'):null;},after:function(){return old?$('cx-steps'):null;},summary:n.toLocaleString()+' steps',
        restore:function(){var i=$('cx-steps');if(i&&old)i.value=old.v;}});
     return {shown_for_confirmation:true,not_saved_yet:true,read_back:n+' steps'+(d===today()?' for today':' on '+d)};},
   tick_meal:async function(a){var ms=mealList();var s=String(a.meal||'').toLowerCase();var m=ms.find(function(x){return x.name.toLowerCase()===s;})||ms.find(function(x){return x.name.toLowerCase().indexOf(s)>=0||s.indexOf(x.name.toLowerCase())>=0;});
@@ -49872,70 +49874,188 @@ function foodItem(x){var said=(x.amount?(x.amount+' '+(x.unit||'')):'')+(x.grams
   return {name:String(x.name||'Food'),units:(x.amount?(x.amount+' '+(x.unit||'')):'serving').trim(),qty:1,p:r1(x.protein_g),carb:r1(x.carbs_g),f:r1(x.fat_g),cal:Math.round(+x.kcal||0),cat:'Voice estimate',_said:said.trim(),_lib:false};}
 
 /* ---------- LIVE CALL: speech-to-speech over WebRTC (newest OpenAI live voice model) ---------- */
-var RT={on:false,starting:false,pc:null,dc:null,audio:null,stream:null,t0:0,abub:null,ubub:{},greeted:false,speaking:false};
+var RT={seq:0,tries:0,recon:false,mode:'',sp:null,ov:{},hold:false,resp:false,tool:0,lastSay:'',needT:null,dropT:null,on:false,starting:false,pc:null,dc:null,audio:null,stream:null,t0:0,abub:null,ubub:{},greeted:false,speaking:false};
 var RT_PRICE={ain:32,tin:4,cin:0.4,aout:64,tout:24};
 function rtSend(o){try{if(RT.dc&&RT.dc.readyState==='open'){RT.dc.send(JSON.stringify(o));return true;}}catch(e){}return false;}
 function rtNote(text){rtSend({type:'conversation.item.create',item:{type:'message',role:'user',content:[{type:'input_text',text:scrub(text)}]}});rtSend({type:'response.create'});}
+var VC_URL=VA_DEMO?'voice-clips-1.json':'https://s2sfit-sections.netlify.app/sections/voice/clips-1.json';
+var VC={raw:null,l:false,buf:{},ac:null,cur:null};
+function vcLoad(){if(VC.raw||VC.l||!window.fetch)return;var OC=window.OfflineAudioContext||window.webkitOfflineAudioContext;if(!OC)return;VC.l=true;
+  fetch(VC_URL).then(function(r){return r.ok?r.json():null;}).then(function(j){if(!j)return;VC.raw=j;var oc=new OC(1,1,24000);
+    Object.keys(j).forEach(function(k){try{var b=atob(j[k].a),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);oc.decodeAudioData(u.buffer,function(x){VC.buf[k]=x;},function(){});}catch(e){}});}).catch(function(){}).then(function(){VC.l=false;});}
+function vcUnlock(){try{var AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;VC.ac=VC.ac||new AC();if(VC.ac.state!=='running'){var p=VC.ac.resume();if(p&&p.catch)p.catch(function(){});}}catch(e){}}   /* must run inside the tap */
+function vcMic(on){try{var t=RT.stream&&RT.stream.getTracks()[0];if(t)t.enabled=on;}catch(e){}}
+/* plays one line; the mic rests while it plays so the assistant never hears itself. Returns its length in seconds, or 0 when it could not play */
+function vcPlay(k){try{var b=VC.buf[k],ac=VC.ac;if(RT.other&&RT.ulang!=='en')return 0;if(!b||!ac||ac.state!=='running'||!VA.voice||CAP.lang!=='en'||!VA.open||(RT.on&&RT.sp&&!RT.sp.end))return 0;vcStop();
+    var src=ac.createBufferSource();src.buffer=b;src.connect(ac.destination);var c={k:k,src:src,t0:ac.currentTime,d:b.duration,at:Date.now(),text:VC.raw[k].t};VC.cur=c;vcMic(false);src.start();touch();
+    if(RT.tq){vlTime('t_reply',Date.now()-RT.tq);RT.tq=0;}
+    c.tm=setTimeout(function(){if(VC.cur===c){VC.cur=null;vcMic(true);touch();if(VA.open&&!RT.speaking&&!RT.resp&&!RT.tool)setOrb(RT.on?'listen':'wait');}},b.duration*1000+120);
+    return b.duration;}catch(e){VC.cur=null;vcMic(true);return 0;}}
+function vcStop(){var c=VC.cur;VC.cur=null;if(!c)return;clearTimeout(c.tm);try{c.src.stop();}catch(e){}vcMic(true);}
+/* the first thing to say: the same order as always (weigh-in, steps, meals, workout) */
+function helloKey(){return (CAP.lang!=='en'||(RT.ulang&&RT.ulang!=='en'))?'':helloWhich();}
+function helloWhich(){try{if(wkoOpen())return 'hello_back';var t=today(),o=(context().split('\n')[0]||'');
+    if(/weigh-in/.test(o))return 'hello_weight';if(/steps/.test(o))return 'hello_steps';if(/meals:/.test(o))return 'hello_day';if(/workout/.test(o))return 'hello_train';}catch(e){}return '';}
+var LNAME={en:'English',hi:'Hindi (Devanagari script)',pa:'Punjabi (Gurmukhi script)',gu:'Gujarati',ta:'Tamil',te:'Telugu'};
+var EN_W=/^(i|the|was|did|at|for|my|this|today|is|it|and|of|to|a|on|with|were|have|had|done|as|that|what|how|me|you|can|should|not|morning)$/,HG_W=/^(hai|tha|thi|kiya|kiye|karo|maine|mera|meri|aaj|hua|hue|gaya|nahi|nahin|haan|mein|abhi|bhi|kitna|wala|liya|diya|raha|rahi)$/;
+/* which language the member just used. An Indian script is certain. English letters: English when it clearly is, '' (unsure:
+   Hinglish, gym words only) leaves it to the assistant, null = too short to say anything (a number, a lone yes) */
+function heardLang(tx){var l=scriptLang(tx);if(!l||!LNAME[l])return null;var w=rtWords(tx);
+  if(l!=='en')return String(tx).trim().split(/[\s,.;:!?\u0964]+/).filter(Boolean).length>=2?l:null;   /* whole words: vowel signs are not letters to rtWords */
+  var a=w.filter(function(x){return /^[a-z]+$/.test(x);});if(a.length<2)return null;
+  var e=0,h=0;a.forEach(function(x){if(EN_W.test(x))e++;if(HG_W.test(x))h++;});return h?'':(e?'en':'');}
+function rtLang(tx){var l=heardLang(tx);if(l===null)return;
+  try{if(l&&l!=='en')localStorage.setItem('va_ulang',l);else localStorage.removeItem('va_ulang');}catch(e){}
+  if(l===RT.ulang)return;RT.ulang=l;if(!l)return;                  /* unsure: no nudging either way */
+  if(l==='en'&&!RT.other)return;                                    /* English all along: nothing to say */
+  if(l!=='en')RT.other=true;
+  RT.want={l:l,turn:RT.turn};
+  if(RT.on)rtSend({type:'conversation.item.create',item:{type:'message',role:'system',content:[{type:'input_text',text:'(App note: the member just spoke in '+LNAME[l]+'. Reply in '+LNAME[l]+', including read-backs, Saved and the next question.)'}]}});
+  rtLangFix();}
+/* the reply to that turn came out in the other language: stop it and say it again in theirs (once per switch) */
+function rtLangFix(){var w=RT.want;if(!w||!RT.on)return;if(w.turn!==RT.turn){RT.want=null;return;}if(RT.saidTurn!==RT.turn||RT.resp||RT.tool)return;RT.want=null;
+  var ind=/[\u0900-\u0D7F]/.test(RT.lastSay);if(w.l==='en'?!ind:ind)return;vlCount('n_lang');rtSend({type:'output_audio_buffer.clear'});
+  rtNote('(App note: the member spoke '+LNAME[w.l]+'. '+(VA.pending?('The outlined box shows '+VA.pending.label+'. Read exactly those numbers back in '+LNAME[w.l]+' and ask to save.'):('Say your last line again in '+LNAME[w.l]+'.'))+')');}
+function rtEar(){RT.an=null;try{if(!VC.ac||!RT.stream)return;var sr=VC.ac.createMediaStreamSource(RT.stream),an=VC.ac.createAnalyser();an.fftSize=1024;sr.connect(an);RT.an=an;}catch(e){}}   /* only measures loudness, on the phone */
+function rtLevel(){var an=RT.an;if(!an||!VC.ac||VC.ac.state!=='running')return -1;var b=new Float32Array(an.fftSize);an.getFloatTimeDomainData(b);var m=0;for(var i=0;i<b.length;i++)m+=b[i]*b[i];return Math.sqrt(m/b.length);}
+function rtWatch(sp){clearInterval(RT.watT);var q=0;RT.watT=setInterval(function(){if(!RT.on||RT.sp!==sp||sp.end){clearInterval(RT.watT);return;}
+    var v=rtLevel();if(v<0){clearInterval(RT.watT);return;}q=v<0.0012?q+1:0;if(q<9)return;clearInterval(RT.watT);
+    vlCount('n_dead');sp.end=Date.now();RT.tq=sp.end;RT.mode='';setOrb('wait');
+    rtSend({type:'session.update',session:{type:'realtime',audio:{input:{turn_detection:null}}}});rtSend({type:'input_audio_buffer.commit'});rtSend({type:'response.create'});rtMode('listen');},100);}
+async function helloPlay(){RT.hello=null;if(RT.greeted||RT.recon||!VC.ac)return;var k=helloKey();if(!k)return;for(var i=0;i<20&&!VC.buf[k]&&(VC.l||VC.raw)&&VA.open&&!RT.on;i++)await sleep(25);if(!VC.buf[k])return;
+  if(VC.ac.state!=='running'){try{await Promise.race([VC.ac.resume(),sleep(150)]);}catch(e){}}
+  if(!VA.open||RT.greeted||RT.on)return;var d=vcPlay(k);if(!d)return;var c=VC.cur;RT.hello={k:k,text:c.text,end:Date.now()+d*1000,ask:!/^hello_(back|day)$/.test(k),c:c};
+  vlTime('t_first',Date.now()-VA.t0);say(c.text);RT.lastSay=c.text;setOrb('speak');}
+/* the call is open: either the phone has already said hello, or the assistant does it */
+async function helloDone(mine){var h=RT.hello;RT.hello=null;
+  if(h&&VC.ac.currentTime-h.c.t0<0.05&&Date.now()-h.c.at>400)h=null;   /* the phone did not really play it */
+  if(!h){var hw=(RT.ulang&&RT.ulang!=='en')?helloWhich():'',hq=hw&&VC.raw&&VC.raw[hw]?VC.raw[hw].t:'';rtNote('(The member just opened the assistant. '+(RT.ulang&&RT.ulang!=='en'?('They spoke '+LNAME[RT.ulang]+' last time: speak '+LNAME[RT.ulang]+'. '+(hq?('Say only this, in '+LNAME[RT.ulang]+': "'+hq+'")'):'Greet them and start leading: rules 24 and 20.)')):'Greet them and start leading: rules 24 and 20.)'));return;}
+  var late=Date.now()-h.end;
+  rtSend({type:'conversation.item.create',item:{type:'message',role:'assistant',content:[{type:'output_text',text:h.text}]}});
+  if(late>700){rtNote('(App note: the line was not open while you asked that, so the answer was missed. Ask only the question again, in a few words, no greeting.)');return;}
+  if(h.ask)return;
+  if(late<-500)await sleep(-late-500);
+  if(mine()&&RT.on)rtNote('(App note: you have just said hello out loud. No greeting now: go straight to the first question.'+(wkoOpen()?'\n'+ctxLite():'')+')');}
 async function rtStart(){
   if(RT.on||RT.starting)return RT.on;
   if(!window.RTCPeerConnection||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return false;
-  RT.starting=true;st('Connecting…');
-  var stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});}
-  catch(e){RT.starting=false;RT.micErr=true;addB('n',MIC_MSG);st('Mic blocked');return false;}
+  var me=++RT.seq;function mine(){return RT.seq===me&&VA.open&&!VA.stopping;}   /* a start that was closed or replaced must never touch the next one */
+  RT.starting=true;st('Connecting…');var stream=null,pc=null,tS=Date.now();
+  function tidy(){try{pc&&pc.close();}catch(e){}try{stream&&stream.getTracks().forEach(function(t){t.stop();});}catch(e){}}
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});}
+  catch(e){if(RT.seq!==me)return false;RT.starting=false;RT.micErr=true;addB('n',MIC_MSG);st('Mic blocked');return false;}
+  if(!mine()){tidy();return false;}
   try{
-    var s=await api({action:'rt_session',voice:VA.vname,context:scrub(context())});
-    var pc=new window.RTCPeerConnection();RT.pc=pc;RT.stream=stream;
+    pc=new window.RTCPeerConnection();RT.pc=pc;RT.stream=stream;rtEar();if(VC.cur)vcMic(false);else helloPlay();
     var au=VA.au||document.createElement('audio');au.autoplay=true;au.setAttribute('playsinline','');au.muted=!VA.voice;RT.audio=au;pc.ontrack=function(e){au.srcObject=e.streams[0];try{var pp=au.play();if(pp&&pp.catch)pp.catch(function(){});}catch(_){}};
     pc.addTrack(stream.getTracks()[0],stream);
     var dc=pc.createDataChannel('oai-events');RT.dc=dc;
-    dc.onmessage=function(e){var ev;try{ev=JSON.parse(e.data);}catch(_){return;}rtEvent(ev);};
-    dc.onopen=function(){RT.on=true;RT.starting=false;RT.t0=Date.now();VA.usedEngine='live';micPaint();st('Listening… just talk');setOrb('listen');heard('Listening…',true);touch();
-      if(!RT.greeted){RT.greeted=true;rtNote('(The member just opened the assistant. Greet them and start leading: rules 19 and 20.)');}};
-    pc.onconnectionstatechange=function(){if(['failed','closed','disconnected'].indexOf(pc.connectionState)>=0&&RT.pc===pc)closeVA('drop');};
+    dc.onmessage=function(e){if(RT.dc!==dc)return;var ev;try{ev=JSON.parse(e.data);}catch(_){return;}rtEvent(ev);};
+    dc.onopen=function(){if(!mine())return;RT.on=true;RT.starting=false;RT.t0=Date.now();vlTime('t_connect',RT.t0-tS);RT.tq=0;VA.usedEngine='live';RT.mode='';RT.resp=false;RT.tool=0;RT.sp=null;RT.ov={};micPaint();st('Listening… just talk');setOrb(VC.cur?'speak':'listen');heard(VC.cur?'':'Listening…',true);touch();
+      if(RT.recon){RT.recon=false;rtNote('(App note: the phone lost signal and the call is back. Do not greet. '+(VA.pending?('Still waiting for a yes: '+VA.pending.label+'. Ask again to save it.'):'Carry on with the next open question.')+')');}
+      else if(!RT.greeted){RT.greeted=true;helloDone(mine);}};
+    dc.onclose=function(){if(RT.pc===pc&&RT.on)rtAgain();};
+    pc.onconnectionstatechange=function(){if(RT.pc!==pc)return;var c=pc.connectionState;clearTimeout(RT.dropT);
+      if(c==='connected'){if(RT.weak){RT.weak=false;heard('Listening…',true);}return;}
+      if(!RT.on)return;
+      if(c==='disconnected'){RT.weak=true;heard('Weak signal, hang on…',true);RT.dropT=setTimeout(function(){if(RT.pc===pc&&pc.connectionState!=='connected')rtAgain();},4000);}   /* usually comes back by itself */
+      else if(c==='failed'||c==='closed')rtAgain();};
     var offer=await pc.createOffer();await pc.setLocalDescription(offer);
-    var r=await fetch(s.calls_url+'?model='+encodeURIComponent(s.model),{method:'POST',body:offer.sdp,headers:{'Authorization':'Bearer '+s.key,'Content-Type':'application/sdp'}});
-    var ans=await r.text();if(!r.ok)throw new Error('voice service '+r.status+' '+ans.slice(0,120));
-    await pc.setRemoteDescription({type:'answer',sdp:ans});
-    for(var i=0;i<60&&!RT.on;i++)await sleep(100);
+    var r=await api({action:'rt_call',voice:VA.vname,context:scrub(context()),sdp:offer.sdp},9000);
+    if(!mine()){tidy();return false;}
+    await pc.setRemoteDescription({type:'answer',sdp:r.sdp});
+    for(var i=0;i<140&&!RT.on&&mine();i++)await sleep(50);
+    if(!mine()){tidy();return false;}
     if(!RT.on)throw new Error('could not connect');
     return true;
-  }catch(e){RT.starting=false;rtStop();if(VA_DEMO)addB('n','Live voice could not start ('+String(e.message||e).slice(0,140)+'). Using the standard voice instead.');return false;}
+  }catch(e){tidy();if(RT.seq!==me)return false;RT.starting=false;rtStop();if(VA_DEMO)addB('n','Live voice could not start ('+String(e.message||e).slice(0,140)+').');return false;}
 }
-function rtStop(msg){var was=RT.on;RT.on=false;RT.starting=false;RT.speaking=false;
-  try{RT.dc&&RT.dc.close();}catch(e){}try{RT.pc&&RT.pc.close();}catch(e){}try{RT.stream&&RT.stream.getTracks().forEach(function(t){t.stop();});}catch(e){}
-  try{if(RT.audio){RT.audio.srcObject=null;}}catch(e){}RT.dc=null;RT.pc=null;RT.stream=null;RT.audio=null;RT.abub=null;
+/* the signal went: come back by itself (twice at most), then say so */
+function rtAgain(){if(!VA.open||VA.stopping)return;vlCount('n_drop');rtStop();
+  if(RT.tries>=2){closeVA('drop');return;}
+  RT.tries++;RT.recon=true;setOrb('wait');heard('Reconnecting…',true);touch();if(vcPlay('weak'))say(VC.raw.weak.t);
+  rtStart().then(function(ok){if(!ok&&VA.open&&!VA.stopping&&!RT.on&&!RT.starting)closeVA('drop');});}
+function rtStop(msg){var was=RT.on;RT.seq++;RT.on=false;RT.starting=false;RT.speaking=false;RT.weak=false;RT.mode='';RT.resp=false;RT.tool=0;RT.sp=null;clearTimeout(RT.needT);clearTimeout(RT.dropT);
+  var dc=RT.dc,pc=RT.pc,sm=RT.stream;RT.dc=null;RT.pc=null;RT.stream=null;
+  try{dc&&dc.close();}catch(e){}try{pc&&pc.close();}catch(e){}try{sm&&sm.getTracks().forEach(function(t){t.stop();});}catch(e){}
+  try{if(RT.audio){RT.audio.srcObject=null;}}catch(e){}RT.audio=null;RT.abub=null;
   micPaint();if(msg||was)st(msg||'Tap the mic to talk');}
+/* ---------- who may interrupt whom ----------
+   While the member talks or the assistant thinks: the voice service answers straight away, and stops thinking if the member carries on.
+   While the assistant talks: it takes clear speech to stop it (the service then falls silent by itself), and the app waits for the words.
+   Real words = answer them. Its own echo, music or someone else = say the line again, and from then on it always finishes its sentence. */
+function rtMode(m){if(!RT.on)return;var sil=VA.pending?300:420,off=m==='talk'&&RT.hold,k=off?'off':m+sil;if(RT.mode===k)return;var was=RT.mode;RT.mode=k;
+  if(was==='off')rtSend({type:'input_audio_buffer.clear'});
+  rtSend({type:'session.update',session:{type:'realtime',audio:{input:{noise_reduction:{type:'far_field'},transcription:{model:'gpt-4o-mini-transcribe'},turn_detection:off?null:{type:'server_vad',threshold:m==='talk'?0.8:0.6,prefix_padding_ms:300,silence_duration_ms:sil,create_response:m!=='talk',interrupt_response:m!=='talk'}}}}});}
+function rtAnswer(){setOrb('wait');rtSend({type:'response.create'});rtNeed(900);}
+function rtNeed(ms){clearTimeout(RT.needT);RT.needT=setTimeout(function(){if(RT.on&&!RT.resp&&!RT.speaking&&!RT.tool&&!(RT.sp&&!RT.sp.end))rtSend({type:'response.create'});},ms);}   /* safety net: an answer always comes */
+function rtWords(t){return String(t||'').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[];}
+function rtReal(t){var w=rtWords(t);if(!w.length||w.join('').length<2)return false;
+  if(/^\s*(uh+|um+|hm+|mm+|ah+|oh|you|thank you|thanks for watching)\s*[.!…]*\s*$/i.test(t))return false;
+  if(w.length>=3){var last=rtWords(RT.lastSay),hit=w.filter(function(x){return last.indexOf(x)>=0;}).length;if(hit/w.length>=0.7)return false;}   /* its own voice coming back from the speaker */
+  return true;}
 function rtUserBubble(id){if(!RT.ubub[id]){var d=document.createElement('div');d.className='va-b va-u';d.textContent='…';$('va-log').appendChild(d);RT.ubub[id]=d;}return RT.ubub[id];}
 function rtAsstBubble(){var d=document.createElement('div');d.className='va-b va-a';$('va-log').appendChild(d);return d;}
 async function rtEvent(ev){if(window.__VA_EVLOG)window.__VA_EVLOG.push([Date.now(),ev.type,(ev.type==='response.done'&&ev.response)?((ev.response.output||[]).map(function(o){return o.type==='function_call'?('call '+o.name+' '+o.arguments):o.type;}).join(' | ')):'']);
   var t=ev.type||'';
-  if(t==='input_audio_buffer.speech_started'){touch();setOrb('listen');st('Listening…');if(RT.speaking)RT.abub=null;return;}
-  if(t==='input_audio_buffer.speech_stopped'){touch();setOrb('wait');st('Thinking…');if(ev.item_id)rtUserBubble(ev.item_id);return;}
-  if(t==='conversation.item.input_audio_transcription.completed'){if(ev.usage)vlUseTr(ev.usage);var b=rtUserBubble(ev.item_id);var tx=String(ev.transcript||'').trim();if(b){if(tx)b.textContent=tx;else b.remove();}if(tx){var sl=scriptLang(tx);if(sl&&sl!=='en')capLang(tx);heard(tx);}touch();return;}
-  if(t==='output_audio_buffer.started'){RT.speaking=true;touch();setOrb('speak');st('Speaking… just talk to interrupt');return;}
-  if(t==='output_audio_buffer.stopped'||t==='output_audio_buffer.cleared'){RT.speaking=false;touch();if(RT.on){setOrb('listen');st('Listening… just talk');}if(RT.endAfter){RT.endAfter=false;setTimeout(function(){closeVA('bye');},400);}return;}
+  if(t==='response.created'){RT.resp=true;clearTimeout(RT.needT);return;}
+  if(t==='input_audio_buffer.speech_started'){touch();clearTimeout(RT.needT);RT.sp={id:ev.item_id,over:RT.speaking,end:0};
+    rtWatch(RT.sp);
+    if(RT.speaking){RT.abub=null;vlCount('n_cut');if(RT.resp)rtSend({type:'response.cancel'});}
+    setOrb('listen');st('Listening…');return;}
+  if(t==='input_audio_buffer.speech_stopped'){touch();var s0=RT.sp;if(s0)s0.end=Date.now();RT.tq=Date.now();RT.turn++;setOrb('wait');st('Thinking…');
+    if(s0&&s0.over&&ev.item_id){var oid=ev.item_id;RT.ov[oid]=1;rtMode('listen');setTimeout(function(){if(RT.on&&RT.ov[oid]){delete RT.ov[oid];rtAnswer();}},2200);return;}   /* it came while the assistant was talking: look at the words first */
+    if(ev.item_id)rtUserBubble(ev.item_id);rtNeed(700);return;}
+  if((t==='conversation.item.input_audio_transcription.completed'||t==='conversation.item.input_audio_transcription.failed')&&RT.ov[ev.item_id]){delete RT.ov[ev.item_id];if(ev.usage)vlUseTr(ev.usage);var ot=String(ev.transcript||'').trim();touch();
+    if(rtReal(ot)){var ob=rtUserBubble(ev.item_id);if(ob)ob.textContent=ot;heard(ot);rtLang(ot);rtAnswer();return;}
+    vlCount('n_noise');RT.hold=true;rtSend({type:'conversation.item.delete',item_id:ev.item_id});
+    rtNote('(App note: that was background sound, not the member. Say your last line again in full, no apology.\n'+ctxLite()+')');return;}
+  if(t==='conversation.item.input_audio_transcription.completed'){if(ev.usage)vlUseTr(ev.usage);var b=rtUserBubble(ev.item_id);var tx=String(ev.transcript||'').trim();if(b){if(tx)b.textContent=tx;else b.remove();}if(tx){var sl=scriptLang(tx);if(sl&&sl!=='en')capLang(tx);heard(tx);rtLang(tx);}touch();return;}
+  if(t==='output_audio_buffer.started'){RT.speaking=true;touch();setOrb('speak');st('Speaking… just talk to interrupt');if(RT.tq){vlTime('t_reply',Date.now()-RT.tq);RT.tq=0;}if(!VA.tools.t_first)vlTime('t_first',Date.now()-VA.t0);rtMode('talk');return;}
+  if(t==='output_audio_buffer.stopped'||t==='output_audio_buffer.cleared'){RT.speaking=false;touch();if(!(RT.sp&&RT.sp.over&&!RT.sp.end))rtMode('listen');if(RT.on){setOrb('listen');st('Listening… just talk');}if(RT.endAfter){RT.endAfter=false;setTimeout(function(){closeVA('bye');},400);}return;}
   if(t==='response.output_audio_transcript.delta'){if(!RT.abub)RT.abub=rtAsstBubble();RT.abub.textContent+=ev.delta||'';say(RT.abub.textContent);return;}
-  if(t==='response.output_audio_transcript.done'){if(RT.abub&&ev.transcript)RT.abub.textContent=ev.transcript;if(ev.transcript){capLang(ev.transcript);say(ev.transcript);}RT.abub=null;return;}
-  if(t==='error'){var m=(ev.error&&ev.error.message)||'error';if(!/no active response|cancel/i.test(m))addB('n','Voice: '+m);return;}
-  if(t==='response.done'){touch();
+  if(t==='response.output_audio_transcript.done'){if(RT.abub&&ev.transcript)RT.abub.textContent=ev.transcript;if(ev.transcript){RT.lastSay=ev.transcript;RT.saidTurn=RT.turn;capLang(ev.transcript);say(ev.transcript);}RT.abub=null;return;}
+  if(t==='error'){var m=(ev.error&&ev.error.message)||'error';if(!/active response|cancel|does not exist|not found/i.test(m))addB('n','Voice: '+m);return;}
+  if(t==='response.done'){touch();RT.resp=false;
     var rsp=ev.response||{};var u=rsp.usage;if(u)vlUse(u);
     if(u){var id=u.input_token_details||{},od=u.output_token_details||{};var cached=id.cached_tokens||0;
       VA.cost.chat+=(((id.audio_tokens||0))*RT_PRICE.ain+Math.max(0,(id.text_tokens||0)-cached)*RT_PRICE.tin+cached*RT_PRICE.cin+(od.audio_tokens||0)*RT_PRICE.aout+(od.text_tokens||0)*RT_PRICE.tout)/1e6;costPaint();}
     RT.abub=null;
     if(rsp.status!=='completed')return;
     var calls=(rsp.output||[]).filter(function(o){return o&&o.type==='function_call';});
-    if(!calls.length)return;
-    st('Saving…');setOrb('wait');
+    if(!calls.length){rtLangFix();return;}
+    var spoke=(rsp.output||[]).filter(function(o){return o&&o.type==='message';}).map(function(o){return (o.content||[]).map(function(c){return c.transcript||c.text||'';}).join(' ');}).join(' ').trim();
+    var quick=!!spoke&&calls.every(function(c){return /^log_(weight|steps|set|sets_bulk)$/.test(c.name);});
+    if(!spoke){st('Saving…');setOrb('wait');}RT.tool++;var mySeq=RT.seq;
     for(var k=0;k<calls.length;k++){var c=calls[k];var args={};try{args=JSON.parse(c.arguments||'{}');}catch(e){}
-      var res=await rtTool(c.name,args);
+      var res=await rtTool(c.name,args);if(RT.seq!==mySeq)return;if(quick&&!(res&&res.not_saved_yet))quick=false;
       rtSend({type:'conversation.item.create',item:{type:'function_call_output',call_id:c.call_id,output:scrub(JSON.stringify(res)).slice(0,7000)}});}
-    if(RT.on)rtSend({type:'response.create'});
+    RT.tool=Math.max(0,RT.tool-1);
+    if(quick&&rtSaidIt(spoke)){vlCount('n_quick');rtLangFix();return;}   /* already read back, word for word */
+    if(RT.on){if(spoke&&VA.pending){rtNote('(App note: the outlined box shows '+VA.pending.label+'. Read exactly those numbers back and ask to save.)');return;}rtSend({type:'response.create'});}
     return;}
 }
+/* after each step: only what can have changed (less to read = a quicker answer) */
+function nextLine(){if(!wkoOpen())return '';for(var i=0;i<WKO.entries.length;i++){var e=WKO.entries[i];if(e.skipped)continue;var ss=e.sets||[];for(var j=0;j<ss.length;j++){var x=ss[j];if(x.done)continue;
+    if(e.prep)return e.name+': done?';
+    var t=x.target||{},r=x.reps||t.reps,w=x.weight||t.weight,l=String((lastTime(e.name).split(': ')[1]||'').split(', ')[j]||'').match(/^(?:([\d.]+)kg|bw)x([\d.]+)$/);
+    return e.name+', set '+(j+1)+(r?('. Plan '+r+(w?(' at '+w):'')):'')+(l?((r?', last time ':'. Last time ')+l[2]+(l[1]?(' at '+l[1]):'')):'')+'. How did it go?';}}
+  return 'That is every exercise. How hard did it feel, 1 to 10?';}
+function ctxLite(){var L=context().split('\n'),out=[];for(var i=0;i<L.length;i++){var x=L[i];
+  if(/^(STILL OPEN TODAY|Weigh-in today|Steps today|WAITING FOR A YES|WORKOUT OPEN)/.test(x))out.push(x);
+  else if(/<= NEXT UP/.test(x)){out.push(x);if(L[i+1]&&/^Exercise /.test(L[i+1]))out.push(L[i+1]);}}
+  if(!VA.pending){var nl=nextLine();if(nl)out.push('SAY NEXT (these exact numbers): '+nl);}
+  return out.join('\n');}
+function rtNums(t){return (String(t||'').replace(/(\d),(?=\d{3}(?!\d))/g,'$1').replace(/(\d+)\s+and a half/gi,'$1.5').match(/\d+(?:\.\d+)?/g)||[]).map(Number);}
+function rtSaidIt(said){if(!VA.pending||!/[?？]/.test(said))return false;var a=rtNums(said),b=rtNums(String(VA.pending.label).replace(/\bset \d+/i,''));return b.length>0&&b.every(function(n){return a.indexOf(n)>=0;});}
 async function rtTool(name,args){
   var res;vlCount(name);
   try{
-    if(name==='confirm_pending')res=await applyPending(String(args.answer).toLowerCase()==='yes');
+    if(name==='confirm_pending'){var yes=String(args.answer).toLowerCase()==='yes',lab=VA.pending?VA.pending.label:'',job=applyPending(yes),slow={};
+      res=await Promise.race([job,sleep(450).then(function(){return slow;})]);
+      if(res===slow){res={saving_in_background:true,label:lab,note:'Do not say saved. Go straight to the next question.'};
+        job.then(function(r){if(!(r&&(r.saved||r.cancelled))&&RT.on)rtNote('(App note: "'+lab+'" did NOT save. Tell the member it did not save and ask if they want to try again.)');});}
+      else if(res&&res.saved&&/save it\?/i.test(RT.lastSay)&&vcPlay('saved')){res.said_saved=true;res.note='You have just said Saved out loud. Do not say saved again: go straight to the next question.';say('Saved.');}}
     else if(name==='end_call'){RT.endAfter=true;setTimeout(function(){if(RT.endAfter){RT.endAfter=false;closeVA('bye');}},9000);res={ok:true};}
     else{
       if(name==='log_set'&&args.same_as_last&&wkoOpen()){var last=null;WKO.entries.forEach(function(e,ei){(e.sets||[]).forEach(function(x){if(x.done)last={r:x.reps,w:x.weight};});});
@@ -49944,7 +50064,8 @@ async function rtTool(name,args){
       if(res&&(res.not_saved_yet||res.card))res.card_waiting='Nothing is saved yet. Read the numbers back and ask to save; when the member answers yes or no, call confirm_pending.';
     }
   }catch(e){res={error:String(e.message||e)};}
-  if(res&&typeof res==='object')res.app_now=context();
+  if(RT.ulang&&RT.other&&res&&typeof res==='object')res.reply_in=LNAME[RT.ulang];
+  if(res&&typeof res==='object')res.app_now=(/^(start_workout|open_screen|finish_workout)$/.test(name)?context()+'\n':'')+ctxLite();
   return res;
 }
 
@@ -49980,20 +50101,22 @@ async function userSays(text){text=String(text||'').trim();if(!text||VA.busy)ret
 /* ---------- on / off: one button ---------- */
 var GREET='(The member just opened the assistant. Greet them briefly (no names), say in a few words what is still open today, then ask the first specific question yourself (start with the weigh-in if open).)';
 function openVA(){if(!demoOk()||!signedClient()||VA.open)return;vaBuild();if(!ui)return;vlSessionStart();VA.stopping=false;RT.micErr=false;clearTimeout(VA.doneT);vaDone.classList.remove('on');
-  VA.open=true;VA.savedList=[];RT.greeted=false;layout();CAP.lang=(VA.lang&&VA.lang!=='auto'&&LBL[VA.lang])?VA.lang:'en';capLang('');
+  VA.open=true;VA.savedList=[];RT.greeted=false;RT.recon=false;RT.tries=0;RT.hold=false;RT.lastSay='';RT.ulang='';RT.want=null;RT.turn=0;RT.saidTurn=-1;RT.other=false;try{var pl=localStorage.getItem('va_ulang');if(pl&&pl!=='en'&&LNAME[pl]){RT.ulang=pl;RT.other=true;}}catch(e){}layout();CAP.lang=(VA.lang&&VA.lang!=='auto'&&LBL[VA.lang])?VA.lang:'en';capLang('');
   say('');heard('Connecting…',true);setOrb('wait');ui.classList.add('open');fab.classList.remove('on');touch();
   clearInterval(VA.quietT);VA.quietT=setInterval(function(){if(!VA.open)return;
     if(VA.busy||(RT.on&&RT.speaking)||(LIVE.on&&LIVE.state==='speaking')||RT.starting)touch();else if(Date.now()-VA.lastAct>40000)closeVA('quiet');},1000);
   if(window.__VA_NOMIC){heard('',true);setOrb('listen');turn(GREET,true);return;}
-  (VA.engine==='live'?rtStart():Promise.resolve(false)).then(function(ok){if(ok||!VA.open||VA.stopping)return;
+  var tOpen=Date.now(),oid=VA.oid=(VA.oid||0)+1;function gone(){return VA.oid!==oid||!VA.open||VA.stopping;}
+  (VA.engine==='live'?rtStart().then(function(ok){return (ok||RT.micErr||gone()||Date.now()-tOpen>12000)?ok:rtStart();}):Promise.resolve(false)).then(function(ok){if(gone()||ok)return;
     if(RT.micErr){RT.micErr=false;setOrb('');heard('',true);setTimeout(function(){if(VA.open)closeVA('mic');},4500);return;}
-    liveStart().then(function(ok2){if(!VA.open||VA.stopping)return;if(!ok2){setOrb('');heard('',true);setTimeout(function(){if(VA.open)closeVA('mic');},4500);return;}VA.usedEngine='classic';RT.greeted=true;turn(GREET,true).then(afterReply);});});}
-function closeVA(why){var was=VA.open;VA.open=false;clearInterval(VA.quietT);VA.quietT=null;clearInterval(VA.repT);VA.repT=null;if(was)vlReport(true);VA.stopping=false;dropPending();litHide();cardHide();ui.classList.remove('open');
+    liveStart().then(function(ok2){if(gone()){if(!VA.open)liveStop();return;}if(!ok2){setOrb('');heard('',true);setTimeout(function(){if(VA.open)closeVA('mic');},4500);return;}VA.usedEngine='classic';RT.greeted=true;turn(GREET,true).then(afterReply);});});}
+function closeVA(why){var was=VA.open;VA.open=false;VA.oid=(VA.oid||0)+1;clearInterval(VA.quietT);VA.quietT=null;clearInterval(VA.repT);VA.repT=null;if(was){vlCount('end_'+(why||'tap'));vlReport(true);}VA.stopping=false;vcStop();try{VC.ac&&VC.ac.state==='running'&&VC.ac.suspend();}catch(e){}dropPending();litHide();cardHide();ui.classList.remove('open');
   stopSpeaking();liveStop();rtStop();setOrb('');if(was)showDone(why);}
-document.addEventListener('visibilitychange',function(){if(document.hidden&&VA.open)closeVA('hidden');});
+document.addEventListener('visibilitychange',function(){if(document.hidden){if(VA.open)closeVA('hidden');}
+  else if(!VA_DEMO&&VL.st&&VL.st.enabled&&Date.now()-VL.stAt>240000&&demoOk())vlStatus(true);});
 /* ---------- live version: session, usage for the owner page, limits, consent ---------- */
 function vlSid(){var a='abcdefghijklmnopqrstuvwxyz0123456789',s='';try{var b=new Uint8Array(20);crypto.getRandomValues(b);for(var i=0;i<20;i++)s+=a[b[i]%36];}catch(e){for(var j=0;j<20;j++)s+=a[Math.floor(Math.random()*36)];}return s;}
-function vlSessionStart(){VA.sid=vlSid();VA.u={ain:0,ainc:0,tin:0,tinc:0,aout:0,tout:0,trin:0,trout:0};VA.tools={};VA.advice=[];VA.reports=0;VA.points=0;VA.t0=Date.now();VA.stopMsg='';VA.usedEngine='';
+function vlSessionStart(){VA.sid=vlSid();VA.u={ain:0,ainc:0,tin:0,tinc:0,aout:0,tout:0,trin:0,trout:0};VA.tools={};VA.tm={};VA.advice=[];VA.reports=0;VA.points=0;VA.t0=Date.now();VA.stopMsg='';VA.usedEngine='';
   clearInterval(VA.repT);VA.repT=VA_DEMO?null:setInterval(function(){if(VA.open)vlReport(false);},60000);}
 /* what the live voice used (OpenAI reports it after every reply); the server turns it into a cost */
 function vlUse(u){try{if(!VA.u)return;var d=u.input_token_details||{},o=u.output_token_details||{},c=d.cached_tokens_details||null,U=VA.u;
@@ -50001,6 +50124,7 @@ function vlUse(u){try{if(!VA.u)return;var d=u.input_token_details||{},o=u.output
   if(c){U.ainc+=+c.audio_tokens||0;U.tinc+=+c.text_tokens||0;}else U.tinc+=Math.min(+d.cached_tokens||0,+d.text_tokens||0);}catch(e){}}
 function vlUseTr(u){try{if(!VA.u)return;var U=VA.u;if(u.type==='duration'){U.trin+=Math.round((+u.seconds||0)*10);return;}var d=u.input_token_details||{};U.trin+=+(d.audio_tokens||u.input_tokens)||0;U.trout+=+u.output_tokens||0;}catch(e){}}
 function vlCount(n){try{n=String(n||'');if(!/^[a-z_]{2,30}$/.test(n))return;VA.tools=VA.tools||{};VA.tools[n]=(VA.tools[n]||0)+1;}catch(e){}}
+function vlTime(k,ms){try{var T=VA.tools=VA.tools||{},v=Math.max(0,Math.min(999,Math.round(ms/100)));VA.tm=VA.tm||{};var m=VA.tm[k]=VA.tm[k]||{n:0,s:0};m.n++;m.s+=v;T[k]=Math.round(m.s/m.n);T[k+'_max']=Math.max(T[k+'_max']||0,v);}catch(e){}}
 function vlMain(){var t=VA.tools||{};var g=function(ks){return ks.reduce(function(s,k){return s+(t[k]||0);},0);};
   var w=g(['log_set','log_sets_bulk','finish_workout','start_workout']),f=g(['add_food','tick_meal']),b=g(['log_weight','log_steps']);var mx=Math.max(w,f,b);
   return !mx?'other':mx===w?'workouts':mx===f?'food':'weight';}
@@ -50018,7 +50142,7 @@ function vlNotice(msg){if(!vaDone)return;vaDone.innerHTML='<div style="display:f
 var VL_SILENT='data:audio/wav;base64,UklGRkQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YSAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA=';
 function vlUnlockAudio(){try{var a=document.createElement('audio');a.setAttribute('playsinline','');a.autoplay=true;a.src=VL_SILENT;var p=a.play();if(p&&p.catch)p.catch(function(){});VA.au=a;}catch(e){}}
 /* the red button: check it is still on for this member (and within the limits), ask once for consent, then start */
-function vlTap(){if(VA.open)return;vlUnlockAudio();
+function vlTap(){if(VA.open)return;vlUnlockAudio();vcUnlock();vcLoad();
   var go=function(st){
     if(!st||!st.enabled){vlNotice('Voice logging isn’t available right now. Try again in a moment.');return;}
     if(!st.consent){vlConsent();return;}
@@ -50027,7 +50151,7 @@ function vlTap(){if(VA.open)return;vlUnlockAudio();
     if(!VA_DEMO)VA.engine=(st.engine==='classic'||/[?&]classic=1/.test(location.search))?'classic':'live';
     openVA();};
   if(VA_DEMO){vlStatus(false).then(go);return;}
-  if(VL.st&&VL.st.tok===vlToken()&&Date.now()-VL.stAt<300000){go(VL.st);return;}
+  if(VL.st&&VL.st.tok===vlToken()&&Date.now()-VL.stAt<1800000){go(VL.st);return;}
   vlStatus(true).then(go);}
 var VL_CONSENT_CSS=[
  '#vl-consent{position:fixed;inset:0;z-index:2300;background:rgba(18,19,23,.45);display:flex;align-items:flex-end;justify-content:center}',
@@ -50069,7 +50193,7 @@ try{if(typeof rwRewardPop==='function'&&!rwRewardPop.__vl){var vlRw0=rwRewardPop
   rwRewardPop=function(points,label){if(VA.open){try{if(!(typeof isMomentumMember==='function'&&isMomentumMember()))VA.points=(VA.points||0)+Math.max(0,Math.round(+points||0));}catch(e){}return;}return vlRw0.apply(this,arguments);};
   rwRewardPop.__vl=1;}}catch(e){}
 
-window.__VA={rt:RT,rtEvent:rtEvent,rtTool:rtTool,live:LIVE,afterReply:afterReply,state:VA,say:userSays,open:openVA,close:closeVA,tools:TOOLS,context:context,get ui(){return ui;},saved:function(){return (VA.savedList||[]).slice();},pending:function(){return VA.pending?VA.pending.label:null;},note:rtNote};
+window.__VA={clips:VC,rt:RT,rtEvent:rtEvent,rtTool:rtTool,live:LIVE,afterReply:afterReply,state:VA,say:userSays,open:openVA,close:closeVA,tools:TOOLS,context:context,get ui(){return ui;},saved:function(){return (VA.savedList||[]).slice();},pending:function(){return VA.pending?VA.pending.label:null;},note:rtNote};
 })();}catch(e){try{console.warn('voice logging off:',e&&e.message);}catch(_){}}
 
 </script>
