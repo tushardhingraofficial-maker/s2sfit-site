@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-version="v2026-12-24e">
+<html lang="en" data-version="v2026-12-24f">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -365,7 +365,8 @@ body.pdf .quote-stamp{display:block}
 .seg button:last-child{border-right:none}
 .seg button.on{background:var(--red);color:#fff}
 .seg button:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
-.calc-rate{font-size:13px;color:var(--dim)}
+.calc-rate{font-size:13px;color:var(--dim);flex-basis:100%}
+#calc-freq button{font-size:14px;padding:11px 14px}
 .calc-out{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:20px}
 .calc-out>div{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:13px 15px;display:flex;flex-direction:column;gap:5px;min-width:0}
 .calc-out span{font-size:10.5px;color:var(--dim);text-transform:uppercase;letter-spacing:.05em}
@@ -528,9 +529,12 @@ body.pdf .quote-stamp{display:block}
       <label class="vbar" id="calc-vrow"><input type="checkbox" id="calc-vsl" onchange="calcVoucher(this)">
         <span class="vt">Strategy-call voucher <b>−$<span id="calc-vamt">500</span></b> <span>· taken off across the <span id="calc-wks">16</span> weeks</span></span></label>
       <div class="calc-row">
-        <span class="calc-lbl">PT sessions a week</span>
-        <div class="seg" id="calc-seg" role="group" aria-label="PT sessions a week">
+        <span class="calc-lbl">PT sessions</span>
+        <div class="seg" id="calc-seg" role="group" aria-label="Number of PT sessions">
           <button type="button" class="on" onclick="calcSet('pt',0)">0</button><button type="button" onclick="calcSet('pt',1)">1</button><button type="button" onclick="calcSet('pt',2)">2</button><button type="button" onclick="calcSet('pt',3)">3</button>
+        </div>
+        <div class="seg" id="calc-freq" role="group" aria-label="How often">
+          <button type="button" class="on" onclick="calcSet('freq',1)">Every week</button><button type="button" onclick="calcSet('freq',2)">Every fortnight</button><button type="button" onclick="calcSet('freq',4)">Every month</button>
         </div>
         <span class="calc-rate" id="calc-rate"></span>
       </div>
@@ -797,7 +801,7 @@ const KEYS=Object.keys(DEF);
 let CFG={...DEF};
 try{const s=JSON.parse(localStorage.getItem('s2s_pg_cfg'));if(s)KEYS.forEach(k=>{if(typeof s[k]==='number')CFG[k]=s[k];});}catch(e){}
 const n=v=>Math.round(v).toLocaleString();
-var CALC={pt:0,pack:'single'};
+var CALC={pt:0,pack:'single',freq:1};
 function calcSet(k,v){CALC[k]=v;paintCalc();}
 function calcVoucher(cb){var m=document.getElementById('vsl-chk');if(m)m.checked=cb.checked;paint();}
 function paintCalc(){
@@ -811,20 +815,22 @@ function paintCalc(){
   $('calc-packrow').style.display=coachOn?'none':'';
   var vslTotal=Math.min(CFG.weekly*W,CFG.vsl), vslWk=vslOn?vslTotal/W:0;
   var coachWk=coachOn?CFG.weekly:0, onboard=coachOn?CFG.onboard:0;
-  var rate=coachOn?[0,CFG.one2one,CFG.pt2,CFG.pt3][CALC.pt]:{single:CFG.ptSingle,ten:CFG.ptTen,twenty:CFG.ptTwenty}[CALC.pack];
-  var ptWk=CALC.pt*rate, wk=coachWk-vslWk+ptWk, total=wk*W+onboard;
+  var rate=coachOn?(CALC.freq===1?[0,CFG.one2one,CFG.pt2,CFG.pt3][CALC.pt]:(CALC.pt?CFG.one2one:0)):{single:CFG.ptSingle,ten:CFG.ptTen,twenty:CFG.ptTwenty}[CALC.pack];
+  var ptWk=CALC.pt*rate/CALC.freq, wk=coachWk-vslWk+ptWk, total=wk*W+onboard;
+  var every={1:'every week',2:'every fortnight',4:'every month'}[CALC.freq], ptCount=Math.round(CALC.pt*W/CALC.freq);
   set('calc-coachwk',Math.round(CFG.weekly).toLocaleString()); set('calc-vamt',Math.round(CFG.vsl).toLocaleString());
   set('calc-wks',W); set('calc-wks2',W);
   set('calc-ps',Math.round(CFG.ptSingle)); set('calc-p10',Math.round(CFG.ptTen)); set('calc-p20',Math.round(CFG.ptTwenty));
   set('calc-w',money(wk)); set('calc-f',money(wk*2)); set('calc-m',money(wk*4)); set('calc-t',money(total));
   set('calc-tnote',onboard?'includes '+money(onboard)+' onboarding':'');
-  set('calc-rate',CALC.pt?money(rate)+' each'+(coachOn?' · Premium member rate':''):'');
+  set('calc-rate',CALC.pt?money(rate)+' each'+(coachOn?' · Premium member rate':'')+' · '+ptCount+' sessions over '+W+' weeks':'');
   [].forEach.call($('calc-seg').children,function(b,i){b.classList.toggle('on',i===CALC.pt);});
+  [].forEach.call($('calc-freq').children,function(b,i){b.classList.toggle('on',[1,2,4][i]===CALC.freq);});
   [].forEach.call($('calc-pack').children,function(b,i){b.classList.toggle('on',['single','ten','twenty'][i]===CALC.pack);});
   var rows='';
   if(coachOn)rows+='<div><span>Premium Coaching</span><b>'+money(coachWk)+' a week</b></div>';
   if(vslOn)rows+='<div class="neg"><span>Voucher · '+money(vslTotal)+' off across '+W+' weeks</span><b>'+money(-vslWk)+' a week</b></div>';
-  if(CALC.pt)rows+='<div><span>PT · '+CALC.pt+' × '+money(rate)+'</span><b>'+money(ptWk)+' a week</b></div>';
+  if(CALC.pt)rows+='<div><span>PT · '+CALC.pt+' × '+money(rate)+' '+every+'</span><b>'+money(ptWk)+' a week'+(CALC.freq>1?' on average':'')+'</b></div>';
   if(onboard)rows+='<div><span>Onboarding · once, with your first payment</span><b>'+money(onboard)+'</b></div>';
   if(!rows)rows='<div><span>Turn on Premium Coaching or add PT sessions to see a cost.</span><b></b></div>';
   $('calc-bd').innerHTML=rows;
