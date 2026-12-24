@@ -8855,7 +8855,7 @@ textarea.annb-in{min-height:58px;resize:vertical}
         <div id="ed-client-banner"><button class="btn-sm" onclick="backToList()">← All clients</button><span id="ed-avatar" class="ed-avatar" aria-hidden="true"></span><span class="ed-bn-wrap"><span id="ed-banner-name">Client</span><span id="ed-banner-sub" class="ed-bn-sub"></span></span>
           <span id="ed-membership-tag" class="mem-tag hidden"></span>
           <span style="flex:1"></span>
-          <button class="btn-sm" onclick="previewClient()"><svg class="ic ic-emo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> Preview as client</button>
+          <button class="btn-sm" id="ed-brief-btn" onclick="brfOpenEd()" title="Everything worth raising on a call, for the last 7 or 14 days"><svg class="ic ic-emo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg> Call brief</button> <button class="btn-sm" onclick="previewClient()"><svg class="ic ic-emo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> Preview as client</button>
           <button class="btn-sm solid" onclick="savePlan()"><svg class="ic ic-emo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg> Save</button></div>
         <div id="ed-feedback-pin"><div class="fbpin-head"><div class="fbpin-label">Coach notes<span class="fbpin-sub" title="Synced with the dashboard Feedback column and check-ins">on every tab · team only</span></div><span style="flex:1"></span><button type="button" class="btn-sm fb-st" id="ed-fb-pending" onclick="edFbStatus('pending')">Pending</button><button type="button" class="btn-sm fb-st" id="ed-fb-done" onclick="edFbStatus('completed')">Done</button></div>
           <label class="fbpin-lab" for="ed-feedback-notes">Next action</label>
@@ -10519,7 +10519,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-24e';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-24f';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -16963,7 +16963,255 @@ async function mdOpenShared(key,cid,kind,claim){mdLeaveTeam();
   else mdOpenClient(cid,'formcheck');
   setTimeout(function(){mdLoad(true);},1500);}
 async function mdOpenClient(cid,tab){if(!cid)return;mdLeaveTeam();try{await editClient(cid);}catch(e){}try{if(tab)edTab(tab);}catch(e){}}
-function mdLogCall(cid,name){mdLeaveTeam();try{openCalls();}catch(e){}setTimeout(function(){try{callOpenForm(cid,name,todayISO());const f=$('cl-answered');if(f){f.value='yes';mdPillSync();}}catch(e){}},400);}
+/* ===== Coach call brief (24f): one pop-up before a call. Alerts, the last call, the last 7 or 14 days, talking points.
+   Coaches only. It reads data and changes nothing. Opens from My Day "Log call", Call logs "Log" and the client profile.
+   The instant part is worked out in the page from fixed rules; the short AI summary and the payment flag come from the
+   server (edge s2s-call-brief) a moment later and the brief never waits for them. No dollar amounts, ever. ===== */
+let BRF={cid:'',name:'',days:7,raw:null,ai:null,aiState:'',then:null,from:'',seq:0};
+const BRF_CSS=[
+'.brf-ov{position:fixed;inset:0;background:rgba(22,26,30,.55);display:none;align-items:center;justify-content:center;padding:12px;z-index:2147482000}',
+'.brf-ov.on{display:flex}',
+'.brf-ov *{box-sizing:border-box;min-width:0}',
+'.brf-sheet{width:100%;max-width:440px;max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain;background:var(--card,#fff);color:var(--text,#161A1E);border-radius:16px;padding:16px;font-family:Barlow,system-ui,sans-serif;box-shadow:0 18px 50px rgba(0,0,0,.28)}',
+'.brf-head{display:flex;align-items:center;gap:12px}',
+'.brf-av{width:44px;height:44px;flex:none;border-radius:50%;background:var(--card2,#F4F6F8);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px}',
+'.brf-who{flex:1;display:flex;flex-direction:column}',
+'.brf-who b{font-size:17px;line-height:1.25;overflow-wrap:anywhere}',
+'.brf-who span{font-size:13px;color:var(--muted,#626973)}',
+'.brf-x{flex:none;width:36px;height:36px;border:0;background:transparent;color:var(--muted,#626973);font-size:24px;line-height:1;cursor:pointer;border-radius:8px}',
+'.brf-win{display:flex;gap:8px;margin-top:12px}',
+'.brf-win button{font:inherit;font-size:13px;padding:6px 14px;border-radius:999px;border:1px solid var(--text,#161A1E);background:var(--card,#fff);color:var(--text,#161A1E);cursor:pointer}',
+'.brf-win button.on{background:#111;border-color:#111;color:#fff}',
+'.brf-warn{margin-top:12px;background:#FDECEA;border-radius:10px;padding:10px 12px;color:#A1120A}',
+'.brf-warn b{display:flex;align-items:center;gap:6px;font-size:13px}',
+'.brf-warn b .ic{width:16px;height:16px;flex:none}',
+'.brf-warn ul{margin:4px 0 0;padding-left:18px;font-size:13.5px;line-height:1.5}',
+'.brf-ai{margin-top:12px;background:var(--card2,#F4F6F8);border-left:3px solid #111;border-radius:0 10px 10px 0;padding:10px 12px;min-height:74px}',
+'.brf-ai .brf-lab{margin:0 0 4px;display:flex;align-items:center;gap:6px}',
+'.brf-tag{font-size:10.5px;font-weight:700;letter-spacing:.04em;border:1px solid var(--muted,#626973);border-radius:4px;padding:0 4px;color:var(--muted,#626973)}',
+'.brf-ai ul{margin:0;padding-left:18px;font-size:14.5px;line-height:1.55}',
+'.brf-ai li+li{margin-top:2px}',
+'.brf-ai .brf-wait{font-size:13.5px;color:var(--muted,#626973);margin:0}',
+'.brf-lab{margin:14px 0 4px;font-size:13px;color:var(--muted,#626973)}',
+'.brf-p{margin:0;font-size:14.5px;line-height:1.5;overflow-wrap:anywhere}',
+'.brf-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}',
+'.brf-tile{background:var(--card2,#F4F6F8);border-radius:10px;padding:10px 12px}',
+'.brf-tile span{display:block;font-size:12px;color:var(--muted,#626973)}',
+'.brf-tile b{display:block;font-size:20px;line-height:1.25;font-weight:700}',
+'.brf-tile small{display:block;font-size:12px;color:var(--muted,#626973)}',
+'.brf-ol{margin:0;padding-left:20px;font-size:14.5px;line-height:1.6}',
+'.brf-foot{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}',
+'.brf-b{flex:1 1 0;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-align:center;font:inherit;font-size:14px;font-weight:700;padding:8px 6px;border-radius:10px;border:1px solid #111;background:var(--card,#fff);color:var(--text,#161A1E);cursor:pointer;text-decoration:none}',
+'.brf-b .ic{width:16px;height:16px;flex:none}',
+'.brf-b.red{background:#E8170D;border-color:#E8170D;color:#fff}',
+'.brf-b.blk{background:#111;border-color:#111;color:#fff}',
+'.brf-b[disabled]{opacity:.55;cursor:default}',
+'.brf-note{margin:8px 0 0;font-size:12px;color:var(--muted,#626973)}',
+'.brf-load{padding:26px 4px;text-align:center;font-size:14px;color:var(--muted,#626973)}'
+].join('\n');
+function brfCss(){if($('brf-css'))return;const st=document.createElement('style');st.id='brf-css';st.textContent=BRF_CSS;document.head.appendChild(st);}
+function brfInit(name){const p=String(name||'').trim().split(/\s+/).filter(Boolean);return ((p[0]||'?').charAt(0)+(p.length>1?p[p.length-1].charAt(0):'')).toUpperCase();}
+function brfCut(s,n){s=String(s||'').replace(/\s+/g,' ').trim();return s.length>n?s.slice(0,n-1).trim()+'…':s;}
+function brfN(n,one,many){return n+' '+(n===1?one:(many||one+'s'));}
+function brfDayWord(iso){const t=todayISO();const d=mmDaysBetween(iso,t);if(d<=0)return 'today';if(d===1)return 'yesterday';if(d<7){try{return new Date(iso+'T00:00:00').toLocaleDateString('en-AU',{weekday:'long'});}catch(e){}}return fmtDate(iso);}
+function brfNum(n){return Math.round(n).toLocaleString('en-AU');}
+function brfKg(v){const r=Math.round(v*10)/10;return (r===Math.round(r)?String(Math.round(r)):r.toFixed(1));}
+
+function brfOpen(cid,name,opt){
+  opt=opt||{};
+  if(!cid||typeof DB==='undefined'){if(opt.then)opt.then();return;}
+  brfCss();
+  BRF={cid:cid,name:name||'',days:BRF.days===14?14:7,raw:null,ai:null,aiState:'wait',then:opt.then||null,from:opt.from||'',seq:(BRF.seq||0)+1};
+  let ov=$('brf-ov');
+  if(!ov){ov=document.createElement('div');ov.id='brf-ov';ov.className='brf-ov';ov.innerHTML='<div class="brf-sheet" role="dialog" aria-modal="true" aria-label="Call brief"></div>';
+    ov.addEventListener('click',function(e){if(e.target===ov)brfClose();});
+    document.addEventListener('keydown',function(e){if(e.key==='Escape'&&$('brf-ov')&&$('brf-ov').classList.contains('on'))brfClose();});
+    document.body.appendChild(ov);}
+  ov.classList.add('on');ov.querySelector('.brf-sheet').scrollTop=0;brfPaint();
+  const seq=BRF.seq;
+  brfLoad(cid).then(function(raw){if(BRF.seq!==seq)return;BRF.raw=raw;if(!BRF.name)BRF.name=(raw.client&&raw.client.name)||'';brfPaint();})
+    .catch(function(){if(BRF.seq!==seq)return;BRF.raw={error:true};brfPaint();});
+  brfServer(cid).then(function(r){if(BRF.seq!==seq)return;BRF.ai=r;BRF.aiState=(r&&r.lines&&r.lines.length)?'ok':'none';brfPaint();})
+    .catch(function(){if(BRF.seq!==seq)return;BRF.aiState='none';brfPaint();});
+}
+function brfClose(){const ov=$('brf-ov');if(ov)ov.classList.remove('on');BRF.seq=(BRF.seq||0)+1;}
+function brfDays(n){BRF.days=n===14?14:7;brfPaint();}
+function brfOpenEd(){if(typeof edClient==='undefined'||!edClient)return;brfOpen(edClient.id,edClient.name||'',{from:'profile',then:function(){edCallLog();}});}
+function brfLog(){const t=BRF.then,cid=BRF.cid,name=BRF.name;brfClose();
+  if(t){try{t();}catch(e){}return;}
+  try{mdLogCallGo(cid,name);}catch(e){}}
+function brfProfile(){const cid=BRF.cid;brfClose();try{const cm=$('calls-modal');if(cm&&cm.classList.contains('open'))cm.classList.remove('open');}catch(e){}try{mdOpenClient(cid,'');}catch(e){}}
+
+/* everything the brief needs about one client, in parallel; each part may fail on its own */
+async function brfLoad(cid){
+  const today=todayISO(),from=addDaysISO(today,-27);
+  const P=function(p){return Promise.resolve(p).catch(function(){return null;});};
+  let client=((typeof ALL_CLIENTS!=='undefined'&&ALL_CLIENTS)||[]).find(function(c){return c.id===cid;})||null;
+  const haveCalls=(typeof CALLS!=='undefined'&&Array.isArray(CALLS)&&CALLS.length);
+  const got=await Promise.all([P(DB.getPlan(cid)),P(DB.listWorkoutLogs(cid)),P(DB.listLogs(cid,from,today)),P(DB.listJournal(cid)),P(DB.listMessages(cid)),P(DB.listGroups()),haveCalls?CALLS:P(DB.listCallLogs()),P(DB.listTasks())]);
+  let plan=got[0];const groups=got[5];
+  if(!client){try{const cs=await DB.listClients();client=(cs||[]).find(function(c){return c.id===cid;})||null;}catch(e){}}
+  if(!plan&&!client)throw new Error('not found');
+  try{plan=plan?JSON.parse(JSON.stringify(plan)):{};}catch(e){plan=plan||{};}   // a private copy: nothing here may leak into the editor's plan
+  let gm=[];
+  try{const gids=(groups||[]).map(function(g){return String((g&&g.id)||'');}).filter(function(id){return id.indexOf('cdm-'+cid+'-')===0;}).slice(0,3);
+    const lists=await Promise.all(gids.map(function(g){return P(DB.listGroupMessages(g));}));lists.forEach(function(l){gm=gm.concat(l||[]);});}catch(e){}
+  return {client:client||{id:cid,name:''},plan:plan,wlogs:got[1]||[],flogs:got[2]||[],journal:got[3]||[],msgs:(got[4]||[]).concat(gm),calls:got[6]||[],tasks:got[7]||[]};
+}
+/* the short AI summary and the payment flag (yes or no, never an amount). Demo copies read a sample set by the demo page. */
+async function brfServer(cid){
+  if(DB.mode!=='api'){await new Promise(function(r){setTimeout(r,900);});const d=window.BRF_DEMO;return (d&&d[cid])||null;}
+  const url=API_URL.replace(/\/[^\/]+$/,'/s2s-call-brief');const headers={'Content-Type':'application/json'};
+  if(SUPABASE_ANON_KEY){headers['apikey']=SUPABASE_ANON_KEY;headers['Authorization']='Bearer '+SUPABASE_ANON_KEY;}
+  const res=await fetch(url,{method:'POST',headers:headers,body:JSON.stringify({token:DB.token,clientId:cid})});
+  if(!res.ok)return null;let j=null;try{j=await res.json();}catch(e){}
+  if(!j||j.error)return null;
+  return {lines:(Array.isArray(j.lines)?j.lines:[]).slice(0,4).map(function(x){return String(x||'').trim();}).filter(Boolean),pay:j.pay===true};
+}
+
+/* the numbers and the rule-based talking points for a 7 or 14 day window */
+function brfModel(raw,days,pay){
+  const cid=raw.client.id,today=todayISO(),from=addDaysISO(today,-(days-1));
+  const D=function(v){return String(v||'').slice(0,10);};
+  const inW=function(v){const d=D(v);return d>=from&&d<=today;};
+  const plan=raw.plan||{},ms=plan.milestones||{},pr=plan.profile||{};
+  const m={days:days,warn:[],talk:[],wait:[]};
+  m.tier=plan.membership==='momentum'?'Momentum':'Premium';
+  m.target=plan.membership==='momentum'?14:7;
+  m.prog='';try{m.prog=mbrProgram(plan)||'';}catch(e){}
+  m.phone=String(pr.phone||(raw.client&&raw.client.phone)||'').replace(/[^\d+]/g,'');
+
+  /* calls */
+  const calls=(raw.calls||[]).filter(function(r){return r&&r.client_id===cid&&r.answered!=='scheduled'&&r.call_type!=='Everfit note';})
+    .sort(function(a,b){return String(b.call_at||'').localeCompare(String(a.call_at||''));});
+  const last=calls.find(function(r){return (r.answered||'yes')==='yes';})||null;
+  m.last=last;m.since=last?callDaysSince(last.call_at):null;
+  m.tries=calls.filter(function(r){return (r.answered||'yes')!=='yes'&&(!last||String(r.call_at||'')>String(last.call_at||''));}).length;
+
+  /* tasks */
+  const tasks=(raw.tasks||[]).filter(function(t){return t&&t.client_id===cid&&t.status==='open';});
+  m.tasks=tasks.length;m.overdue=tasks.filter(function(t){return t.due_date&&D(t.due_date)<today;}).length;
+
+  /* workouts: done against planned (strength workouts on the calendar; the member's own reschedule counts) */
+  const done={};let lastW='';
+  (raw.wlogs||[]).forEach(function(l){if(!l)return;let ok=false;try{ok=wkLogDone(l);}catch(e){ok=!!l.done;}if(!ok)return;const d=D(l.date);if(d>lastW)lastW=d;if(inW(d))done[d+'|'+(l.day_id||l.workout_id||l.wid||l.day_name||l.name||'')]=1;});
+  m.wDone=Object.keys(done).length;m.lastW=lastW;m.wPlan=null;
+  try{const v2=plan.training&&plan.training.v2;
+    if(v2&&v2.active&&v2.calendar&&typeof v2.calendar==='object'){
+      const cal=Object.assign({},v2.calendar,(ms.trainingCal&&typeof ms.trainingCal==='object')?ms.trainingCal:{});const ws=Array.isArray(v2.workouts)?v2.workouts:[];let n=0;
+      Object.keys(cal).forEach(function(d){if(!inW(d))return;(Array.isArray(cal[d])?cal[d]:[]).forEach(function(id){const w=ws.find(function(x){return x&&x.id===id;});if(!w||w.kind==='cardio')return;if(d===today&&!done[d+'|'+id])return;n++;});});
+      if(m.wDone>n)n=m.wDone;
+      m.wPlan=n;}}catch(e){}
+
+  /* food: a day counts when the food log has items or the photo journal has an entry */
+  const fd={};let lastF='';
+  (raw.flogs||[]).forEach(function(l){if(!l||!Array.isArray(l.items)||!l.items.length)return;const d=D(l.log_date);if(d>lastF)lastF=d;if(inW(d))fd[d]=1;});
+  (raw.journal||[]).forEach(function(j){if(!j)return;const d=D(j.date);if(!d||d>today)return;if(d>lastF)lastF=d;if(inW(d))fd[d]=1;});
+  m.fDays=Object.keys(fd).length;m.lastF=lastF;
+
+  /* weight */
+  const wl=(Array.isArray(ms.weightLog)?ms.weightLog:[]).map(function(e){return {d:D(e&&e.date),v:parseFloat(e&&e.value)};})
+    .filter(function(e){return /^\d{4}-\d\d-\d\d$/.test(e.d)&&e.v>=25&&e.v<=400&&e.d<=today;}).sort(function(a,b){return a.d.localeCompare(b.d);});
+  const wIn=wl.filter(function(e){return e.d>=from;}),wBefore=wl.filter(function(e){return e.d<from;});
+  m.wNow=wl.length?wl[wl.length-1]:null;m.wIn=wIn.length;m.wChange=null;
+  if(wIn.length&&(wBefore.length||wIn.length>1)){const base=wBefore.length?wBefore[wBefore.length-1]:wIn[0];m.wChange=Math.round((wIn[wIn.length-1].v-base.v)*10)/10;}
+
+  /* steps */
+  let st=[];try{st=((ms.cardio&&ms.cardio.fatloss&&ms.cardio.fatloss.logs)||[]).filter(function(x){return x&&inW(x.date)&&(+x.steps||0)>0;});}catch(e){}
+  m.stDays=st.length;m.stAvg=st.length?Math.round(st.reduce(function(a,x){return a+(+x.steps||0);},0)/st.length):0;
+
+  /* messages waiting for a reply (direct chat and the private coaching group); automatic app messages do not count as a reply */
+  const mm=(raw.msgs||[]).filter(function(x){return x&&x.created_at;}).sort(function(a,b){return String(a.created_at).localeCompare(String(b.created_at));});
+  let waitN=0,waitAt='',lastClientMsg='';
+  for(let i=mm.length-1;i>=0;i--){const x=mm[i];if(x.sender==='client'){if(!lastClientMsg)lastClientMsg=x.created_at;waitN++;waitAt=x.created_at;}else if(String(x.sender_name||'')==='S2S Fit'){continue;}else break;}
+  if(!lastClientMsg){const lc=mm.slice().reverse().find(function(x){return x.sender==='client';});if(lc)lastClientMsg=lc.created_at;}
+  m.msgWait=waitN;m.msgWaitDays=waitAt?Math.max(0,callDaysSince(waitAt)||0):0;m.msgWaitDay=waitAt?callDayOf(waitAt):'';
+
+  /* form checks waiting for the coach */
+  let fc=0;try{((ms.formChecks&&ms.formChecks.threads)||[]).forEach(function(t){if(!t||t.status!=='open')return;const en=Array.isArray(t.entries)?t.entries:[];const lastE=en[en.length-1];if(lastE&&lastE.by!=='coach')fc++;});}catch(e){}
+  m.fc=fc;
+
+  /* roadmap block now */
+  m.block=null;try{const r=ms.roadmap;if(r&&Array.isArray(r.blocks)&&r.blocks.length){rmLayout(r);const i=r.blocks.findIndex(function(b){return b.start<=today&&today<=b.end;});
+    if(i>=0)m.block={n:i+1,name:String(r.blocks[i].name||''),left:mmDaysBetween(today,r.blocks[i].end),lastOne:i===r.blocks.length-1};}}catch(e){}
+
+  /* ---- be aware ---- */
+  let med={notes:[],parq:[]};try{med=medInfo(plan);}catch(e){}
+  (med.notes||[]).slice(0,4).forEach(function(n){m.warn.push(n.category+': '+brfCut(n.text,90)+(n.created_at?' ('+fmtDate(D(n.created_at))+')':''));});
+  if((med.parq||[]).length)m.warn.push('Health questions: yes to '+brfCut(med.parq.join(', '),80)+'. Not yet cleared by a doctor.');
+  if(pay===true)m.warn.push('Payment issue on the membership.');
+  if(plan.paused)m.warn.push('Coaching is paused.');
+  try{const mb=ms.membership;if(mb&&mb.status==='notice'&&mb.notice)m.warn.push('Notice given to end the membership.');}catch(e){}
+  const quietApp=(!lastW||mmDaysBetween(lastW,today)>=7)&&(!lastF||mmDaysBetween(lastF,today)>=7);
+  const quietMsg=!lastClientMsg||(callDaysSince(lastClientMsg)||0)>=7;
+  m.quiet=m.tries>=2&&quietApp&&quietMsg;
+  if(m.quiet)m.warn.push('Not responding: '+brfN(m.tries,'call')+' not answered, and nothing in the app or chat for 7 days.');
+
+  /* ---- talk about: most important first, at most 5 ---- */
+  const T=m.talk;
+  (med.notes||[]).slice(0,1).forEach(function(n){T.push('Start with the '+String(n.category||'health').toLowerCase()+' note: '+brfCut(n.text,60));});
+  if(pay===true)T.push('Payment issue: ask them to check their card details');
+  if(m.wPlan!=null&&m.wPlan>0&&m.wDone<m.wPlan)T.push(m.wDone===0?('No workout done out of '+m.wPlan+' planned in the last '+days+' days'):(brfN(m.wPlan-m.wDone,'workout')+' missed in the last '+days+' days'));
+  else if(m.wPlan==null&&m.wDone===0)T.push(lastW?('No workout logged since '+brfDayWord(lastW)):'No workout logged yet');
+  if(!lastF)T.push('No food logged yet');
+  else if(mmDaysBetween(lastF,today)>=2)T.push('No food logged since '+brfDayWord(lastF));
+  else if(m.fDays*2<days)T.push('Food logged on only '+m.fDays+' of '+days+' days');
+  if(!m.wIn)T.push(m.wNow?('No weigh-in since '+brfDayWord(m.wNow.d)):'No weigh-in yet');
+  if(m.block&&m.block.left<=7)T.push('Block '+m.block.n+' ends '+(m.block.left<=0?'today':'in '+brfN(m.block.left,'day'))+': '+(m.block.lastOne?'talk about what comes after this program':'what comes next'));
+  if(last&&String(last.actions||'').trim())T.push('Follow up from last call: '+brfCut(last.actions,80));
+  if(m.msgWait)T.push('Their message from '+brfDayWord(m.msgWaitDay)+' is still waiting for a reply');
+  if(m.wPlan!=null&&m.wPlan>0&&m.wDone>=m.wPlan)T.push('All '+m.wPlan+' planned workouts done: say well done');
+  if(m.wChange!=null&&Math.abs(m.wChange)>=0.5)T.push('Weight is '+(m.wChange<0?'down ':'up ')+brfKg(Math.abs(m.wChange))+' kg: check it matches the goal');
+  m.talk=T.slice(0,5);
+
+  /* ---- waiting on us ---- */
+  if(m.msgWait)m.wait.push(brfN(m.msgWait,'message')+' unanswered'+(m.msgWaitDays>0?' for '+brfN(m.msgWaitDays,'day'):' today'));
+  if(m.fc)m.wait.push(brfN(m.fc,'form check'));
+  if(m.overdue)m.wait.push(brfN(m.overdue,'overdue task'));
+  return m;
+}
+
+function brfPaint(){
+  const ov=$('brf-ov');if(!ov)return;const sh=ov.querySelector('.brf-sheet');const raw=BRF.raw;
+  const name=BRF.name||(raw&&raw.client&&raw.client.name)||'Client';
+  const head=function(sub){return '<div class="brf-head"><span class="brf-av" aria-hidden="true">'+esc(brfInit(name))+'</span><div class="brf-who"><b>'+esc(name)+'</b><span>'+esc(sub||'Call brief')+'</span></div><button type="button" class="brf-x" aria-label="Close" onclick="brfClose()">&times;</button></div>';};
+  const foot=function(phone){
+    const call=phone?'<a class="brf-b red" href="tel:'+esc(phone)+'">'+eicon('phone')+'Call</a>':'<button type="button" class="brf-b red" disabled title="No phone number saved in the profile">'+eicon('phone')+'No number</button>';
+    return '<div class="brf-foot">'+call+'<button type="button" class="brf-b blk" onclick="brfLog()">Log this call</button>'+(BRF.from==='profile'?'':'<button type="button" class="brf-b" onclick="brfProfile()">Open profile</button>')+'</div>';};
+  if(!raw){sh.innerHTML=head('Call brief')+'<div class="brf-load" role="status">Getting the last '+BRF.days+' days…</div>'+foot('');return;}
+  if(raw.error){sh.innerHTML=head('Call brief')+'<div class="brf-load">Could not load this client right now. You can still log the call.</div>'+foot('');return;}
+  const pay=BRF.ai?BRF.ai.pay===true:false;
+  const m=brfModel(raw,BRF.days,pay);
+  let h=head([m.tier,m.prog].filter(Boolean).join(' · '));
+  h+='<div class="brf-win" role="group" aria-label="Time window"><button type="button" class="'+(m.days===7?'on':'')+'" aria-pressed="'+(m.days===7)+'" onclick="brfDays(7)">Last 7 days</button><button type="button" class="'+(m.days===14?'on':'')+'" aria-pressed="'+(m.days===14)+'" onclick="brfDays(14)">Last 14 days</button></div>';
+  if(m.warn.length)h+='<div class="brf-warn" role="note"><b>'+eicon('warn')+'Be aware</b><ul>'+m.warn.map(function(w){return '<li>'+esc(w)+'</li>';}).join('')+'</ul></div>';
+  if(BRF.aiState==='wait')h+='<div class="brf-ai"><p class="brf-lab">In short <span class="brf-tag">AI</span></p><p class="brf-wait" role="status">Writing a short summary…</p></div>';
+  else if(BRF.aiState==='ok')h+='<div class="brf-ai"><p class="brf-lab">In short <span class="brf-tag">AI</span></p><ul>'+BRF.ai.lines.map(function(l){return '<li>'+esc(l)+'</li>';}).join('')+'</ul>'+(BRF.ai.tr===true?'<p class="brf-note">Includes what was said on your last phone call.</p>':'')+'</div>';
+  /* since the last call */
+  let s='';
+  if(m.last){s='Last answered call '+(m.since<=0?'today':m.since===1?'yesterday':m.since+' days ago')+' (target every '+m.target+').';
+    const ag=String(m.last.actions||'').trim(),oc=String(m.last.outcome||'').trim();
+    if(ag)s+=' Next steps agreed: '+brfCut(ag,150)+(/[.!?…]$/.test(brfCut(ag,150))?'':'.');
+    else if(oc)s+=' You talked about: '+brfCut(oc,150)+(/[.!?…]$/.test(brfCut(oc,150))?'':'.');}
+  else s='No answered call logged yet (target every '+m.target+' days).';
+  if(m.tries)s+=' '+brfN(m.tries,'try','tries')+' since with no answer.';
+  if(m.tasks)s+=' '+brfN(m.tasks,'task')+' still open.';
+  h+='<p class="brf-lab">Since your last call</p><p class="brf-p">'+esc(s)+'</p>';
+  /* the window in four tiles */
+  const tile=function(lab,big,small){return '<div class="brf-tile"><span>'+esc(lab)+'</span><b>'+esc(big)+'</b>'+(small?'<small>'+esc(small)+'</small>':'')+'</div>';};
+  h+='<div class="brf-tiles">'+
+    tile('Workouts',m.wPlan!=null&&m.wPlan>0?(m.wDone+' of '+m.wPlan):(m.wDone+' done'),m.lastW?('last: '+brfDayWord(m.lastW)):'none logged yet')+
+    tile('Food logged',m.fDays+' of '+m.days+' days',m.lastF?('last: '+brfDayWord(m.lastF)):'none logged yet')+
+    tile('Weight',m.wChange!=null?((m.wChange>0?'+':m.wChange<0?'−':'')+brfKg(Math.abs(m.wChange))+' kg'):(m.wIn?'1 weigh-in':'No weigh-in'),m.wNow?(brfKg(m.wNow.v)+' kg '+brfDayWord(m.wNow.d)):'')+
+    tile('Steps a day',m.stDays?brfNum(m.stAvg):'None logged',m.stDays?(brfN(m.stDays,'day')+' logged'):'')+'</div>';
+  h+='<p class="brf-lab">Talk about</p>'+(m.talk.length?'<ol class="brf-ol">'+m.talk.map(function(t){return '<li>'+esc(t)+'</li>';}).join('')+'</ol>':'<p class="brf-p">Nothing stands out. A good call to ask how they are going.</p>');
+  h+='<p class="brf-lab">Waiting on us</p><p class="brf-p">'+(m.wait.length?esc(m.wait.join(' · ')):'Nothing. All caught up.')+'</p>';
+  h+=foot(m.phone);
+  sh.innerHTML=h;
+}
+
+function mdLogCall(cid,name){try{brfOpen(cid,name,{from:'myday',then:function(){mdLogCallGo(cid,name);}});}catch(e){mdLogCallGo(cid,name);}}
+function mdLogCallGo(cid,name){mdLeaveTeam();try{openCalls();}catch(e){}setTimeout(function(){try{callOpenForm(cid,name,todayISO());const f=$('cl-answered');if(f){f.value='yes';mdPillSync();}}catch(e){}},400);}
 function mdOpenTeamTask(){try{openTeam('myday');}catch(e){}}
 function mdOpenRoadmap(){mdLeaveTeam();try{openRmTracker();}catch(e){}}
 function mdOpenPck(cid,week){mdLeaveTeam();try{openProgressCheck(week||undefined);}catch(e){}
@@ -40594,7 +40842,7 @@ function callClientStats(cid){
 }
 function callTier(days){if(days==null)return 'never';if(days>=14)return 'crit';if(days>=7)return 'warn';if(days>=3)return 'due';return 'ok';}
 const CALL_TIER_META={never:{c:'var(--crit)',t:'Never contacted',flash:true},crit:{c:'var(--crit)',t:'14+ days',flash:true},warn:{c:'var(--carb,#F5A623)',t:'7+ days',flash:false},due:{c:'var(--gold,#f5c842)',t:'3+ days',flash:false},ok:{c:'var(--good)',t:'On track',flash:false}};
-function callLogFor(cid){setCallView('list');setTimeout(()=>callOpenForm(cid),40);}
+function callLogFor(cid){const go=function(){setCallView('list');setTimeout(()=>callOpenForm(cid),40);};try{const c=(CALL_CLIENTS||[]).find(x=>x.id===cid);brfOpen(cid,(c&&(c.name||c.email))||'',{from:'calls',then:go});}catch(e){go();}}
 async function callRemind(cid){
   const c=(CALL_CLIENTS||[]).find(x=>x.id===cid);if(!c)return;const name=c.name||c.email;
   const st=callClientStats(cid),d=st.daysSince;
@@ -44297,7 +44545,7 @@ async function edRenderCallsAdmin(){
   try{CALLS=await DB.listCallLogs();CALLS_LOADED=true;}catch(e){CALLS=CALLS||[];}
   const rows=(CALLS||[]).filter(r=>r.client_id===cid).sort((a,b)=>((a.call_at||'')<(b.call_at||'')?1:-1));
   const actions='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">'+
-    '<button class="btn-sm solid" style="flex:none" onclick="edCallLog()">＋ Add call</button>'+'<button class="btn-sm" style="flex:none" onclick="edLogCheckin()" title="Log a weekly check-in / call for this client">Log check-in</button>'+
+    '<button class="btn-sm" style="flex:none" onclick="brfOpenEd()">Call brief</button>'+'<button class="btn-sm solid" style="flex:none" onclick="edCallLog()">＋ Add call</button>'+'<button class="btn-sm" style="flex:none" onclick="edLogCheckin()" title="Log a weekly check-in / call for this client">Log check-in</button>'+
     '<button class="btn-sm" style="flex:none" onclick="edCallsOpenFull()">'+eicon('phone')+' Open full Call logs</button></div>';
   if(!rows.length){host.innerHTML=actions+'<div class="empty">No calls logged with this client yet. Click “＋ Add call”.</div>';return;}
   const tot=rows.length;
