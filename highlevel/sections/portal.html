@@ -10519,7 +10519,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-24d';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-24e';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -40756,6 +40756,42 @@ let BH_WEEK=null,BH_WK_T=null;   // weekly-sales: selected week id + save deboun
 function bhCur(){return (BH&&BH.currency)||'$';}
 function bhMoney(n){return bhCur()+(Math.round((+n||0)*100)/100).toLocaleString();}
 const BH_SRC_DEFAULT=['Instagram','Facebook','Google','TikTok','Website','Referral','Walk-in','WhatsApp','Word of mouth','Other'];
+/* 24e: Business health is kept in two places. The coach-readable store (KV business_health) holds only what coach screens need:
+   cancellations, the list of lead sources, and per client the start date, source and lead details. Everything else (weekly sales,
+   packages, each client's tier and prices, referrals) is in the owner-only store on the server (edge s2s-owner-store), which a coach
+   sign-in cannot read. bhLoad() joins the two for the owner; bhSave() splits them again. A coach loads and saves the first part only. */
+let BH_PRIV_OK=false,BH_SHARED_EMPTY=false,BH_NEEDS_SPLIT=false;
+const BH_SIG_SHARED=['startDate','source','demo'];
+async function bhOwnCall(action,value){
+  if(DB.mode!=='api'){if(action==='get'){const d=await DB.getKV('business_health_owner');return (d&&typeof d==='object'&&!Array.isArray(d))?d:null;}await DB.setKV('business_health_owner',value);return true;}
+  const r=await fetch(API_URL.replace(/\/[^\/]+$/,'/s2s-owner-store'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:DB.token,action:action,key:'business_health',value:value})});
+  let j={};try{j=await r.json();}catch(e){}
+  if(!r.ok||j.error){const er=new Error(j.error||('HTTP '+r.status));er.status=r.status;throw er;}
+  if(action==='get')return (j.value&&typeof j.value==='object'&&!Array.isArray(j.value))?j.value:null;
+  return true;}
+function bhHasVal(v){return Array.isArray(v)?v.length>0:(v&&typeof v==='object')?Object.keys(v).length>0:(v!=null&&v!=='');}
+function bhHasPriv(shared){shared=shared||{};
+  if(Object.keys(shared).some(function(k){return k!=='churn'&&k!=='sources'&&k!=='signups'&&bhHasVal(shared[k]);}))return true;
+  const ss=(shared.signups&&typeof shared.signups==='object')?shared.signups:{};
+  return Object.keys(ss).some(function(cid){const x=ss[cid]||{};return Object.keys(x).some(function(f){return BH_SIG_SHARED.indexOf(f)<0&&bhHasVal(x[f]);});});}
+function bhSplit(full){full=full||{};const shared={},priv={};
+  Object.keys(full).forEach(function(k){if(k!=='churn'&&k!=='sources'&&k!=='signups'&&k!=='sigPriv')priv[k]=full[k];});
+  if(full.churn!==undefined)shared.churn=full.churn;if(full.sources!==undefined)shared.sources=full.sources;
+  shared.signups={};priv.sigPriv={};
+  Object.keys(full.signups||{}).forEach(function(cid){const s=full.signups[cid]||{},a={},b={};Object.keys(s).forEach(function(f){(BH_SIG_SHARED.indexOf(f)>=0?a:b)[f]=s[f];});shared.signups[cid]=a;if(Object.keys(b).length)priv.sigPriv[cid]=b;});
+  return {shared:shared,priv:priv};}
+function bhJoin(shared,priv){shared=shared||{};const full=Object.assign({},shared,priv||{});delete full.sigPriv;
+  if(shared.churn!==undefined)full.churn=shared.churn;if(shared.sources!==undefined)full.sources=shared.sources;
+  const ss=(shared.signups&&typeof shared.signups==='object')?shared.signups:{},sp=(priv&&priv.sigPriv&&typeof priv.sigPriv==='object')?priv.sigPriv:{};full.signups={};
+  Object.keys(ss).forEach(function(cid){full.signups[cid]=Object.assign({},ss[cid]);});
+  Object.keys(sp).forEach(function(cid){full.signups[cid]=Object.assign(full.signups[cid]||{},sp[cid]);});
+  return full;}
+async function bhLoad(){let owner=(typeof isMaster==='function')&&isMaster();
+  const v=await DB.getKV('business_health');const ok=!!(v&&typeof v==='object'&&!Array.isArray(v));const shared=ok?v:{};let p=null;
+  if(owner){try{p=await bhOwnCall('get');}catch(e){if(e&&e.status===403)owner=false;else throw e;}}   /* any other failure stops the load, so nothing half-loaded is ever saved */
+  if(owner){BH=bhJoin(shared,p);BH_PRIV_OK=true;BH_SHARED_EMPTY=!ok&&!p;BH_NEEDS_SPLIT=bhHasPriv(shared);}
+  else{BH=shared;BH_PRIV_OK=false;BH_SHARED_EMPTY=!ok;BH_NEEDS_SPLIT=false;}
+  BH_LOADED_OK=true;return true;}
 function bhEnsure(){BH.signups=(BH.signups&&typeof BH.signups==='object')?BH.signups:{};BH.churn=Array.isArray(BH.churn)?BH.churn:[];BH.referrals=Array.isArray(BH.referrals)?BH.referrals:[];BH.sources=Array.isArray(BH.sources)?BH.sources:BH_SRC_DEFAULT.slice();BH.weekly=Array.isArray(BH.weekly)?BH.weekly:[];return BH;}
 function bhAllSources(){bhEnsure();const seen={},out=[];(BH.sources||[]).forEach(s=>{s=String(s||'').trim();if(!s)return;const k=s.toLowerCase();if(seen[k])return;seen[k]=1;out.push(s);});return out;}
 function bhRegisterSource(v){v=String(v||'').trim();if(!v)return false;bhEnsure();if(bhAllSources().some(x=>x.toLowerCase()===v.toLowerCase()))return false;BH.sources.push(v);return true;}
@@ -40775,8 +40811,8 @@ async function openBH(){
   $('bh-modal').classList.add('open');
   const host=$('bh-host');if(host)host.innerHTML='<div class="empty" style="padding:30px">Loading…</div>';
   try{BH_CLIENTS=await DB.listClients();}catch(e){BH_CLIENTS=BH_CLIENTS||[];}
-  try{const v=await DB.getKV('business_health');BH=(v&&typeof v==='object'&&!Array.isArray(v))?v:{};BH_LOADED_OK=true;}catch(e){BH={};BH_LOADED_OK=false;}
-  bhEnsure();let dirty=bhSyncClients();if(bhHydrateLeads())dirty=true;if(dirty)await bhSave();BH_TAB='dash';bhRender();
+  try{await bhLoad();}catch(e){BH={};BH_LOADED_OK=false;BH_PRIV_OK=false;toast('Could not load Business health. Close it and open it again.',true);}
+  bhEnsure();let dirty=bhSyncClients();if(BH_NEEDS_SPLIT)dirty=true;if(bhHydrateLeads())dirty=true;if(dirty)await bhSave();BH_TAB='dash';bhRender();
 }
 function closeBH(){$('bh-modal').classList.remove('open');}
 /* Pull each client's sign-up lead-profile answers (written into their own plan at registration, carried on OV_ROWS)
@@ -41032,8 +41068,8 @@ async function slMakeClient(email){
     if(!c){pw='s2s-'+Math.random().toString(36).slice(2,8);c={id:uid(),email:email,name:l.name||I.name||email.split('@')[0]};await DB.saveClient(c,pw);}
     // profile → Business health sign-up record (only if the saved data loaded properly; never write over it blind)
     let bhOk=false;
-    try{const v=await DB.getKV('business_health');
-      if(v&&typeof v==='object'&&!Array.isArray(v)){BH=v;BH_LOADED_OK=true;bhEnsure();const sg=bhSigGet(c.id);
+    try{const v=(await bhLoad())&&!BH_SHARED_EMPTY;
+      if(v){bhEnsure();const sg=bhSigGet(c.id);
         if(!sg.startDate)sg.startDate=todayISO();if(!sg.source&&I.heard){sg.source=I.heard;try{bhRegisterSource(I.heard);}catch(e){}}
         const r=l.latest;
         sg.demo=Object.assign({},sg.demo||{},{gender:I.sex||'',age:I.age||'',location:slLoc(I),occupation:I.occupation||'',budget:I.budget||'',goal:I.goal||'',experience:I.exp||'',training:I.days?I.days+' days a week':'',
@@ -41138,9 +41174,16 @@ function bhClientJoinISO(c){const t=c&&c.created_at;if(!t)return '';const d=new 
 function bhSyncClients(){bhEnsure();let changed=false;(BH_CLIENTS||[]).forEach(c=>{const s=BH.signups[c.id]=BH.signups[c.id]||{};if(!s.startDate){const j=bhClientJoinISO(c);if(j){s.startDate=j;changed=true;}}});return changed;}
 /* a sign-up still needs the coach's attention until a lead source is recorded */
 function bhNeedsDetails(cid){const s=(BH.signups||{})[cid]||{};return !(s.source&&String(s.source).trim());}
-async function bhReload(){try{BH_CLIENTS=await DB.listClients();}catch(e){}bhEnsure();let dirty=bhSyncClients();if(bhHydrateLeads())dirty=true;if(dirty)await bhSave();bhRender();toast('Client list refreshed');}
+async function bhReload(){try{BH_CLIENTS=await DB.listClients();}catch(e){}bhEnsure();let dirty=bhSyncClients();if(BH_NEEDS_SPLIT)dirty=true;if(bhHydrateLeads())dirty=true;if(dirty)await bhSave();bhRender();toast('Client list refreshed');}
 function bhNewClient(){closeBH();if(typeof newClient==='function')newClient();else toast('Could not open the new-client form',true);}
-async function bhSave(){if(!BH_LOADED_OK)return;try{await DB.setKV('business_health_bak',{data:BH,savedAt:new Date().toISOString()});}catch(e){}try{await DB.setKV('business_health',BH);}catch(e){toast('Could not save — '+((e&&e.message)||'error'),true);}}
+async function bhSave(){if(!BH_LOADED_OK)return;
+  if(!BH_PRIV_OK){   /* a coach: saves back exactly what was loaded from the coach-readable store (minus the empty owner lists bhEnsure adds) */
+    const out=Object.assign({},BH);['weekly','referrals'].forEach(function(k){if(Array.isArray(out[k])&&!out[k].length)delete out[k];});
+    try{await DB.setKV('business_health_bak',{data:out,savedAt:new Date().toISOString()});}catch(e){}try{await DB.setKV('business_health',out);}catch(e){toast('Could not save — '+((e&&e.message)||'error'),true);}return;}
+  const sp=bhSplit(BH);
+  try{await bhOwnCall('set',sp.priv);}catch(e){toast('Could not save — '+((e&&e.message)||'error'),true);return;}   /* owner part first: if it fails nothing else is touched */
+  BH_NEEDS_SPLIT=false;
+  try{await DB.setKV('business_health_bak',{data:sp.shared,savedAt:new Date().toISOString()});}catch(e){}try{await DB.setKV('business_health',sp.shared);}catch(e){toast('Could not save — '+((e&&e.message)||'error'),true);}}
 function bhTab(t){BH_TAB=t;bhRender();try{$('bh-host').scrollTop=0;}catch(e){}}
 function bhRender(){const host=$('bh-host');if(!host)return;bhEnsure();
   const tabs=[['dash',''+eicon('chartbar')+' Overview'],['sales',''+eicon('trend')+' Weekly sales'],['pricing',''+eicon('moneysign')+' Pricing'],['signups',''+eicon('dotgreen')+' Sign-ups'],['audience',''+eicon('people')+' Audience'],['churn',''+eicon('dotred')+' Churn'],['referrals',''+eicon('wave')+' Referrals']];
@@ -41566,7 +41609,7 @@ function bhChurnRefresh(){try{if($('bh-modal')&&$('bh-modal').classList.contains
    Always re-reads from the KV so we merge with the latest and never clobber other Business-Health data. */
 async function churnEnsureLoaded(){
   try{BH_CLIENTS=await DB.listClients();}catch(e){BH_CLIENTS=BH_CLIENTS||[];}
-  try{const v=await DB.getKV('business_health');BH=(v&&typeof v==='object'&&!Array.isArray(v))?v:{};BH_LOADED_OK=true;}
+  try{await bhLoad();}
   catch(e){if(!BH_LOADED_OK){BH=BH&&typeof BH==='object'?BH:{};}}
   bhEnsure();return BH_LOADED_OK;
 }
