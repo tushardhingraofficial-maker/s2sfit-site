@@ -8681,7 +8681,7 @@ textarea.annb-in{min-height:58px;resize:vertical}
               <button class="adash-navbtn" onclick="leadBuilderOpen()" title="Edit the public apply-form questions &amp; branching, then publish them live."><svg class="nav-ic"><use href="#ic-edit"/></svg> Lead form</button>
               <button class="adash-navbtn" onclick="lfaOpen()" title="How people use your apply form: funnel, where they stop, answers, time per question, sources and a tap heatmap."><svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg> Form analytics</button>
               <button class="adash-navbtn" onclick="openChurn()" title="Churn &amp; retention — log client cancellations (reason, feedback, win-back actions), see why clients leave and how long they stay. Recording a cancellation archives the client; they stay off the list until you reactivate them."><svg class="nav-ic"><use href="#ic-trending-down"/></svg> Churn</button>
-              <button class="adash-navbtn" id="bh-navbtn" onclick="openBH()" title="Business health (private)" style="display:none"><svg class="nav-ic"><use href="#ic-trending"/></svg> Business health</button>
+              <button class="adash-navbtn master-only" id="bh-navbtn" onclick="openBH()" title="Business health: sign-ups, lead sources, referrals and reasons for leaving (owner only)"><svg class="nav-ic"><use href="#ic-trending"/></svg> Business health</button>
               <button class="adash-navbtn" onclick="updAnnounce()" title="Announce an update — every client &amp; coach sees an in-app notice telling them what changed, so they refresh to the latest version."><svg class="nav-ic"><use href="#ic-megaphone"/></svg> Announce update</button>
               <button class="adash-navbtn" onclick="annBuilderOpen()" title="Design an announcement pop-up that shows in every client's portal next time they open the app."><svg class="nav-ic"><use href="#ic-megaphone"/></svg> Announcement pop-up</button>
               <button class="adash-navbtn" onclick="retentionOpen()" title="Members who paused, requested Momentum, or gave notice — follow up before they go."><svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-4.5-9.5-9A5 5 0 0112 5a5 5 0 019.5 7c-2.5 4.5-9.5 9-9.5 9z"/></svg> Retention <span id="rt-navbadge" class="rt-navbadge" style="display:none"></span></button>
@@ -10519,7 +10519,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-24c';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-24d';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -11673,18 +11673,31 @@ function renderIngLib(tableOnly){const host=$('inglib-host');if(!host)return;con
     '</div>'+
     '<div class="small" style="color:var(--muted);margin:0 0 6px"><b id="il-count">'+lib.length+' ingredients'+(IL_DIRTY?' · unsaved':'')+'</b>'+(rowsIdx.length!==lib.length?(' · showing '+rowsIdx.length):'')+'</div>'+
     '<div id="il-tablewrap">'+table+'</div>'+
-    '<details class="adash-settings" style="margin-top:14px"><summary style="cursor:pointer;font-weight:700;font-size:13px;color:var(--muted)">'+eicon('settings')+' Auto-add automation (n8n) — when a client can’t find a food</summary>'+
+    '<details class="adash-settings" style="margin-top:14px" ontoggle="if(this.open)ilHooksFill()"><summary style="cursor:pointer;font-weight:700;font-size:13px;color:var(--muted)">'+eicon('settings')+' Auto-add automation (n8n) — when a client can’t find a food</summary>'+
       '<div style="padding:10px 2px 0">'+
       '<p class="small" style="color:var(--muted);margin:0 0 8px">When a client requests a missing ingredient, the app POSTs it to this n8n webhook, which looks up the macros and auto-adds it here. Leave blank to just send the request to you as a flag.</p>'+
-      '<div class="field"><label class="lab">Auto-add webhook URL</label><input id="il-webhook" value="'+esc(ingWebhookGet())+'" placeholder="https://your-n8n.example.com/webhook/s2s-ingredient-gen"></div>'+
-      '<div class="field"><label class="lab">S2S Fit swap-picks webhook URL <span class="small" style="text-transform:none;font-weight:400">(optional — orders the swap options &amp; adds a reason)</span></label><input id="il-swapwebhook" value="'+esc(swapWebhookGet())+'" placeholder="https://your-n8n.example.com/webhook/s2s-swap-rerank"></div>'+
+      '<div class="field"><label class="lab">Auto-add webhook URL</label><input id="il-webhook" value="" placeholder="Loading…" autocomplete="off"></div>'+
+      '<div class="field"><label class="lab">S2S Fit swap-picks webhook URL <span class="small" style="text-transform:none;font-weight:400">(optional — orders the swap options &amp; adds a reason)</span></label><input id="il-swapwebhook" value="" placeholder="Loading…" autocomplete="off"></div>'+
       '<div class="row" style="gap:8px;align-items:center"><button class="btn-sm solid" onclick="ilWebhookSave()">Save webhooks</button><span class="small" style="color:var(--muted)">Import <b>S2S_n8n_ingredient_gen.json</b> (auto-add) &amp; <b>S2S_n8n_swap_rerank.json</b> (re-rank). Both need CORS = * .</span></div>'+
       '</div></details>';
 }
-function ingWebhookGet(){try{return (SECTION_LIVE&&SECTION_LIVE._ingWebhook)||'';}catch(e){return '';}}
-function swapWebhookGet(){try{return (SECTION_LIVE&&SECTION_LIVE._swapWebhook)||'';}catch(e){return '';}}
+/* 24b: the AI helpers (find a food, swaps, meal prep) and the GIF search go through the server gate (edge s2s-ai-gate):
+   it checks the sign-in, applies a daily limit per person, and only then calls n8n or Giphy. The n8n addresses and the GIF key
+   are no longer read from the app's public settings, so nothing here can be copied and used from outside. */
+function gateOn(){try{return typeof DB!=='undefined'&&DB.mode==='api'&&!!DB.token&&typeof API_URL==='string'&&!!API_URL;}catch(e){return false;}}
+function gateFetch(hook,opts){const h=String(hook||'');if(h.indexOf('gate:')!==0)return fetch(hook,opts);
+  let payload={};try{payload=JSON.parse((opts&&opts.body)||'{}');}catch(e){}
+  return fetch(API_URL.replace(/\/[^\/]+$/,'/s2s-ai-gate'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:DB.token,hook:h.slice(5),payload:payload})})
+    .then(function(r){if(r&&r.status===429){try{toast('Daily limit reached. Please try again tomorrow.',true);}catch(e){}}return r;});}
+function ingWebhookGet(){return gateOn()?'gate:ing':'';}
+function swapWebhookGet(){return gateOn()?'gate:swap':'';}
+let IL_HOOKS_OK=false;
+async function ilHooksFill(){const a=$('il-webhook'),b=$('il-swapwebhook');if(!a||!b)return;
+  try{const v=await DB.getKV('gate_hooks');const o=(v&&typeof v==='object'&&!Array.isArray(v))?v:{};a.value=o.ing||'';b.value=o.swap||'';a.placeholder='https://your-n8n.example.com/webhook/s2s-ingredient-gen';b.placeholder='https://your-n8n.example.com/webhook/s2s-swap-rerank';IL_HOOKS_OK=true;}
+  catch(e){IL_HOOKS_OK=false;a.placeholder=b.placeholder='Could not load. Close and open this section again.';}}
 async function ilWebhookSave(){const url=((($('il-webhook')||{}).value)||'').trim();const swapUrl=((($('il-swapwebhook')||{}).value)||'').trim();
-  try{await DB.patchConfig({_ingWebhook:url,_swapWebhook:swapUrl});try{if(typeof SECTION_LIVE==='object'&&SECTION_LIVE){SECTION_LIVE._ingWebhook=url;SECTION_LIVE._swapWebhook=swapUrl;}}catch(e){}toast('Webhooks saved ✓');}
+  if(!IL_HOOKS_OK){toast('The saved addresses have not loaded yet. Nothing was saved.',true);return;}
+  try{let cur={};const v=await DB.getKV('gate_hooks');if(v&&typeof v==='object'&&!Array.isArray(v))cur=v;cur.ing=url;cur.swap=swapUrl;await DB.setKV('gate_hooks',cur);toast('Saved ✓');}
   catch(e){toast('Could not save — '+((e&&e.message)||'error'),true);}
 }
 /* ── Quick add food: type a name → find it in the food source (instant) or look up macros via the AI webhook,
@@ -11808,7 +11821,7 @@ async function ilAiAdd(){
   if(st)st.textContent='Finding matches with S2S Fit…';IL_AI_BUSY=true;
   let cands=[];
   try{
-    const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name,note:unit,diet:'',clientId:'coach',mode:'search'})});
+    const res=await gateFetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name,note:unit,diet:'',clientId:'coach',mode:'search'})});
     let data=null;try{data=await res.json();}catch(e){}
     cands=(data&&Array.isArray(data.candidates))?data.candidates:(data&&data.ingredient?[data.ingredient]:(data&&data.name?[data]:[]));
   }catch(e){if(st)st.textContent='';IL_AI_BUSY=false;toast('Lookup failed — '+((e&&e.message)||'error'),true);return;}
@@ -18990,7 +19003,7 @@ async function ingActionMoreOnline(){
   const hook=swapWebhookGet();if(!hook||!IA_CUR){toast('Online options aren’t set up yet',true);return;}
   const btn=$('ia-more-btn');if(btn){btn.disabled=true;btn.textContent='Searching…';}
   const payload={mode:'expand',want:8,target:{name:IA_CUR.name,p:round(IA_CUR.p),c:round(IA_CUR.c),f:round(IA_CUR.f),cal:round(IA_CUR.cal)},diet:clientDiet(),meal:IA_CUR.meal||'',have:(IA_REPS||[]).map(function(r){return r.name;})};
-  try{const res=await fetch(hook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  try{const res=await gateFetch(hook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
     let j={};try{j=await res.json();}catch(e){}
     const extra=(j&&(j.extra||j.more||(j.data&&(j.data.extra||j.data.more))))||[];
     const have={};(IA_REPS||[]).forEach(function(r){have[(r.name||'').trim().toLowerCase()]=1;});
@@ -19006,7 +19019,7 @@ async function ingAiRerank(){const hook=swapWebhookGet();if(!hook||!IA_CUR||!(IA
   const btn=$('ia-ai-btn');if(btn){btn.disabled=true;btn.textContent='Finding your best picks…';}
   const payload={target:{name:IA_CUR.name,p:round(IA_CUR.p),c:round(IA_CUR.c),f:round(IA_CUR.f),cal:round(IA_CUR.cal)},diet:clientDiet(),meal:IA_CUR.meal||'',
     candidates:IA_REPS.map(r=>({name:r.name,qty:Math.round(r.qty*100)/100,units:r.units,p:round(r.p),c:round(r.c),f:round(r.f),cal:round(r.cal),diet:r.diet}))};
-  try{const res=await fetch(hook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  try{const res=await gateFetch(hook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
     let j={};try{j=await res.json();}catch(e){}
     const ranked=(j&&(j.ranked||(j.data&&j.data.ranked)))||[];
     if(res.ok&&ranked.length){
@@ -21897,7 +21910,7 @@ async function pgAiSummary(cid){
   let text='';
   const hook=(typeof ingWebhookGet==='function')?ingWebhookGet():'';
   if(hook){
-    try{const r=await fetch(hook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'progress',name:ctx.name,status:ctx.status,stats:ctx.stats,report:ctx.report,week:ctx.week,clientId:cid,calls:ctx.calls||[],progress:ctx.progress||[],activity:ctx.activity||null})});
+    try{const r=await gateFetch(hook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'progress',name:ctx.name,status:ctx.status,stats:ctx.stats,report:ctx.report,week:ctx.week,clientId:cid,calls:ctx.calls||[],progress:ctx.progress||[],activity:ctx.activity||null})});
       let d=null;try{d=await r.json();}catch(e){}
       text=(d&&(d.summary||d.text||(d.data&&d.data.summary)))||'';}catch(e){}
   }
@@ -22146,7 +22159,7 @@ async function pgCoachAiWrite(cid){
   if(!a){if(btn){btn.disabled=false;btn.innerHTML=btn.dataset.was||''+eicon('sparkle')+' Smart write-up (coach-only)';}return;}
   const v=pgCoachVerdict(a);let text='';
   const hook=(typeof ingWebhookGet==='function')?ingWebhookGet():'';
-  if(hook){try{const r=await fetch(hook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+  if(hook){try{const r=await gateFetch(hook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
       mode:'coach_analysis',clientId:cid,name:a.name,status:a.status,week:a.week,weekNo:a.weekN,daysWith:a.daysWith,
       unit:a.unit,startWeight:a.startWt,latestWeight:a.latestWt,goalWeight:a.goalWt,
       thisWeek:a.cur,lastWeek:a.prev,sinceStart:v.goal,progress:a.metrics.map(m=>({label:m.label,unit:m.unit,delta:m.delta,latest:m.latest,start:m.start})),
@@ -26711,8 +26724,7 @@ async function mealPrepGenClient(){
   try{const mp=mpPrefs();Object.assign(mp,prefs,{notes:notes,requestedAt:new Date().toISOString(),pending:false});await DB.saveMilestones(SESSION.id,PLAN.milestones);}catch(e){}
   // read the n8n automation config (the secret is optional — n8n can hold its own; the client toggle no longer gates this)
   let hook='',secret='';
-  try{hook=(SECTION_LIVE&&SECTION_LIVE._mpWebhook)||'';}catch(e){}   // client-readable public config (clients can't read the admin-only KV)
-  if(!hook&&typeof ADMIN_OK!=='undefined'&&ADMIN_OK){try{hook=(await DB.getKV('mealprep_webhook_url'))||'';}catch(e){}}   // fallback for coach/admin sessions (hg: clients never ask, the server refuses them)
+  hook=gateOn()?'gate:mealprep':'';   // 24b: sent through the server gate; the n8n address stays on the server
   if(typeof ADMIN_OK!=='undefined'&&ADMIN_OK){try{secret=(await DB.getKV('mealprep_secret'))||'';}catch(e){}}   // optional — clients get '' (n8n injects the callback secret itself); hg: clients never ask
   if(!hook){   // genuinely not set up — nothing to post to
     PLAN.meal_prep=Object.assign({},PLAN.meal_prep,{enabled:true,prepDays:+prepDays,notes:notes,status:'requested',requestedAt:new Date().toISOString()});
@@ -26728,13 +26740,12 @@ async function mealPrepGenClient(){
   const jobId='c'+Math.random().toString(36).slice(2,9)+Date.now().toString(36);
   const payload={type:'meal_prep',jobId:jobId,clientId:SESSION.id,secret:secret,prepDays:+prepDays,diet:clientDiet(),notes:notes,plans:plans,prompt:prompt,callbackUrl:(typeof API_URL!=='undefined'?API_URL:'')};
   const body=JSON.stringify(payload);
-  let sent=false,corsHint=false;
-  try{await fetch(hook,{method:'POST',headers:{'Content-Type':'application/json'},body:body});sent=true;}   // works when the n8n webhook has CORS Allowed Origins = *
-  catch(e){corsHint=true;try{await fetch(hook,{method:'POST',mode:'no-cors',body:body});sent=true;}catch(e2){sent=false;}}   // CORS fallback — fire-and-forget; we poll the DB for the result
+  let sent=false,corsHint=false,limitHit=false;
+  try{const gr=await gateFetch(hook,{method:'POST',headers:{'Content-Type':'application/json'},body:body});if(gr&&gr.status===429)limitHit=true;else sent=!!(gr&&gr.ok);}catch(e){sent=false;}   // the gate answers at once and the generator carries on; we poll for the result
   if(sent){toast('Generating your meal prep — this can take a minute');mealPrepPollClient(0,baseGen,jobId);return;}
   // couldn't reach n8n at all
-  PLAN.meal_prep.status='error';PLAN.meal_prep.error=corsHint?'couldn’t reach the generator (check the n8n webhook CORS setting) — try again':'couldn’t reach the generator — try again';renderMealPrepGen();
-  toast('Couldn’t reach the meal-prep generator — please try again.',true);
+  PLAN.meal_prep.status='error';PLAN.meal_prep.error=limitHit?'daily limit reached. Try again tomorrow':'couldn’t reach the generator. Try again';renderMealPrepGen();
+  if(!limitHit)toast('Couldn’t reach the meal-prep generator. Please try again.',true);
 }
 let _mpPollClient=null;
 async function mealPrepPollClient(n,baseGen,jobId){
@@ -29051,7 +29062,7 @@ async function cheatAnalyse(){if(!CHEAT)return;
     if(d&&((d.items&&d.items.length)||d.cal!=null))ai=cheatPrepAI(d,tg);}catch(e){CHEAT.aiErr=String((e&&e.message)||e);}}
   // 2) fallback: legacy n8n cheatmeal webhook (may or may not return items[])
   if(!ai){const hook=(typeof ingWebhookGet==='function')?ingWebhookGet():'';
-    if(hook){try{const r=await fetch(hook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'cheatmeal',imageUrl:CHEAT.photoUrl||'',description:CHEAT.desc,quantity:CHEAT.qty,target:tg.target,lo:tg.lo,hi:tg.hi,dailyBudget:tg.budget,diet:(typeof clientDiet==='function'?clientDiet():'')})});
+    if(hook){try{const r=await gateFetch(hook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'cheatmeal',imageUrl:CHEAT.photoUrl||'',description:CHEAT.desc,quantity:CHEAT.qty,target:tg.target,lo:tg.lo,hi:tg.hi,dailyBudget:tg.budget,diet:(typeof clientDiet==='function'?clientDiet():'')})});
       let d=null;try{d=await r.json();}catch(e){}d=(d&&d.data)||d||{};
       if(d&&(d.cal!=null||d.calories!=null||(d.items&&d.items.length))){ai=cheatPrepAI({name:(d.name||d.meal||''),items:d.items,cal:+d.cal||+d.calories||0,p:+d.p||+d.protein||0,c:+d.c||+d.carbs||0,f:+d.f||+d.fat||0,reco:(d.reco||d.recommendation||d.suggestion||''),source:'ai'},tg);}}catch(e){}}}
   // 3) offline / no AI configured → rough local estimate
@@ -36617,29 +36628,21 @@ function chatToggleEmoji(){const p=$('chat-emoji-pop');if(!p)return;
   }else chatCloseEmoji();}
 function chatInsertEmoji(e){const t=$('chat-text');if(!t)return;const a=(t.selectionStart!=null)?t.selectionStart:t.value.length;const b=(t.selectionEnd!=null)?t.selectionEnd:a;t.value=t.value.slice(0,a)+e+t.value.slice(b);t.focus();try{t.selectionStart=t.selectionEnd=a+e.length;}catch(_){}chatGrow(t);}
 /* ───── GIF picker (Giphy) ───── */
-let GIF_KEY='';   // Giphy API key — lives in the PUBLIC config (_gifKey) so CLIENTS can load GIFs too; KV 'gif_api_key' is the admin-only fallback
+let GIF_KEY='';   // 24b: only a marker that GIF search is available. The Giphy key lives on the server (edge s2s-ai-gate).
 let GIF_CTX='client',_gifDeb=null;
 /* gv (18 Dec): the key is read when the GIF picker is first opened. Before, it was read while the app was still starting
    (before the server connection was set up), so it always missed the public copy, fell back to the coach-only store and was
    refused: clients had no GIF key and every app open logged an error. Public config first (small copy), coach store as fallback. */
 let _gifKeyP=null;
-function gifKeyLoad(){if(GIF_KEY)return Promise.resolve(GIF_KEY);if(_gifKeyP)return _gifKeyP;
-  const ok=v=>typeof v==='string'&&v.length>6;
-  _gifKeyP=(async function(){try{const c=DB.getConfig?await DB.getConfig(true):null;if(c&&ok(c._gifKey)){GIF_KEY=c._gifKey;return GIF_KEY;}}catch(e){}
-    try{const v=DB.getKV?await DB.getKV('gif_api_key'):null;if(ok(v))GIF_KEY=v;}catch(e){}return GIF_KEY;})().finally(function(){_gifKeyP=null;});
-  return _gifKeyP;}
+function gifKeyLoad(){if(!GIF_KEY&&gateOn())GIF_KEY='gate';return Promise.resolve(GIF_KEY);}
 function chatGifOpen(ctx){GIF_CTX=ctx||'client';let ov=$('gif-ov');if(!ov){ov=document.createElement('div');ov.id='gif-ov';ov.className='gif-ov';ov.innerHTML='<div class="gif-sheet"><div class="gif-top"><input id="gif-q" placeholder="Search GIFs…" autocomplete="off" oninput="chatGifSearch(this.value)"><button class="gif-x" onclick="chatGifClose()" aria-label="Close">×</button></div><div class="gif-grid" id="gif-grid"></div><div class="gif-credit">Powered by GIPHY</div></div>';document.body.appendChild(ov);ov.addEventListener('click',function(e){if(e.target===ov)chatGifClose();});}
   ov.classList.remove('hidden');const q=$('gif-q');if(q){q.value='';setTimeout(function(){q.focus();},50);}gifKeyLoad().then(function(){const q2=$('gif-q');chatGifSearch(q2?q2.value:'');});}
 function chatGifClose(){const ov=$('gif-ov');if(ov)ov.classList.add('hidden');}
-function chatGifSetKey(){const k=prompt('Paste your free Giphy API key (from developers.giphy.com → Create an App → API):');if(k==null)return;const t=k.trim();if(!t)return;GIF_KEY=t;
-  // store in the PUBLIC config so every client can read it (not just the admin KV); keep the KV copy for back-compat
-  (async function(){try{await DB.patchConfig({_gifKey:t});}catch(e){}try{DB.setKV('gif_api_key',t);}catch(e){}})();
-  chatGifSearch((($('gif-q')||{}).value)||'');}
+function chatGifSetKey(){toast('GIF search is switched on from the server. No key is typed into the app.',true);}
 function chatGifSearch(q){clearTimeout(_gifDeb);const g=$('gif-grid');
-  if(!GIF_KEY){if(g)g.innerHTML='<div class="gif-load">GIFs need a free Giphy API key.'+((typeof ADMIN_OK!=='undefined'&&ADMIN_OK)?'<br><button class="sr-add" style="margin-top:12px" onclick="chatGifSetKey()">Add Giphy key</button>':'<br>Ask your coach to enable this.')+'</div>';return;}
+  if(!GIF_KEY){if(g)g.innerHTML='<div class="gif-load">GIFs are not available right now.</div>';return;}
   if(g&&!g.innerHTML)g.innerHTML='<div class="gif-load">Loading…</div>';_gifDeb=setTimeout(function(){
-  const url=q&&q.trim()?('https://api.giphy.com/v1/gifs/search?api_key='+GIF_KEY+'&limit=24&rating=pg&bundle=messaging_non_clips&q='+encodeURIComponent(q)):('https://api.giphy.com/v1/gifs/trending?api_key='+GIF_KEY+'&limit=24&rating=pg&bundle=messaging_non_clips');
-  fetch(url).then(function(r){return r.json();}).then(function(d){const gg=$('gif-grid');if(!gg)return;const items=(d&&d.data)||[];if(!items.length){gg.innerHTML='<div class="gif-load">No GIFs found.</div>';return;}
+  gateFetch('gate:gif',{body:JSON.stringify({q:String(q||'').trim()})}).then(function(r){return r.json();}).then(function(d){const gg=$('gif-grid');if(!gg)return;const items=(d&&d.data)||[];if(!items.length){gg.innerHTML='<div class="gif-load">No GIFs found.</div>';return;}
     gg.innerHTML=items.map(function(it){const im=it.images||{};const prev=(im.fixed_width_small&&im.fixed_width_small.url)||(im.fixed_width&&im.fixed_width.url)||'';const full=(im.downsized_medium&&im.downsized_medium.url)||(im.fixed_width&&im.fixed_width.url)||prev;return prev?('<button class="gif-item" onclick="chatGifPick(\''+String(full).replace(/\?.*$/,'').replace(/[\'"\\\\]/g,'')+'\')"><img src="'+prev+'" loading="lazy" alt="gif"></button>'):'';}).join('');
   }).catch(function(){const gg=$('gif-grid');if(gg)gg.innerHTML='<div class="gif-load">Could not load GIFs. Try again.</div>';});
 },q?280:0);}
@@ -38537,7 +38540,7 @@ async function submitIngredientReq(){
   const diet=(PLAN&&PLAN.profile&&PLAN.profile.diet)||'';
   let cands=[];
   try{
-    const res=await fetch(hook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name,note:note,diet:diet,clientId:SESSION.id,mode:'search'})});
+    const res=await gateFetch(hook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name,note:note,diet:diet,clientId:SESSION.id,mode:'search'})});
     let data=null;try{data=await res.json();}catch(e){}
     cands=(data&&Array.isArray(data.candidates))?data.candidates:(data&&data.ingredient?[data.ingredient]:(data&&data.name?[data]:[]));
   }catch(e){}
@@ -38558,7 +38561,7 @@ async function ingReqPick(i){const c=IREQ_CANDS[i];if(!c||IREQ_BUSY)return;
   const pv=uPickValue('ireqp'+i);if(pv&&pv.qty>0){c.serve=round(pv.qty,2)+' '+pv.unit;}   // remember the chosen serving for the database
   const hook=ingWebhookGet();if(!hook)return;
   IREQ_BUSY=true;const st=$('ing-req-status');if(st)st.textContent='Adding “'+c.name+'”…';
-  try{await fetch(hook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'add',ingredient:c,clientId:SESSION.id})});
+  try{await gateFetch(hook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'add',ingredient:c,clientId:SESSION.id})});
     try{await loadIngredients(true);}catch(e){}
   }catch(e){}
   IREQ_BUSY=false;
@@ -38585,7 +38588,7 @@ async function ingRecipeSplit(){
   let items=[];
   if(hook){
     IREQ_BUSY=true;if(st)st.textContent='Breaking down your recipe…';if(res)res.innerHTML='';
-    try{const r=await fetch(hook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'split',recipe:txt,name:txt,diet:diet,clientId:SESSION.id})});
+    try{const r=await gateFetch(hook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'split',recipe:txt,name:txt,diet:diet,clientId:SESSION.id})});
       let d=null;try{d=await r.json();}catch(e){}
       items=(d&&Array.isArray(d.ingredients))?d.ingredients:(d&&Array.isArray(d.candidates)?d.candidates:[]);}catch(e){}
     IREQ_BUSY=false;
@@ -38631,10 +38634,10 @@ async function ingSplitAddAllMissing(){
   const diet=(PLAN&&PLAN.profile&&PLAN.profile.diet)||'';const st=$('ing-split-status');let added=0;
   const missing=ING_SPLIT.filter(x=>!x.match);
   for(const x of missing){if(st)st.textContent='Adding “'+x.name+'”…';
-    try{const r=await fetch(hook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:x.name,note:x.qty||'',diet:diet,clientId:SESSION.id,mode:'search'})});
+    try{const r=await gateFetch(hook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:x.name,note:x.qty||'',diet:diet,clientId:SESSION.id,mode:'search'})});
       let d=null;try{d=await r.json();}catch(e){}
       const cand=(d&&Array.isArray(d.candidates)&&d.candidates[0])||(d&&d.ingredient)||(d&&d.name?d:null);
-      if(cand){await fetch(hook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'add',ingredient:cand,clientId:SESSION.id})});added++;x.match=cand;x.matches=[cand];x.sel=0;}
+      if(cand){await gateFetch(hook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'add',ingredient:cand,clientId:SESSION.id})});added++;x.match=cand;x.matches=[cand];x.sel=0;}
     }catch(e){}}
   try{await loadIngredients(true);}catch(e){}
   IREQ_BUSY=false;if(st)st.textContent='';
@@ -38679,7 +38682,7 @@ async function ingYieldAsk(){
   try{await DB.addAudit({client_id:SESSION.id,actor:SESSION.email,action:'Cooking yield',detail:food+(method?' · '+method:'')});}catch(e){}
   let got=null;
   if(hook){IREQ_BUSY=true;if(st)st.textContent='Working out the cooking yield…';
-    try{const r=await fetch(hook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'yield',food:food,name:food,method:method,diet:diet,clientId:SESSION.id})});
+    try{const r=await gateFetch(hook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'yield',food:food,name:food,method:method,diet:diet,clientId:SESSION.id})});
       let d=null;try{d=await r.json();}catch(e){}
       const fac=d&&(d.factor||d.yield);
       if(fac&&+fac>0)got={factor:+(+fac).toFixed(2),basis:(d.basis||'raw'),note:(d.note||d.guidance||''),estimate:false};
@@ -38935,11 +38938,11 @@ async function rcpeAddIngToDB(i){const s=RCP_EDIT_INGS[i];if(!s||!s.needsAdd)ret
   const st=$('rcpe-online-status');if(st)st.textContent='Adding “'+s.name+'” to your database…';
   const diet=(PLAN&&PLAN.profile&&PLAN.profile.diet)||'';let added=false;
   try{
-    const r=await fetch(hook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:s.name,note:'',diet:diet,clientId:SESSION.id,mode:'search'})});
+    const r=await gateFetch(hook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:s.name,note:'',diet:diet,clientId:SESSION.id,mode:'search'})});
     let d=null;try{d=await r.json();}catch(e){}
     const cand=(d&&Array.isArray(d.candidates)&&d.candidates[0])||(d&&d.ingredient)||null;
     const toAdd=cand||{name:s.name,units:s.units||'100 g',serve:s.units||'100 g',p:+s.p||0,carb:+s.carb||0,f:+s.f||0,cal:+s.cal||0,cat:'Other',diet:'any'};
-    await fetch(hook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'add',ingredient:toAdd,clientId:SESSION.id})});
+    await gateFetch(hook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'add',ingredient:toAdd,clientId:SESSION.id})});
     s.name=(toAdd.name||s.name);s.units=toAdd.units||s.units||'100 g';s.p=+toAdd.p||0;s.carb=+(toAdd.carb||toAdd.c)||0;s.f=+toAdd.f||0;
     s.cal=+toAdd.cal||Math.round(s.p*4+s.carb*4+s.f*9);s.needsAdd=false;added=true;
     try{await loadIngredients(true);}catch(e){}
@@ -38958,7 +38961,7 @@ async function rcpeOnlineSearch(){const dish=(($('rcpe-dish')||{}).value||'').tr
   if(!hook){if(st)st.textContent='Online search needs the ingredient automation — build it manually below.';toast('Online search isn’t set up yet',true);return;}
   if(IREQ_BUSY)return;IREQ_BUSY=true;if(st)st.textContent='Finding “'+dish+'” online…';
   const diet=(PLAN&&PLAN.profile&&PLAN.profile.diet)||'';let rec=null;
-  try{const r=await fetch(hook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'recipe',recipe:dish,name:dish,diet:diet,clientId:SESSION.id})});
+  try{const r=await gateFetch(hook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'recipe',recipe:dish,name:dish,diet:diet,clientId:SESSION.id})});
     let d=null;try{d=await r.json();}catch(e){}rec=(d&&d.recipe)?d.recipe:(d&&Array.isArray(d.ingredients)?{name:dish,ingredients:d.ingredients}:null);}catch(e){}
   IREQ_BUSY=false;
   if(!rec||!Array.isArray(rec.ingredients)||!rec.ingredients.length){if(st)st.textContent='Couldn’t find that one — try another name or add it manually.';return;}
@@ -40749,8 +40752,7 @@ function allocRender(){
 /* ══ Business health — sign-ups · churn · referrals + dashboard (admin) ══ */
 let BH={},BH_LOADED_OK=false,BH_CLIENTS=[],BH_TAB='dash',BH_RANGE={mode:'30',from:'',to:''},BH_METRIC='signups';
 let BH_WEEK=null,BH_WK_T=null;   // weekly-sales: selected week id + save debounce
-let BH_UNLOCKED=false;           // Business Health is private: opens only via Ctrl+Shift+M + password
-const BH_PASSWORD='s2s2020';
+/* 24b: Business health sits in the owner's Money group. No password in the page, no hidden shortcut. */
 function bhCur(){return (BH&&BH.currency)||'$';}
 function bhMoney(n){return bhCur()+(Math.round((+n||0)*100)/100).toLocaleString();}
 const BH_SRC_DEFAULT=['Instagram','Facebook','Google','TikTok','Website','Referral','Walk-in','WhatsApp','Word of mouth','Other'];
@@ -40770,7 +40772,6 @@ async function bhDelSource(i){bhEnsure();const s=BH.sources[i];if(s==null)return
 async function openBH(){
   if(typeof ADMIN_OK==='undefined'||!ADMIN_OK){return;}   // admin only
   if(typeof isMaster==='function'&&!isMaster()){toast('Business Health is available to the owner only',true);return;}   // master only
-  if(!BH_UNLOCKED){const pw=prompt('Business Health is private.\nEnter the password to open it:');if(pw==null)return;if(pw!==BH_PASSWORD){toast('Incorrect password',true);return;}BH_UNLOCKED=true;}
   $('bh-modal').classList.add('open');
   const host=$('bh-host');if(host)host.innerHTML='<div class="empty" style="padding:30px">Loading…</div>';
   try{BH_CLIENTS=await DB.listClients();}catch(e){BH_CLIENTS=BH_CLIENTS||[];}
@@ -40791,14 +40792,7 @@ function bhHydrateLeads(){bhEnsure();let changed=false;
   });
   return changed;
 }
-/* Business Health is hidden — open it only with Ctrl+Shift+M (admin only), then the password */
-document.addEventListener('keydown',function(e){
-  if((e.ctrlKey||e.metaKey)&&e.shiftKey&&(e.key==='M'||e.key==='m'||e.code==='KeyM')){
-    if(typeof ADMIN_OK==='undefined'||!ADMIN_OK)return;
-    if(typeof isMaster==='function'&&!isMaster())return;   // master only
-    e.preventDefault();openBH();
-  }
-});
+
 
 /* ================= STRATEGY CALL LEADS (VSL page + 7-Level assessment) =================
    Public page: S2S_Strategy_Call_Page.html (hosted in GoHighLevel). It posts to the edge
@@ -50038,7 +50032,7 @@ var VA_URL=VA_DEMO?String(VA_DEMO.url||''):(function(){try{return String(API_URL
 var VA_TOKEN=VA_DEMO?String(VA_DEMO.token||''):'';
 var VL={st:null,stAt:0,p:null,pKey:'',pending:false,failAt:0};
 var MIC_MSG='Allow the microphone for S2S Fit in your phone settings, then tap the red button again.';
-var LANGS=[['auto','Auto language','en-AU'],['en','English','en-AU'],['hi','हिन्दी','hi-IN'],['pa','ਪੰਜਾਬੀ','pa-IN'],['gu','ગુજરાતી','gu-IN'],['ta','தமிழ்','ta-IN'],['te','తెలుగు','te-IN']];
+var LANGS=[['auto','Auto language','en-AU'],['en','English','en-AU'],['hi','Hindi','hi-IN'],['pa','Punjabi','pa-IN'],['gu','Gujarati','gu-IN'],['ta','Tamil','ta-IN'],['te','Telugu','te-IN']];
 var YES=/^\s*(yes|yeah|yep|yup|ok(ay)?|sure|confirm|do it|save( it)?|send( it)?|correct|right|haan?|ha|ji|haan ji|theek hai|thik hai|kar do|ho|hā|ஆமா|ஆம்|అవును|હા|ਹਾਂ)\b/i;
 var NO=/^\s*(no|nope|nah|cancel|stop|don'?t|nahi|nahin|na|mat|வேண்டாம்|వద్దు|ના|ਨਹੀਂ)\b/i;
 var VA={engine:/[?&]classic=1/.test(location.search)?'classic':'live',vname:'cedar',speakP:null,speakDone:null,open:false,msgs:[],busy:false,lang:'auto',voice:true,rec:null,stream:null,pending:null,cost:{stt:0,chat:0,tts:0},audio:null,started:false,mode:null,savedList:[],lastAct:0};
@@ -50267,14 +50261,65 @@ setInterval(fabSync,700);
 document.addEventListener('click',function(){setTimeout(fabSync,80);setTimeout(fabSync,380);},true);
 
 /* ---------- captions: one bold line (what it says) + one faint line (what it heard); language label under the logo ---------- */
-var LBL={en:['English','You said:'],hi:['हिन्दी','आपने कहा:'],pa:['ਪੰਜਾਬੀ','ਤੁਸੀਂ ਕਿਹਾ:'],gu:['ગુજરાતી','તમે કહ્યું:'],ta:['தமிழ்','நீங்கள் சொன்னது:'],te:['తెలుగు','మీరు చెప్పింది:']};
+var LBL={en:['English','You said:'],hi:['Hindi','Aapne kaha:'],pa:['Punjabi','Tusi keha:'],gu:['Gujarati','Tame kahyu:'],ta:['Tamil','Neengal sonnadhu:'],te:['Telugu','Meeru cheppindi:']};
 var CAP={lang:'en'};
+/* 24b: voice text on screen, and anything voice writes (chat messages, notes, food names), is in English letters whatever language was spoken. */
+var RM_C={21:'k',22:'kh',23:'g',24:'gh',25:'ng',26:'ch',27:'chh',28:'j',29:'jh',30:'ny',31:'t',32:'th',33:'d',34:'dh',35:'n',36:'t',37:'th',38:'d',39:'dh',40:'n',41:'n',42:'p',43:'ph',44:'b',45:'bh',46:'m',47:'y',48:'r',49:'r',50:'l',51:'l',52:'zh',53:'v',54:'sh',55:'sh',56:'s',57:'h',88:'q',89:'kh',90:'g',91:'z',92:'r',93:'rh',94:'f',95:'y'};
+var RM_V={5:'a',6:'aa',7:'i',8:'ii',9:'u',10:'uu',11:'ri',13:'e',14:'e',15:'e',16:'ai',17:'o',18:'o',19:'o',20:'au'};
+var RM_S={62:'aa',63:'i',64:'ii',65:'u',66:'uu',67:'ri',69:'e',70:'e',71:'e',72:'ai',73:'o',74:'o',75:'o',76:'au'};
+var RM_NUK={k:'q',kh:'kh',g:'g',j:'z',d:'r',dh:'rh',ph:'f'};
+var RM_FIX={men:'mein',naheen:'nahin',lie:'liye',chahie:'chahiye',yah:'yeh',vah:'woh',pres:'press',sev:'save',varkaut:'workout',varkaaut:'workout',protin:'protein',shek:'shake',vet:'weight',kailori:'calorie',kailoriz:'calories',maisej:'message',mesej:'message',koch:'coach',chek:'check',kol:'call',buk:'book',eksarsaiz:'exercise',kilogram:'kilogram',brekfast:'breakfast',lanch:'lunch',dinar:'dinner'};
+var RM_RE=/[\u0900-\u097F\u0A00-\u0AFF\u0B80-\u0BFF\u0C00-\u0C7F][\u0900-\u097F\u0A00-\u0AFF\u0B80-\u0BFF\u0C00-\u0C7F\u200C\u200D]*/g;
+function vaRomanWord(w){
+  var u=[],north=true,i,ch,cp,base,o,last;
+  for(i=0;i<w.length;i++){cp=w.charCodeAt(i);
+    if(cp>=0x900&&cp<=0x97F)base=0x900;else if(cp>=0xA00&&cp<=0xA7F)base=0xA00;else if(cp>=0xA80&&cp<=0xAFF)base=0xA80;
+    else if(cp>=0xB80&&cp<=0xBFF){base=0xB80;north=false;}else if(cp>=0xC00&&cp<=0xC7F){base=0xC00;north=false;}else continue;
+    o=cp-base;last=u.length?u[u.length-1]:null;
+    if(o===100||o===101){u.push({lit:'.'});}
+    else if(o>=102&&o<=111){u.push({lit:String(o-102)});}
+    else if(RM_C[o]){u.push({c:RM_C[o]});}
+    else if(RM_V[o]){u.push({c:'',v:RM_V[o],ind:true});}
+    else if(RM_S[o]){if(last&&!last.lit)last.v=RM_S[o];}
+    else if(o===77){if(last&&!last.lit)last.v='';}
+    else if(o===60){if(last&&last.c&&RM_NUK[last.c])last.c=RM_NUK[last.c];}
+    else if(o===1||o===2||o===112){if(last&&!last.lit)last.nas=true;}
+    else if(o===3){if(last&&!last.lit)last.vis=true;}
+  }
+  var syl=u.filter(function(x){return !x.lit;});
+  var inh=function(x){return !!x.c&&x.v===undefined;};          /* consonant that still carries its built-in "a" */
+  var sounded=function(x){return x.v===undefined||x.v!=='';};
+  if(north&&syl.length>1){
+    var e=syl[syl.length-1];if(inh(e)&&!e.nas)e.v='';
+    for(i=syl.length-2;i>=1;i--){var x=syl[i],nx=syl[i+1],pv=syl[i-1];
+      if(inh(x)&&!x.nas&&!x.vis&&nx.c&&sounded(nx)&&sounded(pv))x.v='';}
+  }
+  var out='';
+  for(i=0;i<u.length;i++){var s=u[i];if(s.lit){out+=s.lit;continue;}
+    var isLast=(s===syl[syl.length-1]),isFirst=(s===syl[0]);
+    var v=s.v===undefined?(s.c?'a':''):s.v;
+    if(v==='aa')v=(s.ind&&isFirst)?'aa':'a';
+    else if(v==='ii')v=(isLast&&!s.nas)?'i':'ee';
+    else if(v==='uu')v=(isLast&&!s.nas)?'u':'oo';
+    out+=(s.c||'')+v;
+    if(s.nas){var n2=null;for(var k=i+1;k<u.length;k++){if(!u[k].lit){n2=u[k];break;}}out+=(n2&&/^(p|ph|b|bh|m)$/.test(n2.c||''))?'m':'n';}
+    if(s.vis)out+='h';
+  }
+  if(north&&RM_FIX[out])out=RM_FIX[out];
+  return out;
+}
+function vaRoman(t){t=String(t==null?'':t);if(!/[\u0900-\u097F\u0A00-\u0AFF\u0B80-\u0BFF\u0C00-\u0C7F]/.test(t))return t;
+  var r=t.replace(RM_RE,function(w){return vaRomanWord(w);}).replace(/[\u200C\u200D]/g,'').replace(/\s+([.,!?])/g,'$1');
+  return r.replace(/(^|[.!?]\s+)([a-z])/g,function(m,a,b){return a+b.toUpperCase();});}
+function vaRomanDeep(o){if(typeof o==='string')return vaRoman(o);if(Array.isArray(o))return o.map(vaRomanDeep);
+  if(o&&typeof o==='object'){var r={};Object.keys(o).forEach(function(k){r[k]=vaRomanDeep(o[k]);});return r;}return o;}
+try{window.vaRoman=vaRoman;}catch(e){}
 function scriptLang(t){t=String(t||'');if(/[\u0A00-\u0A7F]/.test(t))return 'pa';if(/[\u0A80-\u0AFF]/.test(t))return 'gu';if(/[\u0B80-\u0BFF]/.test(t))return 'ta';if(/[\u0C00-\u0C7F]/.test(t))return 'te';if(/[\u0900-\u097F]/.test(t))return 'hi';if(/[A-Za-z]{2}/.test(t))return 'en';return '';}
 function capLang(t){var l=(VA.lang&&VA.lang!=='auto')?VA.lang:scriptLang(t);if(l&&LBL[l])CAP.lang=l;$('va-lpt').textContent=LBL[CAP.lang][0]+' · tap the logo to stop';}
 function capShort(t,max){max=max||150;t=String(t||'').replace(/\s+/g,' ').trim();if(t.length<=max)return t;var s=t.match(/[^.!?।]+[.!?।]*\s*/g)||[t];var out='';for(var i=s.length-1;i>=0;i--){if(out&&(s[i]+out).length>max)break;out=s[i]+out;}return out.trim();}
 function capPaint(){$('va-cap').classList.toggle('empty',!$('va-say').textContent&&!$('va-heard').textContent);if($('va-card').style.display==='flex')cardPlace();}
-function say(t){$('va-say').textContent=capShort(t);capPaint();}
-function heard(t,raw){$('va-heard').textContent=!t?'':raw?t:(LBL[CAP.lang][1]+' “'+capShort(t,90)+'”');capPaint();}
+function say(t){$('va-say').textContent=capShort(vaRoman(t));capPaint();}
+function heard(t,raw){t=vaRoman(t);$('va-heard').textContent=!t?'':raw?t:(LBL[CAP.lang][1]+' “'+capShort(t,90)+'”');capPaint();}
 function setOrb(s){var o=$('va-orb');o.classList.remove('listen','speak','wait');if(s)o.classList.add(s);}
 function addB(kind,html,raw){var t=raw?String(html).replace(/<[^>]+>/g,' '):String(html==null?'':html);
   var d=document.createElement('div');d.className='va-b '+(kind==='u'?'va-u':kind==='n'?'va-n':'va-a');d.textContent=t;$('va-log').appendChild(d);   /* hidden transcript, read by the test harness */
@@ -50990,7 +51035,7 @@ async function rtTool(name,args){
     else{
       if(name==='log_set'&&args.same_as_last&&wkoOpen()){var last=null;WKO.entries.forEach(function(e,ei){(e.sets||[]).forEach(function(x){if(x.done)last={r:x.reps,w:x.weight};});});
         if(last){args.reps=last.r;args.weight_kg=last.w;}else return {error:'no earlier set to copy: ask for the reps and weight',app_now:context()};}
-      var fn=TOOLS[name];res=fn?await fn(args):{error:'unknown tool'};
+      var fn=TOOLS[name];args=vaRomanDeep(args);res=fn?await fn(args):{error:'unknown tool'};
       if(res&&(res.not_saved_yet||res.card)){var wt=pendItems(VA.pending);
         if(wt.length>1){res.waiting_together=wt.map(function(x){return x.label;});res.card_waiting='Nothing is saved yet. '+wt.length+' things are waiting together on one card. Read ALL of them back in one go and ask once to save them all. ONE yes (one confirm_pending) saves all of them; a no cancels all of them.';}
         else res.card_waiting='Nothing is saved yet. Read the numbers back and ask to save; when the member answers yes or no, call confirm_pending.';}
@@ -51013,7 +51058,7 @@ async function turn(text,hidden){
       var m=j.message||{};VA.msgs.push({role:'assistant',content:m.content||null,tool_calls:m.tool_calls||undefined});
       if(m.tool_calls&&m.tool_calls.length){
         for(var k=0;k<m.tool_calls.length;k++){var tc=m.tool_calls[k];vlCount(tc.function&&tc.function.name);var fn=TOOLS[tc.function&&tc.function.name];var args={};try{args=JSON.parse(tc.function.arguments||'{}');}catch(e){}
-          var res;try{res=fn?await fn(args):{error:'unknown tool'};}catch(e){res={error:String(e.message||e)};}
+          var res;try{args=vaRomanDeep(args);res=fn?await fn(args):{error:'unknown tool'};}catch(e){res={error:String(e.message||e)};}
           VA.msgs.push({role:'tool',tool_call_id:tc.id,content:JSON.stringify(res).slice(0,5000)});}
         if(m.content){addB('a',m.content);}
         continue;}
