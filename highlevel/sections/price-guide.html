@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-version="v2026-12-24d">
+<html lang="en" data-version="v2026-12-24e">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -355,6 +355,28 @@ body.pdf .quote-stamp{display:block}
 #pgv video{max-width:100%;max-height:100%;border-radius:14px;background:#000}
 #pgv-x{position:absolute;top:14px;right:14px;width:44px;height:44px;border-radius:50%;border:1px solid var(--line2);background:var(--panel);color:#fff;font-size:18px;cursor:pointer}
 @media print{.vidstrip,.vidstrip+.striphint,#pgv{display:none !important}}
+/* cost calculator */
+.calc{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:20px 22px;margin-top:10px}
+.calc .vbar{margin:0 0 10px;background:var(--panel2)}
+.calc-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:14px}
+.calc-lbl{font-size:14.5px;color:var(--ink);min-width:150px}
+.seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line2);border-radius:12px;overflow:hidden}
+.seg button{background:var(--panel2);color:var(--ink);border:none;border-right:1px solid var(--line2);padding:11px 18px;min-width:50px;font-family:var(--disp);font-weight:800;font-size:16px;cursor:pointer}
+.seg button:last-child{border-right:none}
+.seg button.on{background:var(--red);color:#fff}
+.seg button:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+.calc-rate{font-size:13px;color:var(--dim)}
+.calc-out{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:20px}
+.calc-out>div{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:13px 15px;display:flex;flex-direction:column;gap:5px;min-width:0}
+.calc-out span{font-size:10.5px;color:var(--dim);text-transform:uppercase;letter-spacing:.05em}
+.calc-out b{font-family:var(--disp);font-weight:900;font-size:clamp(22px,5vw,30px);color:#fff;line-height:1}
+.calc-out small{font-size:11px;color:var(--dim);line-height:1.3}
+.calc-out .tot{border-color:rgba(232,23,13,.45);background:linear-gradient(180deg,rgba(232,23,13,.1),var(--panel2))}
+@media(max-width:600px){.calc-out{grid-template-columns:repeat(2,1fr)}.calc-lbl{min-width:0;flex-basis:100%}}
+.calc-bd{margin-top:14px;border-top:1px dashed var(--line2);padding-top:11px;display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--dim)}
+.calc-bd div{display:flex;justify-content:space-between;gap:12px}
+.calc-bd b{color:var(--ink);font-weight:600;white-space:nowrap}
+.calc-bd .neg b{color:var(--good)}
 /* page nav buttons */
 .pagenav{display:flex;flex-wrap:wrap;gap:10px;margin:30px 0 8px}
 .pagenav button{flex:1;background:var(--red);color:#fff;border:none;border-radius:12px;padding:15px 18px;font-family:var(--disp);font-weight:800;text-transform:uppercase;letter-spacing:.04em;font-size:15px;cursor:pointer;transition:background .15s}
@@ -497,6 +519,35 @@ body.pdf .quote-stamp{display:block}
           <div class="fl-li"><span class="k">4</span><span><b>Paid add-on</b> — Form Lab is booked on top of your Premium coaching.</span></div>
         </div>
       </div>
+    </div>
+
+    <div class="eyebrow"><span class="n">6</span>Cost calculator</div>
+    <div class="calc" id="calc">
+      <label class="vbar"><input type="checkbox" id="calc-coach" checked onchange="paintCalc()">
+        <span class="vt">Premium Coaching <span>· $<span id="calc-coachwk">135</span> a week</span></span></label>
+      <label class="vbar" id="calc-vrow"><input type="checkbox" id="calc-vsl" onchange="calcVoucher(this)">
+        <span class="vt">Strategy-call voucher <b>−$<span id="calc-vamt">500</span></b> <span>· taken off across the <span id="calc-wks">16</span> weeks</span></span></label>
+      <div class="calc-row">
+        <span class="calc-lbl">PT sessions a week</span>
+        <div class="seg" id="calc-seg" role="group" aria-label="PT sessions a week">
+          <button type="button" class="on" onclick="calcSet('pt',0)">0</button><button type="button" onclick="calcSet('pt',1)">1</button><button type="button" onclick="calcSet('pt',2)">2</button><button type="button" onclick="calcSet('pt',3)">3</button>
+        </div>
+        <span class="calc-rate" id="calc-rate"></span>
+      </div>
+      <div class="calc-row" id="calc-packrow" style="display:none">
+        <span class="calc-lbl">PT-only rate</span>
+        <div class="seg" id="calc-pack" role="group" aria-label="PT-only rate">
+          <button type="button" class="on" onclick="calcSet('pack','single')">Single $<span id="calc-ps">90</span></button><button type="button" onclick="calcSet('pack','ten')">10 pack $<span id="calc-p10">85</span></button><button type="button" onclick="calcSet('pack','twenty')">20 pack $<span id="calc-p20">80</span></button>
+        </div>
+      </div>
+      <div class="calc-out" aria-live="polite">
+        <div><span>Per week</span><b id="calc-w">$135</b></div>
+        <div><span>Per fortnight</span><b id="calc-f">$270</b></div>
+        <div><span>Per month · 4 weeks</span><b id="calc-m">$540</b></div>
+        <div class="tot"><span><span id="calc-wks2">16</span> weeks total</span><b id="calc-t">$2,310</b><small id="calc-tnote"></small></div>
+      </div>
+      <div class="calc-bd" id="calc-bd"></div>
+      <div class="flcap">A guide to what it costs. Coaching is paid every 4 weeks; PT sessions are 30 minutes.</div>
     </div>
 
     <div class="cta">
@@ -746,6 +797,38 @@ const KEYS=Object.keys(DEF);
 let CFG={...DEF};
 try{const s=JSON.parse(localStorage.getItem('s2s_pg_cfg'));if(s)KEYS.forEach(k=>{if(typeof s[k]==='number')CFG[k]=s[k];});}catch(e){}
 const n=v=>Math.round(v).toLocaleString();
+var CALC={pt:0,pack:'single'};
+function calcSet(k,v){CALC[k]=v;paintCalc();}
+function calcVoucher(cb){var m=document.getElementById('vsl-chk');if(m)m.checked=cb.checked;paint();}
+function paintCalc(){
+  var $=function(id){return document.getElementById(id);};
+  if(!$('calc'))return;
+  var money=function(v){var r=Math.round(v*100)/100;return (r<0?'−':'')+'$'+(Math.abs(r)%1===0?Math.abs(r).toLocaleString():Math.abs(r).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}));};
+  var set=function(id,v){var e=$(id);if(e)e.textContent=v;};
+  var coachOn=$('calc-coach').checked, main=$('vsl-chk'), vslOn=coachOn&&!!(main&&main.checked), W=CFG.weeks;
+  $('calc-vsl').checked=!!(main&&main.checked);
+  $('calc-vrow').style.display=coachOn?'':'none';
+  $('calc-packrow').style.display=coachOn?'none':'';
+  var vslTotal=Math.min(CFG.weekly*W,CFG.vsl), vslWk=vslOn?vslTotal/W:0;
+  var coachWk=coachOn?CFG.weekly:0, onboard=coachOn?CFG.onboard:0;
+  var rate=coachOn?[0,CFG.one2one,CFG.pt2,CFG.pt3][CALC.pt]:{single:CFG.ptSingle,ten:CFG.ptTen,twenty:CFG.ptTwenty}[CALC.pack];
+  var ptWk=CALC.pt*rate, wk=coachWk-vslWk+ptWk, total=wk*W+onboard;
+  set('calc-coachwk',Math.round(CFG.weekly).toLocaleString()); set('calc-vamt',Math.round(CFG.vsl).toLocaleString());
+  set('calc-wks',W); set('calc-wks2',W);
+  set('calc-ps',Math.round(CFG.ptSingle)); set('calc-p10',Math.round(CFG.ptTen)); set('calc-p20',Math.round(CFG.ptTwenty));
+  set('calc-w',money(wk)); set('calc-f',money(wk*2)); set('calc-m',money(wk*4)); set('calc-t',money(total));
+  set('calc-tnote',onboard?'includes '+money(onboard)+' onboarding':'');
+  set('calc-rate',CALC.pt?money(rate)+' each'+(coachOn?' · Premium member rate':''):'');
+  [].forEach.call($('calc-seg').children,function(b,i){b.classList.toggle('on',i===CALC.pt);});
+  [].forEach.call($('calc-pack').children,function(b,i){b.classList.toggle('on',['single','ten','twenty'][i]===CALC.pack);});
+  var rows='';
+  if(coachOn)rows+='<div><span>Premium Coaching</span><b>'+money(coachWk)+' a week</b></div>';
+  if(vslOn)rows+='<div class="neg"><span>Voucher · '+money(vslTotal)+' off across '+W+' weeks</span><b>'+money(-vslWk)+' a week</b></div>';
+  if(CALC.pt)rows+='<div><span>PT · '+CALC.pt+' × '+money(rate)+'</span><b>'+money(ptWk)+' a week</b></div>';
+  if(onboard)rows+='<div><span>Onboarding · once, with your first payment</span><b>'+money(onboard)+'</b></div>';
+  if(!rows)rows='<div><span>Turn on Premium Coaching or add PT sessions to see a cost.</span><b></b></div>';
+  $('calc-bd').innerHTML=rows;
+}
 function paint(){
   const set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v;};
   const vslOn=!!(document.getElementById('vsl-chk')||{}).checked;
@@ -772,6 +855,7 @@ function paint(){
   // per-week coaching rate anchor (inline in the hero)
   setH('prem-rate','≈ <b>$'+n(vslOn?(coach-vsl)/CFG.weeks:CFG.weekly)+'</b>/week');
   setH('mom-rate','<b>$'+n(CFG.momWeekly)+'</b>/week');
+  paintCalc();
 }
 function toggleBd(btn){const items=btn.nextElementSibling;const open=items.classList.toggle('open');btn.classList.toggle('open',open);const noun=btn.dataset.noun||'breakdown';btn.querySelector('.label').textContent=(open?'Hide ':'See ')+noun;}
 paint();
