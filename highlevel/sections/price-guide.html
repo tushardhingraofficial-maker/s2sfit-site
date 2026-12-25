@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-version="v2026-12-26e">
+<html lang="en" data-version="v2026-12-26f">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -414,7 +414,7 @@ body.pdf .quote-stamp{display:block}
 .pagenav button:hover{background:#c81209}
 .pagenav button.ghost{background:var(--panel);border:1px solid var(--line2);color:var(--ink)}
 .pagenav button.ghost:hover{background:var(--panel2)}
-@media print{.pagenav{display:none !important}}
+@media print{.pagenav{display:none !important}.screen[data-screen="inperson"]:not(.active),.screen[data-screen="pt"]:not(.active){display:none !important}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}.screen{animation:none}}
 </style>
 </head>
@@ -505,7 +505,23 @@ body.pdf .quote-stamp{display:block}
     </div>
     <div class="sched wide" id="prem-sched"></div>
 
-    <div class="eyebrow"><span class="n">5</span>Add to your plan</div>
+    <div class="cta">
+      <h3>Ready to start?</h3>
+      <p>Your first payment is <b>$<span id="prem-p1">690</span></b> — onboarding plus your first <span id="prem-p1w">4</span> weeks of Premium Coaching.</p>
+      <a href="https://s2sfit-sections.netlify.app/sections/onboarding.html" target="_blank" rel="noopener">Start Premium Coaching →</a>
+    </div>
+
+    <nav class="pagenav">
+      <button type="button" class="ghost" id="go-inperson" onclick="showScreen('inperson')">Want to train in person? →</button>
+    </nav>
+  </section>
+
+  <!-- IN PERSON: opened only when someone asks to train in person -->
+  <section class="screen" data-screen="inperson">
+    <div class="phead"><div class="plan-nm">Train in person</div><span class="tier">Adelaide</span></div>
+    <p class="intro">Everything in online coaching, plus time with your coach on the gym floor: one-on-one PT, or Form Lab in a small group.</p>
+
+    <div class="eyebrow">Coaching and PT together</div>
     <div class="vs">
       <div class="vscard main">
         <span class="vsk">Coaching</span>
@@ -522,6 +538,7 @@ body.pdf .quote-stamp{display:block}
       </div>
     </div>
     <div class="vsnote"><b>PT on its own</b> improves how you lift. Most of the change in your body comes from what you eat and how you train across the whole week, and that is what coaching covers.</div>
+    <div class="eyebrow">Your options</div>
     <div class="addcol">
       <div class="add">
         <h3>Hybrid: online coaching + PT <span class="pill">Premium coaching included</span></h3>
@@ -588,7 +605,7 @@ body.pdf .quote-stamp{display:block}
       </div>
     </div>
 
-    <div class="eyebrow"><span class="n">6</span>Cost calculator</div>
+    <div class="eyebrow">Cost calculator</div>
     <div class="calc" id="calc">
       <label class="vbar"><input type="checkbox" id="calc-coach" checked onchange="paintCalc()">
         <span class="vt">Premium Coaching <span>· $<span id="calc-coachwk">135</span> a week</span></span></label>
@@ -622,11 +639,12 @@ body.pdf .quote-stamp{display:block}
 
     <div class="cta">
       <h3>Ready to start?</h3>
-      <p>Your first payment is <b>$<span id="prem-p1">690</span></b> — onboarding plus your first <span id="prem-p1w">4</span> weeks of Premium Coaching. PT sessions, if you add them, are billed weekly after you use them.</p>
+      <p>Your first payment is <b>$<span id="inp-p1">690</span></b> — onboarding plus your first <span id="inp-p1w">4</span> weeks of Premium Coaching. PT sessions are billed weekly after you use them, and Form Lab is paid every 4 weeks.</p>
       <a href="https://s2sfit-sections.netlify.app/sections/onboarding.html" target="_blank" rel="noopener">Start Premium Coaching →</a>
     </div>
 
     <nav class="pagenav">
+      <button type="button" onclick="showScreen('premium')">← Online coaching</button>
       <button type="button" class="ghost" onclick="showScreen('pt')">PT only</button>
     </nav>
   </section>
@@ -835,6 +853,7 @@ body.pdf .quote-stamp{display:block}
       <select id="s-plan" onchange="sendLink()">
         <option value="">— none —</option>
         <option value="premium">Premium Coaching</option>
+        <option value="inperson">In person: hybrid + Form Lab</option>
         <option value="momentum">Momentum</option>
         <option value="free">Free</option>
         <option value="pt">PT only</option>
@@ -938,7 +957,7 @@ function paint(){
   const sched=(first,rest,count,every)=>{let h='';for(let i=1;i<=count;i++){h+='<div class="srow'+(i===1?' first':'')+'"><span>'+(i===1?'Today':'Week '+((i-1)*every+1))+'</span><b>$'+nx(i===1?first:rest)+'</b></div>';}return h+'<div class="cap">One payment every '+every+' weeks · '+count+' payments</div>';};
   const premBlocks=Math.max(1,Math.round(CFG.weeks/PAY));
   const payCoach=vslOn?(coach-vsl):coach, per=payCoach/premBlocks, p1=CFG.onboard+per;
-  setH('prem-sched',sched(p1,per,premBlocks,PAY)); set('prem-p1',nx(p1)); set('prem-p1w',PAY);
+  setH('prem-sched',sched(p1,per,premBlocks,PAY)); set('prem-p1',nx(p1));set('inp-p1',nx(p1)); set('prem-p1w',PAY);set('inp-p1w',PAY);
   const momBlocks=Math.max(1,Math.round(CFG.weeks/4)), momCoach=CFG.momWeekly*CFG.weeks, momTotal=CFG.onboard+momCoach, momPer=CFG.momWeekly*4;
   set('mom-onb',n(CFG.onboard)); set('mom-wk',n(CFG.momWeekly)); set('mom-wks',CFG.weeks);
   set('mom-coach',n(momCoach)); set('mom-total',n(momTotal));
@@ -967,6 +986,7 @@ let GHL_HOOK='';
 function showScreen(s){
   document.body.dataset.s=s;
   document.querySelectorAll('.screen').forEach(el=>el.classList.toggle('active',el.dataset.screen===s));
+  if(s==='inperson'){document.querySelector('[data-screen="inperson"]').scrollIntoView({block:'start'});return;}
   window.scrollTo({top:0,behavior:'smooth'});
 }
 
@@ -1018,7 +1038,7 @@ function showScreen(s){
   if(q.get('coach')==='1'){const fab=document.getElementById('sendfab');if(fab)fab.style.display='inline-flex';}
   if(name){const el=document.getElementById('prepared');if(el){el.textContent='Prepared for '+name;el.style.display='inline-block';}}
   if(v==='1'||v==='true'){const cb=document.getElementById('vsl-chk');if(cb){cb.checked=true;paint();}}
-  if(['premium','momentum','free','pt'].includes(plan))showScreen(plan);
+  if(['premium','inperson','momentum','free','pt'].includes(plan))showScreen(plan);
 })();
 
 /* ── Send to client (coach only) ── */
