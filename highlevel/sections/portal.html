@@ -10519,7 +10519,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-25b';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-26a';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -18899,8 +18899,23 @@ function bkCssOnce(){if(document.getElementById('bk-css'))return;const s=documen
   '.bk-fb iframe{width:100%;border:none;display:block;min-height:720px}.bk-fbn{font-size:13px;color:#5B6270;padding:4px 8px 8px}';
   document.head.appendChild(s);}
 function bkMount(hostId,kind,opts){bkCssOnce();BKS[hostId]={kind:kind,tz:bkTz(),days:null,di:0,slot:'',busy:false,err:'',done:null,mine:null,fb:false,opts:opts||{}};bkDraw(hostId);bkLoad(hostId);}
-async function bkLoad(hostId){const st=BKS[hostId];if(!st)return;st.err='';st.days=null;st.slot='';bkDraw(hostId);
-  try{const d=await bkApi('slots',{kind:st.kind,tz:st.tz});if(BKS[hostId]!==st)return;st.days=(d&&d.days)||[];st.mine=(d&&d.mine)||null;st.di=0;}
+/* 26a: the open times from the last visit show straight away while fresh ones load (times already gone are left out),
+   and the picker keeps the height it had last time, so nothing below it moves */
+function bkCacheKey(kind,tz){return 's2s_bks_'+kind+'_'+((SESSION&&SESSION.id)||'x')+'_'+tz;}
+function bkSig(days,mine){try{return JSON.stringify([(days||[]).map(function(d){return [d.date,d.slots];}),(mine&&mine.start)||'']);}catch(e){return '';}}
+function bkCacheGet(kind,tz){try{const v=JSON.parse(localStorage.getItem(bkCacheKey(kind,tz))||'null');if(!v||!Array.isArray(v.days)||!(Date.now()-v.at<12*3600000))return null;
+  const lim=Date.now()+15*60000;const days=v.days.map(function(d){return {date:d.date,slots:(d.slots||[]).filter(function(x){return Date.parse(x)>lim;})};}).filter(function(d){return d.date&&d.slots.length;});
+  if(!days.length)return null;const mine=(v.mine&&v.mine.start&&Date.parse(v.mine.start)>Date.now())?v.mine:null;return {days:days,mine:mine};}catch(e){return null;}}
+function bkCachePut(kind,tz,days,mine){try{localStorage.setItem(bkCacheKey(kind,tz),JSON.stringify({at:Date.now(),days:(days||[]).map(function(d){return {date:d.date,slots:d.slots};}),mine:mine||null}));}catch(e){}}
+function bkCacheDrop(kind,tz){try{localStorage.removeItem(bkCacheKey(kind,tz));}catch(e){}}
+async function bkLoad(hostId){const st=BKS[hostId];if(!st)return;st.err='';st.days=null;st.slot='';st.cached=false;
+  const c0=bkCacheGet(st.kind,st.tz);if(c0){st.days=c0.days;st.mine=c0.mine;st.di=0;st.cached=true;}
+  bkDraw(hostId);
+  try{const d=await bkApi('slots',{kind:st.kind,tz:st.tz});if(BKS[hostId]!==st)return;const nd=(d&&d.days)||[],nm=(d&&d.mine)||null;bkCachePut(st.kind,st.tz,nd,nm);
+    if(st.cached){st.cached=false;if(st.busy||st.done)return;if(bkSig(st.days,st.mine)===bkSig(nd,nm))return;   /* nothing changed: leave the screen alone */
+      const cur=(st.days[st.di]||{}).date;st.days=nd;st.mine=nm;const ni=nd.findIndex(function(x){return x.date===cur;});st.di=ni>=0?ni:0;
+      if(st.slot&&!(nd[st.di]&&nd[st.di].slots.indexOf(st.slot)>=0)){st.slot='';st.err='That time has just gone. Please pick another.';}}
+    else{st.days=nd;st.mine=nm;st.di=0;}}
   catch(e){if(BKS[hostId]!==st)return;st.fb=true;try{if(typeof st.opts.onFallback==='function')st.opts.onFallback();}catch(_){}}
   bkDraw(hostId);}
 function bkDraw(hostId){const host=$(hostId),st=BKS[hostId];if(!host||!st)return;const I=BK_INFO[st.kind];
@@ -18923,7 +18938,9 @@ function bkDraw(hostId){const host=$(hostId),st=BKS[hostId];if(!host||!st)return
     let who='';try{who=(SESSION&&(SESSION.name||''))||'';if(SESSION&&SESSION.email)who+=(who?' · ':'')+SESSION.email;}catch(e){}
     h+='<div class="bk-as">'+(who?'Booking as '+esc(who)+'. ':'')+'Nothing to fill in.</div>';}
   h+='</div>';host.innerHTML=h;
-  try{const d1=host.querySelector('.bk-days');if(d1&&sx)d1.scrollLeft=sx;}catch(e){}}
+  try{const d1=host.querySelector('.bk-days');if(d1&&sx)d1.scrollLeft=sx;}catch(e){}
+  try{const hk='s2s_bkh_'+st.kind;if(!st.days){const mh=+localStorage.getItem(hk)||0;if(mh>240&&mh<1400)host.style.minHeight=mh+'px';}
+    else{host.style.minHeight='';const oh=host.offsetHeight;if(oh>0&&st.days.length&&st.di===0&&!st.slot&&!st.err)localStorage.setItem(hk,String(oh));}}catch(e){}}
 function bkDay(hostId,i){const st=BKS[hostId];if(!st||st.busy)return;st.di=i;st.slot='';st.err='';bkDraw(hostId);}
 function bkPick(hostId,i){const st=BKS[hostId];if(!st||st.busy||!st.days)return;const day=st.days[st.di];if(!day||!day.slots[i])return;st.slot=day.slots[i];st.err='';bkDraw(hostId);
   try{const b=$(hostId).querySelector('.bk-go');if(b&&b.scrollIntoView)b.scrollIntoView({behavior:'smooth',block:'nearest'});}catch(e){}}
@@ -18934,7 +18951,7 @@ function bkAgain(hostId){const st=BKS[hostId];if(!st)return;st.done=null;bkLoad(
 async function bkBook(hostId){const st=BKS[hostId];if(!st||st.busy||!st.slot)return;
   if(typeof PREVIEW!=='undefined'&&PREVIEW){st.err='Preview only: booking is switched off here.';bkDraw(hostId);return;}
   st.busy=true;st.err='';bkDraw(hostId);
-  try{const d=await bkApi('book',{kind:st.kind,tz:st.tz,start:st.slot});
+  try{const d=await bkApi('book',{kind:st.kind,tz:st.tz,start:st.slot});bkCacheDrop(st.kind,st.tz);
     if(d&&d.taken){st.busy=false;st.slot='';st.err='That time was just taken. Please pick another.';
       try{const n=await bkApi('slots',{kind:st.kind,tz:st.tz});st.days=(n&&n.days)||[];if(st.di>=st.days.length)st.di=0;}catch(e){}
       bkDraw(hostId);return;}
@@ -19963,7 +19980,7 @@ function gwPopClose(){const m=document.getElementById('gw-pop');if(m)m.classList
 function gwPopBusy(){return !!document.querySelector('#gw-pop.open,.annpop.open,.ann-pop.open,#ann-pop.open,.mr-pop.open,#onb-wiz.open')||popScreenBusy();}
 /* bc: is anything already on top of the screen (a pop-up, sheet, the workout runner or its summary, or typing)? Pop-ups wait for the next open instead of stacking. */
 function popScreenBusy(){try{
-  if(document.querySelector('#trk-ov,#pw-ov,#lc2-pop,#inv-pop.open,#agr-gate.open,.overlay.open,.modal.open,#gw-pop.open,#wb-modal.open,#mr-modal.open,#annpop-ov,#onb-wiz.open,#wko-summary,#wko-finprompt,#wk2-sheet.open,.uip-ov,.wkc-overlay.open,#ig-ov,#ign-ov,#ptchg-ov,#push-modal,.annb-ov.open'))return true;
+  if(document.querySelector('#trk-ov,#pw-ov,#lc2-pop,#inv-pop.open,#agr-gate.open,.overlay.open,.modal.open,#gw-pop.open,#wb-modal.open,#mr-modal.open,#annpop-ov,#onb-wiz.open,#wko-summary,#wko-finprompt,#wk2-sheet.open,.uip-ov,.wkc-overlay.open,#ig-ov,#ign-ov,#ptchg-ov,#push-modal,.annb-ov.open,.fl-ov'))return true;
   if(document.body.classList.contains('as-open'))return true;
   const sh=document.getElementById('addsheet');if(sh&&!sh.classList.contains('hidden')&&sh.offsetParent)return true;
   const ae=document.activeElement;if(ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName||'')&&!/^(checkbox|radio|button|submit|range)$/.test(ae.type||''))return true;
@@ -35006,7 +35023,7 @@ function ciBookingMsg(ev){
 try{window.addEventListener('message',ciBookingMsg);}catch(e){}
 /* 23a: the open times show inside the app (bkMount). A booking made there is recorded like one the calendar reported. */
 function ciInjectCalendar(){
-  const host=$('ci-cal-embed');if(!host)return;const who=String((SESSION&&SESSION.id)||'x');if(host.dataset.loaded===who)return;host.dataset.loaded=who;
+  const host=$('ci-cal-embed');if(!host)return;const who=String((SESSION&&SESSION.id)||'x');if(host.dataset.loaded===who&&BKS['ci-cal-embed'])return;host.dataset.loaded=who;   /* 26a: a copy restored from last time is not a running picker */
   host.style.minHeight='';
   bkMount('ci-cal-embed','checkin',{onDone:function(){try{ciConfirmBooking(true);}catch(e){}}});
 }
@@ -35106,7 +35123,7 @@ async function suspCfg(force){if(SUSP_CFG&&!force)return SUSP_CFG;let kv={};try{
   return SUSP_CFG;}
 function suspCalUrl(){return (SUSP_CFG&&SUSP_CFG.calendarUrl)||SUSP_CAL_DEFAULT;}
 function suspWeeks(){return (SUSP_CFG&&+SUSP_CFG.policyWeeks)||4;}
-function suspInjectCalendar(){const host=$('susp-cal-embed');if(!host)return;const who=String((SESSION&&SESSION.id)||'x');if(host.dataset.loaded===who)return;host.dataset.loaded=who;
+function suspInjectCalendar(){const host=$('susp-cal-embed');if(!host)return;const who=String((SESSION&&SESSION.id)||'x');if(host.dataset.loaded===who&&(BKS['susp-cal-embed']||host.querySelector('iframe')))return;host.dataset.loaded=who;   /* 26a */
   const url=suspCalUrl();const id='susp_booking_'+Date.now();
   if(url===SUSP_CAL_DEFAULT){host.style.minHeight='';bkMount('susp-cal-embed','membership',{onDone:function(){try{suspConfirmReflection();}catch(e){}}});return;}   /* 23a: open times inside the app */
   host.innerHTML='<iframe src="'+url+'?embed=true" title="Book your reflection call" allow="payment" style="width:100%;height:760px;min-height:760px;border:none;display:block" scrolling="yes" id="'+id+'"></iframe>'+
@@ -46163,7 +46180,7 @@ async function pushOpenCard(){
       var cats=PUSH_PREF_CATS.filter(function(c){return pushClientGroup(c)===g[0];});if(!cats.length)return '';
       return '<div style="margin-top:10px"><div style="font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;display:flex;align-items:center;gap:5px">'+g[1]+'</div>'+
         cats.map(function(c){var k=c[0],checked=prefs[k]!==false;
-          return '<div style="display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--border)"><div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:700">'+c[2]+' '+esc(c[3])+'</div><div style="font-size:11px;color:var(--muted)">'+esc(c[4])+'</div></div><button type="button" data-pk="'+k+'" class="push-sw" onclick="pushToggle(this)" style="width:44px;height:26px;border:none;border-radius:14px;background:'+(checked?'#E8170D':'var(--border)')+';position:relative;flex:none;cursor:pointer"><i style="position:absolute;top:3px;left:'+(checked?'21px':'3px')+';width:20px;height:20px;border-radius:50%;background:#fff;transition:.15s"></i></button></div>';
+          return '<div style="display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--border)"><div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:700">'+c[2]+' '+esc(c[3])+'</div><div style="font-size:11px;color:var(--muted)">'+esc(c[4])+'</div></div><button type="button" data-pk="'+k+'" class="push-sw'+(checked?'':' off')+'" role="switch" aria-checked="'+(checked?'true':'false')+'" aria-label="'+esc(c[3])+'" onclick="pushToggle(this)" style="width:44px;height:26px;border:none;border-radius:14px;background:'+(checked?'#E8170D':'var(--border)')+';position:relative;flex:none;cursor:pointer"><i style="position:absolute;top:3px;left:'+(checked?'21px':'3px')+';width:20px;height:20px;border-radius:50%;background:#fff;transition:.15s"></i></button></div>';
         }).join('')+'</div>';
     }).join('');
     body+='<div style="margin-top:14px">'+(on
@@ -46178,7 +46195,7 @@ async function pushOpenCard(){
   ov.addEventListener('click',function(e){if(e.target===ov)pushCloseCard();});
 }
 function pushCloseCard(){var ov=document.getElementById('push-modal');if(ov)ov.remove();}
-function pushToggle(btn){var nowOff=btn.classList.toggle('off');var on=!nowOff;btn.style.background=on?'#E8170D':'var(--border)';var i=btn.querySelector('i');if(i)i.style.left=on?'21px':'3px';
+function pushToggle(btn){var nowOff=btn.classList.toggle('off');var on=!nowOff;try{btn.setAttribute('aria-checked',on?'true':'false');}catch(e){}btn.style.background=on?'#E8170D':'var(--border)';var i=btn.querySelector('i');if(i)i.style.left=on?'21px':'3px';
   var prefs=pushPrefsGet();prefs[btn.getAttribute('data-pk')]=on;pushPrefsSave(prefs);pushSavePrefs(prefs);}
 async function pushTurnOn(){try{toast('Turning on reminders…');await pushEnable(pushPrefsGet());toast('Reminders are on');pushCloseCard();pushOpenCard();}catch(e){var m=(e&&e.message)||'';toast(m==='denied'?'Notifications are blocked — allow them in your browser settings':'Could not turn on reminders',true);}}
 async function pushTurnOff(){await pushDisable();toast('Reminders turned off');pushCloseCard();}
@@ -50417,7 +50434,7 @@ function vaCss(){var css=document.createElement('style');css.id='va-css';css.tex
 '@media (prefers-reduced-motion:reduce){#va-orb,#va-orb img,.va-bar{animation:none!important}}',
 '#va-lp{position:fixed;left:0;right:0;bottom:calc(var(--va-nb,72px) + 5px);z-index:2051;display:flex;justify-content:center;pointer-events:none}',
 '#va-lp span{background:rgba(255,255,255,.95);border-radius:999px;padding:2px 10px;font:600 12.5px Barlow,"Noto Sans Devanagari",sans-serif;color:#2E2E2E;white-space:nowrap}',
-'#va-done{position:fixed;left:16px;right:16px;max-width:520px;margin:0 auto;bottom:calc(var(--va-nb,72px) + 104px);z-index:2053;box-sizing:border-box;background:#121317;color:#FFFFFF;border-radius:16px;padding:14px 16px;display:none;gap:12px;align-items:flex-start;box-shadow:0 10px 28px rgba(18,19,23,.28);font-family:Barlow,system-ui,sans-serif;cursor:pointer}',
+'#va-done{position:fixed;left:16px;right:16px;max-width:520px;margin:0 auto;bottom:calc(var(--va-nb,72px) + 104px);z-index:2053;box-sizing:border-box;background:#121317;color:#FFFFFF;border-radius:16px;padding:14px 16px;display:none;gap:12px;align-items:flex-start;box-shadow:0 10px 28px rgba(18,19,23,.28),0 0 0 1.5px rgba(255,255,255,.55);font-family:Barlow,system-ui,sans-serif;cursor:pointer}',
 '#va-done.on{display:flex}#va-done b{font-size:16px}#va-done span{font-size:14px;line-height:1.45;color:#E9E8E5}',
 '#va-log,#va-st{display:none}'
 ].join('\n');document.head.appendChild(css);}
@@ -50437,7 +50454,7 @@ ui=document.createElement('div');ui.id='va-ui';ui.innerHTML=
  '<div id="va-log"></div><div id="va-st"></div>';
 document.body.appendChild(ui);ov=ui;
 vaDone=document.createElement('div');vaDone.id='va-done';vaDone.setAttribute('role','status');document.body.appendChild(vaDone);
-vaDone.onclick=function(){vaDone.classList.remove('on');};
+vaDone.onclick=function(){if(vaDone.getAttribute('data-keep'))return;vaDone.classList.remove('on');};
 fab.onclick=vlTap;
 $('va-orb').onclick=function(){closeVA('tap');};
 $('va-ring').onclick=function(){if(VA.pending&&!$('va-ring').classList.contains('saved'))resolvePending(true,'tap');};
@@ -50872,7 +50889,7 @@ function heldKeep(why){VA.held=null;var p=VA.pending;if(!p||!/^(hidden|quiet|dro
   VA.held={p:p,at:Date.now()};VA.pending=null;vlCount('n_held');}
 function heldWhat(h){try{return pendItems(h.p).map(function(x){return cap1(String((x.o&&x.o.summary)||x.label||''));}).filter(Boolean).join(' \u00B7 ');}catch(e){return '';}}
 function heldDrop(){VA.held=null;}
-function heldBar(t,msg){var h=VA.held;
+function heldBar(t,msg){var h=VA.held;try{vaDone.removeAttribute('data-keep');}catch(e){}
   vaDone.innerHTML='<div style="display:flex;flex-direction:column;gap:8px;min-width:0;flex:1"><b>Not saved yet</b><span>'+E(heldWhat(h)||'What you said is still waiting')+'</span>'+(msg?'<span>'+E(msg)+'</span>':'')+(t?'<span>Saved by voice: '+E(t)+'</span>':'')+
     '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:2px"><button type="button" id="va-held-yes" style="min-height:44px;padding:0 20px;border-radius:12px;border:0;background:#E8170D;color:#FFFFFF;font:700 15px Barlow,system-ui,sans-serif;cursor:pointer">Save it</button>'+
     '<button type="button" id="va-held-no" style="min-height:44px;padding:0 18px;border-radius:12px;border:1.5px solid #FFFFFF;background:#FFFFFF;color:#121317;font:700 15px Barlow,system-ui,sans-serif;cursor:pointer">Not now</button></div></div>';
@@ -50885,7 +50902,27 @@ async function heldSave(){var h=VA.held;if(!h||VA.open)return;VA.held=null;clear
 function heldBack(){var h=VA.held;VA.held=null;if(!h||Date.now()-h.at>600000||VA.pending)return;try{VA.pending=h.p;confirmPlace(h.p.html,h.p.okText,h.p.o||{});}catch(e){VA.pending=null;}}
 function doneText(){var out=[];VA.savedList.forEach(function(s){if(s&&s.set){var f=null;for(var i=0;i<out.length;i++){if(out[i].set===s.set)f=out[i];}if(f)f.n+=(s.n||1);else out.push({set:s.set,n:s.n||1});}else if(s)out.push(String(s));});
   return out.map(function(o){return typeof o==='string'?o:(o.set+': '+o.n+(o.n===1?' set':' sets'));}).join(' · ');}
-function showDone(why){var t=doneText();VA.savedList=[];var pts=VA.points||0;VA.points=0;
+/* 26a: the microphone is blocked for the app. The steps for this phone stay on screen until the member closes them or tries again. */
+function micSteps(){var ua='';try{ua=String(navigator.userAgent||'');}catch(e){}
+  var app=false;try{app=(typeof IS_APP!=='undefined'&&!!IS_APP);}catch(e){}
+  var ios=/iPhone|iPad|iPod/i.test(ua)||(/Macintosh/i.test(ua)&&navigator.maxTouchPoints>1);
+  if(app&&ios)return ['Open the iPhone Settings app.','Tap Apps, then S2S Fit.','Turn Microphone on.'];
+  if(app)return ['Open your phone\u2019s Settings.','Tap Apps, then S2S Fit, then Permissions.','Tap Microphone and choose Allow.'];
+  if(ios)return ['Open the iPhone Settings app.','Tap Apps, then Safari (on older iPhones Safari is in the main list).','Tap Microphone and choose Ask or Allow.'];
+  if(/Android/i.test(ua))return ['Open your phone\u2019s Settings.','Tap Apps, then S2S Fit (or Chrome, if you open S2S Fit in Chrome).','Tap Permissions, then Microphone, and choose Allow.'];
+  return ['Click the icon just left of the web address at the top.','Find Microphone and choose Allow.','Reload the page if it asks you to.'];}
+function micCard(){var s=micSteps();
+  vaDone.innerHTML='<div style="display:flex;flex-direction:column;gap:8px;min-width:0;flex:1"><b>The microphone is blocked</b>'+
+    '<span>Tap Try again and choose Allow when your phone asks. If it does not ask:</span>'+
+    '<span>'+s.map(function(x,i){return (i+1)+'. '+E(x);}).join('<br>')+'</span>'+
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:2px"><button type="button" id="va-mic-retry" style="min-height:44px;padding:0 20px;border-radius:12px;border:0;background:#E8170D;color:#FFFFFF;font:700 15px Barlow,system-ui,sans-serif;cursor:pointer">Try again</button>'+
+    '<button type="button" id="va-mic-close" style="min-height:44px;padding:0 18px;border-radius:12px;border:1.5px solid #FFFFFF;background:#FFFFFF;color:#121317;font:700 15px Barlow,system-ui,sans-serif;cursor:pointer">Close</button></div></div>';
+  vaDone.setAttribute('data-keep','1');vaDone.classList.add('on');clearTimeout(VA.doneT);
+  var y=$('va-mic-retry'),n=$('va-mic-close');
+  function shut(e){try{e.stopPropagation();}catch(_){}vaDone.removeAttribute('data-keep');vaDone.classList.remove('on');}
+  if(y)y.onclick=function(e){shut(e);vlTap();};
+  if(n)n.onclick=shut;}
+function showDone(why){var t=doneText();VA.savedList=[];var pts=VA.points||0;VA.points=0;try{vaDone.removeAttribute('data-keep');}catch(e){}if(why==='mic'&&!VA.held&&!t&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){micCard();return;}
   var msg=why==='drop'?'The call dropped. Tap the red button to start again.':why==='quiet'?'Stopped after 40 seconds of quiet. Tap the red button to start again.':why==='mic'?MIC_MSG:why==='limit'?(VA.stopMsg||''):'';
   if(VA.held){heldBar(t,why==='hidden'?'':msg);return;}
   if(!t&&!msg){vaDone.classList.remove('on');return;}
@@ -51668,8 +51705,8 @@ function openVA(){if(!demoOk()||!signedClient()||VA.open)return;vaBuild();if(!ui
   if(window.__VA_NOMIC){heard('',true);setOrb('listen');turn(greetNote(),true);return;}
   var tOpen=Date.now(),oid=VA.oid=(VA.oid||0)+1;function gone(){return VA.oid!==oid||!VA.open||VA.stopping;}
   (VA.engine==='live'?rtStart().then(function(ok){return (ok||RT.micErr||gone()||Date.now()-tOpen>12000)?ok:rtStart();}):Promise.resolve(false)).then(function(ok){if(gone()||ok)return;
-    if(RT.micErr){RT.micErr=false;setOrb('');heard('',true);setTimeout(function(){if(VA.open)closeVA('mic');},4500);return;}
-    liveStart().then(function(ok2){if(gone()){if(!VA.open)liveStop();return;}if(!ok2){setOrb('');heard('',true);setTimeout(function(){if(VA.open)closeVA('mic');},4500);return;}VA.usedEngine='classic';RT.greeted=true;turn(greetNote(),true).then(afterReply);});});}
+    if(RT.micErr){RT.micErr=false;setOrb('');heard('',true);if(VA.open)closeVA('mic');return;}
+    liveStart().then(function(ok2){if(gone()){if(!VA.open)liveStop();return;}if(!ok2){setOrb('');heard('',true);if(VA.open)closeVA('mic');return;}VA.usedEngine='classic';RT.greeted=true;turn(greetNote(),true).then(afterReply);});});}
 /* 24a: keep the phone's screen on while the assistant is on. It used to close in the middle of a conversation when the screen timed out
    (16 of 42 live sessions ended that way, 21 to 23 Dec). The lock is let go the moment the assistant closes, so the usual screen time-out is back. */
 var WK={want:false,s:null,n:0,ok:false};
