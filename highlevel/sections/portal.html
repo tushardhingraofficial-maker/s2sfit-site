@@ -10519,7 +10519,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-24g';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-25a';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -50636,7 +50636,7 @@ function scrub(t){t=String(t==null?'':t);
 function scrubMsgs(ms){return ms.map(function(m){var o=Object.assign({},m);if(o.content!=null)o.content=scrub(o.content);return o;});}
 /* ---------- server ---------- */
 async function api(body,ms){
-  body.lang=VA.lang;body.ab=1;if(langOn())body.lp=1;body.mt=1;body.ml=1;var ctl=ms&&window.AbortController?new AbortController():null,tm=ctl?setTimeout(function(){ctl.abort();},ms):0;
+  body.lang=VA.lang;body.ab=1;if(langOn())body.lp=1;body.mt=1;body.ml=1;body.pd=1;var ctl=ms&&window.AbortController?new AbortController():null,tm=ctl?setTimeout(function(){ctl.abort();},ms):0;
   if(!VA_DEMO){body.token=vlToken();body.sid=VA.sid||'';}
   var h={'content-type':'application/json'};if(VA_DEMO)h['x-demo-token']=VA_TOKEN;
   var r,j={};try{r=await fetch(VA_URL,{method:'POST',headers:h,body:JSON.stringify(body),signal:ctl?ctl.signal:undefined});try{j=await r.json();}catch(e){}}finally{clearTimeout(tm);}
@@ -50709,7 +50709,7 @@ function fedLoad(){var t=today();if(FED.day!==t)FED={day:t,m:{}};try{DB.getLog(S
 function mealList(){try{var dt=dayTypeForDate(PLAN,today()),fed=FED.day===today()?FED.m:{};return ((dt&&dt.meals)||[]).map(function(m,i){var nm=m.name||m.title||m.label||('Meal '+(i+1)),tm=String(m.time||'').trim();return {id:m.id,name:nm,done:dpMealIsDone(m.id),own:!!fed[String(nm).toLowerCase().trim()],time:tm.length<=10?tm:''};});}catch(e){return [];}}
 /* 24a: which planned meal the member means: its exact name, its number ("meal 2", "second meal", "last meal") or part of its name */
 var MEAL_ORD={first:1,'1st':1,one:1,second:2,'2nd':2,two:2,third:3,'3rd':3,three:3,fourth:4,'4th':4,four:4,fifth:5,'5th':5,five:5,sixth:6,'6th':6,six:6};
-function mealFind(said){var ms=mealList(),s=String(said||'').toLowerCase().replace(/\s+/g,' ').trim();if(!s||!ms.length)return null;
+function mealFind(said,list){var ms=list||mealList(),s=String(said||'').toLowerCase().replace(/\s+/g,' ').trim();if(!s||!ms.length)return null;
   var m=ms.find(function(x){return x.name.toLowerCase().trim()===s;});if(m)return m;
   var num=0,d=s.match(/\b(\d{1,2})\b/);if(d)num=+d[1];else s.split(/[^a-z0-9]+/).forEach(function(w){if(!num&&MEAL_ORD[w])num=MEAL_ORD[w];});
   if(/\blast\b/.test(s))num=ms.length;
@@ -50906,6 +50906,61 @@ function vxPick(iso,name){var td=today();
 function vxEx(a){var ei=(+a.exercise||0)-1;if(!(ei>=0))ei=(typeof WKO_IDX!=='undefined'&&WKO_IDX)||0;return {ei:ei,en:WKO.entries[ei]||null};}
 /* the member has to tap in the exercise list: close any sheet, open the list, and (live voice) step aside after the one line so nothing sits on top of the list */
 function vxLibrary(ei){try{wk2SheetClose();}catch(e){}try{wkoReplace(ei);}catch(e){}try{if(RT&&RT.on){RT.endAfter=true;setTimeout(function(){if(RT.endAfter){RT.endAfter=false;closeVA('bye');}},9000);}}catch(e){}}
+/* ---------- 25a: earlier days + body numbers by voice (Tushar, 25 Dec 2026) ---------- */
+function pdDay(v,back){var t=today(),raw=String(v==null?'':v).trim();if(raw&&!vxISO(raw))return {error:'date must be YYYY-MM-DD, taken from DAYS in the context'};var d=vxISO(raw)||t;back=back||14;
+  if(d>t)return {error:'that day has not happened yet: only today or an earlier day can be logged'};
+  if(d<vxAddDays(t,-back))return {error:'by voice this can only be logged for the last '+back+' days; for an older day they use the screen in the app or message their coach'};
+  return {d:d};}
+function pdLbl(d){var t=today();return d===t?'today':(d===vxAddDays(t,-1)?'yesterday ('+vxDayLabel(d)+')':vxDayLabel(d));}
+function pdName(m){return m.name;}
+function mealListFor(d){if(d===today())return mealList();
+  try{var dt=dayTypeForDate(PLAN,d),md=((PLAN.milestones||{}).mealDone||{})[d]||{};
+    return ((dt&&dt.meals)||[]).map(function(m,i){var nm=m.name||m.title||m.label||('Meal '+(i+1)),tm=String(m.time||'').trim();return {id:m.id,name:nm,done:!!md[m.id],own:false,flex:!!m.flex,time:tm.length<=10?tm:''};});}catch(e){return [];}}
+function pdMealMap(d){PLAN.milestones=PLAN.milestones||{goals:[]};var md=PLAN.milestones.mealDone;if(!md||typeof md!=='object')md=PLAN.milestones.mealDone={};if(!md[d]||typeof md[d]!=='object')md[d]={};return md[d];}
+/* food logged under a planned meal of an earlier day counts as that meal eaten, the same as the app does for today */
+async function pdAutoTick(d,meal){var m=mealListFor(d).find(function(x){return x.name===meal;});if(!m||m.flex||m.done)return;pdMealMap(d)[m.id]=1;await DB.saveMilestones(SESSION.id,PLAN.milestones);}
+async function pdTick(d,a){var ms=mealListFor(d),said=String(a.meal||'').trim(),all=/^(all|every|everything|all meals|all of them)$/i.test(said);
+  if(!ms.length)return {error:'no planned meals on '+vxDayLabel(d)};
+  var hit=all?ms.slice():[mealFind(said,ms)].filter(Boolean);
+  if(!hit.length)return {error:'meal not found on '+vxDayLabel(d),meals:ms.map(pdName),hint:'Use the exact name of a planned meal of that day, or all.'};
+  var on=a.status==='done',ch=hit.filter(function(m){return on?!m.done:m.done;});
+  if(!ch.length)return {nothing_to_change:true,day:pdLbl(d),meals:hit.map(pdName),note:on?'already ticked for that day':'not ticked for that day'};
+  var names=ch.map(pdName).join(', '),ids=ch.map(function(m){return m.id;}).join(',');
+  confirmCard((on?'tick ':'remove the tick on ')+names+' for '+vxDayLabel(d),
+    '<b style="font-size:15px">'+(on?'Tick as eaten?':'Remove the tick?')+'</b><table>'+ch.map(function(m){return '<tr><td>'+E(m.name)+'</td><td class="r"><b>'+E(vxDayLabel(d))+'</b></td></tr>';}).join('')+'</table>',on?'Tick':'Remove',
+    async function(){var map=pdMealMap(d),was={};ch.forEach(function(m){was[m.id]=map[m.id];if(on)map[m.id]=1;else delete map[m.id];});
+      try{await DB.saveMilestones(SESSION.id,PLAN.milestones);}catch(e){ch.forEach(function(m){if(was[m.id])map[m.id]=was[m.id];else delete map[m.id];});return {saved:false,error:'could not save'};}
+      try{await DB.addAudit({client_id:SESSION.id,actor:SESSION.email,action:on?'Ticked meals for an earlier day':'Removed meal ticks for an earlier day',detail:d+': '+names+' (voice)'});}catch(e){}
+      try{if($('diet-today'))renderDietToday();}catch(e){}
+      return {saved:true,date:d,meals:ch.map(pdName),status:on?'done':'not ticked'};},
+    {key:'meal:'+d+':'+ids,row:'<tr><td>'+E(vxDayLabel(d))+': '+E(names)+'</td><td class="r"><b>'+(on?'ticked':'tick removed')+'</b></td></tr>',summary:names+(on?' ticked':' tick removed')+' for '+vxDayLabel(d)});
+  return {shown_for_confirmation:true,not_saved_yet:true,day:pdLbl(d),meals:ch.map(pdName),read_back:(on?'tick ':'remove the tick from ')+names+(on?' as eaten':'')+' for '+pdLbl(d)+' (not done yet, waiting for the yes)'};}
+/* tape measurements: the names the assistant uses -> the app's own fields */
+var PD_MEAS={neck:'neck',shoulders:'shoulders',chest:'chest',waist_narrowest:'waistMin',waist_widest:'waistWide',waist_navel:'waist',hips:'hips',arm_left:'armL',arm_right:'armR',thigh_left:'thighL',thigh_right:'thighR',calf:'calf'};
+function pdMeasLab(k){try{var f=MEAS_FIELDS.find(function(x){return x[0]===k;});return f?String(f[1]).replace(/\s*\u2014\s*/,', '):k;}catch(e){return k;}}
+function pdPrev(key,field){var p=null;pendItems(VA.pending).forEach(function(x){if(x.o&&x.o.key===key&&x.o[field])p=x.o[field];});return p;}
+/* health readings: the unit is the one the member set on the Health screen; a number that only fits the other unit is not saved */
+function pdHealthUnit(k){try{var h=healthData();if(k==='bp_sys'||k==='bp_dia')return 'mmHg';if(k==='hba1c')return '%';if(k==='glucose')return h.unit.glu||'mmol/L';return h.unit.chol||'mmol/L';}catch(e){return '';}}
+function pdHealthFit(k,v){var u=pdHealthUnit(k);
+  if(k==='bp_sys')return v>=60&&v<=260;if(k==='bp_dia')return v>=30&&v<=160;if(k==='hba1c')return v>=3&&v<=20;
+  if(k==='glucose')return u==='mg/dL'?(v>=30&&v<=650):(v>=1.5&&v<=35);
+  return u==='mg/dL'?(v>=8&&v<=1500):(v>=0.1&&v<=25);}
+var PD_HEALTH=['bp_sys','bp_dia','glucose','chol_total','chol_ldl','chol_hdl','trig','hba1c'];
+function pdHealthLab(k){try{return HEALTH_FIELD_LABEL[k]||k;}catch(e){return k;}}
+/* 25a: change how much of a saved food there is (the app's own food log row, same save as the buttons) */
+async function pdFoodAmount(d,a){var f=+a.amount_factor;if(!(f>=0.05&&f<=20)||f===1)return {error:'amount_factor must be the new amount divided by the amount saved now (0.5 = half, 2 = double)'};
+  var fn=String(a.food_name||'').toLowerCase().trim();if(!fn)return {error:'food_name missing'};
+  var row=null;try{row=await DB.getLog(SESSION.id,d);}catch(e){}var it=(row&&row.items)||[];
+  var k=it.findIndex(function(x){return String(x.name||'').toLowerCase().indexOf(fn)>=0;});if(k<0)return {error:'no '+a.food_name+' on '+vxDayLabel(d),foods_that_day:it.slice(0,20).map(function(x){return x.name;})};
+  var x=it[k],q0=(+x.qty||1),q1=Math.round(q0*f*100)/100,k0=Math.round((+x.cal||0)*q0),k1=Math.round((+x.cal||0)*q1);
+  confirmCard('change the amount of '+x.name+' on '+d,'<b>Change amount · '+E(d===today()?'today':vxDayLabel(d))+'</b><table><tr><td>'+E(x.name)+'</td><td class="r"></td></tr><tr><td>Now</td><td class="r">'+k0+' kcal</td></tr><tr><td>Will be</td><td class="r"><b>'+k1+' kcal</b></td></tr></table>','Yes, change it',
+    async function(){x.qty=q1;row.updated_at=new Date().toISOString();try{await DB.saveLog(row);}catch(e){x.qty=q0;return {saved:false,error:'could not save'};}
+      try{await DB.addAudit({client_id:SESSION.id,actor:SESSION.email,action:'Changed amount in food log',detail:d+': '+x.name+' '+k0+' → '+k1+' kcal (voice)'});}catch(e){}
+      try{if(typeof NUTRI_SUB!=='undefined'&&NUTRI_SUB==='log')await loadDayLog();}catch(e){}return {saved:true,date:d};});
+  return {shown_for_confirmation:true,not_saved_yet:true,day:pdLbl(d),read_back:x.name+' from '+k0+' to '+k1+' calories for '+pdLbl(d)};}
+/* 25a: one card for a change or delete of body numbers: field, what is saved now, what it will be */
+function pdEditCard(label,title,d,rows,del,fn){confirmCard(label,'<b style="font-size:15px">'+E(title)+' · '+E(d===today()?'today':vxDayLabel(d))+'</b><table><tr><td></td><td class="r" style="color:#5B5B5B">Now</td><td class="r" style="color:#5B5B5B">Will be</td></tr>'+rows.map(function(r){return '<tr><td>'+E(r[0])+'</td><td class="r">'+E(r[1])+'</td><td class="r"><b>'+E(r[2])+'</b></td></tr>';}).join('')+'</table><span style="font-size:12px;color:#5B5B5B">The old numbers stay in the change history your coach can see.</span>',del?'Yes, delete':'Yes, change it',fn);}
+function pdLastOn(arr,d){var hit=null;(arr||[]).forEach(function(x){if(x&&x.date===d)hit=x;});return hit;}
 var TOOLS={
   keep_listening:async function(){return {ok:true};},
   set_name_sound:async function(a){var v=sayClean(a&&a.say_as);if(!v||!memberFirst())return {error:'give the first name only, letters only, at most 30'};saySave(v);
@@ -50977,27 +51032,134 @@ var TOOLS={
       {key:skey,row:'<tr><td>Steps · '+E(d===today()?'today':fmtDay(d))+'</td><td class="r"><b>'+n.toLocaleString()+'</b></td></tr>',later:later,target:function(){return old?$('cx-steps'):null;},after:function(){return old?$('cx-steps'):null;},summary:n.toLocaleString()+' steps',
        restore:function(){var i=$('cx-steps');if(i&&old)i.value=old.v;}});
     return {shown_for_confirmation:true,not_saved_yet:true,read_back:n+' steps'+(d===today()?' for today':' on '+d)};},
-  tick_meal:async function(a){var ms=mealList();var m=mealFind(a.meal);
+  tick_meal:async function(a){var pd=pdDay(a.date,14);if(pd.error)return pd;if(pd.d!==today())return pdTick(pd.d,a);var ms=mealList();var m=mealFind(a.meal);
     if(!m)return {error:'meal not found',meals:ms.map(function(x){return x.name;})};
     if(a.status==='done'&&!m.done)await dpToggleMeal(m.id);if(a.status==='skipped'&&m.done)await dpToggleMeal(m.id);
     if(a.status==='done')savedAdd(m.name+' ticked');return {meal:m.name,status:a.status,saved:true,ticked:dpMealIsDone(m.id)};},
-  add_food:async function(a){var items=(a.items||[]).slice(0,12).map(foodItem);var meal=String(a.meal||'').trim()||'Extra',pms=mealList();
+  add_food:async function(a){var pd=pdDay(a.date,14);if(pd.error)return pd;var D=pd.d,PAST=D!==today();var items=(a.items||[]).slice(0,12).map(foodItem);var meal=String(a.meal||'').trim()||'Extra',pms=PAST?mealListFor(D):mealList();
     /* 24a: food goes under the member's own planned meal. It used to land in Extra whenever the plan's meals are not called Breakfast, Lunch, Dinner or Snack (44 of 45 plans). */
-    if(pms.length&&!/^(extra|extras|unplanned|outside|other|none)\b/i.test(meal)){var pm=mealFind(meal);
-      if(!pm)return {error:'no planned meal called "'+meal+'" today',planned_meals:pms.map(function(x){return x.name;}),hint:'Call add_food again with the exact name of the planned meal the member meant (their first meal is the first in this list), or with Extra only if it was outside their planned meals.'};
+    if(pms.length&&!/^(extra|extras|unplanned|outside|other|none)\b/i.test(meal)){var pm=mealFind(meal,pms);
+      if(!pm)return {error:'no planned meal called "'+meal+'" '+(PAST?'on '+vxDayLabel(D):'today'),planned_meals:pms.map(function(x){return x.name;}),hint:'Call add_food again with the exact name of the planned meal the member meant (their first meal is the first in this list), or with Extra only if it was outside their planned meals.'};
       meal=pm.name;}
     else if(pms.length)meal='Extra';
     var fsig=items.map(function(i){return String(i.name||'').toLowerCase();}).join('|');
-    pendTake(function(x){return !!(x.o&&x.o.fsig===fsig&&x.o.key!=='food:'+meal);});
+    pendTake(function(x){return !!(x.o&&x.o.fsig===fsig&&x.o.key!=='food:'+(PAST?D+':':'')+meal);});
     var tot=items.reduce(function(t,i){t.c+=i.cal*i.qty;t.p+=i.p*i.qty;return t;},{c:0,p:0});
-    confirmCard('add '+items.length+' food item(s) to '+meal,'<b style="font-size:15px">Add to '+E(meal)+'?</b><table>'+items.map(function(i){return '<tr><td><b>'+E(i.name)+'</b><br><span style="color:#5B5B5B">'+E(i._said)+(i._lib?' · library':' · estimate')+'</span></td><td class="r">'+Math.round(i.cal*i.qty)+' kcal<br>'+r1(i.p*i.qty)+' g protein</td></tr>';}).join('')+
+    confirmCard('add '+items.length+' food item(s) to '+meal+(PAST?' on '+D:''),'<b style="font-size:15px">Add to '+E(meal)+(PAST?' · '+E(vxDayLabel(D)):'')+'?</b><table>'+items.map(function(i){return '<tr><td><b>'+E(i.name)+'</b><br><span style="color:#5B5B5B">'+E(i._said)+(i._lib?' · library':' · estimate')+'</span></td><td class="r">'+Math.round(i.cal*i.qty)+' kcal<br>'+r1(i.p*i.qty)+' g protein</td></tr>';}).join('')+
       '<tr><td><b>Total</b></td><td class="r"><b>'+Math.round(tot.c)+' kcal · '+r1(tot.p)+' g</b></td></tr></table>','Add to '+meal,
-      async function(){var row=null;try{row=await DB.getLog(SESSION.id,today());}catch(e){return {saved:false,error:'could not load today'};}
-        row=row||{client_id:SESSION.id,log_date:today(),items:[]};row.items=Array.isArray(row.items)?row.items:[];
+      async function(){var row=null;try{row=await DB.getLog(SESSION.id,D);}catch(e){return {saved:false,error:'could not load that day'};}
+        row=row||{client_id:SESSION.id,log_date:D,items:[]};row.items=Array.isArray(row.items)?row.items:[];
         items.forEach(function(i){var c=Object.assign({},i);delete c._said;delete c._lib;c.meal=meal;row.items.push(c);});row.updated_at=new Date().toISOString();
-        await DB.saveLog(row);fedNote(meal);try{dpLoadToday();}catch(e){}try{rwSyncFoodReward('logc');}catch(e){}try{await DB.addAudit({client_id:SESSION.id,actor:SESSION.email,action:'Added to food log',detail:items.length+' item(s) by voice → '+meal});}catch(e){}
-        try{if(typeof NUTRI_SUB!=='undefined'&&NUTRI_SUB==='log')await loadDayLog();}catch(e){}return {saved:true,meal:meal,items:items.length,kcal:Math.round(tot.c)};},{key:'food:'+meal,fsig:fsig,row:'<tr><td>'+E(meal)+': '+E(items.map(function(i){return i.name;}).join(', '))+'</td><td class="r"><b>'+Math.round(tot.c)+' kcal</b></td></tr>',summary:items.length+(items.length===1?' food':' foods')+' in '+meal});
-    return {shown_for_confirmation:true,not_saved_yet:true,meal:meal,items:items.map(function(i){return i.name+' '+Math.round(i.cal*i.qty)+' kcal'+(i._lib?' (library)':' (estimate)');}),total_kcal:Math.round(tot.c)};},
+        await DB.saveLog(row);if(PAST){try{await pdAutoTick(D,meal);}catch(e){}}else{fedNote(meal);try{dpLoadToday();}catch(e){}try{rwSyncFoodReward('logc');}catch(e){}}try{await DB.addAudit({client_id:SESSION.id,actor:SESSION.email,action:'Added to food log',detail:items.length+' item(s) by voice → '+meal+(PAST?' ('+D+')':'')});}catch(e){}
+        try{if(typeof NUTRI_SUB!=='undefined'&&NUTRI_SUB==='log')await loadDayLog();}catch(e){}return {saved:true,meal:meal,date:D,items:items.length,kcal:Math.round(tot.c)};},{key:'food:'+(PAST?D+':':'')+meal,fsig:fsig,row:'<tr><td>'+E(meal)+(PAST?' · '+E(vxDayLabel(D)):'')+': '+E(items.map(function(i){return i.name;}).join(', '))+'</td><td class="r"><b>'+Math.round(tot.c)+' kcal</b></td></tr>',summary:items.length+(items.length===1?' food':' foods')+' in '+meal+(PAST?' for '+vxDayLabel(D):'')});
+    return {shown_for_confirmation:true,not_saved_yet:true,meal:meal,day:pdLbl(D),items:items.map(function(i){return i.name+' '+Math.round(i.cal*i.qty)+' kcal'+(i._lib?' (library)':' (estimate)');}),total_kcal:Math.round(tot.c)};},
+  /* 25a: what is logged on one day (today or the last 14 days) */
+  get_day:async function(a){var pd=pdDay(a.date,14);if(pd.error)return pd;var d=pd.d;
+    var w=wlog().filter(function(x){return x.date===d;}).map(function(x){return x.value+' kg';}),s=stepLogs().find(function(x){return x.date===d;}),ms=mealListFor(d),food=[];
+    try{var r=await DB.getLog(SESSION.id,d);food=(r&&r.items)||[];}catch(e){}
+    var by={};food.forEach(function(it){var k=String((it&&it.meal)||'Extra');by[k]=(by[k]||0)+1;});
+    var wk=[];try{wk=vxPlanned(d).map(function(x){return x.name+(x.cardio?' [cardio]':'')+' - '+(x.done?'done':x.part?'partly logged':'not logged');});}catch(e){}
+    return {date:d,day:pdLbl(d),weigh_in:w.length?w.join(', '):'not logged',steps:(s&&s.steps)?s.steps:'not logged',
+      planned_meals:ms.length?ms.map(function(m){return m.name+' ('+(m.done?'ticked':(by[m.name]?'own food logged':'open'))+')';}):'none in plan',
+      food_items_logged:food.length,food_kcal:Math.round(food.reduce(function(t,x){return t+(+x.cal||0)*(+x.qty||1);},0)),
+      workouts:wk.length?wk:'none planned',note:'Tell the member only what they asked about. Never judge it and never say what they should have logged.'};},
+  /* 25a: tape measurements in cm, for today or an earlier day */
+  log_measurements:async function(a){var pd=pdDay(a.date,365);if(pd.error)return pd;var d=pd.d,key='meas:'+d,vals={},bad=[],inch=[];
+    Object.keys(PD_MEAS).forEach(function(n){if(a[n]==null||a[n]==='')return;var v=r1(+a[n]),k=PD_MEAS[n];if(!(v>=10&&v<=250)){bad.push(n);return;}
+      try{if(typeof MEAS_INCH_MIN!=='undefined'&&MEAS_INCH_MIN[k]&&v<MEAS_INCH_MIN[k])inch.push(pdMeasLab(k)+' '+v);}catch(e){}vals[k]=v;});
+    if(bad.length)return {error:'out of range (10 to 250 cm): '+bad.join(', '),note:'Ask the member for that number again.'};
+    if(inch.length&&!a.confirmed_cm)return {error:'these look like inches, the app saves centimetres: '+inch.join(', '),note:'Ask the member whether those were inches or centimetres. Inches: multiply by 2.54 and call again. Centimetres: call again with confirmed_cm true.'};
+    var prev=pdPrev(key,'vals');if(prev)vals=Object.assign({},prev,vals);
+    var ks=Object.keys(vals);if(!ks.length)return {error:'no measurement given',fields:Object.keys(PD_MEAS)};
+    var txt=ks.map(function(k){return pdMeasLab(k)+' '+vals[k]+' cm';}).join(', ');
+    confirmCard('measurements '+txt+(d===today()?' today':' on '+d),'<b style="font-size:15px">Save measurements?</b><table><tr><td>'+E(d===today()?'Today':vxDayLabel(d))+'</td><td class="r"></td></tr>'+ks.map(function(k){return '<tr><td>'+E(pdMeasLab(k))+'</td><td class="r"><b>'+vals[k]+' cm</b></td></tr>';}).join('')+'</table>','Save',
+      async function(){var m=measData(),row={id:uid(),date:d,unit:'cm',values:vals,at:new Date().toISOString()};m.logs.push(row);
+        var lt=PLAN.milestones.measLatest,old=lt?Object.assign({},lt):null;   /* the "latest" numbers only move when this entry is the newest one */
+        if(!lt||!lt.date||d>=lt.date)PLAN.milestones.measLatest=Object.assign({},lt,vals,{date:d,unit:'cm'});
+        try{await DB.saveMilestones(SESSION.id,PLAN.milestones);}catch(e){m.logs.splice(m.logs.indexOf(row),1);if(old)PLAN.milestones.measLatest=old;else delete PLAN.milestones.measLatest;return {saved:false,error:'could not save'};}
+        try{await DB.addAudit({client_id:SESSION.id,actor:'client',action:'Logged body measurements',detail:d+' (voice)'});}catch(e){}
+        try{var cfg=await rewardsCfg();await rwAutoAward('meas_auto','Body measurements',rwMeasPts(cfg),{minDays:42});}catch(e){}
+        try{if($('meas-host'))renderMeasurements();}catch(e){}
+        return {saved:true,date:d,measurements:txt};},
+      {key:key,vals:vals,row:'<tr><td>Measurements · '+E(d===today()?'today':vxDayLabel(d))+'</td><td class="r"><b>'+E(ks.map(function(k){return vals[k];}).join(' / '))+' cm</b></td></tr>',summary:'Measurements for '+pdLbl(d)});
+    return {shown_for_confirmation:true,not_saved_yet:true,day:pdLbl(d),read_back:txt+(d===today()?' for today':' for '+pdLbl(d))};},
+  /* 25a: a body composition result (scan or smart scale) */
+  log_body_comp:async function(a){var pd=pdDay(a.date,365);if(pd.error)return pd;var d=pd.d;
+    var fat=a.fat_pct==null||a.fat_pct===''?null:r1(+a.fat_pct),mus=a.muscle_pct==null||a.muscle_pct===''?null:r1(+a.muscle_pct),wt=a.weight_kg==null||a.weight_kg===''?null:r1(+a.weight_kg);
+    if(fat==null&&mus==null)return {error:'give body fat percent or muscle percent (or both)'};
+    if(fat!=null&&!(fat>=2&&fat<=70))return {error:'body fat percent out of range (2 to 70)'};if(mus!=null&&!(mus>=10&&mus<=75))return {error:'muscle percent out of range (10 to 75); the app saves muscle as a percent, not kilos'};
+    if(wt!=null&&!(wt>=20&&wt<=400))return {error:'weight out of range'};
+    var parts=[];if(fat!=null)parts.push('body fat '+fat+' percent');if(mus!=null)parts.push('muscle '+mus+' percent');if(wt!=null)parts.push('weight '+wt+' kg');var txt=parts.join(', ');
+    confirmCard('body composition '+txt+(d===today()?' today':' on '+d),'<b style="font-size:15px">Save body composition?</b><table><tr><td>'+E(d===today()?'Today':vxDayLabel(d))+'</td><td class="r"></td></tr>'+
+      (fat!=null?'<tr><td>Body fat</td><td class="r"><b>'+fat+' %</b></td></tr>':'')+(mus!=null?'<tr><td>Muscle</td><td class="r"><b>'+mus+' %</b></td></tr>':'')+(wt!=null?'<tr><td>Weight</td><td class="r"><b>'+wt+' kg</b></td></tr>':'')+'</table>','Save',
+      async function(){var c=compData(),t={id:uid(),date:d,fat:fat,muscle:mus,weight:wt,note:'Logged by voice'};c.tests.push(t);
+        try{await DB.saveMilestones(SESSION.id,PLAN.milestones);}catch(e){c.tests.splice(c.tests.indexOf(t),1);return {saved:false,error:'could not save'};}
+        try{await DB.addAudit({client_id:SESSION.id,actor:'client',action:'Added body-composition test',detail:d+' (voice)'});}catch(e){}
+        try{var cfg=await rewardsCfg();await rwAutoAward('comp_auto','Body composition test',rwCompPts(cfg),{minDays:42});}catch(e){}
+        try{if($('comp-host'))renderComposition();}catch(e){}
+        return {saved:true,date:d,composition:txt};},
+      {key:'comp:'+d,row:'<tr><td>Body composition · '+E(d===today()?'today':vxDayLabel(d))+'</td><td class="r"><b>'+E([fat!=null?fat+' % fat':'',mus!=null?mus+' % muscle':''].filter(Boolean).join(' / '))+'</b></td></tr>',summary:'Body composition for '+pdLbl(d)});
+    return {shown_for_confirmation:true,not_saved_yet:true,day:pdLbl(d),read_back:txt+(d===today()?' for today':' for '+pdLbl(d))};},
+  /* 25a: health readings the member reads out (tracking only: the assistant never comments on them) */
+  log_health:async function(a){var pd=pdDay(a.date,365);if(pd.error)return pd;var d=pd.d,key='health:'+d,v={},odd=[];
+    PD_HEALTH.forEach(function(k){if(a[k]==null||a[k]==='')return;var n=Math.round((+a[k])*100)/100;if(!(n>0)||!pdHealthFit(k,n)){odd.push(pdHealthLab(k)+' '+a[k]+' (the app saves it in '+pdHealthUnit(k)+')');return;}v[k]=n;});
+    if(odd.length)return {error:'these numbers do not fit the unit the member has set in the app: '+odd.join('; '),note:'Ask the member to say that number again with its unit. Never convert it yourself and never comment on it. If their report uses the other unit, they change the unit on the Health screen first (open_screen progress).'};
+    var prev=pdPrev(key,'v');if(prev)v=Object.assign({},prev,v);
+    var ks=PD_HEALTH.filter(function(k){return v[k]!=null;});if(!ks.length)return {error:'no reading given',fields:PD_HEALTH};
+    var bp=(v.bp_sys!=null&&v.bp_dia!=null)?('blood pressure '+v.bp_sys+' over '+v.bp_dia):'';
+    var parts=ks.filter(function(k){return !(bp&&(k==='bp_sys'||k==='bp_dia'));}).map(function(k){return pdHealthLab(k)+' '+v[k]+' '+pdHealthUnit(k);});if(bp)parts.unshift(bp);var txt=parts.join(', ');
+    confirmCard('health readings '+txt+(d===today()?' today':' on '+d),'<b style="font-size:15px">Save readings?</b><table><tr><td>'+E(d===today()?'Today':vxDayLabel(d))+'</td><td class="r"></td></tr>'+ks.map(function(k){return '<tr><td>'+E(pdHealthLab(k))+'</td><td class="r"><b>'+v[k]+' '+E(pdHealthUnit(k))+'</b></td></tr>';}).join('')+'</table><span style="font-size:12px;color:#5B5B5B">For tracking only, not medical advice.</span>','Save',
+      async function(){var h=healthData(),row={id:uid(),date:d,by:'client',note:'Logged by voice',v:v,at:new Date().toISOString()};h.logs.push(row);
+        try{await DB.saveMilestones(SESSION.id,PLAN.milestones);}catch(e){h.logs.splice(h.logs.indexOf(row),1);return {saved:false,error:'could not save'};}
+        try{await DB.addAudit({client_id:SESSION.id,actor:'client',action:'Logged health markers',detail:d+' · '+ks.map(function(k){return pdHealthLab(k)+' '+v[k];}).join(', ')+' (voice)'});}catch(e){}
+        try{if($('health-host'))renderHealth();}catch(e){}
+        return {saved:true,date:d,readings:txt,note:'Say only that it is saved. Say nothing about the numbers.'};},
+      {key:key,v:v,row:'<tr><td>Health readings · '+E(d===today()?'today':vxDayLabel(d))+'</td><td class="r"><b>'+E(bp?(v.bp_sys+'/'+v.bp_dia):ks.length+' reading'+(ks.length===1?'':'s'))+'</b></td></tr>',summary:'Health readings for '+pdLbl(d)});
+    return {shown_for_confirmation:true,not_saved_yet:true,day:pdLbl(d),read_back:txt+(d===today()?' for today':' for '+pdLbl(d)),note:'Read the numbers back and ask to save. Say nothing about whether they are high, low or normal.'};},
+  /* 25a: change or delete a saved tape-measurement entry, body composition result or health reading (card first, saved only on a yes) */
+  edit_body_entry:async function(a){var pd=pdDay(a.date,365);if(pd.error)return pd;var d=pd.d,w=String(a.what||''),del=!!a.delete,v=(a.values&&typeof a.values==='object')?a.values:{};
+    if(w==='measurements'){var m=measData(),row=pdLastOn(m.logs,d);if(!row)return {error:'no measurements saved on '+vxDayLabel(d),note:'Tell the member and ask which day they mean.'};
+      if(row.unit&&row.unit!=='cm')return {error:'that entry is saved in '+row.unit+', so it can only be changed on the Measurements screen (open_screen progress)'};
+      var ch={},bad=[];Object.keys(PD_MEAS).forEach(function(n){if(v[n]==null||v[n]==='')return;var x=r1(+v[n]);if(!(x>=10&&x<=250)){bad.push(n);return;}ch[PD_MEAS[n]]=x;});
+      if(bad.length)return {error:'out of range (10 to 250 cm): '+bad.join(', '),note:'Ask the member for that number again.'};
+      var ks=Object.keys(ch),cur=row.values||{};if(!del&&!ks.length)return {error:'say which measurement changes and its new number',fields:Object.keys(PD_MEAS),saved_now:Object.keys(cur).map(function(k){return pdMeasLab(k)+' '+cur[k]+' cm';})};
+      var rows=del?Object.keys(cur).map(function(k){return [pdMeasLab(k),cur[k]+' cm','deleted'];}):ks.map(function(k){return [pdMeasLab(k),cur[k]!=null?cur[k]+' cm':'not saved',ch[k]+' cm'];});
+      var txt=del?'delete the measurements':rows.map(function(r){return r[0]+' from '+r[1]+' to '+r[2];}).join(', ');
+      pdEditCard((del?'delete':'change')+' measurements on '+d,del?'Delete measurements':'Change measurements',d,rows,del,async function(){var before=Object.assign({},cur),i=m.logs.indexOf(row),lt0=PLAN.milestones.measLatest?Object.assign({},PLAN.milestones.measLatest):null;
+        if(del)m.logs.splice(i,1);else{row.values=Object.assign({},cur,ch);row.at=new Date().toISOString();var lt=PLAN.milestones.measLatest;if(lt&&lt.date&&d>=lt.date)PLAN.milestones.measLatest=Object.assign({},lt,ch);}
+        try{await DB.saveMilestones(SESSION.id,PLAN.milestones);}catch(e){if(del)m.logs.splice(i,0,row);else{row.values=before;if(lt0)PLAN.milestones.measLatest=lt0;}return {saved:false,error:'could not save'};}
+        try{await DB.addAudit({client_id:SESSION.id,actor:SESSION.email,action:del?'Deleted body measurements':'Edited body measurements',detail:d+': '+txt+' (voice)'});}catch(e){}
+        try{if($('meas-host'))renderMeasurements();}catch(e){}return {saved:true,date:d};});
+      return {shown_for_confirmation:true,not_saved_yet:true,day:pdLbl(d),read_back:txt+' for '+pdLbl(d)};}
+    if(w==='body_comp'){var c=compData(),t=pdLastOn(c.tests,d);if(!t)return {error:'no body composition result saved on '+vxDayLabel(d),note:'Tell the member and ask which day they mean.'};
+      if(del&&t.filePath)return {error:'that result has a scan file attached, so it can only be deleted on the Body composition screen (open_screen progress)'};
+      var F=[['fat_pct','fat',2,70,'Body fat','%'],['muscle_pct','muscle',10,75,'Muscle','%'],['weight_kg','weight',20,400,'Weight','kg']],nv={},err='';
+      F.forEach(function(q){if(v[q[0]]==null||v[q[0]]==='')return;var x=r1(+v[q[0]]);if(!(x>=q[2]&&x<=q[3])){err=q[4]+' out of range ('+q[2]+' to '+q[3]+')';return;}nv[q[1]]=x;});
+      if(err)return {error:err,note:'Ask the member for that number again.'};
+      var kc=Object.keys(nv);if(!del&&!kc.length)return {error:'say which number changes (fat_pct, muscle_pct or weight_kg) and its new value'};
+      var show=function(q,x){return x==null||x===''?'not saved':x+' '+q[5];};
+      var rows2=F.filter(function(q){return del?(t[q[1]]!=null&&t[q[1]]!==''):nv[q[1]]!=null;}).map(function(q){return [q[4],show(q,t[q[1]]),del?'deleted':show(q,nv[q[1]])];});
+      var txt2=del?'delete the body composition result':rows2.map(function(r){return r[0]+' from '+r[1]+' to '+r[2];}).join(', ');
+      pdEditCard((del?'delete':'change')+' body composition on '+d,del?'Delete body composition':'Change body composition',d,rows2,del,async function(){var i=c.tests.indexOf(t),before={fat:t.fat,muscle:t.muscle,weight:t.weight};
+        if(del)c.tests.splice(i,1);else kc.forEach(function(k){t[k]=nv[k];});
+        try{await DB.saveMilestones(SESSION.id,PLAN.milestones);}catch(e){if(del)c.tests.splice(i,0,t);else Object.assign(t,before);return {saved:false,error:'could not save'};}
+        try{await DB.addAudit({client_id:SESSION.id,actor:SESSION.email,action:del?'Deleted body-composition test':'Edited body-composition test',detail:d+': '+txt2+' (voice)'});}catch(e){}
+        try{if($('comp-host'))renderComposition();}catch(e){}return {saved:true,date:d};});
+      return {shown_for_confirmation:true,not_saved_yet:true,day:pdLbl(d),read_back:txt2+' for '+pdLbl(d)};}
+    if(w==='health'){var h=healthData(),lg=pdLastOn(h.logs,d);if(!lg)return {error:'no health readings saved on '+vxDayLabel(d),note:'Tell the member and ask which day they mean.'};
+      if(lg.by&&lg.by!=='client')return {error:'that reading was entered by the coach, so only the coach can change it',note:'Offer to message the coach.'};
+      var hv={},odd=[];PD_HEALTH.forEach(function(k){if(v[k]==null||v[k]==='')return;var n=Math.round((+v[k])*100)/100;if(!(n>0)||!pdHealthFit(k,n)){odd.push(pdHealthLab(k)+' '+v[k]+' (the app saves it in '+pdHealthUnit(k)+')');return;}hv[k]=n;});
+      if(odd.length)return {error:'these numbers do not fit the unit the member has set in the app: '+odd.join('; '),note:'Ask the member to say that number again with its unit. Never convert it yourself and never comment on it.'};
+      var kh=PD_HEALTH.filter(function(k){return hv[k]!=null;}),cv=lg.v||{};if(!del&&!kh.length)return {error:'say which reading changes and its new number',fields:PD_HEALTH};
+      var rows3=(del?PD_HEALTH.filter(function(k){return cv[k]!=null;}):kh).map(function(k){return [pdHealthLab(k),cv[k]!=null?cv[k]+' '+pdHealthUnit(k):'not saved',del?'deleted':hv[k]+' '+pdHealthUnit(k)];});
+      var txt3=del?'delete the health readings':rows3.map(function(r){return r[0]+' from '+r[1]+' to '+r[2];}).join(', ');
+      pdEditCard((del?'delete':'change')+' health readings on '+d,del?'Delete health readings':'Change health readings',d,rows3,del,async function(){var i=h.logs.indexOf(lg),before=Object.assign({},cv);
+        if(del)h.logs.splice(i,1);else{lg.v=Object.assign({},cv,hv);lg.at=new Date().toISOString();}
+        try{await DB.saveMilestones(SESSION.id,PLAN.milestones);}catch(e){if(del)h.logs.splice(i,0,lg);else lg.v=before;return {saved:false,error:'could not save'};}
+        try{await DB.addAudit({client_id:SESSION.id,actor:SESSION.email,action:del?'Deleted health markers':'Edited health markers',detail:d+': '+txt3+' (voice)'});}catch(e){}
+        try{if($('health-host'))renderHealth();}catch(e){}return {saved:true,date:d,note:'Say only that it is changed. Say nothing about the numbers.'};});
+      return {shown_for_confirmation:true,not_saved_yet:true,day:pdLbl(d),read_back:txt3+' for '+pdLbl(d),note:'Read back the old and the new number and ask to save. Say nothing about whether they are high, low or normal.'};}
+    return {error:'what must be measurements, body_comp or health'};},
   get_history:async function(a){var days=Math.min(120,Math.max(1,+a.days||28));var from=lday(days);
     if(a.what==='weight')return {weights:wlog().filter(function(x){return x.date>=from;}).map(function(x){return x.date+' '+x.value+'kg';})};
     if(a.what==='steps')return {steps:stepLogs().filter(function(x){return x.date>=from;}).map(function(x){return x.date+' '+x.steps;})};
@@ -51007,7 +51169,7 @@ var TOOLS={
     var n=String(a.name||'').toLowerCase();var hits=[];logs.forEach(function(l){(l.entries||[]).forEach(function(e){if(n&&String(e.name||'').toLowerCase().indexOf(n)>=0){var s=(e.sets||[]).filter(function(x){return x.done||x.reps;}).map(function(x){return (x.weight||'bw')+'kg x'+(x.reps||'?');});if(s.length)hits.push(l.date+' '+e.name+': '+s.join(', '));}});});
     return {exercise:a.name,sessions:hits.slice(0,8)};},
   edit_entry:async function(a){var d=a.date;if(!/^\d{4}-\d{2}-\d{2}$/.test(String(d)))return {error:'date must be YYYY-MM-DD'};
-    if(a.what==='weight'){var arr=wlog();var idx=-1;arr.forEach(function(x,i){if(x.date===d)idx=i;});if(idx<0)return {error:'no weigh-in on '+d};var cur=arr[idx];
+    if(a.what==='weight'){if(a.kg==null&&a.weight_kg!=null)a.kg=a.weight_kg;var arr=wlog();var idx=-1;arr.forEach(function(x,i){if(x.date===d)idx=i;});if(idx<0)return {error:'no weigh-in on '+d};var cur=arr[idx];
       if(!a.delete&&!(+a.kg>=20))return {error:'new kg missing'};
       confirmCard((a.delete?'delete':'change')+' weigh-in '+d,'<b>'+(a.delete?'Delete':'Change')+' weigh-in · '+E(d)+'</b><table><tr><td>Now</td><td class="r">'+E(cur.value)+' kg</td></tr><tr><td>Will be</td><td class="r"><b>'+(a.delete?'deleted':(r1(a.kg)+' kg'))+'</b></td></tr></table><span style="font-size:12px;color:#5B5B5B">The old number stays in the change history.</span>',a.delete?'Yes, delete':'Yes, change it',
         async function(){var old=cur.value;if(a.delete)arr.splice(idx,1);else{cur.value=r1(a.kg);cur.at=new Date().toISOString();cur.note=(cur.note?cur.note+' · ':'')+'changed by voice from '+old;}
@@ -51027,10 +51189,11 @@ var TOOLS={
         async function(){targets.slice().reverse().forEach(function(i){if(a.delete)sets.splice(i,1);else{if(a.weight_kg!=null)sets[i].weight=String(a.weight_kg);if(a.reps!=null)sets[i].reps=String(a.reps);}});
           resum(lg);await DB.saveWorkoutLog(lg);try{await DB.addAudit({client_id:SESSION.id,actor:SESSION.email,action:'Edited workout',detail:d+' '+en.name+': '+nowTxt+' → '+newTxt+' (voice)'});}catch(e){}return {saved:true};});
       return {shown_for_confirmation:true,not_saved_yet:true};}
+    if(a.what==='food_item'&&a.amount_factor!=null&&!a.delete)return pdFoodAmount(d,a);
     if(a.what==='food_item'){var row=null;try{row=await DB.getLog(SESSION.id,d);}catch(e){}var it=row&&(row.items||[]);var fn=String(a.food_name||'').toLowerCase();var k=it?it.findIndex(function(x){return String(x.name||'').toLowerCase().indexOf(fn)>=0;}):-1;if(k<0)return {error:'no '+a.food_name+' on '+d};
       confirmCard('delete '+it[k].name+' on '+d,'<b>Remove from food log · '+E(d)+'</b><table><tr><td>'+E(it[k].name)+'</td><td class="r">'+Math.round((+it[k].cal||0)*(+it[k].qty||1))+' kcal</td></tr></table>','Yes, remove',
         async function(){var gone=row.items.splice(k,1)[0];row.updated_at=new Date().toISOString();await DB.saveLog(row);try{await DB.addAudit({client_id:SESSION.id,actor:SESSION.email,action:'Removed from food log',detail:d+': '+gone.name+' (voice)'});}catch(e){}try{if(typeof NUTRI_SUB!=='undefined'&&NUTRI_SUB==='log')await loadDayLog();}catch(e){}return {saved:true};});
-      return {shown_for_confirmation:true,not_saved_yet:true,note:'only removing is supported by voice; to change an amount remove it and add it again'};}
+      return {shown_for_confirmation:true,not_saved_yet:true,note:'this removes it; to change how much instead, call edit_entry with amount_factor'};}
     return {error:'unknown entry type'};},
   message_coach:async function(a){var t=String(a.text||'').trim().slice(0,1000);if(!t)return {error:'empty'};
     confirmCard('send a message to the coach','<b>Send to your coach?</b><div style="font-size:14px;line-height:1.45;white-space:pre-wrap">'+E(t)+'</div>','Send',async function(){await DB.sendMessage(SESSION.id,t);return {saved:true,sent:true};},{key:'msg',row:'<tr><td colspan="2">Message to your coach:<div style="white-space:pre-wrap;color:#3A3A3A">'+E(t)+'</div></td></tr>',summary:'Message sent to your coach'});return {shown_for_confirmation:true,not_saved_yet:true};},
@@ -51410,7 +51573,7 @@ function vlUseTr(u){try{if(!VA.u)return;var U=VA.u;if(u.type==='duration'){U.tri
 function vlCount(n){try{n=String(n||'');if(!/^[a-z_]{2,30}$/.test(n))return;VA.tools=VA.tools||{};VA.tools[n]=(VA.tools[n]||0)+1;}catch(e){}}
 function vlTime(k,ms){try{var T=VA.tools=VA.tools||{},v=Math.max(0,Math.min(999,Math.round(ms/100)));VA.tm=VA.tm||{};var m=VA.tm[k]=VA.tm[k]||{n:0,s:0};m.n++;m.s+=v;T[k]=Math.round(m.s/m.n);T[k+'_max']=Math.max(T[k+'_max']||0,v);}catch(e){}}
 function vlMain(){var t=VA.tools||{};var g=function(ks){return ks.reduce(function(s,k){return s+(t[k]||0);},0);};
-  var w=g(['log_set','log_sets_bulk','finish_workout','start_workout']),f=g(['add_food','tick_meal']),b=g(['log_weight','log_steps']);var mx=Math.max(w,f,b);
+  var w=g(['log_set','log_sets_bulk','finish_workout','start_workout']),f=g(['add_food','tick_meal']),b=g(['log_weight','log_steps','log_measurements','log_body_comp','log_health','edit_body_entry']);var mx=Math.max(w,f,b);
   return !mx?'other':mx===w?'workouts':mx===f?'food':'weight';}
 function vlReport(final){if(VA_DEMO||!VA.sid||!VA.t0)return;var tok=vlToken();if(!tok)return;
   var t='';try{t=doneText();}catch(e){}
