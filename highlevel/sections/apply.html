@@ -405,6 +405,17 @@ button{font-family:inherit}
 .slotnote{background:var(--brand-soft);color:var(--brand-dk);border-radius:10px;padding:9px 12px;font-size:13.5px;font-weight:600;margin-bottom:8px}
 .booked .burst{width:64px;height:64px}
 .stopbtns .cta.ghost{background:#fff!important;background-image:none!important;color:var(--ink)!important;border:1.5px solid var(--ink)!important;box-shadow:none!important}
+/* 26 Dec: lead form test, round 1 (only on versions A and B) */
+.ftc{padding-top:6px}.ftbig{font-size:clamp(34px,10vw,46px)!important}
+.ftc .phs{display:grid;gap:8px;margin:4px 0 16px}.ftc .ph{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:14px;padding:11px 13px;background:#fff}
+.ftc .ph i{font:800 20px/1 var(--disp);width:34px;height:34px;border-radius:10px;background:var(--brand-soft);color:var(--brand);display:grid;place-items:center;font-style:normal}
+.ftc .ph b{font:700 20px/1 var(--disp);text-transform:uppercase;letter-spacing:.02em}
+.ftc .ph.on{background:var(--bp);border-color:var(--bp);color:#fff}.ftc .ph.on i{background:var(--brand);color:#fff}
+.ftc .focus{display:flex;gap:12px;align-items:center;background:var(--brand-soft);border-radius:14px;padding:12px 13px;margin-bottom:14px}.ftc .focus .oic{color:var(--brand);flex:none}.ftc .focus small{display:block;font-size:12.5px;color:var(--ink2)}.ftc .focus b{font-size:15.5px}
+.opts:not(.tiles) .ohint{margin-top:3px}
+.slotfoot .field{margin-bottom:6px}
+.ftyes{border:2px solid var(--brand);border-radius:16px;padding:14px;text-align:center;margin-bottom:12px;background:#fff}.ftyes b{display:block;font:800 26px/1.05 var(--disp);text-transform:uppercase;color:var(--brand)}.ftyes span{font-size:14px;color:var(--ink2)}
+.ftyes+.vtimer small{line-height:1.3;display:block;margin-top:2px}
 </style>
 </head>
 <body>
@@ -450,7 +461,7 @@ button{font-family:inherit}
    this ID is set up once, and events go only to this pixel (trackSingle). Off on test copies (localhost / file). */
 (function(){var ID='644186451985125';
   window.s2sPx=function(){};window.s2sPxC=function(){};window.s2sPxL=function(){};
-  try{if(/^(localhost|127.|[::1])/.test(location.hostname)||location.protocol==='file:')return;
+  try{if(/^(localhost|127.|[::1])/.test(location.hostname)||location.protocol==='file:'||/^deploy-preview-|--s2sfit-sections\./.test(location.hostname)||/[?&]practice=1(&|$)/.test(location.search))return;
     if(!window.fbq){!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};
       if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;
       s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');}
@@ -464,6 +475,28 @@ button{font-family:inherit}
 </script>
 <script>
 var DEMO=false;
+/* ---------------- lead form test, round 1 (26 Dec 2026) ----------------
+   A = short form, B = quiz. mode: 'off' = everyone gets the usual form (nothing below changes it),
+   'split' = each new visitor gets A or B, half each, and keeps it; 'a' = everyone gets A; 'b' = everyone gets B.
+   Look at one privately with ?test=a&practice=1 or ?test=b&practice=1. Practice shows the real open times but saves,
+   books, tracks and sends nothing. Netlify preview copies are always practice.
+   The version goes with every tracked step (meta.v) and every lead (utm.fv). */
+var FTEST={round:'r1',mode:'off'};
+var PRACTICE=false,FVER='',PRACTICE_LOG=[];
+(function(){var p;try{p=new URLSearchParams(location.search);}catch(_){return;}
+  PRACTICE=p.get('practice')==='1'||/^deploy-preview-|--s2sfit-sections\./.test(location.hostname);
+  if(p.get('heat'))return;
+  var want=String(p.get('test')||'').toLowerCase();
+  if(want==='a'||want==='b'){FVER=want.toUpperCase();return;}
+  if(FTEST.mode==='a'||FTEST.mode==='b'){FVER=FTEST.mode.toUpperCase();return;}
+  if(FTEST.mode!=='split')return;
+  var k='s2s_form_'+FTEST.round,v='';try{v=localStorage.getItem(k)||'';}catch(_){}
+  if(v!=='A'&&v!=='B'){v=Math.random()<0.5?'A':'B';try{localStorage.setItem(k,v);}catch(_){}}
+  FVER=v;})();
+function practiceReply(p){PRACTICE_LOG.push(p);return new Promise(function(r){setTimeout(function(){
+  if(p.action==='lead.submit')return r({id:'practice'});
+  if(p.action==='lead.book'){var t=Date.parse(p.start);return r({start:new Date(t).toISOString(),end:new Date(t+1800000).toISOString(),contactId:'',apptId:'practice',firstName:(nameLive||'').split(' ')[0]});}
+  r(true);},350);});}
 /* ---------------- config ---------------- */
 var SUPA_URL='https://iiaqezfiqkonajqqcrcj.supabase.co';
 var ANON='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlpYXFlemZpcWtvbmFqcXFjcmNqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM3NDUyOTYsImV4cCI6MjA5OTMyMTI5Nn0.Lgyg5WANNwNPqCG1S8YDaD255azEg7_EVLq8lIENrL4';
@@ -493,6 +526,23 @@ var DEFAULT_FORM={
   ]
 };
 
+/* ---------------- round 1 test forms ---------------- */
+var TEST_PHASES=[['Foundation','Build the habit first. A few short sessions you can keep, with good form.'],['Strength','You already show up. The next step is a plan that adds weight and tracks it.'],['Recomposition','Your training is there. Food and recovery are where the next change comes from.']];
+function testPhase(){return ({'3 or 4':1,'5 or more':2})[answers.days]||0;}
+function testForm(ver){
+  var goal={id:'goal',type:'single',q:"16 weeks from now, what would you love to see?",options:[{label:"Slimmer & lighter"},{label:"Toned & defined"},{label:"Stronger & fitter"},{label:"More energy"},{label:"Ready for a big day"}]};
+  var soon={id:'timeline',type:'single',q:"How soon do you want to start?",options:[{label:"I'm ready now"},{label:"Within the next month"},{label:"Just exploring for now"}]};
+  var where={id:'where',type:'single',q:"Where would you like to train?",options:[{label:"In person, Adelaide"},{label:"Online, from anywhere"},{label:"Not sure yet"}]};
+  var contact={id:'contact',type:'contact',q:"Where can your coach reach you?",sub:"Next, you pick a time that suits you."},end={id:'end',type:'end'},screens;
+  if(ver==='A'){goal.sub="Free 30-minute call with Tushar. 4 quick taps, then you pick the time.";
+    screens=[goal,soon,where,{id:'budget',type:'single',q:"What are you comfortable investing in your fitness each week?",sub:"Any answer is fine. It helps your coach suggest the right plan.",options:[{label:"$50–$100"},{label:"$100–$150"},{label:"$150+"},{label:"Not sure yet"}]},contact,end];}
+  else screens=[{id:'intro',type:'intro'},goal,
+    {id:'days',type:'single',q:"How many days did you train last week?",options:[{label:"None"},{label:"1 or 2"},{label:"3 or 4"},{label:"5 or more"}]},
+    {id:'block',type:'single',q:"What usually gets in the way?",options:[{label:"Long work hours"},{label:"Family dinners and home food"},{label:"Not knowing what to do"},{label:"Losing motivation after a few weeks"}]},
+    where,soon,{id:'result',type:'result'},contact,end];
+  return {brand:DEFAULT_FORM.brand,calendar:DEFAULT_FORM.calendar,vsl:DEFAULT_FORM.vsl,voucher:DEFAULT_FORM.voucher,screens:screens};
+}
+
 /* ---------------- icons ---------------- */
 var IC={
   target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>',
@@ -510,6 +560,7 @@ var IC={
   zap:'<path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/>',
   compass:'<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5 5-2z"/>',
   band:'<rect x="2" y="8" width="20" height="8" rx="4" transform="rotate(-45 12 12)"/><path d="M10 12h.01M12 10h.01M14 12h.01M12 14h.01"/>',
+  pin:'<path d="M12 22s7-7.2 7-12.5A7 7 0 0 0 5 9.5C5 14.8 12 22 12 22z"/><circle cx="12" cy="9.5" r="2.6"/>',
   apple:'<path d="M12 7c-1-2-4-2.5-5.5-1S4 10 5 14s3.5 7 5.5 6.5c1-.3 1.3-.5 1.5-.5s.5.2 1.5.5c2 .5 4.5-2.5 5.5-6.5s0-6.5-1.5-8S13 5 12 7z"/><path d="M12 7c0-2 1-3.5 3-4"/>',
   check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   coin:'<circle cx="12" cy="12" r="9"/><path d="M14.6 9.4c-.5-.9-1.5-1.4-2.6-1.4-1.4 0-2.6.8-2.6 2s1.2 1.7 2.6 2 2.6.8 2.6 2-1.2 2-2.6 2c-1.1 0-2.1-.5-2.6-1.4M12 6.5V8M12 16v1.5"/>',
@@ -521,6 +572,18 @@ function svg(name,size){return '<svg viewBox="0 0 24 24" width="'+(size||20)+'" 
 
 /* ---------------- visuals per question (by screen id + answer). Unknown questions get a generic treatment ---------------- */
 var VIS={
+  where:{row:'Where you train',ic:'pin',hero:'where',hints:true,opts:{
+    "In person, Adelaide":{ic:'dumbbell',hint:'Derrimut Gepps Cross or Windsor Gardens',fx:'Coached at your Derrimut gym'},
+    "Online, from anywhere":{ic:'phone',hint:'Your own gym, or at home',fx:'Coached in the app, wherever you are'},
+    "Not sure yet":{ic:'compass',hint:'We can work it out on the call',fx:'We’ll work it out on your call'}}},
+  days:{row:'Starting point',ic:'stairs',hero:'stairs',opts:{
+    "None":{step:1,fx:'Start small and build the habit'},"1 or 2":{step:1,fx:'Turn a start into a routine'},
+    "3 or 4":{step:2,fx:'You already show up. Let’s build on it'},"5 or more":{step:3,fx:'The habit is there. Let’s sharpen the plan'}}},
+  block:{row:'In the way → the fix',ic:'shield',hero:'plateau',opts:{
+    "Long work hours":{fx:'Sessions placed around your work week'},
+    "Family dinners and home food":{fx:'A food plan with dal, roti and chawal in it'},
+    "Not knowing what to do":{fx:'One clear plan, with your form checked'},
+    "Losing motivation after a few weeks":{fx:'Weekly check-ins with your coach'}}},
   goal:{row:'Goal',ic:'target',tiles:true,opts:{
     "Slimmer & lighter":{ic:'flame',hint:'Lose weight, drop a size',val:'Slimmer & lighter',fx:'Slim-down plan',react:'Slimmer & lighter — locked in.',sub:"It's what we do best. Let's plan it."},
     "Toned & defined":{ic:'spark',hint:'Firm up, lose the soft bits',val:'Toned & defined',fx:'Tone-up plan',react:'Toned & defined — locked in.',sub:'Lose the fat, keep the shape. Let’s plan it.'},
@@ -560,9 +623,10 @@ var VIS={
 };
 
 /* ---------------- state ---------------- */
-var FORM=DEFAULT_FORM, path=[], answers={}, multiSel={}, leadId=null, booked=false, calLoaded=false, utm={}, advT=null, bpOpen=false, nameLive='';
+var FORM=FVER?testForm(FVER):DEFAULT_FORM, path=[], answers={}, multiSel={}, leadId=null, booked=false, calLoaded=false, utm={}, advT=null, bpOpen=false, nameLive='';
 
 function post(payload){
+  if(PRACTICE&&payload.action!=='slots.get'&&payload.action!=='form.get')return practiceReply(payload);
   if(DEMO){return new Promise(function(r){setTimeout(function(){var a=payload.action;
     if(a==='lead.submit')return r({id:'demo'});if(a==='slots.get')return r(demoSlots(payload.tz));
     if(a==='lead.book'){var t=Date.parse(payload.start);return r(window.DEMO_TAKEN?{taken:true}:{start:new Date(t).toISOString(),end:new Date(t+1800000).toISOString(),contactId:'demoContact123',apptId:'demo',firstName:(nameLive||'').split(' ')[0]});}
@@ -576,7 +640,7 @@ function defNext(id){var s=sById(id);if(s&&s.next)return s.next;var i=-1;FORM.sc
 function qList(){return FORM.screens.filter(function(s){return s.type!=='end'&&s.type!=='stop';});}
 /* questions this person will actually see (follows their branch) — used for "Question X of Y" and the journey */
 function pathPlan(){var out=[],id=FORM.screens[0].id,guard=0;
-  while(id&&id!=='end'&&guard++<40){var s=sById(id);if(!s||s.type==='end'||s.type==='stop')break;out.push(id);
+  while(id&&id!=='end'&&guard++<40){var s=sById(id);if(!s||s.type==='end'||s.type==='stop')break;if(s.type!=='intro'&&s.type!=='result')out.push(id);
     var nx=null;if(s.type==='single'){var a=answers[id];var o=(s.options||[]).filter(function(x){return x.label===a;})[0]||(s.options||[])[0];nx=o&&o.next?o.next:defNext(id);}else nx=defNext(id);
     id=nx;}
   return out;}
@@ -590,7 +654,7 @@ function optVis(id,label){var v=vis(id);if(!v||!v.opts)return null;return v.opts
 
 var PRE_GOAL_DONE=false;
 /* ?goal=<option label> (e.g. from the gym landing page) answers question 1 and opens question 2, once per visit. */
-function preGoal(){ if(PRE_GOAL_DONE)return null; PRE_GOAL_DONE=true; try{ var g=(new URLSearchParams(location.search).get('goal')||'').trim().toLowerCase(); if(!g)return null; var s=FORM.screens[0]; if(!s||!s.options)return null; for(var i=0;i<s.options.length;i++){ var o=s.options[i]; if(String(o.label).toLowerCase()===g||String(o.label).toLowerCase()===String(ALIAS[g]||'').toLowerCase())return {id:s.id,label:o.label,next:o.next||s.next||'end'}; } }catch(_){} return null; }
+function preGoal(){ if(PRE_GOAL_DONE)return null; PRE_GOAL_DONE=true; try{ var g=(new URLSearchParams(location.search).get('goal')||'').trim().toLowerCase(); if(!g)return null; var s=FVER?sById('goal'):FORM.screens[0]; if(!s||!s.options)return null; for(var i=0;i<s.options.length;i++){ var o=s.options[i]; if(String(o.label).toLowerCase()===g||String(o.label).toLowerCase()===String(ALIAS[g]||'').toLowerCase())return {id:s.id,label:o.label,next:o.next||s.next||(FVER?defNext(s.id):'end')}; } }catch(_){} return null; }
 function start(){ path=[FORM.screens[0].id]; answers={}; multiSel={}; leadId=null; booked=false; calLoaded=false; var pg=preGoal(); if(pg){ answers[pg.id]=pg.label; path.push(pg.next); } render(); }
 
 
@@ -634,6 +698,8 @@ function ripple(e,btn){try{var r=btn.getBoundingClientRect(),d=Math.max(r.width,
 
 
 
+function quizStart(){trk('answer',{screen:'intro',val:'Start the quiz',ms:trkSince()});go(defNext('intro'));}
+
 function multiNext(id){ var s=sById(id),a=multiSel[id]||[]; answers[id]=a.length?a.map(function(i){return s.options[i].label;}).join(', '):'Skipped'; go(defNext(id)); }
 
 
@@ -644,8 +710,10 @@ function submitLead(){
   var name=(val('f_name')), phone=(val('f_phone')), email=(val('f_email'));
   if(!name&&!phone){ setErr('Please add your name and mobile number.'); return; }
   if(email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ setErr('That email doesn\'t look right.'); return; }
+  if(FVER){if(!name){setErr('Please add your first name.');return;}
+    if(!/^(\+\d{8,15}|0\d{8,10})$/.test(phone.replace(/[\s().-]/g,''))){setErr('Please add a mobile like 0412 345 678.');return;}}
   setErr('');
-  var btn=document.getElementById('subBtn'); if(btn){btn.disabled=true;btn.textContent='Saving your blueprint…';}
+  var btn=document.getElementById('subBtn'); if(btn){btn.disabled=true;btn.textContent=FVER?'Finding times…':'Saving your blueprint…';}
   answers._contact={name:name,phone:phone,email:email,time:val('f_time')};
   var clean={};Object.keys(answers).forEach(function(k){if(answers[k]!=null)clean[k]=answers[k];});
   post({action:'lead.submit',name:name,phone:phone,email:email,best_time:val('f_time'),answers:clean,source:'apply',utm:utm,hp:(document.getElementById('hp')||{}).value||''})
@@ -707,7 +775,7 @@ function paintSlots(){var host=document.getElementById('slotbox');if(!host)retur
   var G=[['Morning',[]],['Afternoon',[]],['Evening',[]]];cur.slots.forEach(function(z){var h=+z.substr(11,2);G[h<12?0:h<17?1:2][1].push(z);});
   var list='<div class="slotlist" id="slotlist">'+G.filter(function(g){return g[1].length;}).map(function(g){return '<div class="sgrp"><div class="sgl">'+g[0]+'</div><div class="sgrid">'+
     g[1].map(function(z){return '<button type="button" class="slotb'+(SLOTS.pick===z?' on':'')+'" aria-pressed="'+(SLOTS.pick===z)+'" onclick="slotPick(\''+z+'\')">'+slotLabel(z)+'</button>';}).join('')+'</div></div>';}).join('')+
-    '<button type="button" class="cbklink" onclick="askCallback()">None of these work? Ask us to call you</button></div>';
+    '<button type="button" class="cbklink" onclick="askCallback()">'+(FVER?'None of these times suit me':'None of these work? Ask us to call you')+'</button></div>';
   host.innerHTML=tzBar()+(SLOTS.note?'<div class="slotnote" role="status">'+esc(SLOTS.note)+'</div>':'')+strip+list;slotFoot();}
 function slotDay(i){SLOTS.day=i;SLOTS.pick=null;hapT();paintSlots();var l=document.getElementById('slotlist');if(l)l.scrollTop=0;}
 function slotPick(z){if(SLOTS.busy)return;SLOTS.pick=z;SLOTS.note='';hapT();paintSlotsKeepScroll();}
@@ -719,8 +787,11 @@ function slotFoot(){var l=document.getElementById('slotLine'),b=document.getElem
   b.disabled=!SLOTS.pick||SLOTS.busy;b.textContent=SLOTS.busy?'Booking your call…':'Book my free call';}
 function ensureLead(){if(leadId)return Promise.resolve(leadId);var c=answers._contact||{};var clean={};Object.keys(answers).forEach(function(k){if(answers[k]!=null)clean[k]=answers[k];});
   return post({action:'lead.submit',name:c.name||'',phone:c.phone||'',email:c.email||'',best_time:'',answers:clean,source:'apply',utm:utm,hp:(document.getElementById('hp')||{}).value||''}).then(function(d){leadId=d&&d.id;s2sLeadPx(leadId);return leadId;});}
-function bookSlot(){if(!SLOTS.pick||SLOTS.busy)return;SLOTS.busy=true;slotFoot();var z=SLOTS.pick;
-  ensureLead().then(function(id){if(!id)throw new Error('no lead');return post({action:'lead.book',id:id,start:z,tz:SLOTS.tz});})
+function bookSlot(){if(!SLOTS.pick||SLOTS.busy)return;
+  if(FVER){var em=val('b_email'),ee=document.getElementById('slotErr');if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){if(ee)ee.textContent='Please add your email so we can send the video link.';var eb=document.getElementById('b_email');if(eb)eb.focus();return;}
+    if(ee)ee.textContent='';answers._contact=answers._contact||{};if(answers._contact.email!==em){answers._contact.email=em;trk('field',{screen:'end',val:'email',ms:trkSince()});}}
+  SLOTS.busy=true;slotFoot();var z=SLOTS.pick;
+  ensureLead().then(function(id){if(!id)throw new Error('no lead');return post(FVER?{action:'lead.book',id:id,start:z,tz:SLOTS.tz,email:(answers._contact||{}).email||''}:{action:'lead.book',id:id,start:z,tz:SLOTS.tz});})
   .then(function(r){SLOTS.busy=false;
     if(r&&r.taken){SLOTS.pick=null;calLoaded=true;loadSlots('That time was just taken. Here are the latest times.');slotFoot();return;}
     if(!r||!r.start)throw new Error('no booking');markBooked(r);})
@@ -734,7 +805,7 @@ function sendCallback(w){var host=document.getElementById('slotbox');if(host)hos
   .then(function(){var nm=(nameLive||'').trim().split(/\s+/)[0];if(host)host.innerHTML='<div class="cbk done"><div class="burst">'+svg('check',28)+'</div><b>'+(nm?esc(nm)+', thanks!':'Thanks!')+'</b><p>A coach will call you in the '+w.toLowerCase()+'.</p></div>';});}
 /* the old HighLevel calendar, only if the built-in times can't load */
 function ghlFallback(why){var cal=FORM.calendar||{};var host=document.getElementById('slotbox'),f=document.getElementById('slotfoot');if(f)f.hidden=true;if(!host)return;
-  if(!cal.embed||DEMO){host.innerHTML='<div class="slotload">'+(DEMO?'(demo) The HighLevel calendar would show here.':'Times can\'t load right now. A coach will call you to book.')+'</div>';return;}
+  if(!cal.embed||DEMO||PRACTICE){host.innerHTML='<div class="slotload">'+(DEMO||PRACTICE?'(demo) The HighLevel calendar would show here.':'Times can\'t load right now. A coach will call you to book.')+'</div>';return;}
   host.innerHTML='<div class="calnote">'+svg('check',14)+'<span>'+(why?esc(why)+' ':'')+'Pick a time below. Your details are already filled in.</span></div><div class="calwrap" id="calwrap"></div>';
   var ifr=document.createElement('iframe'); ifr.src=calSrc(cal.embed); ifr.id='ghlcal_'+Date.now(); ifr.setAttribute('scrolling','no'); ifr.setAttribute('allow','payment');
   document.getElementById('calwrap').appendChild(ifr);
@@ -807,14 +878,14 @@ function qnumHTML(qi,qt){var d='';for(var i=1;i<=qt;i++)d+='<i'+(i<=qi?' class="
 /* ---------------- journey + blueprint ---------------- */
 var J_LAST='';
 function journey(s,hit){
-  var plan=pathPlan(),n=plan.length+1,fin=s.type==='end'||s.type==='stop',idx=fin?n:Math.max(0,plan.indexOf(s.id)+(hit?1:0));
+  var plan=pathPlan(),n=plan.length+1,fin=s.type==='end'||s.type==='stop',idx=fin?n:s.type==='result'?n-2:Math.max(0,plan.indexOf(s.id)+(hit?1:0));
   var pct=Math.min(100,fin?100:(idx/n)*100);
   var t=document.getElementById('track');
   t.querySelectorAll('.node').forEach(function(x){x.remove();});
   for(var i=0;i<=n;i++){var d=document.createElement('div');d.className='node'+(i<=idx?' on':'')+(hit&&i===idx?' hit':'');d.style.left=(i/n*100)+'%';t.appendChild(d);}
   document.getElementById('jFill').style.width=pct+'%';document.getElementById('jRun').style.left=pct+'%';
   var labels=['Let\'s map your journey','Getting started','Picking up pace','Halfway there','Building momentum','Nearly there','Last step'];
-  var lbl=s.type==='stop'?'Thanks for your answers':s.type==='end'?'Pick your time':(s.type==='contact'?'Last step':labels[Math.min(idx,labels.length-1)]);
+  var lbl=s.type==='stop'?'Thanks for your answers':s.type==='end'?'Pick your time':s.type==='result'?'Your result':(s.type==='contact'?(FVER?'Nearly there':'Last step'):labels[Math.min(idx,labels.length-1)]);
   var el=document.getElementById('jNow');if(lbl!==J_LAST){el.textContent=lbl;el.classList.remove('swap');void el.offsetWidth;el.classList.add('swap');J_LAST=lbl;}
   document.body.style.setProperty('--heat',(pct/100*0.95).toFixed(2));
 }
@@ -853,6 +924,7 @@ function sparkBurst(x,y){try{if(RM()||!document.body.animate)return;for(var i=0;
 function goalIcons(s){var o=(s&&s.options)||[],n=Math.max(1,o.length),gap=Math.min(60,260/Math.max(1,n-1));
   return o.map(function(op,i){var v=optVis(s.id,op.label)||{};return [v.ic||'spark',Math.round(160+(i-(n-1)/2)*gap)];});}
 function heroHTML(s){
+  if((vis(s.id)||{}).hero==='where')return '<svg viewBox="0 0 320 132" width="100%" height="132"><path d="M20 96 Q90 60 160 92 T300 74" fill="none" stroke="#e0dbd4" stroke-width="3" stroke-dasharray="6 7"/><g transform="translate(130,14)"><g class="bob"><path d="M30 80s27-27 27-50A27 27 0 0 0 3 30c0 23 27 50 27 50z" fill="#e8170d"/><circle cx="30" cy="30" r="11" fill="#fff"/></g></g><text x="160" y="124" text-anchor="middle" font-family="Barlow" font-size="12.5" fill="#5f6169" id="whT">Same coaching, in the gym or online</text></svg>';
   var v=vis(s.id)||{},kind=v.hero||(s.id==='goal'?'goal':s.type==='contact'?'contact':'generic');
   if(kind==='goal'){return '<svg viewBox="0 0 320 132" width="100%" height="132" id="hgoal">'+
       goalIcons(s).map(function(x,i){return '<g class="hg" data-i="'+i+'" transform="translate('+(x[1]-18)+',40)" style="transition:transform .6s cubic-bezier(.34,1.56,.64,1),opacity .4s"><g class="bob" style="animation-delay:'+(i*.35)+'s"><rect width="36" height="36" rx="11" fill="#fff" stroke="#f0d2cf"/><g transform="translate(8,8)" stroke="#e8170d" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><g transform="scale(.83)">'+IC[x[0]]+'</g></g></g></g>';}).join('')+
@@ -894,9 +966,10 @@ function heroShow(s,label,preview){
     var arc=document.getElementById('gArc');if(arc)arc.style.strokeDashoffset=String(252-252*((d+90)/180));
     var t2=document.getElementById('gT');if(t2)t2.textContent=ov.pace?('At a healthy 0.5–1 kg a week: '+ov.pace):label;}
   if(kind==='plateau'){var p=document.getElementById('pUp');if(p)p.style.strokeDashoffset='0';var pd=document.getElementById('pDot');if(pd)pd.setAttribute('r','6');
-    var t3=document.getElementById('pT');if(t3){t3.textContent='Fix: '+(ov.fx||label);t3.setAttribute('x','30');t3.setAttribute('y','40');t3.setAttribute('fill','#e8170d');t3.style.fontWeight='600';}}
+    var t3=document.getElementById('pT');if(t3){t3.textContent='Fix: '+(ov.fx||label);t3.setAttribute('x','30');t3.setAttribute('y','40');t3.setAttribute('fill','#e8170d');t3.style.fontWeight='600';if(FVER){t3.setAttribute('x','160');t3.setAttribute('y','124');t3.setAttribute('text-anchor','middle');if(t3.nextElementSibling)t3.nextElementSibling.setAttribute('opacity','0');}}}
   if(kind==='stairs'){var st=ov.step||1;document.querySelectorAll('svg .stp').forEach(function(r){r.style.fill=(+r.getAttribute('data-i')<=st)?'#fbd5d1':'#ebe8e3';});
     var me=document.getElementById('sMe');if(me)me.style.transform='translate('+(95+(st-1)*70)+'px,'+(80-(st-1)*26)+'px)';var t4=document.getElementById('sT');if(t4)t4.textContent=ov.fx||label;}
+  if(kind==='where'){var wt=document.getElementById('whT');if(wt)wt.textContent=ov.fx||label;}
   if(kind==='cal'){var m=document.getElementById('cM'),dd=document.getElementById('cD'),t5=document.getElementById('cT');if(!m||!dd)return;
     if(ov.when==='now'){var nm=nextMon();m.textContent=nm.toLocaleDateString('en-AU',{month:'short'}).toUpperCase();dd.textContent=nm.getDate();}
     else if(ov.when==='month'){var d2=new Date();d2.setDate(d2.getDate()+28);m.textContent='BY '+d2.toLocaleDateString('en-AU',{month:'short'}).toUpperCase();dd.textContent=d2.getDate();}
@@ -909,19 +982,49 @@ function render(){
   var s=sById(path[path.length-1])||sById('end');
   journey(s);bpRender();
   document.getElementById('backBtn').disabled=path.length<=1||s.type==='end'||booked;
-  var plan=pathPlan(),qi=plan.indexOf(s.id)+1,qt=plan.length,h='',dir=NAVDIR<0?' back':'';
+  var plan=pathPlan(),qi=plan.indexOf(s.id)+1,qt=plan.length-(FVER?1:0),h='',dir=NAVDIR<0?' back':'';
   var nw=String(s.q||'').split(/\s+/).length,after=140+nw*45;
   if(s.type==='single'){
     var tiles=(vis(s.id)||{}).tiles;
     h='<div class="screen'+dir+'"><div class="hero st" style="--d:0">'+heroHTML(s)+'</div><div class="qnum st" style="--d:60">'+qnumHTML(qi,qt)+'</div>'+
       '<h2 class="q">'+words(s.q,120,45)+'</h2>'+(s.sub?'<p class="qsub st" style="--d:'+after+'">'+esc(s.sub)+'</p>':'<div style="height:10px"></div>')+'<div class="opts'+(tiles?' tiles':'')+'" id="opts">'+
-      s.options.map(function(o,i){var ov=optVis(s.id,o.label)||{};return '<button class="opt st" style="--d:'+(after+60+i*65)+'" data-i="'+i+'" onclick="pick(\''+s.id+'\','+i+',event)" onmouseenter="hov(\''+s.id+'\','+i+')"><span class="key">'+(i+1)+'</span>'+(tiles&&ov.ic?'<span class="oic">'+svg(ov.ic,20)+'</span>':'')+'<span class="olab">'+esc(o.label)+(tiles&&ov.hint?'<small class="ohint">'+esc(ov.hint)+'</small>':'')+'</span><span class="chk">'+svg('check',14)+'</span></button>';}).join('')+'</div><div id="react"></div></div>';
+      s.options.map(function(o,i){var ov=optVis(s.id,o.label)||{};return '<button class="opt st" style="--d:'+(after+60+i*65)+'" data-i="'+i+'" onclick="pick(\''+s.id+'\','+i+',event)" onmouseenter="hov(\''+s.id+'\','+i+')"><span class="key">'+(i+1)+'</span>'+(tiles&&ov.ic?'<span class="oic">'+svg(ov.ic,20)+'</span>':'')+'<span class="olab">'+esc(o.label)+((tiles||(vis(s.id)||{}).hints)&&ov.hint?'<small class="ohint">'+esc(ov.hint)+'</small>':'')+'</span><span class="chk">'+svg('check',14)+'</span></button>';}).join('')+'</div><div id="react"></div></div>';
   } else if(s.type==='multi'){
     var sel=multiSel[s.id]||[];
     h='<div class="screen'+dir+'"><div class="hero st" id="heroBox" style="--d:0">'+heroHTML(s)+'</div><div class="qnum st" style="--d:60">'+qnumHTML(qi,qt)+'</div>'+
       '<h2 class="q">'+words(s.q,120,45)+'</h2>'+(s.sub?'<p class="qsub st" style="--d:'+after+'">'+esc(s.sub)+'</p>':'')+'<div class="opts multi" id="opts">'+
       s.options.map(function(o,i){var ov=optVis(s.id,o.label)||{},on=sel.indexOf(i)>=0;return '<button class="opt'+(on?' sel':' st')+'" style="--d:'+(after+60+i*60)+'" onclick="multi(\''+s.id+'\','+i+',event)">'+(ov.ic?'<span class="oic">'+svg(ov.ic,20)+'</span>':'<span class="key">'+(i+1)+'</span>')+'<span>'+esc(o.label)+'</span><span class="chk">'+svg('check',14)+'</span></button>';}).join('')+
       '</div><div class="fixes" id="fixes">'+fixesHTML(s)+'</div><div class="navrow st" style="--d:'+(after+120+s.options.length*60)+'"><button class="cta block" onclick="multiNext(\''+s.id+'\')">'+(sel.length?'Lock in my '+sel.length+' fix'+(sel.length>1?'es':'')+' →':'Continue →')+'</button></div></div>';
+  } else if(s.type==='intro'){
+    h='<div class="screen ftc'+dir+'"><div class="qnum st" style="--d:0">Free 5-tap quiz</div><h2 class="q ftbig">'+words('Which phase should you start in?',60,45)+'</h2>'+
+      '<p class="qsub st" style="--d:300">See your starting phase and the first thing to work on.</p><div class="phs st" style="--d:380">'+
+      TEST_PHASES.map(function(p,i){return '<div class="ph"><i>'+(i+1)+'</i><b>'+p[0]+'</b></div>';}).join('')+'</div>'+
+      '<button type="button" class="cta block st" style="--d:460" onclick="quizStart()">Start the quiz →</button><div class="slotfine st" style="--d:520">Under a minute. See your result before you share any details.</div></div>';
+  } else if(s.type==='result'){
+    var ph=testPhase(),bx=optVis('block',answers.block)||{};
+    h='<div class="screen ftc'+dir+'"><div class="qnum st" style="--d:0">Your starting phase</div><h2 class="q ftbig">'+words(TEST_PHASES[ph][0],60,45)+'</h2><p class="qsub st" style="--d:160">'+TEST_PHASES[ph][1]+'</p>'+
+      '<div class="phs st" style="--d:240">'+TEST_PHASES.map(function(p,i){return '<div class="ph'+(i===ph?' on':'')+'"><i>'+(i+1)+'</i><b>'+p[0]+'</b></div>';}).join('')+'</div>'+
+      '<div class="focus st" style="--d:320"><span class="oic">'+svg('target',20)+'</span><div><small>Your first focus</small><b>'+esc(bx.fx||'One clear plan')+'</b></div></div>'+
+      '<button type="button" class="cta block st" style="--d:400" onclick="go(defNext(\'result\'))">Plan my 16 weeks, free →</button><div class="slotfine st" style="--d:460">A free 30-minute video call with Tushar</div></div>';
+  } else if(s.type==='contact'&&FVER){
+    h='<div class="screen cform'+dir+'"><div class="hero contact-hero st" style="--d:0">'+heroHTML(s)+'</div><div class="qnum st" style="--d:60">Your details</div><h2 class="q">'+words(s.q,120,40)+'</h2>'+
+      '<p class="qsub st" style="--d:'+after+'">'+esc(s.sub||'')+'</p>'+
+      '<input class="field st'+(nameLive?' ok':'')+'" style="--d:'+(after+60)+'" id="f_name" placeholder="First name" aria-label="First name" autocomplete="given-name" oninput="nameType(this.value)" value="'+esc(nameLive)+'">'+
+      '<input class="field st" style="--d:'+(after+120)+'" id="f_phone" type="tel" placeholder="Mobile number" aria-label="Mobile number" autocomplete="tel" oninput="fieldOk(this)">'+
+      '<div class="err" id="cErr" role="alert"></div>'+
+      '<button type="button" class="cta block st" style="--d:'+(after+200)+'" id="subBtn" onclick="submitLead()">See free times →</button>'+
+      '<div class="hint pphint st" style="--d:'+(after+260)+'"><span class="hint-t">🔒 Your details go straight to the S2S Fit team. Nothing is charged. </span><a class="pplink" href="https://s2sfit.com/privacy-policy" target="_blank" rel="noopener">Privacy policy</a></div></div>';
+  } else if(s.type==='end'&&FVER){
+    var nmT=(nameLive||'').trim().split(/\s+/)[0];
+    h='<div class="screen bookscr'+dir+'"><div class="qnum st" style="--d:0">Last step · your free call</div>'+
+      '<h2 class="q">'+words(nmT?nmT+', pick a time for your free call':'Pick a time for your free call',80,40)+'</h2>'+
+      '<p class="qsub st" style="--d:300">30-min video call with Tushar on Google Meet.</p>'+
+      '<div class="slotbox st" style="--d:380" id="slotbox"></div>'+
+      '<div class="slotfoot st" style="--d:440" id="slotfoot"><div class="slotline" id="slotLine">Tap a time above</div>'+
+      '<input class="field" id="b_email" type="email" placeholder="Email, for the video link" aria-label="Email, for the video link" autocomplete="email" oninput="fieldOk(this);document.getElementById(\'slotErr\').textContent=\'\'">'+
+      '<div class="err" id="slotErr" role="alert"></div>'+
+      '<button type="button" class="cta block" id="bookBtn" disabled onclick="bookSlot()">Book my free call</button>'+
+      '<div class="slotfine">Free, no card needed</div></div></div>';
   } else if(s.type==='contact'){
     h='<div class="screen cform'+dir+'"><div class="hero contact-hero st" style="--d:0">'+heroHTML(s)+'</div><div class="qnum st" style="--d:60">Last step · your details</div><h2 class="q">'+words(s.q,120,40)+'</h2>'+
       '<p class="qsub st" style="--d:'+after+'">'+esc(s.sub||'')+'</p>'+
@@ -1018,6 +1121,7 @@ function markBooked(bk){
   var q=['booked=1'];if(leadId){q.push('leid=qlead_'+encodeURIComponent(leadId));try{s2sPxL('Schedule',{content_name:'Strategy call booked',content_category:'Strategy call'},'qbook_'+leadId);}catch(_){}}
   if(bk&&bk.contactId){q.unshift('cid='+encodeURIComponent(bk.contactId));if(first)q.push('name='+encodeURIComponent(first));if(c.email)q.push('email='+encodeURIComponent(c.email));if(c.phone)q.push('phone='+encodeURIComponent(c.phone));}
   var go2=vsl+(vsl.indexOf('?')<0?'?':'&')+q.join('&');
+  if(FVER){testBooked(bk,first,PRACTICE?'':go2);return;}
   document.getElementById('backBtn').disabled=true;document.body.classList.add('lastscr');
   try{var jn=document.getElementById('jNow');jn.textContent='You\'re booked 🎉';J_LAST=jn.textContent;}catch(_){}
   if(!bk){document.getElementById('stage').innerHTML='<div class="screen endhd" style="padding:40px 10px"><div class="burst">'+svg('check',36)+'</div><h2 class="q">'+words('You\'re booked! 🎉',200,80)+'</h2><p class="qsub">Taking you to your next steps…</p></div>';
@@ -1039,6 +1143,20 @@ function markBooked(bk){
     el.textContent=(d?d+'d ':'')+two(Math.floor(x%86400/3600))+':'+two(Math.floor(x%3600/60))+':'+two(x%60);}
   tick();setInterval(tick,1000);
   confetti();sfx('finish');hap([18,50,28]);setTimeout(function(){ window.location.href=go2; },6000);
+}
+/* round 1 test: booked, and told to expect our text before the call. It stays on screen (no jump to the voucher page). */
+function testBooked(bk,first,link){
+  document.getElementById('backBtn').disabled=true;document.body.classList.add('lastscr');
+  var jn=document.getElementById('jNow');if(jn){jn.textContent='You\'re booked';J_LAST=jn.textContent;}
+  var tz=(SLOTS.tz&&tzOk(SLOTS.tz))?SLOTS.tz:visitorTz(),when='';
+  if(bk){var d=new Date(bk.start);when=new Intl.DateTimeFormat('en-AU',{weekday:'short',day:'numeric',month:'short',timeZone:tz}).format(d).replace(',','')+' · '+new Intl.DateTimeFormat('en-AU',{hour:'numeric',minute:'2-digit',hour12:true,timeZone:tz}).format(d).replace(/\s?([ap])\.?m\.?$/i,' $1m').toLowerCase();}
+  document.getElementById('stage').innerHTML='<div class="screen booked"><div class="endhd"><div class="burst">'+svg('cal',34)+'</div>'+
+    '<h2 class="q">'+words(first?'You’re booked, '+first:'You’re booked',120,60)+'</h2>'+(when?'<div class="bkwhen st" style="--d:400">'+esc(when)+'</div>'+
+    '<div class="bksub st" style="--d:460">'+esc(tzNice(tz))+' time · 30 min · Google Meet</div>':'')+'</div>'+
+    '<div class="ftyes st" style="--d:560"><b>Look out for our text</b><span>We’ll remind you before your call.</span></div>'+
+    '<div class="vtimer st" style="--d:640"><div class="vt1"><b>$500</b><span>S2S Fit voucher<br><small>Fill in the short form before your call to unlock it</small></span></div></div>'+
+    '<a class="cta block st" style="--d:720" id="vslBtn" href="'+esc(link||'#')+'"'+(link?'':' onclick="this.textContent=\'Practice only: your voucher page opens here\';return false"')+'>Unlock my voucher →</a></div>';
+  confetti();sfx('finish');hap([18,50,28]);
 }
 /* tap safety net (9 Dec): if a tap lands inside a button's box but the browser hands it to the card behind it, press that button.
    Real taps on the button never get here (target is inside it), so nothing fires twice. */
@@ -1077,12 +1195,13 @@ function trkSrc(){try{var p=new URLSearchParams(location.search);
 TRK.dev=trkDev();TRK.src=String(trkSrc()).toLowerCase().slice(0,40);
 function trkCur(){try{var s=sById(path[path.length-1]);return s?s.id:null;}catch(_){return null;}}
 function trk(ev,o){if(TRK.off)return;o=o||{};var e={ev:ev,t:Date.now()};if(o.screen!==undefined)e.screen=o.screen;else e.screen=TRK.cur;
-  ['val','ms','x','y','meta'].forEach(function(k){if(o[k]!=null)e[k]=o[k];});TRK.q.push(e);
+  ['val','ms','x','y','meta'].forEach(function(k){if(o[k]!=null)e[k]=o[k];});if(FVER)e.meta=Object.assign({},e.meta,{v:FTEST.round+FVER});TRK.q.push(e);
   if(TRK.q.length>=40)trkFlush();else{clearTimeout(TRK.timer);TRK.timer=setTimeout(trkFlush,4000);}}
 /* 9 Dec: Facebook/Instagram open ad pages in advance (hidden). Nothing is sent until the page is actually on screen, so unopened preloads never count as visits. */
 function trkSeen(){if(!TRK.seen&&document.visibilityState==='visible'){TRK.seen=true;}return !!TRK.seen;}
 function trkFlush(){if(TRK.off||!TRK.q.length||!trkSeen())return;clearTimeout(TRK.timer);var batch=TRK.q.splice(0,60);
   var body={action:'track',sid:TRK.sid,dev:TRK.dev,src:TRK.src,lead:TRK.lead||undefined,events:batch};
+  if(PRACTICE){PRACTICE_LOG.push(body);if(TRK.q.length)trkFlush();return;}
   if(DEMO){(window.__TRK_SENT=window.__TRK_SENT||[]).push(body);if(TRK.q.length)trkFlush();return;}
   try{fetch(FN,{method:'POST',body:JSON.stringify(body),keepalive:true}).catch(function(){});}catch(_){}   // no custom headers → no CORS pre-flight, survives page close
   if(TRK.q.length)trkFlush();}
@@ -1200,12 +1319,13 @@ document.addEventListener('keydown',function(e){
   if(e.key==='Enter'){ if(s.type==='multi')multiNext(s.id); else if(s.type==='contact')submitLead(); else if(advT)advNow(); }
   if((s.type==='single'||s.type==='multi')&&/^[1-9]$/.test(e.key)){ var i=+e.key-1; if(s.options&&s.options[i]){ if(s.type==='single')pick(s.id,i); else multi(s.id,i); } }
 });
-try{ var p=new URLSearchParams(location.search); ['utm_source','utm_medium','utm_campaign','utm_content','utm_term','ref','fbclid','gclid'].forEach(function(k){ if(p.get(k))utm[k]=p.get(k).slice(0,120); }); }catch(_){}
-if(DEMO){var tg=document.createElement('div');tg.className='demo-tag';tg.textContent='DEMO · nothing is saved';document.body.appendChild(tg);}
+try{ var p=new URLSearchParams(location.search); if(FVER){utm.fv=FTEST.round+FVER;utm.tz=visitorTz();} ['utm_source','utm_medium','utm_campaign','utm_content','utm_term','ref','fbclid','gclid'].forEach(function(k){ if(p.get(k))utm[k]=p.get(k).slice(0,120); }); }catch(_){}
+if(DEMO||PRACTICE){var tg=document.createElement('div');tg.className='demo-tag';tg.textContent=PRACTICE?'Practice'+(FVER?' '+FVER:'')+' · nothing is saved or booked':'DEMO · nothing is saved';document.body.appendChild(tg);}
 (function(){
   /* 9 Dec: draw the built-in questions straight away (no waiting on the network). If the published questions differ, swap them in only while nobody has tapped yet. */
   function sig(f){try{return JSON.stringify((f.screens||[]).map(function(s){return [s.id,s.type,s.q||'',s.sub||'',s.next||'',(s.options||[]).map(function(o){return [o.label,o.next||''];})];}));}catch(_){return '';}}
   start();
+  if(FVER)return;   // the test forms are fixed for the round
   post({action:'form.get'}).then(function(def){ if(!(def&&def.screens&&def.screens.length)||sig(def)===sig(FORM))return; if(path.length<=1&&!Object.keys(answers).length){ FORM=def; start(); } }).catch(function(){});
 })();
 </script>
