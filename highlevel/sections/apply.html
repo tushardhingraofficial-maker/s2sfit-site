@@ -784,7 +784,7 @@ function hapT(){try{if(typeof hap==='function')hap(10);if(typeof sfx==='function
 function slotWhen(z){var p=dayParts(z.substr(0,10));return p.k+' '+p.n+' '+p.m+' · '+slotLabel(z);}
 function slotFoot(){var l=document.getElementById('slotLine'),b=document.getElementById('bookBtn');if(!l||!b)return;
   l.textContent=SLOTS.pick?slotWhen(SLOTS.pick)+' '+tzName(SLOTS.tz||tzPick())+' time (30 min)':'Tap a time above';l.classList.toggle('on',!!SLOTS.pick);
-  b.disabled=!SLOTS.pick||SLOTS.busy;b.textContent=FVER?(SLOTS.busy?'Holding your time…':'Hold my time'):(SLOTS.busy?'Booking your call…':'Book my free call');}
+  b.disabled=!SLOTS.pick||SLOTS.busy;b.textContent=SLOTS.busy?'Booking your call…':'Book my free call';}
 function ensureLead(){if(leadId)return Promise.resolve(leadId);var c=answers._contact||{};var clean={};Object.keys(answers).forEach(function(k){if(answers[k]!=null)clean[k]=answers[k];});
   return post({action:'lead.submit',name:c.name||'',phone:c.phone||'',email:c.email||'',best_time:'',answers:clean,source:'apply',utm:utm,hp:(document.getElementById('hp')||{}).value||''}).then(function(d){leadId=d&&d.id;s2sLeadPx(leadId);return leadId;});}
 function bookSlot(){if(!SLOTS.pick||SLOTS.busy)return;
@@ -795,7 +795,7 @@ function bookSlot(){if(!SLOTS.pick||SLOTS.busy)return;
   .then(function(r){SLOTS.busy=false;
     if(r&&r.taken){SLOTS.pick=null;calLoaded=true;loadSlots('That time was just taken. Here are the latest times.');slotFoot();return;}
     if(!r||!r.start)throw new Error('no booking');markBooked(r);})
-  .catch(function(){SLOTS.busy=false;slotFoot();var e=document.getElementById('slotErr');if(e)e.textContent='Sorry, that didn\'t go through. Please tap '+(FVER?'Hold my time':'Book')+' again.';});}
+  .catch(function(){SLOTS.busy=false;slotFoot();var e=document.getElementById('slotErr');if(e)e.textContent='Sorry, that didn\'t go through. Please tap Book again.';});}
 function askCallback(){var host=document.getElementById('slotbox'),f=document.getElementById('slotfoot');if(f)f.hidden=true;if(!host)return;
   host.innerHTML='<div class="cbk"><b>When\'s best for a quick call?</b><div class="cbkrow">'+['Morning','Afternoon','Evening'].map(function(w){return '<button type="button" class="slotb" onclick="sendCallback(\''+w+'\')">'+w+'</button>';}).join('')+'</div>'+
     '<button type="button" class="cbklink" onclick="backToTimes()">Back to the times</button></div>';}
@@ -1023,7 +1023,7 @@ function render(){
       '<div class="slotfoot st" style="--d:440" id="slotfoot"><div class="slotline" id="slotLine">Tap a time above</div>'+
       '<input class="field" id="b_email" type="email" placeholder="Email, for the video link" aria-label="Email, for the video link" autocomplete="email" oninput="fieldOk(this);document.getElementById(\'slotErr\').textContent=\'\'">'+
       '<div class="err" id="slotErr" role="alert"></div>'+
-      '<button type="button" class="cta block" id="bookBtn" disabled onclick="bookSlot()">Hold my time</button>'+
+      '<button type="button" class="cta block" id="bookBtn" disabled onclick="bookSlot()">Book my free call</button>'+
       '<div class="slotfine">Free, no card needed</div></div></div>';
   } else if(s.type==='contact'){
     h='<div class="screen cform'+dir+'"><div class="hero contact-hero st" style="--d:0">'+heroHTML(s)+'</div><div class="qnum st" style="--d:60">Last step · your details</div><h2 class="q">'+words(s.q,120,40)+'</h2>'+
@@ -1121,7 +1121,7 @@ function markBooked(bk){
   var q=['booked=1'];if(leadId){q.push('leid=qlead_'+encodeURIComponent(leadId));try{s2sPxL('Schedule',{content_name:'Strategy call booked',content_category:'Strategy call'},'qbook_'+leadId);}catch(_){}}
   if(bk&&bk.contactId){q.unshift('cid='+encodeURIComponent(bk.contactId));if(first)q.push('name='+encodeURIComponent(first));if(c.email)q.push('email='+encodeURIComponent(c.email));if(c.phone)q.push('phone='+encodeURIComponent(c.phone));}
   var go2=vsl+(vsl.indexOf('?')<0?'?':'&')+q.join('&');
-  if(FVER){testHeld(bk,first,PRACTICE?'':go2);return;}
+  if(FVER){testBooked(bk,first,PRACTICE?'':go2);return;}
   document.getElementById('backBtn').disabled=true;document.body.classList.add('lastscr');
   try{var jn=document.getElementById('jNow');jn.textContent='You\'re booked 🎉';J_LAST=jn.textContent;}catch(_){}
   if(!bk){document.getElementById('stage').innerHTML='<div class="screen endhd" style="padding:40px 10px"><div class="burst">'+svg('check',36)+'</div><h2 class="q">'+words('You\'re booked! 🎉',200,80)+'</h2><p class="qsub">Taking you to your next steps…</p></div>';
@@ -1144,16 +1144,16 @@ function markBooked(bk){
   tick();setInterval(tick,1000);
   confetti();sfx('finish');hap([18,50,28]);setTimeout(function(){ window.location.href=go2; },6000);
 }
-/* round 1 test: the time is held and they are asked to reply YES. It stays on screen (no jump to the voucher page), so the ask is seen. */
-function testHeld(bk,first,link){
+/* round 1 test: booked, and told to expect our text before the call. It stays on screen (no jump to the voucher page). */
+function testBooked(bk,first,link){
   document.getElementById('backBtn').disabled=true;document.body.classList.add('lastscr');
-  var jn=document.getElementById('jNow');if(jn){jn.textContent='Your time is held';J_LAST=jn.textContent;}
+  var jn=document.getElementById('jNow');if(jn){jn.textContent='You\'re booked';J_LAST=jn.textContent;}
   var tz=(SLOTS.tz&&tzOk(SLOTS.tz))?SLOTS.tz:visitorTz(),when='';
   if(bk){var d=new Date(bk.start);when=new Intl.DateTimeFormat('en-AU',{weekday:'short',day:'numeric',month:'short',timeZone:tz}).format(d).replace(',','')+' · '+new Intl.DateTimeFormat('en-AU',{hour:'numeric',minute:'2-digit',hour12:true,timeZone:tz}).format(d).replace(/\s?([ap])\.?m\.?$/i,' $1m').toLowerCase();}
   document.getElementById('stage').innerHTML='<div class="screen booked"><div class="endhd"><div class="burst">'+svg('cal',34)+'</div>'+
-    '<h2 class="q">'+words((first?first+', we':'We')+'’re holding your time',120,60)+'</h2>'+(when?'<div class="bkwhen st" style="--d:400">'+esc(when)+'</div>'+
+    '<h2 class="q">'+words(first?'You’re booked, '+first:'You’re booked',120,60)+'</h2>'+(when?'<div class="bkwhen st" style="--d:400">'+esc(when)+'</div>'+
     '<div class="bksub st" style="--d:460">'+esc(tzNice(tz))+' time · 30 min · Google Meet</div>':'')+'</div>'+
-    '<div class="ftyes st" style="--d:560"><b>Reply YES to our text</b><span>So Tushar knows you’re coming.</span></div>'+
+    '<div class="ftyes st" style="--d:560"><b>Look out for our text</b><span>We’ll remind you before your call.</span></div>'+
     '<div class="vtimer st" style="--d:640"><div class="vt1"><b>$500</b><span>S2S Fit voucher<br><small>Fill in the short form before your call to unlock it</small></span></div></div>'+
     '<a class="cta block st" style="--d:720" id="vslBtn" href="'+esc(link||'#')+'"'+(link?'':' onclick="this.textContent=\'Practice only: your voucher page opens here\';return false"')+'>Unlock my voucher →</a></div>';
   confetti();sfx('finish');hap([18,50,28]);
