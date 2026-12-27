@@ -32125,7 +32125,10 @@ function jrBudgetCtx(){try{
 }catch(e){return {};}}
 async function jrAnalyse(){
   if(DB.mode==='api'&&freeAiBlocked())return;
-  const desc=($('jr-desc').value||'').trim();const img=JR_PHOTOS[0]||'';
+  const _bc=((JR_NUTRI&&JR_NUTRI.items)||[]).filter(function(i){return i&&i._src==='barcode';});   // scanned foods keep their label numbers; only the rest of the words is estimated
+  let desc=($('jr-desc').value||'').trim();const img=JR_PHOTOS[0]||'';
+  _bc.forEach(function(i){desc=desc.split(i.name).join(' ');});if(_bc.length)desc=desc.replace(/\s+/g,' ').replace(/^[\s,;+&.-]*(?:(?:and|with|plus)\b)?[\s,;+&.-]*/i,'').trim();
+  if(_bc.length&&!desc&&!img){JR_NUTRI.items=_bc;jrRecalc();JR_NUTRI_DESC=jrDescNow();jrRenderNutri();return;}
   if(!desc&&!img){toast('Add a description of the meal first',true);try{const d=$('jr-desc');if(d)d.focus();}catch(e){}return;}
   JR_NUTRI_BUSY=true;JR_NUTRI_SKIPPED=false;jrRenderNutri();
   let res=null,skipped=false,skipReco='';
@@ -32134,6 +32137,9 @@ async function jrAnalyse(){
   if(!res&&!skipped&&desc&&jrLooksSkipped(desc))skipped=true;
   JR_NUTRI_PENDING=!res&&!skipped;   // the estimator could not be reached: save the meal as "Estimate pending", never a rough guess
   if(res&&(!res.suggestions||!res.suggestions.length))res.suggestions=jrLocalSugg(res);
+  if(_bc.length){if(!res){JR_NUTRI_BUSY=false;JR_NUTRI_PENDING=false;jrRenderNutri();toast('Could not work out the rest of the meal. Check your connection and try again, or add it as its own meal',true);throw new Error('part estimate');}
+    res.items=_bc.concat(res.items||[]);JR_NUTRI=res;jrRecalc();}
+  JR_NUTRI_DESC=jrDescNow();
   JR_NUTRI=res;JR_NUTRI_SKIPPED=skipped;JR_NUTRI_SKIP_RECO=skipped?(skipReco||'No worries — logged as skipped, so it won’t count toward today’s macros. Re-journal with what you ate if you’d like it counted.'):'';JR_NUTRI_PHOTO_ONLY=!!(res&&img&&!desc);JR_NUTRI_BUSY=false;jrRenderNutri();
   if(skipped)toast('Noted as skipped — this won’t count toward today’s macros');
   else if(!res)toast('Could not reach the meal estimator. Tap Add meal to save it as Estimate pending; the numbers are worked out when it can be reached.',true);
@@ -32145,7 +32151,9 @@ async function jrEstimateAndAdd(){
   const btn=$('jr-addbtn');const orig=btn?btn.innerHTML:'';if(btn)btn.disabled=true;
   try{
     if(freeOn()){JR_NUTRI=null;JR_NUTRI_PENDING=false;JR_NUTRI_SKIPPED=false;}   // cr: free version saves the photo/note as it is: no AI, no lock pop-up
-  else if(!JR_NUTRI){if(btn)btn.innerHTML=''+eicon('sparkle')+' Estimating…';await jrAnalyse();}   // skip if they already tapped "see & tweak" (keeps their edits)
+  else if(!JR_NUTRI||jrDescNow()!==JR_NUTRI_DESC){const _tw=!!(JR_NUTRI&&(JR_NUTRI.items||[]).some(function(i){return i&&i._edited;}));   // skip if they already tapped "see & tweak" (keeps their edits), unless they wrote more since
+      if(btn)btn.innerHTML=''+eicon('sparkle')+' Estimating…';await jrAnalyse();
+      if(_tw&&JR_NUTRI){toast('You changed the description, so the estimate was made again. Check it, then tap Add meal');return;}}
     if(btn)btn.innerHTML=''+eicon('plus')+' Adding…';
     await jrAdd();
   }catch(e){}
@@ -32155,6 +32163,9 @@ function jrNutriClear(){JR_NUTRI=null;JR_NUTRI_SKIPPED=false;JR_NUTRI_SKIP_RECO=
 /* photo-only nudge → jump the client to the description field so a few words can sharpen the estimate */
 function jrFocusDesc(){try{const d=$('jr-desc');if(d){d.focus();d.scrollIntoView({block:'center',behavior:'smooth'});}}catch(e){}}
 /* ── editable per-item breakdown for the entry being added (same UX as the cheat-meal challenge) ── */
+/* the words the current estimate was made from; when the client writes more after seeing it, the estimate is made again */
+let JR_NUTRI_DESC='';
+function jrDescNow(){return (($('jr-desc')||{}).value||'').trim().replace(/\s+/g,' ');}
 function jrRecalc(){if(!JR_NUTRI)return;const a=JR_NUTRI;const items=a.items||[];
   if(items.length){a.cal=items.reduce((s,i)=>s+(+i.cal||0),0);a.p=items.reduce((s,i)=>s+(+i.p||0),0);a.c=items.reduce((s,i)=>s+(+i.c||0),0);a.f=items.reduce((s,i)=>s+(+i.f||0),0);}
   const set=(id,v)=>{const el=$(id);if(el)el.textContent=v;};
