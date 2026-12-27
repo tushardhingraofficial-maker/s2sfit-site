@@ -729,7 +729,7 @@ function calBusy(on){SLOTS.busy=on;var b=mvEl('subBtn')||mvEl('bookBtn'),k=mvEl(
 function calSave(){var had=!!leadId;return ensureLead().then(function(id){if(!id)throw new Error('no lead');if(!had){TRK.lead=String(id);trk('submit',{screen:'contact',ms:trkSince()});}return id;});}
 function calFail(){act('book','Booking did not go through');calBusy(false);var m='Sorry, that didn’t go through. Please tap the button again.';if(mvEl('cErr'))setErr(m);else if(mvEl('slotErr'))mvEl('slotErr').textContent=m;}
 function calBook(){var z=SLOTS.pick;if(!z)return;act('book','Pressed Book');calBusy(true);
-  calSave().then(function(id){return post({action:'lead.book',id:id,start:z,tz:SLOTS.tz,email:(answers._contact||{}).email||''});})
+  calSave().then(function(id){return bookPost(id,z);})
   .then(function(r){if(r&&r.taken){act('book','That time was just taken');SLOTS.busy=false;SLOTS.pick=null;MV.msg='That time was just taken. Please pick another. Your details are saved.';path=['when'];render();toTop();return;}
     if(!r||!r.start)throw new Error('no booking');SLOTS.busy=false;markBooked(r);}).catch(calFail);}
 function calCallback(w){calBusy(true);calSave().then(function(id){return post({action:'lead.callback',id:id,when:w});}).then(function(){SLOTS.busy=false;
@@ -824,7 +824,7 @@ function post(payload){
     if(a==='lead.submit')return r({id:'demo'});if(a==='slots.get')return r(demoSlots(payload.tz));
     if(a==='lead.book'){var t=Date.parse(payload.start);return r(window.DEMO_TAKEN?{taken:true}:{start:new Date(t).toISOString(),end:new Date(t+1800000).toISOString(),contactId:'demoContact123',apptId:'demo',firstName:(nameLive||'').split(' ')[0]});}
     r(a==='lead.callback'?true:null);},350);});}
-  return fetch(FN,{method:'POST',headers:{'Content-Type':'application/json','apikey':ANON,'Authorization':'Bearer '+ANON},
+  return fetch(payload.action==='lead.email'?FN+'-email':FN,{method:'POST',headers:{'Content-Type':'application/json','apikey':ANON,'Authorization':'Bearer '+ANON},
     body:JSON.stringify(payload)}).then(function(r){return r.json();}).then(function(j){if(j&&j.error)throw new Error(j.error);return j&&j.data;});
 }
 function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
@@ -980,13 +980,17 @@ function slotWhen(z){var p=dayParts(z.substr(0,10));return p.k+' '+p.n+' '+p.m+'
 function slotFoot(){var l=document.getElementById('slotLine'),b=document.getElementById('bookBtn');if(!l||!b)return;
   l.textContent=SLOTS.pick?slotWhen(SLOTS.pick)+' '+tzName(SLOTS.tz||tzPick())+' time (30 min)':'Tap a time above';l.classList.toggle('on',!!SLOTS.pick);
   b.disabled=!SLOTS.pick||SLOTS.busy;b.textContent=SLOTS.busy?'Booking your call…':'Book my free call';}
-function ensureLead(){if(leadId)return Promise.resolve(leadId);var c=answers._contact||{};var clean={};Object.keys(answers).forEach(function(k){if(answers[k]!=null&&(FVER!=='C'||k!=='when'))clean[k]=answers[k];});
+/* test forms ask for the email with the time, so it is added to the saved lead (function s2s-lead-email) just before booking */
+var MAIL_SENT='';
+function bookPost(id,z){var em=(answers._contact||{}).email||'',b={action:'lead.book',id:id,start:z,tz:SLOTS.tz};if(!FVER||!em||em===MAIL_SENT)return post(b);
+  return post({action:'lead.email',id:id,email:em}).then(function(){MAIL_SENT=em;return post(b);});}
+function ensureLead(){if(leadId)return Promise.resolve(leadId);var c=answers._contact||{};MAIL_SENT=c.email||'';var clean={};Object.keys(answers).forEach(function(k){if(answers[k]!=null&&(FVER!=='C'||k!=='when'))clean[k]=answers[k];});
   return post({action:'lead.submit',name:c.name||'',phone:c.phone||'',email:c.email||'',best_time:'',answers:clean,source:'apply',utm:utm,hp:(document.getElementById('hp')||{}).value||''}).then(function(d){leadId=d&&d.id;s2sLeadPx(leadId);return leadId;});}
 function bookSlot(){if(!SLOTS.pick||SLOTS.busy)return;
   if(FVER){var em=val('b_email'),ee=document.getElementById('slotErr');if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){trk('error',{val:'Please add your email so we can send the video link.'});if(ee)ee.textContent='Please add your email so we can send the video link.';var eb=document.getElementById('b_email');if(eb)eb.focus();return;}
     if(ee)ee.textContent='';answers._contact=answers._contact||{};if(answers._contact.email!==em){answers._contact.email=em;trk('field',{screen:'end',val:'email',ms:trkSince()});}}
   SLOTS.busy=true;slotFoot();var z=SLOTS.pick;act('book','Pressed Book');
-  ensureLead().then(function(id){if(!id)throw new Error('no lead');return post(FVER?{action:'lead.book',id:id,start:z,tz:SLOTS.tz,email:(answers._contact||{}).email||''}:{action:'lead.book',id:id,start:z,tz:SLOTS.tz});})
+  ensureLead().then(function(id){if(!id)throw new Error('no lead');return bookPost(id,z);})
   .then(function(r){SLOTS.busy=false;
     if(r&&r.taken){act('book','That time was just taken');SLOTS.pick=null;calLoaded=true;loadSlots('That time was just taken. Here are the latest times.');slotFoot();return;}
     if(!r||!r.start)throw new Error('no booking');markBooked(r);})
