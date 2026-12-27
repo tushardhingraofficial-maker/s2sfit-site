@@ -10710,6 +10710,14 @@ function errWhen(at){try{const d=new Date(at),now=new Date(),s=Math.round((now-d
 })();
 function itemMacros(it){const q=Number(it.qty)||0;return{p:(+it.p||0)*q,c:(+it.carb||0)*q,f:(+it.f||0)*q,cal:(+it.cal||0)*q};}
 function sumItems(items){return (items||[]).reduce((a,it)=>{const m=itemMacros(it);a.p+=m.p;a.c+=m.c;a.f+=m.f;a.cal+=m.cal;return a;},{p:0,c:0,f:0,cal:0});}
+/* Coach screens count photo and described meals like the client's own total does. Returns the logs with each journaled meal of the
+   same client and day added as one food (copies: nothing stored is touched). Skipped and still-pending meals carry no numbers and are left out. */
+function logsWithJournal(logs,jr){const out=(logs||[]).map(l=>Object.assign({},l,{items:(l.items||[]).slice()})),by={};
+  out.forEach(l=>{by[(l.client_id||'')+'|'+String(l.log_date||'').slice(0,10)]=l;});
+  (jr||[]).forEach(e=>{const n=e&&e.nutrition;if(!n||n.pending||n.skipped||!(+n.cal>0||+n.p>0))return;const d=String(e.date||'').slice(0,10),k=(e.client_id||'')+'|'+d;
+    const l=by[k]||(by[k]={client_id:e.client_id,log_date:d,items:[]});if(out.indexOf(l)<0)out.push(l);
+    l.items.push({name:n.name||e.description||'Journaled meal',units:'meal',qty:1,p:+n.p||0,carb:+n.c||0,f:+n.f||0,cal:+n.cal||0,meal:e.meal||'',journal:true});});
+  return out;}
 function mealFoods(m){return (m&&m.items||[]).filter(it=>!it.prep);}
 function mealPrep(m){return (m&&m.items||[]).filter(it=>it.prep);}
 function dtMealsTotal(dt){return sumItems((dt&&dt.meals||[]).flatMap(m=>m.items||[]));}
@@ -22273,7 +22281,7 @@ async function pgCoachCtx(cid,force){
   const plan=det.plan||null;
   const cur=Object.assign({},PG_STATS[cid]||{});                       // this week (incl. the coach's manual overrides)
   let pLogs=[];try{pLogs=await DB.listLogs(cid,pWeek,pEnd);}catch(e){pLogs=[];}
-  const prev=pgComputeStats(plan,pLogs,det.wlogs||[],pWeek,pEnd);
+  const prev=pgComputeStats(plan,logsWithJournal(pLogs,(det.jr||[]).map(e=>Object.assign({},e,{client_id:cid}))),det.wlogs||[],pWeek,pEnd);
   // apply last week's SAVED manual overrides so Everfit-tracked numbers compare like-for-like
   try{const pe=(PG_ALL||[]).find(p=>p.client_id===cid&&p.week===pWeek);if(pe){const pm=(pgData(pe).manual)||{};
     if(pm.workouts!=null&&pm.workouts!=='')prev.workouts=Math.max(0,+pm.workouts||0);
@@ -22553,8 +22561,8 @@ async function renderProgressWeek(){
   // bulk-pull the real numbers (plans + this week's food logs + workout logs) — 3 calls regardless of roster size
   const plansByC={},logsByC={},wkByC={};
   try{const ov=await DB.overview().catch(()=>null);if(ov&&Array.isArray(ov.plans))ov.plans.forEach(p=>{if(p&&p.client_id)plansByC[p.client_id]=p;});}catch(e){}
-  try{const r=await Promise.all([DB.listLogsAll(week,wkEnd,Math.max(400,(cs.length||0)*9)).catch(()=>[]),DB.listWorkoutLogs(null).catch(()=>[])]);
-    (r[0]||[]).forEach(l=>{(logsByC[l.client_id]=logsByC[l.client_id]||[]).push(l);});
+  try{const r=await Promise.all([DB.listLogsAll(week,wkEnd,Math.max(400,(cs.length||0)*9)).catch(()=>[]),DB.listWorkoutLogs(null).catch(()=>[]),DB.listJournalAll(week,Math.max(800,(cs.length||0)*50)).catch(()=>[])]);
+    logsWithJournal(r[0]||[],(r[2]||[]).filter(e=>String((e&&e.date)||'').slice(0,10)<=wkEnd)).forEach(l=>{(logsByC[l.client_id]=logsByC[l.client_id]||[]).push(l);});
     (r[1]||[]).forEach(w=>{(wkByC[w.client_id]=wkByC[w.client_id]||[]).push(w);});}catch(e){}
   PG_STATS={};cs.forEach(c=>{let plan=null;try{plan=plansByC[c.id]?migratePlan(plansByC[c.id]):null;}catch(e){}PG_STATS[c.id]=pgComputeStats(plan,logsByC[c.id]||[],wkByC[c.id]||[],week,wkEnd);});
   // apply the coach's manual overrides for Workouts / Volume (e.g. tracked in Everfit), keeping the auto values to revert to
@@ -23603,7 +23611,7 @@ function rmActLoad(cid,after){if(!cid)return;const c=RM_ACT[cid];if(c&&(c.loadin
   const coach=(typeof ADMIN_OK!=='undefined'&&ADMIN_OK);
   if(coach){try{if(RM_ED_LIFTS.cid!==cid||!RM_ED_LIFTS.map)RM_ED_LIFTS={cid:cid,map:null,loading:true};}catch(e){}}
   const t=todayISO(),from=addDaysISO(t,-13);
-  Promise.all([DB.listWorkoutLogs(cid).catch(function(){return [];}),DB.listLogs(cid,from,t).catch(function(){return [];})])   /* az: no listJournal here — on the server it also pulls every comment + like (image-heavy) and slowed the whole app */
+  Promise.all([DB.listWorkoutLogs(cid).catch(function(){return [];}),DB.listLogs(cid,from,t).catch(function(){return [];}),DB.listJournal(cid).catch(function(){return [];})])   /* az left the journal out because it was slow; the server now sends only the newest meals, without comments or likes */
   .then(function(a){RM_ACT[cid]={at:Date.now(),d:{wl:a[0]||[],logs:a[1]||[],jr:a[2]||[]},loading:false};
     if(coach){try{if(RM_ED_LIFTS.cid===cid&&!RM_ED_LIFTS.map)RM_ED_LIFTS={cid:cid,map:rmLiftsBuild(a[0]||[]),loading:false};}catch(e){}}
     try{if(after)after();}catch(e){}})
@@ -23646,7 +23654,7 @@ function rmStats(plan,d){if(!plan)return null;
   S.trained=tr;S.sets=sets;
   /* food + protein */
   const fd={};let ph=0;
-  (d.logs||[]).forEach(function(l){if(!l||!inR(l.log_date)||!(l.items||[]).length)return;const dt=String(l.log_date).slice(0,10);fd[dt]=1;
+  logsWithJournal((d.logs||[]).map(function(l){return Object.assign({},l,{client_id:''});}),(d.jr||[]).map(function(e){return Object.assign({},e,{client_id:''});})).forEach(function(l){if(!l||!inR(l.log_date)||!(l.items||[]).length)return;const dt=String(l.log_date).slice(0,10);fd[dt]=1;
     let p=0;(l.items||[]).forEach(function(it){try{p+=itemMacros(it).p;}catch(e){}});
     let tp=0;try{tp=+((dayTypeForDate(plan,dt)||{}).target||{}).p||0;}catch(e){}
     if(tp>0&&p>=tp*0.9)ph++;});
@@ -32736,11 +32744,11 @@ async function renderActivity(){
   catch(e){console.error(e);host.innerHTML='<div class="empty">Could not load activity — '+esc((e&&e.message)||'error')+'</div>';return;}
   {const ids=[].concat(logs||[],jr||[],cks||[],wks||[]).map(function(x){return x&&x.client_id;}).filter(function(id){return id&&!nm[id];});   // fv (16 Dec): challenge guests / free-version people are not in the client list
    if(ids.length){try{const j=await accRpc('dp_free_accounts');((j&&j.rows)||[]).forEach(function(c){if(!nm[c.id])nm[c.id]=c.name||c.email||'—';});}catch(e){}}}
-  const ev=[];
+  const ev=[],eaten={};logsWithJournal([],jr).forEach(l=>{eaten[l.client_id+'|'+l.log_date]=l.items;});   // photo/described meals of a day, for "Day so far"
   (jr||[]).forEach(j=>{const dt=String(j.date||'').slice(0,10);
     ev.push({type:'journal',pk:j.id,cid:j.client_id,name:nm[j.client_id]||'Client',ms:actMs(j.created_at,dt),date:dt,time:actTimeFrom(j.time,j.created_at),photo:(jrPhotos(j)[0]||''),desc:j.description||'',nutri:j.nutrition||null});});
   (logs||[]).forEach(l=>{const items=l.items||[];if(!items.length)return;const dt=String(l.log_date||'').slice(0,10);const tot=sumItems(items);
-    ev.push({type:'log',pk:dt,cid:l.client_id,name:nm[l.client_id]||'Client',ms:actMs(l.updated_at,dt),date:dt,time:actTimeFrom('',l.updated_at),items,kcal:Math.round(tot.cal),count:items.length});});
+    ev.push({type:'log',pk:dt,cid:l.client_id,name:nm[l.client_id]||'Client',ms:actMs(l.updated_at,dt),date:dt,time:actTimeFrom('',l.updated_at),items,jrItems:eaten[l.client_id+'|'+dt]||[],kcal:Math.round(tot.cal),count:items.length});});
   (cks||[]).forEach(c=>{if(c.kind==='booking')return;const dt=String(c.date||'').slice(0,10);if(dt<from)return;
     ev.push({type:'checkin',pk:c.id,cid:c.client_id,name:nm[c.client_id]||'Client',ms:actMs(c.created_at,dt),date:dt,time:actTimeFrom('',c.created_at),checkin:c});});
   try{((await DB.listCallLogs())||[]).forEach(r=>{if(!r.client_id||!ciIsCheckinCall(r))return;const c=ciCallToCheckin(r);if(c.date<from||c.date>today)return;ev.push({type:'checkin',pk:c.id,cid:r.client_id,name:nm[r.client_id]||r.client_name||'Client',ms:actMs(r.call_at,c.date),date:c.date,time:actTimeFrom('',r.call_at),checkin:c});});}catch(e){}
@@ -32813,7 +32821,7 @@ function actMacroHTML(e){
   const dt=dayTypeForDate(p,e.date),tg=(dt&&dt.target)||{};
   const t={cal:calOf(tg),p:Math.round(+tg.p||0),c:Math.round(+tg.c||0),f:Math.round(+tg.f||0)};
   if(!(t.cal||t.p||t.c||t.f))return '';   // no target set for that day → nothing to compare
-  const s=sumItems(e.items),d={cal:Math.round(s.cal),p:Math.round(s.p),c:Math.round(s.c),f:Math.round(s.f)};
+  const s=sumItems((e.items||[]).concat(e.jrItems||[])),d={cal:Math.round(s.cal),p:Math.round(s.p),c:Math.round(s.c),f:Math.round(s.f)};
   const cell=(lbl,k,u)=>{const tv=t[k]||0,dv=d[k]||0,left=tv-dv,over=left<0;
     const state=!tv?'':(over?'over':(dv>=tv?'done':'pend'));
     const right=!tv?'no target':(over?('over by '+Math.abs(left)+u):(left+u+' left'));
@@ -40125,8 +40133,9 @@ async function renderOverview(){
   const commentCut=addDaysISO(today,-14);
   // Bulk-load every client's food logs + workout logs in ONE call each (instead of 2 calls per client),
   // then group by client — turns ~2·N round-trips into 2. Big win with a large roster.
-  let allLogs=[],allWk=[];
-  try{[allLogs,allWk]=await Promise.all([DB.listLogsAll(start,today,Math.max(600,(clients.length||0)*(days+2))).catch(()=>[]),DB.listWorkoutLogs(null).catch(()=>[])]);}catch(e){}
+  let allLogs=[],allWk=[],allJr=[];
+  try{[allLogs,allWk,allJr]=await Promise.all([DB.listLogsAll(start,today,Math.max(600,(clients.length||0)*(days+2))).catch(()=>[]),DB.listWorkoutLogs(null).catch(()=>[]),DB.listJournalAll(start,Math.max(800,(clients.length||0)*(days+2)*4)).catch(()=>[])]);}catch(e){}
+  const eatByC={};logsWithJournal(allLogs,allJr).forEach(l=>{(eatByC[l.client_id]=eatByC[l.client_id]||[]).push(l);});   // food days and adherence: tracked foods + photo/described meals
   const logsByC={},wkByC={},wkAllByC={};
   (allLogs||[]).forEach(l=>{(logsByC[l.client_id]=logsByC[l.client_id]||[]).push(l);});
   (allWk||[]).forEach(w=>{(wkAllByC[w.client_id]=wkAllByC[w.client_id]||[]).push(w);if((w.date||'')<commentCut)return;(wkByC[w.client_id]=wkByC[w.client_id]||[]).push(w);});   // wkAllByC = full history (for the strength watch); wkByC = recent only (exercise comments)
@@ -40137,7 +40146,7 @@ async function renderOverview(){
     const exComments=[];(wlogs||[]).forEach(w=>{if((w.date||'')<commentCut)return;(w.entries||[]).forEach(en=>{if(en&&en.comment&&String(en.comment).trim())exComments.push({at:w.date,ex:en.name||'Exercise',text:String(en.comment)});});});
     const plan=rawPlan?migratePlan(rawPlan):null;
     if(plan)plan._workouts=wkAllByC[c.id]||[];   // full workout history for the strength watch (transient, not saved)
-    const logged=(logs||[]).filter(l=>(l.items||[]).length);
+    const logged=(eatByC[c.id]||[]).filter(l=>(l.items||[]).length);
     let adhSum=0,adhN=0,lastLog=null;
     logged.forEach(l=>{const tc=plan?calOf(dayTypeForDate(plan,l.log_date).target):0;const cal=sumItems(l.items).cal;
       if(tc>0){adhSum+=Math.max(0,100-Math.abs(cal-tc)/tc*100);adhN++;}if(!lastLog||l.log_date>lastLog)lastLog=l.log_date;});
@@ -44700,9 +44709,9 @@ async function edRenderActivityAdmin(){
   let jr=[],logs=[],cks=[],wks=[];
   try{[jr,logs,cks,wks]=await Promise.all([DB.listJournal(cid).catch(()=>[]),DB.listLogs(cid,from,today).catch(()=>[]),DB.listCheckins(cid,from,today).catch(()=>[]),DB.listWorkoutLogs(cid).catch(()=>[])]);}
   catch(e){host.innerHTML='<div class="empty">Could not load activity — '+esc((e&&e.message)||'error')+'</div>';return;}
-  const ev=[];
+  const ev=[],eaten={};logsWithJournal([],(jr||[]).map(j=>Object.assign({},j,{client_id:cid}))).forEach(l=>{eaten[l.log_date]=l.items;});
   (jr||[]).forEach(j=>{const dt=String(j.date||'').slice(0,10);if(dt<from)return;ev.push({type:'journal',pk:j.id,cid:cid,name:name,ms:actMs(j.created_at,dt),date:dt,time:actTimeFrom(j.time,j.created_at),photo:(jrPhotos(j)[0]||''),desc:j.description||'',nutri:j.nutrition||null});});
-  (logs||[]).forEach(l=>{const items=l.items||[];if(!items.length)return;const dt=String(l.log_date||'').slice(0,10);const tot=sumItems(items);ev.push({type:'log',pk:dt,cid:cid,name:name,ms:actMs(l.updated_at,dt),date:dt,time:actTimeFrom('',l.updated_at),items:items,kcal:Math.round(tot.cal),count:items.length});});
+  (logs||[]).forEach(l=>{const items=l.items||[];if(!items.length)return;const dt=String(l.log_date||'').slice(0,10);const tot=sumItems(items);ev.push({type:'log',pk:dt,cid:cid,name:name,ms:actMs(l.updated_at,dt),date:dt,time:actTimeFrom('',l.updated_at),items:items,jrItems:eaten[dt]||[],kcal:Math.round(tot.cal),count:items.length});});
   (cks||[]).forEach(c=>{if(c.kind==='booking')return;const dt=String(c.date||'').slice(0,10);if(dt<from)return;ev.push({type:'checkin',pk:c.id,cid:cid,name:name,ms:actMs(c.created_at,dt),date:dt,time:actTimeFrom('',c.created_at),checkin:c});});
   try{((await DB.listCallLogs())||[]).forEach(r=>{if(r.client_id!==cid||!ciIsCheckinCall(r))return;const c=ciCallToCheckin(r);if(c.date<from||c.date>today)return;ev.push({type:'checkin',pk:c.id,cid:cid,name:name,ms:actMs(r.call_at,c.date),date:c.date,time:actTimeFrom('',r.call_at),checkin:c});});}catch(e){}
   (wks||[]).forEach(w=>{const dt=String(w.date||'').slice(0,10);if(dt<from)return;ev.push({type:'workout',pk:w.id,cid:cid,name:name,ms:actMs(w.created_at,dt),date:dt,time:actTimeFrom('',w.created_at),workout:w});});
