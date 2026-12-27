@@ -10529,7 +10529,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-28a';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-28b';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -52047,11 +52047,22 @@ var TOOLS={
 };
 function resum(lg){var t={totalSets:0,totalReps:0,volume:0};(lg.entries||[]).forEach(function(e){(e.sets||[]).forEach(function(s){if(s.done||s.reps){t.totalSets++;t.totalReps+=(+s.reps||0);t.volume+=(+s.reps||0)*(+s.weight||0);}});});lg.summary=Object.assign({},lg.summary||{},t);}
 function fmtDay(d){try{return new Date(d+'T12:00:00').toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short'});}catch(e){return d;}}
+/* 28: which food of the S2S Fit list the member meant, and how much of it. A food listed by the piece, slice or scoop is counted ("2 eggs"
+   used to be 100 pieces of egg), whole words must match ("tea" used to find "Steak"), and a list food far from the estimate is not used. */
+function vfWords(s){return String(s||'').toLowerCase().replace(/\([^)]*\)/g,' ').split(/[^a-z]+/).filter(function(t){return t.length>2&&!NG_STOP[t];}).map(function(t){return t.length>4&&/(oes|ches|shes)$/.test(t)?t.slice(0,-2):(t.length>3&&/s$/.test(t)&&!/ss$/.test(t)?t.slice(0,-1):t);});}
+function vfAmount(f,x){var q=x.amount?(x.amount+' '+(x.unit||'')).trim():'',cnt=+x.amount||0,wt=foodHasWeight(q),g=+x.grams>0?+x.grams:foodGrams(q,x.name),la=uLabelAlt(f);
+  if(!uPerGram(f)){if(!wt&&cnt>0&&cnt<=40&&foodSameUnit(q,f.units))return uApplyUnit(f,cnt,f.units);var pg=foodPieceG(f);return pg&&g>0?uApplyUnit(f,Math.round(g/pg*10)/10,f.units):null;}
+  if(la&&!wt&&cnt>0&&cnt<=40&&foodSameUnit(q,la.u))return uApplyUnit(f,cnt,la.u);
+  return g>0?uApplyUnit(f,Math.round(g),'g'):null;}
 function foodItem(x){var said=(x.amount?(x.amount+' '+(x.unit||'')):'')+(x.grams?(' (~'+Math.round(x.grams)+' g)'):'');var lib=null;
-  try{var n=String(x.name||'').toLowerCase().trim();var words=n.split(/\s+/).filter(function(w){return w.length>2;});var best=null,score=0;
-    (typeof INGREDIENTS!=='undefined'?INGREDIENTS:[]).forEach(function(f){var fn=String(f.name||'').toLowerCase();var s=fn===n?100:(fn.indexOf(n)===0?60:(fn.indexOf(n)>=0?40:0));if(!s){var hit=words.filter(function(w){return fn.indexOf(w)>=0;}).length;if(hit&&hit===words.length)s=20+hit;}if(s>score){score=s;best=f;}});
-    if(best&&score>=20&&x.grams>0){var it=uApplyUnit(best,Math.round(+x.grams),'g');if(it&&it.cal!=null&&isFinite(it.cal)){lib=it;}}}catch(e){}
-  if(lib){lib._said=said.trim();lib._lib=true;return lib;}
+  try{var n=String(x.name||'').toLowerCase().trim(),w=vfWords(n),est=+x.kcal||0,best=0;
+    var mem=fmMatch(x.name);if(mem){var g0=+x.grams>0?+x.grams:foodGrams(said,x.name);lib={name:mem.name||x.name,units:'g',qty:Math.round(g0),p:+mem.p||0,carb:+mem.c||0,f:+mem.f||0,cal:+mem.cal||0};}   /* the member's own corrected food comes first */
+    else (typeof INGREDIENTS!=='undefined'?INGREDIENTS:[]).forEach(function(f){var fn=String(f.name||'').toLowerCase().trim(),b=vfWords(fn),s=fn===n?1:0;
+      if(!s){if(!w.length||!b.length)return;var u={},hit=0;w.concat(b).forEach(function(t){u[t]=1;});b.forEach(function(t,i){if(b.indexOf(t)===i&&w.indexOf(t)>=0)hit++;});s=hit/Object.keys(u).length*0.98;}
+      if(s<0.5||s<best-0.001)return;var it=vfAmount(f,x);if(!it||!isFinite(it.cal))return;var k=it.cal*it.qty,r=est>0?k/est:1;
+      if(est>0?(s>=0.6?(r<0.5||r>2):(r<0.67||r>1.5)):s<0.6)return;
+      var off=Math.abs(Math.log(r||1));if(s>best+0.001||!lib||off<lib._off){best=s;lib=it;lib._off=off;}});}catch(e){lib=null;}
+  if(lib){delete lib._off;lib._said=said.trim();lib._lib=true;return lib;}
   return {name:String(x.name||'Food'),units:(x.amount?(x.amount+' '+(x.unit||'')):'serving').trim(),qty:1,p:r1(x.protein_g),carb:r1(x.carbs_g),f:r1(x.fat_g),cal:Math.round(+x.kcal||0),cat:'Voice estimate',_said:said.trim(),_lib:false};}
 
 /* ---------- LIVE CALL: speech-to-speech over WebRTC (newest OpenAI live voice model) ---------- */
