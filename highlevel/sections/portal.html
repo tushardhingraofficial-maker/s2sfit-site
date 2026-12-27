@@ -31426,7 +31426,8 @@ async function logSaveNow(log){
 const LOG_KEPT='Not saved yet. It is kept on this phone and sent by itself when the connection is back';
 /* send the days this phone still holds: when the app opens, comes back, gets its connection back, and every 30 s while any wait */
 let _logBoxBusy=false,_logBoxNext=0,_logBoxMiss=0;
-async function logBoxFlush(slow){if(_logBoxBusy||(slow===true&&Date.now()<_logBoxNext)||DB.mode!=='api'||!SESSION||PREVIEW||ADMIN_OK||navigator.onLine===false)return;const days=Object.keys(logBox());if(!days.length)return;
+async function logBoxFlush(slow){if(!(slow===true&&Date.now()<_logBoxNext))jrBoxFlush();
+  if(_logBoxBusy||(slow===true&&Date.now()<_logBoxNext)||DB.mode!=='api'||!SESSION||PREVIEW||ADMIN_OK||navigator.onLine===false)return;const days=Object.keys(logBox());if(!days.length)return;
   _logBoxBusy=true;let sent=0;
   try{for(const d of days){if(_logPend&&_logPend.log&&_logPend.log.log_date===d)continue;   // its own save is about to run
       if(DAYLOG&&DAYLOG.log_date===d&&DAYLOG._loading)continue;
@@ -32631,6 +32632,18 @@ async function jrEditRecheck(){
   else if(r1)r1.innerHTML='<div class="jre-res err">Couldn’t reach the meal estimator. Check your connection and try again.</div>';
   jrEditBtns();
 }
+/* edited meals the server does not have yet */
+function jrBoxKey(){return 's2s_meal_box_'+((SESSION&&SESSION.id)||'');}
+function jrBox(){try{return JSON.parse(localStorage.getItem(jrBoxKey())||'{}')||{};}catch(e){return {};}}
+function jrBoxSet(b){try{if(Object.keys(b).length)localStorage.setItem(jrBoxKey(),JSON.stringify(b));else localStorage.removeItem(jrBoxKey());}catch(e){}}
+function jrBoxPut(e){if(DB.mode!=='api'||PREVIEW)return;const b=jrBox();b[e.id]=e;jrBoxSet(b);}
+function jrBoxDrop(id){const b=jrBox();if(b[id]){delete b[id];jrBoxSet(b);}}
+let _jrBoxBusy=false;
+async function jrBoxFlush(){if(_jrBoxBusy||DB.mode!=='api'||!SESSION||PREVIEW||ADMIN_OK||navigator.onLine===false)return;const b=jrBox(),ids=Object.keys(b);if(!ids.length||JR_EDIT)return;_jrBoxBusy=true;let n=0;
+  try{for(const id of ids){
+      try{await DB.addJournal(b[id]);}catch(e){if(!/duplicate key|already exists/i.test((e&&e.message)||''))throw e;}   // already there = it did arrive
+      jrBoxDrop(id);n++;}}catch(e){}finally{_jrBoxBusy=false;}
+  if(n){toast('Meal saved');try{foodLogRefresh();}catch(e){}}}
 async function jrEditSave(){
   if(!JR_EDIT||JR_EDIT.busy)return;const e=jrEditFind();if(!e){jrEditClose();return;}
   if(JR_EDIT.ai&&!JR_EDIT.res)return jrEditRecheck();
@@ -32638,9 +32651,10 @@ async function jrEditSave(){
   const ne=Object.assign({},e,{description:desc,nutrition:JR_EDIT.res||e.nutrition||null});
   JR_EDIT.busy=true;jrEditBtns();
   try{
-    await DB.deleteJournal(e.id);
-    try{await DB.addJournal(ne);}catch(err){try{await DB.addJournal(e);}catch(_){}throw err;}
-    jrEditClose();toast('Meal updated ✓');try{foodLogRefresh();}catch(_){}
+    jrBoxPut(ne);   // kept on this phone until the server has it: a dropped connection between the two steps used to lose the meal
+    try{await DB.deleteJournal(e.id);}catch(err){jrBoxDrop(ne.id);throw err;}
+    try{await DB.addJournal(ne);}catch(err){jrEditClose();DAY_JOURNAL=(DAY_JOURNAL||[]).map(function(x){return x.id===ne.id?ne:x;});try{renderDayLog();}catch(_){}toast(LOG_KEPT,true);return;}
+    jrBoxDrop(ne.id);jrEditClose();toast('Meal updated ✓');try{foodLogRefresh();}catch(_){}
   }catch(err){if(JR_EDIT){JR_EDIT.busy=false;jrEditBtns();}toast('Couldn’t save the change. Try again.',true);}
 }
 async function jrDel(id){if(!(await uiConfirm('The meal and its estimate are removed.',{title:'Delete this meal?',ok:'Delete'})))return;DB.deleteJournal(id).then(()=>foodLogRefresh()).catch(()=>toast('Delete failed',true));}
