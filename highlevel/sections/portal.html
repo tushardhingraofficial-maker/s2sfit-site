@@ -11087,7 +11087,8 @@ const DB={
   async savePlanRow(plan){if(this.mode==='api')return this._api('savePlanRow',{plan});if(this.mode==='cloud'){const{data,error}=await this.sb.from('dp_plans').upsert(plan,{onConflict:'client_id'}).select().single();if(error)throw error;return data;}const arr=this._get('plans');const i=arr.findIndex(p=>p.client_id===plan.client_id);if(i>=0)arr[i]=plan;else arr.push(plan);this._set('plans',arr);return plan;},
   async getLog(clientId,date){if(this.mode==='api')return this._api('getLog',{clientId:clientId||null,date});if(this.mode==='cloud'){const{data,error}=await this.sb.from('dp_logs').select('*').eq('client_id',clientId).eq('log_date',date).maybeSingle();if(error)throw error;return data;}return this._get('logs').find(l=>l.client_id===clientId&&l.log_date===date)||null;},
   async listLogs(clientId,from,to){if(this.mode==='api')return this._api('listLogs',{clientId:clientId||null,from,to});if(this.mode==='cloud'){const{data,error}=await this.sb.from('dp_logs').select('*').eq('client_id',clientId).gte('log_date',from).lte('log_date',to).order('log_date');if(error)throw error;return data||[];}return this._get('logs').filter(l=>l.client_id===clientId&&l.log_date>=from&&l.log_date<=to).sort((a,b)=>a.log_date<b.log_date?-1:1);},
-  async saveLog(log){if(this.mode==='api')return this._api('saveLog',{log});if(this.mode==='cloud'){const{data,error}=await this.sb.from('dp_logs').upsert(log,{onConflict:'client_id,log_date'}).select().single();if(error)throw error;return data;}const arr=this._get('logs');const i=arr.findIndex(l=>l.client_id===log.client_id&&l.log_date===log.log_date);if(i>=0)arr[i]=log;else arr.push(log);this._set('logs',arr);return log;},
+  async saveLog(log){if(this.mode==='api'){const r=await this._api('saveLog',{log});if(!r)throw new Error('The day could not be saved');return r;}   /* the server sends the stored day back: nothing back = nothing stored */
+    if(this.mode==='cloud'){const{data,error}=await this.sb.from('dp_logs').upsert(log,{onConflict:'client_id,log_date'}).select().single();if(error)throw error;return data;}const arr=this._get('logs');const i=arr.findIndex(l=>l.client_id===log.client_id&&l.log_date===log.log_date);if(i>=0)arr[i]=log;else arr.push(log);this._set('logs',arr);return log;},
   async addAudit(e){e.id=e.id||uid();e.created_at=e.created_at||new Date().toISOString();if(this.mode==='api'){try{return await this._api('addAudit',{entry:e});}catch(x){console.warn(x);return;}}if(this.mode==='cloud'){const{error}=await this.sb.from('dp_audit').insert(e);if(error)console.warn(error);return;}const arr=this._get('audit');arr.push(e);this._set('audit',arr);},
   async listAudit(clientId){if(this.mode==='api')return this._api('listAudit',{clientId:clientId||null});if(this.mode==='cloud'){const{data,error}=await this.sb.from('dp_audit').select('*').eq('client_id',clientId).order('created_at',{ascending:false}).limit(200);if(error)throw error;return data||[];}return this._get('audit').filter(a=>a.client_id===clientId).sort((a,b)=>a.created_at<b.created_at?1:-1);},
   async addIssue(i){i.id=i.id||uid();i.created_at=i.created_at||new Date().toISOString();i.status=i.status||'open';if(this.mode==='api')return this._api('addIssue',{issue:i});if(this.mode==='cloud'){const{error}=await this.sb.from('dp_issues').insert(i);if(error)throw error;return;}const arr=this._get('issues');arr.push(i);this._set('issues',arr);},
@@ -18545,7 +18546,7 @@ async function renderDashboard(){
     (sectionLive('nutrition')?DB.listJournal(SESSION.id).catch(()=>[]):Promise.resolve([])),
     (sectionLive('mytasks')?DB.listAssignments(SESSION.id).catch(()=>[]):Promise.resolve([]))
   ]);}catch(e){}
-  try{setTimeout(function(){jrPendingAll(journal);},4000);}catch(e){}   // meals still waiting for their estimate, from any day
+  try{setTimeout(logBoxFlush,1200);setTimeout(function(){jrPendingAll(journal);},4000);}catch(e){}   // food this phone still holds, and   // meals still waiting for their estimate, from any day
   // weight
   let lw=null;try{const ws0=weightSorted();lw=ws0[ws0.length-1]||null;}catch(e){}
   const wToday=!!(lw&&String(lw.date||'').slice(0,10)===today);
@@ -31149,7 +31150,7 @@ async function loadDayLog(){
   // Primary log fetch — GUARDED so a hiccup keeps the painted view instead of blanking the whole section.
   try{const row=await DB.getLog(SESSION.id,date);
     if(($('log-date').value||todayISO())!==date)return;                       // the client has moved to another day while this one was loading
-    if(!(LOG_DIRTY&&DAYLOG&&DAYLOG.log_date===date&&!DAYLOG._loading))DAYLOG=row||{client_id:SESSION.id,log_date:date,items:[]};   // never overwrite ticks made while this was loading
+    if(!(LOG_DIRTY&&DAYLOG&&DAYLOG.log_date===date&&!DAYLOG._loading)){DAYLOG=row||{client_id:SESSION.id,log_date:date,items:[]};if(DAYLOG.client_id==null)DAYLOG.client_id=SESSION.id;if(logBoxApply(DAYLOG))setTimeout(logBoxFlush,300);}   // never overwrite ticks made while this was loading; foods this phone could not send yet are put back
   }catch(e){if(DAYLOG&&DAYLOG._loading&&DAYLOG.log_date===date)DAYLOG._loadFail=true;}
   // Journal + comments + likes in PARALLEL (not 4 serial awaits), each self-guarded.
   let res=[[],[],[]];
@@ -31375,14 +31376,72 @@ function planMatch(mi,m,rows){const used={};
 /* Ticks and +/- taps are saved once, 0.7 s after the last tap. The save keeps hold of the DAY IT WAS MADE ON (_logPend.log),
    so moving to another day before it fires can never write one day's food over another. logFlush() saves it straight away. */
 let _logPend=null;
+/* ── Saving a day of tracked food without losing any (27 Dec) ──
+   · every food carries an id (lid), so two copies of a day can be put together food by food
+   · log._b = the foods as last read from or saved to the server (kept in memory only, never sent)
+   · before a save the server's copy is read: foods added on another phone are kept, not overwritten
+   · until the server has it, the day also sits on this phone (localStorage) and is sent again by itself */
+function logHash(s){let h=5381;for(let i=0;i<s.length;i++)h=((h*33)^s.charCodeAt(i))>>>0;return h.toString(36);}
+function logIds(items){const seen={},n={};(items||[]).forEach(function(it){if(!it||typeof it!=='object')return;if(it.lid&&!seen[it.lid]){seen[it.lid]=1;return;}
+    if(it.lid)it.lid='n'+uid();else{const h=logHash(JSON.stringify(it));n[h]=(n[h]||0)+1;it.lid='o'+h+'-'+n[h];if(seen[it.lid])it.lid='n'+uid();}   // foods logged before this had no id: the same food gets the same id on every phone
+    seen[it.lid]=1;});return items||[];}
+function logNewIds(items){(items||[]).forEach(function(it){if(it&&!it.lid)it.lid='n'+uid();});return logIds(items);}
+function logBase(log){if(!log)return;log.items=logIds(log.items||[]);const v=JSON.stringify(log.items);if(Object.getOwnPropertyDescriptor(log,'_b'))log._b=v;else Object.defineProperty(log,'_b',{value:v,writable:true,enumerable:false});}
+/* mine + what changed on the server since base */
+function logMerge(base,mine,srv){const by=function(a){const m={};(a||[]).forEach(function(x){if(x&&x.lid)m[x.lid]=x;});return m;};const B=by(base),S=by(srv),out=[],has={};
+  (mine||[]).forEach(function(it){const b=B[it.lid],s=S[it.lid];has[it.lid]=1;
+    if(b&&!s){if(JSON.stringify(b)!==JSON.stringify(it))out.push(it);return;}      // removed on the other phone (kept if it was changed here)
+    out.push(b&&s&&JSON.stringify(b)===JSON.stringify(it)?s:it);});
+  (srv||[]).forEach(function(s){if(!has[s.lid]&&!B[s.lid])out.push(s);});           // added on the other phone
+  return out;}
+function logBoxKey(){return 's2s_food_box_'+((SESSION&&SESSION.id)||'');}
+function logBox(){try{return JSON.parse(localStorage.getItem(logBoxKey())||'{}')||{};}catch(e){return {};}}
+function logBoxSet(b){try{if(Object.keys(b).length)localStorage.setItem(logBoxKey(),JSON.stringify(b));else localStorage.removeItem(logBoxKey());}catch(e){}}
+function logBoxOn(log){return DB.mode==='api'&&!PREVIEW&&!!(SESSION&&SESSION.id&&log&&log.client_id===SESSION.id);}
+function logBoxPut(log){if(!logBoxOn(log)||log._loading)return;logNewIds(log.items);const b=logBox();b[log.log_date]={items:log.items||[],base:log._b||'[]',at:Date.now()};logBoxSet(b);}
+function logBoxDrop(day,sent){const b=logBox(),x=b[day];if(!x)return;if(sent&&JSON.stringify(x.items)!==sent)return;delete b[day];logBoxSet(b);}   // changed again while it was being sent: keep it
+/* a day just read from the server + anything this phone has not managed to send for it */
+function logBoxApply(log){const x=logBoxOn(log)?logBox()[log.log_date]:null;logBase(log);if(!x)return false;
+  let base=[];try{base=JSON.parse(x.base)||[];}catch(e){}
+  log.items=logIds(logMerge(base,x.items||[],log.items));return true;}
+let _logSaving=Promise.resolve();
+function logSave(log){const run=function(){return logSaveNow(log);};const p=_logSaving.then(run,run);_logSaving=p.catch(function(){});return p;}   // one save at a time
+async function logSaveNow(log){
+  if(!Array.isArray(log.items))log.items=[];if(log._b!=null)logNewIds(log.items);
+  logBoxPut(log);
+  if(logBoxOn(log)&&log._b!=null){
+    const row=await DB._api('getLog',{clientId:log.client_id||null,date:log.log_date,fresh:Date.now()});   // fresh: skips the 4 s read cache
+    const srv=logIds((row&&row.items)||[]);
+    if(JSON.stringify(srv)!==log._b){let base=[];try{base=JSON.parse(log._b)||[];}catch(e){}
+      const m=logIds(logMerge(base,logIds(log.items||[]),srv));log.items.length=0;m.forEach(function(x){log.items.push(x);});log._b=JSON.stringify(srv);logBoxPut(log);}}
+  log.updated_at=new Date().toISOString();logIds(log.items||(log.items=[]));
+  const sent=JSON.stringify(log.items);const r=await DB.saveLog(JSON.parse(JSON.stringify(log)));
+  if(log._b!=null)log._b=sent;else logBase(log);
+  logBoxDrop(log.log_date,sent);return r;}
+const LOG_KEPT='Not saved yet. It is kept on this phone and sent by itself when the connection is back';
+/* send the days this phone still holds: when the app opens, comes back, gets its connection back, and every 30 s while any wait */
+let _logBoxBusy=false,_logBoxNext=0,_logBoxMiss=0;
+async function logBoxFlush(slow){if(_logBoxBusy||(slow===true&&Date.now()<_logBoxNext)||DB.mode!=='api'||!SESSION||PREVIEW||ADMIN_OK||navigator.onLine===false)return;const days=Object.keys(logBox());if(!days.length)return;
+  _logBoxBusy=true;let sent=0;
+  try{for(const d of days){if(_logPend&&_logPend.log&&_logPend.log.log_date===d)continue;   // its own save is about to run
+      if(DAYLOG&&DAYLOG.log_date===d&&DAYLOG._loading)continue;
+      let log=(DAYLOG&&DAYLOG.log_date===d)?DAYLOG:null;
+      if(!log){const x=logBox()[d];if(!x)continue;log={client_id:SESSION.id,log_date:d,items:x.items||[]};Object.defineProperty(log,'_b',{value:x.base||'[]',writable:true,enumerable:false});}
+      await logSave(log);sent++;_logBoxMiss=0;}
+  }catch(e){_logBoxMiss++;_logBoxNext=Date.now()+Math.min(600000,30000*Math.pow(2,_logBoxMiss));}finally{_logBoxBusy=false;}
+  if(sent){try{if(DAYLOG&&!DAYLOG._loading)renderDayLog();}catch(e){}try{dpLoadToday();}catch(e){}toast('Food saved');}}
+try{window.addEventListener('online',function(){setTimeout(logBoxFlush,800);});
+  document.addEventListener('visibilitychange',function(){try{if(document.visibilityState==='hidden')logFlush();else logBoxFlush();}catch(e){}});   // a tick made just before closing is sent at once, and kept on the phone either way
+  window.addEventListener('pagehide',function(){try{logFlush();}catch(e){}});
+  setInterval(function(){try{logBoxFlush(true);}catch(e){}},30000);}catch(e){}
 function logFlush(){clearTimeout(_logQtyT);const p=_logPend;if(!p)return Promise.resolve();_logPend=null;LOG_DIRTY=false;
   if(!p.log||p.log._loading)return Promise.resolve();
-  p.log.updated_at=new Date().toISOString();const day=p.log.log_date;
-  return DB.saveLog(p.log).then(function(){try{dpLoadToday();}catch(e){}
+  const day=p.log.log_date,n0=JSON.stringify((p.log.items||[]).map(function(x){return x&&x.lid;}));
+  return logSave(p.log).then(function(){if(DAYLOG===p.log&&JSON.stringify((p.log.items||[]).map(function(x){return x&&x.lid;}))!==n0){try{renderDayLog();}catch(e){}}try{dpLoadToday();}catch(e){}
     try{if((day||todayISO())===todayISO())rwSyncFoodReward('logc');}catch(e){}
     try{DB.addAudit({client_id:SESSION.id,actor:SESSION.email,action:p.act,detail:day});}catch(e){}
-  }).catch(function(){toast('Save failed',true);});}
-function logSaveSoon(act){if(!DAYLOG||DAYLOG._loading)return;LOG_DIRTY=true;_logPend={log:DAYLOG,act:act||'Updated food log'};clearTimeout(_logQtyT);_logQtyT=setTimeout(logFlush,700);}
+  }).catch(function(e){console.error(e);toast(logBoxOn(p.log)?LOG_KEPT:'Save failed',true);});}
+function logSaveSoon(act){if(!DAYLOG||DAYLOG._loading)return;LOG_DIRTY=true;_logPend={log:DAYLOG,act:act||'Updated food log'};logBoxPut(DAYLOG);clearTimeout(_logQtyT);_logQtyT=setTimeout(logFlush,700);}
 /* false while the chosen day is still loading (or could not be loaded): nothing may be ticked, added or saved until it has */
 function logReady(){
   if(DAYLOG&&!DAYLOG._loading)return true;
@@ -31737,12 +31796,12 @@ async function clearDayLog(){if(!(DAYLOG.items||[]).length)return;DAYLOG.items=[
 async function copyYesterday(){const prev=addDaysISO($('log-date').value||todayISO(),-1);const row=await DB.getLog(SESSION.id,prev);if(!row||!(row.items||[]).length){toast('Nothing logged the day before',true);return;}DAYLOG.items=(DAYLOG.items||[]).concat(row.items.map(it=>({...it})));await persistLog('Copied '+prev);}
 async function persistLog(action){
   if(!logReady()){try{renderDayLog();}catch(e){}return;}
-  DAYLOG.updated_at=new Date().toISOString();
-  try{await DB.saveLog(DAYLOG);await DB.addAudit({client_id:SESSION.id,actor:SESSION.email,action,detail:DAYLOG.log_date});renderDayLog();toast('Saved');
+  const _log=DAYLOG;clearTimeout(_logQtyT);if(_logPend&&_logPend.log===_log){_logPend=null;LOG_DIRTY=false;}   // this save carries the waiting ticks too
+  try{await logSave(_log);await DB.addAudit({client_id:SESSION.id,actor:SESSION.email,action,detail:_log.log_date});renderDayLog();toast('Saved');
     if((DAYLOG.log_date||todayISO())===todayISO()){try{await rwSyncFoodReward('logc');}catch(_){}
       try{dpLoadToday();}catch(_){}}   // re-fetch today's total (tracked + journaled) → Diet-plan ring + auto meal check-off
   }
-  catch(e){console.error(e);toast('Save failed',true);}
+  catch(e){console.error(e);try{renderDayLog();}catch(_){}toast(logBoxOn(_log)?LOG_KEPT:'Save failed',true);}
 }
 function renderDayRing(tot,tcal){
   const host=$('day-ring');if(!host)return;const pct=tcal>0?tot.cal/tcal:0,R=54,C=2*Math.PI*R,over=pct>1.05;
@@ -32314,7 +32373,7 @@ async function jrEnsureTodayCtx(){
     var date=todayISO();migratePlan(PLAN);
     var dt=dayTypeForDate(PLAN,date);DAY_TARGET=dt.target||{p:0,c:0,f:0,cal:0};DAY_MEALS=dt.meals||[];
     try{await logFlush();}catch(e){}
-    var row=await DB.getLog(SESSION.id,date);DAYLOG=row||{client_id:SESSION.id,log_date:date,items:[]};
+    var row=await DB.getLog(SESSION.id,date);DAYLOG=row||{client_id:SESSION.id,log_date:date,items:[]};logBoxApply(DAYLOG);
     try{var jr=await DB.listJournal(SESSION.id);DAY_JOURNAL=(jr||[]).filter(function(e){return e&&String(e.date||'').slice(0,10)===date;});}catch(e){DAY_JOURNAL=[];}
   }catch(e){}
 }
@@ -39157,8 +39216,8 @@ async function rcpAddToMeal(id){const r=(RECIPES||[]).find(function(x){return x.
   const b=$('rcpv-addgo');if(b)b.disabled=true;
   try{try{await logFlush();}catch(e){}let log=(DAYLOG&&DAYLOG.log_date===t&&!DAYLOG._loading)?DAYLOG:null;
     if(!log){const row=await DB.getLog(SESSION.id,t);log=row||{client_id:SESSION.id,log_date:t,items:[]};}
-    log.items=log.items||[];log.items.push(item);log.updated_at=new Date().toISOString();
-    await DB.saveLog(log);if(DAYLOG&&DAYLOG.log_date===t)DAYLOG=log;
+    if(log._b==null)logBoxApply(log);log.items=log.items||[];log.items.push(item);
+    await logSave(log);if(DAYLOG&&DAYLOG.log_date===t)DAYLOG=log;
     try{DB.addAudit({client_id:SESSION.id,actor:SESSION.email,action:'Added recipe '+r.name+' to '+meal,detail:t});}catch(e){}
     try{rwSyncFoodReward('logc');}catch(e){}try{dpLoadToday();}catch(e){}
     closeRecipeView();toast('Added to '+meal+' for today');
