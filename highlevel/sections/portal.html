@@ -10529,7 +10529,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-28c';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-28d';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -37026,8 +37026,8 @@ async function chatListLoad(){
   let list=entries.filter(e=>(e.gid===null||e.isDM||e.isAll)&&(!q||String(e.title||'').toLowerCase().indexOf(q)>=0||(e.gid===null&&'coach your coaching team'.indexOf(q)>=0)));
   if(CHAT_FILTER==='unread')list=list.filter(e=>(e.unread||0)>0);
   else if(CHAT_FILTER==='groups')list=list.filter(e=>e.gid===null||e.isAll);
-  // sort purely by most-recent message (active conversations bubble to the top); never-messaged ones fall to the bottom
-  list.sort((a,b)=>((b.isAll?1:0)-(a.isAll?1:0))||String(b.at||'').localeCompare(String(a.at||'')));   /* All Members pinned first, then most recent */
+  /* 28b (28 Dec): unread conversations always come first; then All Members pinned, then most recent; never-messaged ones fall to the bottom */
+  list.sort((a,b)=>(((b.unread||0)>0?1:0)-((a.unread||0)>0?1:0))||((b.isAll?1:0)-(a.isAll?1:0))||String(b.at||'').localeCompare(String(a.at||'')));
   let rows=list.map(e=>chatListRow(e)).join('');
   if(!rows)rows='<div class="chat-list-none">No conversations match “'+esc(q)+'”.</div>';
   host.innerHTML=rows;host.dataset.chatWho=me;
@@ -37172,6 +37172,10 @@ async function chatClientBadge(){
 /* ---- ADMIN messages: client threads + group threads ---- */
 function closeChatAdmin(){CHAT_ADM_CLIENT=null;CHAT_ADM_GROUP=null;try{chatStopLive();}catch(e){}}
 function chatAdmSearchInput(){const sx=$('chat-adm-search-x');const q=(($('chat-adm-search')||{}).value)||'';if(sx)sx.classList.toggle('hidden',!q.trim());clearTimeout(window._admSearchDeb);window._admSearchDeb=setTimeout(renderChatThreadsList,120);}
+/* 28b (28 Dec): unread (unopened) conversations always sit at the top of the coach chat list */
+function chatAdmIsUnread(it){return (+it.unread||0)>0;}
+function chatAdmOrder(a,b){return ((chatAdmIsUnread(b)?1:0)-(chatAdmIsUnread(a)?1:0))||((b.gid===ALL_GROUP_ID?1:0)-(a.gid===ALL_GROUP_ID?1:0))||String(b.last_at||'').localeCompare(String(a.last_at||''));}
+function chatAdmUnreadHead(n){return '<div class="uline chat-unread-head" style="padding:8px 12px 4px">Unread · '+n+'</div>';}
 async function renderChatThreadsList(){
   const host=$('chat-adm-rows');if(!host)return;if(!host.innerHTML)host.innerHTML='<div class="empty">Loading…</div>';
   const q=(($('chat-adm-search')||{}).value||'').trim().toLowerCase();
@@ -37195,23 +37199,25 @@ async function renderChatThreadsList(){
   }
   let items=[];
   if(cv){
-    html+='<div class="ccv-note">Your <b>private 1:1</b> chats with each client — most recent first.</div>';
+    html+='<div class="ccv-note">Your <b>private 1:1</b> chats with each client — unread first, then most recent.</div>';
     {const ag=(groups||[]).find(isAllMembersGroup);if(ag){const gt=gtById[ag.id];items.push({cid:null,gid:ag.id,title:(ag.name||'Group'),avatarName:(ag.name||'Group'),grp:true,last_at:gt?(gt.last_at||''):'',unread:gt?(+gt.unread||0):0,preview:gt?((gt.last_coach?esc(String(gt.last_coach))+': ':'')+esc(String(gt.last_text||''))):((ag.members||[]).length+' members'),open:"openGroupThread('"+ag.id+"')"});}}
     clients.forEach(c=>{const gid=coachDmId(c.id,cv);const gt=gtById[gid];items.push({cid:c.id,gid:gid,title:(nameById[c.id]||'Client'),avatarName:(nameById[c.id]||'Client'),grp:false,last_at:gt?gt.last_at:'',unread:gt?(+gt.unread||0):0,preview:gt?((gt.last_sender==='admin'?'You: ':'')+esc(String(gt.last_text||''))):(svgIcon('lock','ic-sm')+' no messages yet'),open:"admClientOpen('"+c.id+"')"});});
-    items.sort((a,b)=>((b.gid===ALL_GROUP_ID?1:0)-(a.gid===ALL_GROUP_ID?1:0))||String(b.last_at||'').localeCompare(String(a.last_at||'')));   /* All Members pinned first */
+    items.sort(chatAdmOrder);   /* 28b: unread first, then All Members pinned, then most recent */
     if(q)items=items.filter(it=>String(it.title||'').toLowerCase().indexOf(q)>=0);
+    let nUn=0;if(!q){const un=items.filter(chatAdmIsUnread);nUn=un.length;if(nUn){items=items.filter(it=>!chatAdmIsUnread(it));html+=chatAdmUnreadHead(nUn)+un.map(rowHTML).join('');}}
     {const pin=items.filter(it=>it.gid===ALL_GROUP_ID);if(pin.length){items=items.filter(it=>it.gid!==ALL_GROUP_ID);html+=pin.map(rowHTML).join('');}}
-    html+='<div class="uline" style="padding:8px 12px 4px">1:1 chats · as '+esc(cvName)+'</div>';
-    html+=items.length?items.map(rowHTML).join(''):'<div class="adr-thread-empty">No matches for “'+esc(q)+'”.</div>';
+    if(items.length||!nUn){html+='<div class="uline" style="padding:8px 12px 4px">1:1 chats · as '+esc(cvName)+'</div>';
+    html+=items.length?items.map(rowHTML).join(''):'<div class="adr-thread-empty">No matches for “'+esc(q)+'”.</div>';}
   }else{
     // ALL COACHES: private coaching groups + every coach↔client DM + other groups, newest first
     clients.forEach(c=>{const t=tById[c.id];items.push({cid:c.id,gid:null,title:(nameById[c.id]||'Client')+' - Private Coaching Group',avatarName:(nameById[c.id]||'Client'),grp:true,last_at:(t&&t.last_at)||'',unread:t?(+t.unread||0):0,preview:t?((t.last_sender==='admin'?'You: ':'')+esc(String(t.last_text||''))):'— no messages —',open:"admClientOpen('"+c.id+"')"});});
     (groups||[]).filter(isCoachDM).forEach(g=>{const gt=gtById[g.id];if(!gt)return;const p=String(g.id).split('-');const cid=p[1],coachId=p[2];items.push({cid:cid,gid:g.id,title:(nameById[cid]||'Client')+' · '+coachName(coachId),avatarName:coachName(coachId),grp:false,last_at:gt.last_at||'',unread:+gt.unread||0,preview:(gt.last_coach?esc(String(gt.last_coach))+': ':'')+esc(String(gt.last_text||'')),open:"openCoachDmG('"+g.id+"','"+coachId+"')"});});
     (groups||[]).filter(g=>!isCoachDM(g)).forEach(g=>{const gt=gtById[g.id];items.push({cid:null,gid:g.id,title:(g.name||'Group'),avatarName:(g.name||'Group'),grp:true,last_at:gt?(gt.last_at||''):'',unread:gt?(+gt.unread||0):0,preview:gt?((gt.last_coach?esc(String(gt.last_coach))+': ':'')+esc(String(gt.last_text||''))):((g.members||[]).length+' members'),open:"openGroupThread('"+g.id+"')"});});
-    items.sort((a,b)=>((b.gid===ALL_GROUP_ID?1:0)-(a.gid===ALL_GROUP_ID?1:0))||String(b.last_at||'').localeCompare(String(a.last_at||'')));   /* All Members pinned first */
+    items.sort(chatAdmOrder);   /* 28b: unread first, then All Members pinned, then most recent */
     if(q)items=items.filter(it=>String(it.title||'').toLowerCase().indexOf(q)>=0);
-    html+='<div class="uline" style="padding:8px 12px 4px">'+(q?('Search · '+items.length+' match'+(items.length===1?'':'es')):'All conversations · recent first')+'</div>';
-    html+=items.length?items.map(rowHTML).join(''):'<div class="adr-thread-empty">No conversations match “'+esc(q)+'”.</div>';
+    let nUn=0;if(!q){const un=items.filter(chatAdmIsUnread);nUn=un.length;if(nUn){items=items.filter(it=>!chatAdmIsUnread(it));html+=chatAdmUnreadHead(nUn)+un.map(rowHTML).join('');}}
+    if(items.length||!nUn){html+='<div class="uline" style="padding:8px 12px 4px">'+(q?('Search · '+items.length+' match'+(items.length===1?'':'es')):(nUn?'Everything else · recent first':'All conversations · recent first'))+'</div>';
+    html+=items.length?items.map(rowHTML).join(''):'<div class="adr-thread-empty">No conversations match “'+esc(q)+'”.</div>';}
   }
   host.innerHTML=html;
 }
