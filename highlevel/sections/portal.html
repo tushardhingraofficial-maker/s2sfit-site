@@ -11225,8 +11225,8 @@ const DB={
     if(this.mode==='api')return this._api('addJournal',{entry:e});
     if(this.mode==='cloud'){const{error}=await this.sb.from('dp_journal').insert(e);if(error)throw error;return;}
     const arr=this._get('journal');arr.push(e);this._set('journal',arr);},
-  async listJournal(clientId){
-    if(this.mode==='api')return this._api('listJournal',{clientId:clientId||null});
+  async listJournal(clientId,from,to){   // without dates the server sends the newest 90 meals; with dates, every meal in them
+    if(this.mode==='api')return this._api('listJournal',from?{clientId:clientId||null,from:from,to:to||null}:{clientId:clientId||null});
     if(this.mode==='cloud'){const{data,error}=await this.sb.from('dp_journal').select('*').eq('client_id',clientId).order('date',{ascending:false}).limit(90);if(error)throw error;return data||[];}
     const days=(this._get('journalcfg')[0]||{}).days||30;const cutoff=addDaysISO(todayISO(),-days);
     let all=this._get('journal');const keep=all.filter(j=>!(j.client_id===clientId&&(j.date||'')<cutoff));if(keep.length!==all.length)this._set('journal',keep);
@@ -31146,7 +31146,7 @@ async function loadDayLog(){
   try{renderDayLog();}catch(e){}
   // gq: journal, comments and likes start loading now, side by side with the day's log (they used to wait for it)
   const _pJ=Promise.all([
-    DB.listJournal(SESSION.id).catch(function(){return [];}),
+    (date<addDaysISO(todayISO(),-13)?DB.listJournal(SESSION.id,date,date):DB.listJournal(SESSION.id)).catch(function(){return [];}),
     DB.listComments({clientId:SESSION.id,postType:'journal'}).catch(function(){return [];}),
     DB.listLikes({clientId:SESSION.id,postType:'journal'}).catch(function(){return [];})
   ]).catch(function(){return [[],[],[]];});
@@ -31840,7 +31840,7 @@ function quickRange(n){$('rng-end').value=todayISO();$('rng-start').value=addDay
 async function renderTrend(){
   const start=$('rng-start').value,end=$('rng-end').value;
   if(!start||!end||start>end){$('trend-chart').innerHTML='<p class="small">Pick a valid start and end date.</p>';return;}
-  const _pJr=Promise.resolve().then(()=>DB.listJournal(SESSION.id));_pJr.catch(function(){});   // gr: journal loads alongside the logs
+  const _pJr=Promise.resolve().then(()=>start<addDaysISO(todayISO(),-13)?DB.listJournal(SESSION.id,start,end):DB.listJournal(SESSION.id));_pJr.catch(function(){});   // gr: journal loads alongside the logs
   const logs=await DB.listLogs(SESSION.id,start,end),byDate={};logs.forEach(l=>byDate[l.log_date]=sumItems(l.items));
   try{const jr=await _pJr;(jr||[]).forEach(function(e){if(!e||!e.nutrition)return;const d=String(e.date||'').slice(0,10);if(d<start||d>end)return;const n=e.nutrition;const b=byDate[d]||(byDate[d]={p:0,c:0,f:0,cal:0});b.p+=+n.p||0;b.c+=+n.c||0;b.f+=+n.f||0;b.cal+=+n.cal||0;});}catch(e){}   // journaled meals count toward compliance
   const days=[];let d=start,g=0;while(d<=end&&g<400){days.push(d);d=addDaysISO(d,1);g++;}
@@ -32483,7 +32483,7 @@ async function jrNutriInject(hostId,clientId,opts){
   if(!clientId){host.innerHTML=opts.showEmpty?'<div class="empty">Save this client first.</div>':'';return;}
   const today=todayISO(),from=addDaysISO(today,-60);
   let journal=[],logs=[];
-  try{journal=await DB.listJournal(clientId);}catch(e){}
+  try{journal=await DB.listJournal(clientId,from,today);}catch(e){}
   try{logs=await DB.listLogs(clientId,from,today);}catch(e){}
   const html=jrNutriSummaryHTML(journal,logs,opts);
   host.innerHTML=html||(opts.showEmpty?'<div class="empty">No food logged yet — tracked foods and journaled meals will show here.</div>':'');
