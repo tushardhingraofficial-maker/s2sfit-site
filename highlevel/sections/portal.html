@@ -10529,7 +10529,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-27c';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-27d';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -48914,7 +48914,7 @@ function ldbNext(l){var na=Date.parse(l.next_at||'')||0,now=ldbNow(),st=ldbSt(l)
   return {t:'No next step',k:'bad'};}
 
 /* ---- load ---- */
-function ldbLoad(){return leadApi('board.list',{limit:600}).then(function(d){LDB.d=d||{leads:[],calls:[],meta:[]};LDB.err='';try{lfpLoad();}catch(_e){}try{ldbFormsLoad();}catch(_e){}
+function ldbLoad(){return leadApi('board.list',{limit:600}).then(function(d){LDB.d=d||{leads:[],calls:[],meta:[]};LDB.err='';try{lfpLoad();}catch(_e){}try{pglLoad();}catch(_e){}try{ldbFormsLoad();}catch(_e){}
     if(d&&d.now)LDB.off=Date.parse(d.now)-Date.now();ldbRender();ldbBarFrom(LDB.d.leads);}).catch(function(e){LDB.err=(e&&e.message)||'error';ldbRender();});}
 function leadsOpen(){
   if(!(typeof ADMIN_OK!=='undefined'&&ADMIN_OK)){toast('Coaches only',true);return;}
@@ -48948,7 +48948,7 @@ function ldbRender(){try{slPayPaint();}catch(_p){}var body=$('leads-body');if(!b
   if(!d){body.innerHTML='<div class="rt-empty">Loading leads…</div>';return;}
   var L=d.leads||[];var T=[['now','To call now'],['due','Follow-ups'],['booked','Booked calls'],['decide','Deciding'],['nurture','Nurture'],['noshow','No-shows'],['details','Details only'],['closed','Closed'],['all','All']];
   var h='<div class="ldb-top"><div class="ldb-kpis">'+ldbKpis().map(function(k){return '<div class="ldb-kpi'+(k[3]?' '+k[3]:'')+'"><div class="k">'+esc(k[0])+'</div><div class="n">'+esc(k[1])+'</div><div class="s">'+esc(k[2])+'</div></div>';}).join('')+'</div>'+
-    '<div class="ldb-acts"><button class="btn-sm" onclick="ldbLoad()">Refresh</button><button class="btn-sm solid" onclick="ldbAddOpen()">+ Add lead</button>'+'</div></div>';
+    '<div class="ldb-acts"><button class="btn-sm" onclick="ldbLoad()">Refresh</button><button class="btn-sm solid" onclick="ldbAddOpen()">+ Add lead</button>'+(payIsOwner()?'<button class="btn-sm" onclick="pglOpen()">Price link for someone else</button>':'')+'</div></div>';
   h+='<div class="ldb-tabs" role="tablist">'+T.map(function(t){var n=L.filter(function(l){return ldbIn(l,t[0]);}).length;return '<button role="tab" aria-selected="'+(LDB.tab===t[0])+'" class="ldb-tab'+(LDB.tab===t[0]?' on':'')+'" onclick="ldbTab(\''+t[0]+'\')">'+t[1]+' <span>'+n+'</span></button>';}).join('')+'</div>';
   var rows=L.filter(function(l){return ldbIn(l,LDB.tab);});
   rows.sort(function(a,b){if(LDB.tab==='now'){var ka=Date.parse(a.first_call_at?a.next_at:a.clock_start)||0,kb=Date.parse(b.first_call_at?b.next_at:b.clock_start)||0;return ka-kb;}
@@ -48963,7 +48963,7 @@ function ldbRender(){try{slPayPaint();}catch(_p){}var body=$('leads-body');if(!b
         (ldbGoal(l)?'<div class="gl">'+esc(ldbGoal(l))+'</div>':'')+'</div>'+
       '<div class="ldb-chips">'+ldbChips(l)+'</div>'+
       '<div class="ldb-next '+nx.k+'">'+esc(nx.t)+'</div>'+
-      '<div class="ldb-btns">'+(ldbOpen(l)?'<button class="btn-sm solid" onclick="ldbCall(\''+l.id+'\')">Call</button>':'')+(payIsOwner()&&!(LFP.pays[l.id]&&LFP.pays[l.id].status==='paid')?'<button class="btn-sm" onclick="lfpOpenFor(\''+l.id+'\')">'+(LFP.pays[l.id]&&LFP.pays[l.id].status==='open'?'Payment link':'First payment')+'</button>':'')+'<button class="btn-sm" onclick="ldbSheet(\''+l.id+'\')">'+(ldbOpen(l)?'Update':'Open')+'</button></div></div>';});
+      '<div class="ldb-btns">'+(ldbOpen(l)?'<button class="btn-sm solid" onclick="ldbCall(\''+l.id+'\')">Call</button>':'')+(payIsOwner()&&!(LFP.pays[l.id]&&LFP.pays[l.id].status==='paid')?'<button class="btn-sm" onclick="lfpOpenFor(\''+l.id+'\')">'+(LFP.pays[l.id]&&LFP.pays[l.id].status==='open'?'Payment link':'First payment')+'</button>':'')+pglBtn(l)+'<button class="btn-sm" onclick="ldbSheet(\''+l.id+'\')">'+(ldbOpen(l)?'Update':'Open')+'</button></div></div>';});
   h+='</div><div class="rt-foot">Every lead gets a 5-minute clock from when it lands (inside 7 am–8 pm Adelaide; outside those hours it starts at 7 am). Log every try: a spoken-to lead can’t be saved without a next meeting booked or a reason it’s closed. GHL bookings, no-shows and cancellations sync every 5 minutes.</div>';
   body.innerHTML=h;}
 function ldbTickRows(){var L=(LDB.d&&LDB.d.leads)||[];L.forEach(function(l){var p=document.querySelector('[data-clk="'+l.id+'"]');if(!p)return;var c=ldbClock(l);
@@ -49013,7 +49013,7 @@ function ldbSheetRender(){try{slPayPaint();}catch(_p){}var c=$('ldb-sheet-card')
   if(l.phone&&ldbOpen(l))h+='<div class="ldb-phone"><a class="btn-sm solid" href="tel:'+esc(l.phone)+'">Call '+esc(l.phone)+'</a><button class="btn-sm" onclick="slCopy(\''+esc(l.phone).replace(/'/g,'')+'\',\'Number copied\')">Copy number</button>'+(l.owner===ldbMe()?'':'<button class="btn-sm" onclick="ldbClaim(\''+l.id+'\')">I’ve got it</button>')+'</div>';
   var sg=ldbStage(l);h+='<div class="ldb-nowst">Stage now: <span class="ldb-stg '+sg[1]+'">'+esc(sg[0])+'</span> <span class="small">'+esc(ldbNext(l).t)+'</span></div>';
   h+=ldbFormRow(l);
-  try{h+=lfpBlock(l);}catch(_e){}
+  try{h+=lfpBlock(l);h+=pglRow(l);}catch(_e){}
   if(ldbOpen(l))h+='<div class="ldb-mode" role="tablist"><button role="tab" aria-selected="'+(s.mode==='call')+'" class="'+(s.mode==='call'?'on':'')+'" onclick="ldbSet(\'mode\',\'call\')">Log a call</button><button role="tab" aria-selected="'+(s.mode==='stage')+'" class="'+(s.mode==='stage'?'on':'')+'" onclick="ldbSet(\'mode\',\'stage\')">Change stage</button></div>';
   if(!ldbOpen(l)||s.mode==='stage'){
     if(!ldbOpen(l))h+='<div class="ldb-note">Closed: <b>'+esc(l.closed_reason||'Joined')+'</b>. To bring it back, pick a new stage below.</div>';
@@ -49291,6 +49291,91 @@ function lmBucket(day){if(LM.group==='day')return day;if(LM.group==='month')retu
 function lmBucketLabel(k){if(k.length===7)return ldbAdl(k+'-15T12:00:00Z',{month:'short',year:'2-digit'});return ldbAdl(k+'T12:00:00Z',{day:'numeric',month:'short'});}
 
 /* ---- demo store (offline / demo copy) ---- */
+/* ── Leads board: private price guide links (owner only, 2026-12-27d). One link per lead with their name, the prices set here and a
+   countdown that closes 48 hours after their call. Server: s2s-quote (dp_quotes). Nothing is sent: the link is copied by hand. ── */
+var PGL={d:null,at:0,err:'',f:null,made:null,busy:false,msg:''};
+var PGL_PLANS=[['Online coaching','No PT'],['Coaching + 1 PT','1 session a week'],['Coaching + 2 PT','2 sessions a week'],['Coaching + 3 PT','3 sessions a week']];
+function pglCall(action,extra){
+  if(DB.mode!=='api')return Promise.resolve(pglDemo(action,extra||{}));
+  return fetch(API_URL.replace(/\/[^\/]+$/,'/s2s-quote'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({token:DB.token,action:action},extra||{}))})
+    .then(function(r){return r.json().catch(function(){return {};}).then(function(j){if(!r.ok||j.error)throw new Error(j.error||('HTTP '+r.status));return j;});});}
+function pglDemo(action,p){var D=window.__PGL_DEMO||(window.__PGL_DEMO={links:[]}),now=Date.now(),std={onboard:150,weekly:135,weeks:16,voucher:500,pt:[70,60,50],ptSingle:90};
+  D.links=D.links.filter(function(x){return Date.parse(x.expiresAt)>now;});
+  if(action==='setup')return {price:std,hours:48,links:D.links.slice()};
+  if(action==='close'){D.links=D.links.filter(function(x){return x.page!==p.page;});return {closed:true};}
+  var pg='sample'+Math.random().toString(36).slice(2,12),end=p.callEnd?Date.parse(p.callEnd):now;
+  var r={page:pg,url:'https://example.com/price-guide?q='+pg,first:String(p.firstName).trim().split(/\s+/)[0],leadId:p.leadId||null,tier:p.tier,voucher:p.voucher,price:Object.assign({},std,p.price),expiresAt:new Date(Math.min(end,now)+48*3600e3).toISOString(),madeAt:new Date(now).toISOString(),opens:0,replaced:true};
+  if(r.leadId)D.links=D.links.filter(function(x){return x.leadId!==r.leadId;});D.links.unshift(r);return r;}
+function pglLoad(force){if(!payIsOwner())return Promise.resolve();if(!force&&PGL.d&&Date.now()-PGL.at<60000)return Promise.resolve();PGL.at=Date.now();
+  return pglCall('setup').then(function(d){PGL.d=d;PGL.err='';try{ldbRender();}catch(e){}try{ldbSheetRender();}catch(e){}}).catch(function(e){PGL.err=(e&&e.message)||'error';});}
+function pglOf(id){return ((PGL.d&&PGL.d.links)||[]).find(function(x){return id&&x.leadId===id&&Date.parse(x.expiresAt)>Date.now();})||null;}
+function pglBtn(l){if(!payIsOwner())return '';return '<button class="btn-sm" onclick="pglOpen(\''+l.id+'\')">'+(pglOf(l.id)?'Price link ✓':'Price link')+'</button>';}
+function pglSeen(x){return x.opens?'opened '+x.opens+(x.opens===1?' time':' times'):'not opened yet';}
+function pglRow(l){if(!payIsOwner())return '';var x=pglOf(l.id);
+  return '<div class="ldb-nowst">Private price guide: '+(x?'<span class="ldb-stg ok">Open</span> <span class="small">until '+esc(ldbWhen(x.expiresAt))+' · '+pglSeen(x)+'</span> <button class="btn-sm" onclick="pglCopy(\''+x.page+'\')">Copy link</button> <button class="btn-sm" onclick="pglOpen(\''+l.id+'\')">Change</button>':'<span class="ldb-stg">No link</span> <button class="btn-sm" onclick="pglOpen(\''+l.id+'\')">Make their link</button>')+'</div>';}
+function pglCopy(page){var x=((PGL.d&&PGL.d.links)||[]).find(function(y){return y.page===page;})||PGL.made;if(x)slCopy(x.url,'Price link copied');}
+function pglCss(){if($('pgl-css'))return;var s=document.createElement('style');s.id='pgl-css';s.textContent=
+  '#pgl-ov .pgl-g{display:grid;grid-template-columns:1fr 1fr;gap:12px}#pgl-ov .ldb-field input{font-size:16px;min-height:46px;width:100%}'+
+  '#pgl-ov .pgl-v{display:flex;gap:10px;align-items:center;min-height:44px;font-size:15px;font-weight:700;color:var(--text);cursor:pointer}#pgl-ov .pgl-v input{width:22px;height:22px;flex:none;accent-color:var(--red)}'+
+  '#pgl-ov .pgl-sum{background:var(--card2);border-radius:12px;padding:12px 14px;font-size:14px;color:var(--text)}#pgl-ov .pgl-sum div{display:flex;justify-content:space-between;gap:14px;padding:3px 0}#pgl-ov .pgl-sum b{white-space:nowrap;font-variant-numeric:tabular-nums}'+
+  '#pgl-ov .pgl-url{width:100%;font:inherit;font-size:14px;padding:12px;border:1.5px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text)}';
+  document.head.appendChild(s);}
+function pglOpen(id){if(!payIsOwner()){toast('Only the owner can open this',true);return;}pglCss();
+  var l=id?ldbLead(id):null,m=$('pgl-ov');if(!m){m=document.createElement('div');m.id='pgl-ov';m.className='annb-ov';m.innerHTML='<div class="annb-card ldb-sheet-card" id="pgl-card" role="dialog" aria-modal="true" aria-label="Private price guide link"></div>';}
+  document.body.appendChild(m);   // last in the page, so it sits above an open call sheet
+  PGL.made=null;PGL.msg='';PGL.busy=false;PGL.f={lead:l?l.id:null,contact:(l&&l.ghl_contact_id)||null,who:l?(l.name||''):''};
+  m.classList.add('open');if(PGL.d)pglForm();else $('pgl-card').innerHTML=pglHead()+'<div class="ldb-sh-body"><div class="small">Loading…</div></div>';
+  pglLoad(!PGL.d).then(function(){if(PGL.f&&!PGL.f.ready)pglForm();});}
+function pglClose(){PGL.f=null;PGL.made=null;var m=$('pgl-ov');if(m){m.classList.remove('open');$('pgl-card').innerHTML='';}}
+function pglHead(){return '<div class="ldb-sh-head"><div><div class="ldb-eyebrow">PRIVATE PRICE GUIDE</div><h3>'+esc((PGL.f&&PGL.f.who)||'Someone not on the board')+'</h3></div><button class="annb-x" onclick="pglClose()" aria-label="Close">×</button></div>';}
+/* starts from the lead's open link if there is one (same closing time, so a price fix never adds hours), else the standard prices */
+function pglForm(){var f=PGL.f,c=$('pgl-card');if(!f||!c)return;
+  if(!PGL.d){c.innerHTML=pglHead()+'<div class="ldb-sh-body"><div class="ldb-note bad">Could not load the prices: '+esc(PGL.err||'try again')+'</div><button class="btn-sm" onclick="pglLoad(true).then(pglForm)">Try again</button></div>';return;}
+  var x=pglOf(f.lead),p=(x||PGL.d).price,pt=p.pt||[];f.ready=true;f.tier=x?x.tier:0;
+  var fld=function(id,label,v){return '<label class="ldb-field">'+label+'<input id="pgl-'+id+'" inputmode="decimal" autocomplete="off" value="'+esc(v)+'" oninput="pglSum()"></label>';};
+  c.innerHTML=pglHead()+'<div class="ldb-sh-body">'+
+    (x?'<div class="ldb-note">Their link is open until <b>'+esc(ldbWhen(x.expiresAt))+'</b>, '+pglSeen(x)+'. Making a new one closes it.<div class="ldb-phone" style="margin-top:8px"><button class="btn-sm" onclick="pglCopy(\''+x.page+'\')">Copy link</button><a class="btn-sm" href="'+esc(x.url)+'" target="_blank" rel="noopener">Open it</a><button class="btn-sm" onclick="pglEnd(\''+x.page+'\')">Close it now</button></div></div>':'')+
+    '<label class="ldb-field">First name on their page<input id="pgl-name" autocomplete="off" value="'+esc(x?x.first:String(f.who).trim().split(/\s+/)[0]||'')+'"></label>'+
+    '<div class="ldb-lbl">What are they deciding on?</div><div class="ldb-opts" id="pgl-tier">'+PGL_PLANS.map(function(t,i){return '<button type="button" class="ldb-opt big'+(f.tier===i?' on':'')+'" aria-pressed="'+(f.tier===i)+'" onclick="pglTier('+i+')"><b>'+t[0]+'</b><span>'+t[1]+'</span></button>';}).join('')+'</div>'+
+    '<div class="ldb-lbl">Their prices, AUD</div><div class="pgl-g">'+fld('weekly','Coaching, a week',p.weekly)+fld('onboard','Onboarding, once',p.onboard)+'</div>'+
+    '<div class="pgl-g">'+fld('pt1','PT each, 1 a week',pt[0])+fld('pt2','PT each, 2 a week',pt[1])+fld('pt3','PT each, 3 a week',pt[2])+fld('single','PT only, a session',p.ptSingle==null?PGL.d.price.ptSingle:p.ptSingle)+'</div>'+
+    '<label class="pgl-v"><input type="checkbox" id="pgl-vou" '+(!x||x.voucher?'checked ':'')+'onchange="pglSum()">Take the voucher off the coaching price</label>'+
+    '<div id="pgl-vbox">'+fld('voucher','Voucher amount',p.voucher)+'</div>'+
+    '<label class="ldb-field">When did their call end? Leave blank for just now<input type="datetime-local" id="pgl-end" value="'+(x?ldbDtLocal(Date.parse(x.expiresAt)-PGL.d.hours*3600e3):'')+'" oninput="pglSum()"></label>'+
+    '<div class="pgl-sum" id="pgl-sum" aria-live="polite"></div>'+
+    '<div class="ldb-note bad hidden" id="pgl-msg" role="alert"></div>'+
+    '<button class="ldb-save" id="pgl-go" onclick="pglMake()">Make their private link</button>'+
+    '<div class="small">Nothing is sent. You copy the link and send it yourself.</div></div>';
+  pglSum();}
+function pglTier(i){PGL.f.tier=i;[].forEach.call($('pgl-tier').children,function(b,n){b.classList.toggle('on',n===i);b.setAttribute('aria-pressed',n===i);});pglSum();}
+function pglRead(){var bad=[],g=function(id,label){var s=String(($('pgl-'+id)||{}).value||'').replace(/[$,\s]/g,''),v=/^\d+(\.\d{1,2})?$/.test(s)?Number(s):NaN;if(!isFinite(v))bad.push(label);return v;};
+  var on=$('pgl-vou').checked,p={weekly:g('weekly','coaching'),onboard:g('onboard','onboarding'),pt:[g('pt1','PT for 1 a week'),g('pt2','PT for 2 a week'),g('pt3','PT for 3 a week')],ptSingle:g('single','PT only')};
+  if(on)p.voucher=g('voucher','voucher');
+  var e=$('pgl-end').value,end=e?new Date(e).getTime():Date.now();return {p:p,on:on,bad:bad,end:end,typed:!!e,shuts:end+((PGL.d&&PGL.d.hours)||48)*3600e3};}
+function pglMoney(v){var r=Math.round(v*100)/100;return '$'+r.toLocaleString('en-AU',r%1?{minimumFractionDigits:2,maximumFractionDigits:2}:{});}
+function pglSum(){var r=pglRead(),p=r.p,W=PGL.d.price.weeks,t=PGL.f.tier,h=$('pgl-sum');$('pgl-vbox').classList.toggle('hidden',!r.on);$('pgl-msg').classList.add('hidden');
+  if(r.bad.length){h.innerHTML='Check the '+esc(r.bad.join(', '))+' price. Numbers only, like 135 or 127.50.';return;}
+  var wk=p.weekly-(r.on?p.voucher/W:0),pt=t?p.pt[t-1]*t:0;
+  h.innerHTML='<div><span>Their week</span><b>'+pglMoney(wk+pt)+'</b></div><div><span>First payment, onboarding + 4 weeks</span><b>'+pglMoney(p.onboard+wk*4)+'</b></div><div><span>'+W+'-week total'+(t?', using every PT session':'')+'</span><b>'+pglMoney(p.onboard+(wk+pt)*W)+'</b></div>'+
+    '<div><span>After week '+W+', coaching carries on at</span><b>'+pglMoney(p.weekly)+' a week</b></div><div><span>Page closes</span><b>'+esc(ldbWhen(new Date(r.shuts).toISOString()))+'</b></div>';}
+function pglFail(t){var m=$('pgl-msg');if(m){m.textContent=t;m.classList.remove('hidden');m.scrollIntoView({block:'nearest'});}}
+function pglMake(){if(PGL.busy||!PGL.f)return;var r=pglRead(),n=$('pgl-name').value.trim();
+  if(!n)return pglFail('Add their first name.');if(r.bad.length)return pglFail('Check the '+r.bad.join(', ')+' price.');
+  if(r.on&&r.p.voucher>r.p.weekly*PGL.d.price.weeks)return pglFail('The voucher is more than the whole coaching price.');
+  if(r.end>Date.now()+6e4)return pglFail('The call can’t end in the future.');if(r.shuts<=Date.now())return pglFail('That call ended more than 48 hours ago, so the page would open closed.');
+  var f=PGL.f,b=$('pgl-go');PGL.busy=true;b.disabled=true;b.textContent='Making the link…';
+  pglCall('create',{firstName:n,leadId:f.lead,contactId:f.contact,tier:f.tier,voucher:r.on,price:r.p,callEnd:r.typed?new Date(r.end).toISOString():null}).then(function(d){
+    PGL.busy=false;var L=PGL.d.links=(PGL.d.links||[]).filter(function(x){return !(f.lead&&x.leadId===f.lead&&d.replaced!==false);});L.unshift(d);
+    try{ldbRender();ldbSheetRender();}catch(e){}if(PGL.f===f){PGL.made=d;pglDone();}
+  }).catch(function(e){PGL.busy=false;if(PGL.f!==f)return;b.disabled=false;b.textContent='Make their private link';pglFail((e&&e.message)||'Could not make the link');});}
+function pglDone(){var d=PGL.made,c=$('pgl-card');if(!d||!c)return;
+  c.innerHTML=pglHead()+'<div class="ldb-sh-body"><div class="lfp-ok"><b>'+esc(d.first)+'’s link is ready</b><br>It closes '+esc(ldbWhen(d.expiresAt))+'. Nothing has been sent.</div>'+
+    (d.replaced===false?'<div class="ldb-note bad">Their older link could not be closed. Open Price link again and close it.</div>':'')+
+    '<input class="pgl-url" id="pgl-url" readonly value="'+esc(d.url)+'" aria-label="Private link" onfocus="this.select()">'+
+    '<button class="ldb-save" onclick="pglCopy(\''+d.page+'\')">Copy link</button>'+
+    '<div class="ldb-phone"><a class="btn-sm" href="'+esc(d.url)+'" target="_blank" rel="noopener">See their page</a><button class="btn-sm" onclick="PGL.f.ready=false;pglForm()">Change prices</button><button class="btn-sm" onclick="pglClose()">Done</button></div></div>';}
+async function pglEnd(page){if(!(await uiConfirm('Their prices come off the page and the link stops working. You can make a new one any time.',{title:'Close this link?',ok:'Close it',cancel:'Keep it'})))return;
+  pglCall('close',{page:page}).then(function(){PGL.d.links=PGL.d.links.filter(function(x){return x.page!==page;});toast('Link closed');try{ldbRender();ldbSheetRender();}catch(e){}if(PGL.f)pglForm();}).catch(function(e){toast((e&&e.message)||'Could not close it',true);});}
 function ldbDemo(action,p){var now=Date.now(),iso=function(ms){return new Date(ms).toISOString();};
   var D=window.__LB_DEMO;if(!D){var mk=function(o){return Object.assign({id:'L'+Math.random().toString(36).slice(2,9),score:'warm',answers:{},channels:['Lead form'],status:'new',attempts:0,clock_on:true,notes:''},o);};
     D=window.__LB_DEMO={calls:[],meta:[{id:'c1',level:'campaign',name:'CTA-1 (Message)'},{id:'s1',level:'adset',name:'Messages · Adelaide',parent_id:'c1'},{id:'a1',level:'ad',name:'H32-P1-B1-C1.mp4',parent_id:'s1'},{id:'c2',level:'campaign',name:'CTA-3 (Form)'},{id:'s2',level:'adset',name:'Form · Adelaide',parent_id:'c2'},{id:'a2',level:'ad',name:'H37-P4-B4-C3.mp4',parent_id:'s2'}],
