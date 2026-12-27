@@ -39142,7 +39142,7 @@ function ingYieldRenderFactor(){
     '<div class="iyf-factor">'+dir+'</div>'+
     (F.note?'<div class="iyf-note">'+F.note+'</div>':'')+
     (F.estimate?'<div class="iyf-est">Estimate — confirm with your coach for exact numbers.</div>':'')+
-    (F.match?'<div class="iyf-match small">Matched food: <b>'+esc(F.match.name)+'</b> — macros per '+esc(F.match.units||'100 g')+'</div>':'<div class="iyf-match small" style="color:var(--muted)">Not in your database yet — add it first ('+eicon('search')+' Food) and the macros will fill in here.</div>');
+    (F.match?'<div class="iyf-match small">Matched food: <b>'+esc(F.match.name)+'</b>'+(uPerGram(F.match)?' — '+Math.round(uPerGram(F.match).cal*100)+' kcal per 100 g':' — macros per '+esc(F.match.units||'serving'))+'</div>':'<div class="iyf-match small" style="color:var(--muted)">Not in your database yet — add it first ('+eicon('search')+' Food) and the macros will fill in here.</div>');
   if(conv)conv.style.display='';
   const r=$('ing-y-raw'),c=$('ing-y-cooked');if(r)r.value='';if(c)c.value='';const o=$('ing-y-out');if(o)o.innerHTML='';
 }
@@ -39154,14 +39154,17 @@ function ingYieldConv(src){
   else{raw=cooked/F.factor;rawEl.value=cooked?iyR1(raw):'';}
   ingYieldOut(raw,cooked);
 }
+/* is the matched food's row for the cooked food? Its name says so, or a "dry" grain or pulse has far too few calories to be dry */
+function iyCookedFood(F){const m=F&&F.match;if(!m)return false;if(/\b(raw|dry|uncooked)\b/i.test(m.name||''))return false;if(/\b(cooked|boiled|steamed|grilled|roasted|baked|fried)\b/i.test(m.name||''))return true;
+  const pg=F.basis==='dry'?uPerGram(m):null;return !!(pg&&pg.cal>0&&pg.cal<2.2);}
 function ingYieldOut(raw,cooked){
   const F=ING_YIELD,out=$('ing-y-out');if(!out)return;
   if(!raw&&!cooked){out.innerHTML='';return;}
   const basisG=(F.basis==='dry')?'dry':'raw';
   let html='<div class="iy-out-main"><b>'+iyR1(cooked)+' g</b> cooked = <b>'+iyR1(raw)+' g '+basisG+'</b>.'+
-    '<div class="iy-out-sub">👉 Log <b>'+iyR1(raw)+' g</b> against this food — its macros are per '+basisG+' weight.</div></div>';
-  const m=F.match;
-  if(m){const per=raw/100,p=(+m.p||0)*per,c=((+m.c||+m.carb||0))*per,fa=(+m.f||0)*per;let cal=(+m.cal||0)*per;if(!cal)cal=p*4+c*4+fa*9;
+    '<div class="iy-out-sub">👉 '+(iyCookedFood(F)?'Log <b>'+iyR1(cooked)+' g</b> of '+esc(F.match.name)+' — its macros are for the cooked food.':'Log <b>'+iyR1(raw)+' g</b> against this food — its macros are per '+basisG+' weight.')+'</div></div>';
+  const m=F.match,pg=m?uPerGram(Object.assign({},m,{carb:m.carb!=null?m.carb:m.c})):null;   // per 1 g, whatever unit the food is listed in ("100 g", "grams", "1 cup (~150 g)")
+  if(pg){const per=iyCookedFood(F)?cooked:raw,p=pg.p*per,c=pg.c*per,fa=pg.f*per;let cal=pg.cal*per;if(!cal)cal=p*4+c*4+fa*9;
     html+='<div class="iy-macros"><span class="mm-chip">'+Math.round(cal)+' kcal</span><span class="mm-chip p">'+round(p)+'P</span><span class="mm-chip c">'+round(c)+'C</span><span class="mm-chip f">'+round(fa)+'F</span></div>';}
   out.innerHTML=html;
 }
