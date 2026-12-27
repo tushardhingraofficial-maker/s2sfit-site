@@ -10529,7 +10529,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-28b';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-28c';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -50985,7 +50985,7 @@ function vlStatus(force){
   VL.p=fetch(VA_URL,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'status',token:tok})})
     .then(function(r){return r.json().catch(function(){return {};}).then(function(j){
       if(!r.ok&&r.status!==401&&r.status!==403)throw new Error('status '+r.status);
-      VL.st={tok:tok,key:key,enabled:r.ok&&!!j.enabled,consent:!!j.consent,engine:String(j.engine||'live'),lp:typeof j.lang==='string'};if(VL.st.enabled&&VL.st.lp&&(j.lang||Date.now()-(VA.langAt||0)>60000))langApply(j.lang);if(VL.st.enabled&&typeof j.say==='string'&&(j.say||Date.now()-(VA.sayAt||0)>60000))sayApply(j.say);if(VL.st.enabled&&VL.st.consent)vcLoad();VL.stAt=Date.now();VL.failAt=0;VL.pending=false;return VL.st;});})
+      VL.st={tok:tok,key:key,enabled:r.ok&&!!j.enabled,consent:!!j.consent,engine:String(j.engine||'live'),lp:typeof j.lang==='string',vf:j.vf===true};if(VL.st.enabled&&VL.st.lp&&(j.lang||Date.now()-(VA.langAt||0)>60000))langApply(j.lang);if(VL.st.enabled&&typeof j.say==='string'&&(j.say||Date.now()-(VA.sayAt||0)>60000))sayApply(j.say);if(VL.st.enabled&&VL.st.consent)vcLoad();VL.stAt=Date.now();VL.failAt=0;VL.pending=false;return VL.st;});})
     .catch(function(){VL.failAt=Date.now();VL.p=null;VL.pending=false;return null;});
   return VL.p;}
 /* the button shows only for members it is switched on for, never in a coach's preview */
@@ -51274,7 +51274,7 @@ function scrub(t){t=String(t==null?'':t);
 function scrubMsgs(ms){return ms.map(function(m){var o=Object.assign({},m);if(o.content!=null)o.content=scrub(o.content);return o;});}
 /* ---------- server ---------- */
 async function api(body,ms){
-  body.lang=VA.lang;body.ab=1;if(langOn())body.lp=1;body.mt=1;body.ml=1;body.pd=1;body.mm=1;body.ln=1;if(body.packs==null)body.packs=(VA.packs||[]).slice();var ctl=ms&&window.AbortController?new AbortController():null,tm=ctl?setTimeout(function(){ctl.abort();},ms):0;
+  body.lang=VA.lang;body.ab=1;if(langOn())body.lp=1;body.mt=1;body.ml=1;body.pd=1;body.mm=1;body.ln=1;if(vfOn())body.vf=1;if(body.packs==null)body.packs=(VA.packs||[]).slice();var ctl=ms&&window.AbortController?new AbortController():null,tm=ctl?setTimeout(function(){ctl.abort();},ms):0;
   if(!VA_DEMO){body.token=vlToken();body.sid=VA.sid||'';}
   var h={'content-type':'application/json'};if(VA_DEMO)h['x-demo-token']=VA_TOKEN;
   var r,j={};try{r=await fetch(VA_URL,{method:'POST',headers:h,body:JSON.stringify(body),signal:ctl?ctl.signal:undefined});try{j=await r.json();}catch(e){}}finally{clearTimeout(tm);}
@@ -51355,6 +51355,97 @@ function mealFind(said,list){var ms=list||mealList(),s=String(said||'').toLowerC
     if(num<=ms.length&&!ms.some(function(x){return /\d/.test(x.name);}))return ms[num-1];}
   if(s==='meal'||s==='meals'||s.length<3)return null;
   return ms.find(function(x){var n=x.name.toLowerCase().trim();return n.indexOf(s)>=0||s.indexOf(n)>=0;})||null;}
+/* ---------- 28: quicker food by voice + the day's totals at the end (Tushar, 28 Dec 2026) ----------
+   vfOn: the server switches it on (the test list first, then everyone). Off = the assistant works exactly as before.
+   The totals are the same ones the Food tracking screen shows: tracked foods + photo/described meals, against the day's own target.
+   The app works out the numbers AND the sentence, in the member's language; the assistant only reads it out. */
+var VF={d:{},q:Promise.resolve(),line:null};
+function vfOn(){return !!VA_DEMO||!!(VL.st&&VL.st.vf);}
+/* one save of a day's food at a time: two quick yeses can never overwrite each other */
+function vfQueue(fn){var p=VF.q.then(fn,fn);VF.q=p.catch(function(){});return p;}
+function vfKeep(d,row){var c=VF.d[d]||(VF.d[d]={items:[],jr:null});c.items=((row&&row.items)||[]).slice();c.at=Date.now();return c;}
+async function vfLoad(d){var r=await Promise.all([DB.getLog(SESSION.id,d),DB.listJournal(SESSION.id,d,d)]);var c=vfKeep(d,r[0]);
+  c.jr=(r[1]||[]).filter(function(e){return e&&String(e.date||'').slice(0,10)===d;});return c;}
+/* the day in numbers. more = foods said yes to a moment ago that are still on their way to the server */
+function vfCalc(d,c,more){
+  var items=(c.items||[]).concat(more||[]),t=sumItems(items),wait=0,by={};items.forEach(function(i){if(i&&i.meal)by[String(i.meal)]=1;});
+  (c.jr||[]).forEach(function(e){var n=e.nutrition;if(e.meal)by[String(e.meal)]=1;if(n&&n.pending)wait++;if(n){t.p+=+n.p||0;t.c+=+n.c||0;t.f+=+n.f||0;t.cal+=+n.cal||0;}});
+  var dt=null;try{dt=dayTypeForDate(PLAN,d);}catch(e){}var g=(dt&&dt.target)||{},k=+calOf(g)||0,tg={p:+g.p||0,c:+g.c||0,f:+g.f||0,cal:k};
+  var skip=[];mealListFor(d).forEach(function(m){var pm=((dt&&dt.meals)||[]).find(function(x){return x.id===m.id;});if(m.done&&!by[m.name]&&pm&&!pm.flex&&(pm.items||[]).some(function(i){return +i.cal>0;}))skip.push(m.name);});
+  var o={d:d,t:{p:Math.round(t.p),c:Math.round(t.c),f:Math.round(t.f),cal:Math.round(t.cal)},has:tg.p>0||tg.c>0||tg.f>0||tg.cal>0,left:{},over:{},on:[],wait:wait,skip:skip};
+  ['p','c','f','cal'].forEach(function(x){if(!(tg[x]>0))return;var l=Math.round(tg[x]-t[x]);if(l>0)o.left[x]=l;else if(l<0)o.over[x]=-l;else o.on.push(x);});
+  return o;}
+/* the sentence, word for word, in each language the assistant speaks */
+var VF_T={
+ en:{n:{p:'protein',c:'carbs',f:'fat',cal:'calories'},and:' and ',
+  day:function(w){return w?w+' you had ':'Today you\u2019ve had ';},had:function(t){return t.p+' grams of protein, '+t.c+' of carbs, '+t.f+' of fat and '+t.cal+' calories.';},
+  q:function(k,v){return k==='cal'?v+' calories':v+' grams of '+VF_T.en.n[k];},left:function(s){return 'Still left: '+s+'.';},over:function(s){return 'Over by '+s+'.';},on:function(s){return 'Right on target: '+s+'.';},
+  none:'No daily target is set in your plan yet.',wait:function(n){return n+(n===1?' photo meal is':' photo meals are')+' still being worked out, so not counted yet.';},skip:function(m){return 'Ticked but not counted, no foods logged: '+m+'.';},yday:'Yesterday',wd:function(w){return 'On '+w;}},
+ hi:{n:{p:'प्रोटीन',c:'कार्ब्स',f:'फैट',cal:'कैलोरी'},and:' और ',
+  day:function(w){return (w||'आज')+' आपने ';},had:function(t){return t.p+' ग्राम प्रोटीन, '+t.c+' ग्राम कार्ब्स, '+t.f+' ग्राम फैट और '+t.cal+' कैलोरी ली हैं।';},
+  q:function(k,v){return k==='cal'?v+' कैलोरी':v+' ग्राम '+VF_T.hi.n[k];},left:function(s){return 'अभी बाकी है: '+s+'।';},over:function(s){return 'टारगेट से ज़्यादा: '+s+'।';},on:function(s){return 'टारगेट के बराबर: '+s+'।';},
+  none:'आपके प्लान में अभी रोज़ का टारगेट सेट नहीं है।',wait:function(n){return n+' फोटो वाला खाना अभी गिना नहीं गया है।';},skip:function(m){return 'टिक है पर फूड लॉग नहीं है, इसलिए गिना नहीं गया: '+m+'।';},yday:'कल',wd:function(w){return w+' को';}},
+ pa:{n:{p:'ਪ੍ਰੋਟੀਨ',c:'ਕਾਰਬਸ',f:'ਫੈਟ',cal:'ਕੈਲੋਰੀ'},and:' ਅਤੇ ',
+  day:function(w){return (w||'ਅੱਜ')+' ਤੁਸੀਂ ';},had:function(t){return t.p+' ਗ੍ਰਾਮ ਪ੍ਰੋਟੀਨ, '+t.c+' ਗ੍ਰਾਮ ਕਾਰਬਸ, '+t.f+' ਗ੍ਰਾਮ ਫੈਟ ਅਤੇ '+t.cal+' ਕੈਲੋਰੀ ਲਈਆਂ ਹਨ।';},
+  q:function(k,v){return k==='cal'?v+' ਕੈਲੋਰੀ':v+' ਗ੍ਰਾਮ '+VF_T.pa.n[k];},left:function(s){return 'ਅਜੇ ਬਾਕੀ ਹੈ: '+s+'।';},over:function(s){return 'ਟਾਰਗੇਟ ਤੋਂ ਵੱਧ: '+s+'।';},on:function(s){return 'ਟਾਰਗੇਟ ਦੇ ਬਰਾਬਰ: '+s+'।';},
+  none:'ਤੁਹਾਡੇ ਪਲਾਨ ਵਿੱਚ ਅਜੇ ਰੋਜ਼ ਦਾ ਟਾਰਗੇਟ ਸੈੱਟ ਨਹੀਂ ਹੈ।',wait:function(n){return n+' ਫੋਟੋ ਵਾਲਾ ਖਾਣਾ ਅਜੇ ਗਿਣਿਆ ਨਹੀਂ ਗਿਆ।';},skip:function(m){return 'ਟਿਕ ਹੈ ਪਰ ਫੂਡ ਲੌਗ ਨਹੀਂ ਹੈ, ਇਸ ਲਈ ਗਿਣਿਆ ਨਹੀਂ ਗਿਆ: '+m+'।';},yday:'ਕੱਲ੍ਹ',wd:function(w){return w+' ਨੂੰ';}},
+ gu:{n:{p:'પ્રોટીન',c:'કાર્બ્સ',f:'ફેટ',cal:'કેલરી'},and:' અને ',
+  day:function(w){return (w||'આજે')+' તમે ';},had:function(t){return t.p+' ગ્રામ પ્રોટીન, '+t.c+' ગ્રામ કાર્બ્સ, '+t.f+' ગ્રામ ફેટ અને '+t.cal+' કેલરી લીધી છે.';},
+  q:function(k,v){return k==='cal'?v+' કેલરી':v+' ગ્રામ '+VF_T.gu.n[k];},left:function(s){return 'હજી બાકી છે: '+s+'.';},over:function(s){return 'ટાર્ગેટથી વધારે: '+s+'.';},on:function(s){return 'ટાર્ગેટ જેટલું: '+s+'.';},
+  none:'તમારા પ્લાનમાં હજી રોજનો ટાર્ગેટ સેટ નથી.',wait:function(n){return n+' ફોટાવાળું ભોજન હજી ગણાયું નથી.';},skip:function(m){return 'ટિક છે પણ ફૂડ લોગ નથી, એટલે ગણાયું નથી: '+m+'.';},yday:'ગઈકાલે',wd:function(w){return w+'ે';}},
+ ta:{n:{p:'புரோட்டீன்',c:'கார்ப்ஸ்',f:'ஃபேட்',cal:'கலோரி'},and:' மற்றும் ',
+  day:function(w){return (w||'இன்று')+' நீங்கள் ';},had:function(t){return t.p+' கிராம் புரோட்டீன், '+t.c+' கிராம் கார்ப்ஸ், '+t.f+' கிராம் ஃபேட் மற்றும் '+t.cal+' கலோரி எடுத்துள்ளீர்கள்.';},
+  q:function(k,v){return k==='cal'?v+' கலோரி':v+' கிராம் '+VF_T.ta.n[k];},left:function(s){return 'இன்னும் மீதி: '+s+'.';},over:function(s){return 'டார்கெட்டை விட அதிகம்: '+s+'.';},on:function(s){return 'டார்கெட்டுக்கு சமம்: '+s+'.';},
+  none:'உங்கள் பிளானில் தினசரி டார்கெட் இன்னும் செட் செய்யப்படவில்லை.',wait:function(n){return n+' போட்டோ உணவு இன்னும் கணக்கில் சேரவில்லை.';},skip:function(m){return 'டிக் செய்யப்பட்டது, ஆனால் உணவு லாக் இல்லை, அதனால் கணக்கில் சேரவில்லை: '+m+'.';},yday:'நேற்று',wd:function(w){return w+' அன்று';}},
+ te:{n:{p:'ప్రోటీన్',c:'కార్బ్స్',f:'ఫ్యాట్',cal:'కేలరీలు'},and:' మరియు ',
+  day:function(w){return (w||'ఈరోజు')+' మీరు ';},had:function(t){return t.p+' గ్రాముల ప్రోటీన్, '+t.c+' గ్రాముల కార్బ్స్, '+t.f+' గ్రాముల ఫ్యాట్ మరియు '+t.cal+' కేలరీలు తీసుకున్నారు.';},
+  q:function(k,v){return k==='cal'?v+' కేలరీలు':v+' గ్రాముల '+VF_T.te.n[k];},left:function(s){return 'ఇంకా మిగిలింది: '+s+'.';},over:function(s){return 'టార్గెట్ కంటే ఎక్కువ: '+s+'.';},on:function(s){return 'టార్గెట్‌కు సమానం: '+s+'.';},
+  none:'మీ ప్లాన్‌లో రోజువారీ టార్గెట్ ఇంకా సెట్ కాలేదు.',wait:function(n){return n+' ఫోటో భోజనం ఇంకా లెక్కలోకి రాలేదు.';},skip:function(m){return 'టిక్ అయింది కానీ ఫుడ్ లాగ్ లేదు, అందుకే లెక్కలోకి రాలేదు: '+m+'.';},yday:'నిన్న',wd:function(w){return w+' నాడు';}}};
+function vfLang(){var l=langOn()&&langSet()?VA.lang:((RT.on&&RT.ulang)||CAP.lang);return VF_T[l]?l:'en';}
+function vfList(L,o){var a=['p','c','f','cal'].filter(function(k){return o[k]>0;}).map(function(k,i){var x=L.q(k,o[k]);return L===VF_T.en&&i?x.replace(' grams of ',' of '):x;});return a.length<2?a.join(''):a.slice(0,-1).join(', ')+L.and+a[a.length-1];}
+function vfSay(o,lang){var L=VF_T[lang]||VF_T.en,w='',t=today();
+  if(o.d!==t){if(o.d===vxAddDays(t,-1))w=L.yday;else{var n='';try{n=new Date(o.d+'T12:00:00').toLocaleDateString({en:'en-AU',hi:'hi-IN',pa:'pa-IN',gu:'gu-IN',ta:'ta-IN',te:'te-IN'}[lang]||'en-AU',{weekday:'long'});}catch(e){n=vxDayLabel(o.d);}w=lang==='gu'?n:L.wd(n);}}
+  var s=[L.day(w)+L.had(o.t)],l=vfList(L,o.left),v=vfList(L,o.over);
+  if(!o.has)s.push(L.none);else{if(l)s.push(L.left(l));if(v)s.push(L.over(v));if(o.on.length&&(l||v||o.on.length>1))s.push(L.on(o.on.map(function(k){return L.n[k];}).join(', ')));}
+  if(o.wait)s.push(L.wait(o.wait));if(o.skip.length)s.push(L.skip(o.skip.join(', ')));
+  return s.join(' ');}
+/* what the assistant is handed after a food is saved: the finished sentence, to be read out once the member is done */
+function vfAttach(res,o){if(!res||!o)return res;var line=vfSay(o,vfLang());VF.line={o:o,text:line};res.food_totals=line;
+  var ms=o.d===today()?mealList():[],all=ms.length>0&&ms.every(function(m){return m.done||m.own;});if(all)res.all_meals_logged=true;
+  res.food_totals_note=all?'Every planned meal of today is now logged: right after Saved, say food_totals word for word, then ask "Anything else?".':'Keep food_totals to yourself for now. When the member says they are finished, say the newest food_totals word for word before anything else.';return res;}
+function vfPend(p){return pendItems(p).filter(function(x){return x&&x.o&&x.o.fd;});}
+/* after a yes: from what the app holds (at once), or read again when it holds nothing for that day */
+async function vfAfter(res,its){if(!vfOn()||!its.length)return;var d=its[its.length-1].o.fd,c=VF.d[d];
+  try{if(!c||!c.jr)c=await Promise.race([vfLoad(d),sleep(2500)]);if(c)vfAttach(res,vfCalc(d,c));}catch(e){}}
+/* the save is still on its way: count the foods the member has just said yes to */
+function vfAhead(res,its){if(!vfOn()||!its.length)return;var d=its[its.length-1].o.fd,c=VF.d[d];if(!c||!c.jr||its.some(function(x){return !x.o.fitems;}))return;
+  var more=[];its.forEach(function(x){if(x.o.fd===d)x.o.fitems.forEach(function(i){more.push(Object.assign({},i,{meal:x.o.fmeal}));});if(x.o.fd===today())fedNote(x.o.fmeal);});vfAttach(res,vfCalc(d,c,more));}
+/* "as planned": the planned foods go in the food log too, the same as Tick all on the Food tracking screen, so they count in every total.
+   A meal that already holds the member's own food or a photo is left alone. */
+async function vfPlanned(d,ids,on){if(!vfOn())return;return vfQueue(async function(){
+  var dt=dayTypeForDate(PLAN,d),ms=(dt&&dt.meals)||[],c=VF.d[d],row=await DB.getLog(SESSION.id,d);row=row||{client_id:SESSION.id,log_date:d,items:[]};row.items=Array.isArray(row.items)?row.items:[];
+  if(on&&(!c||!c.jr)){try{c=await vfLoad(d);}catch(e){}}var n=0;
+  ms.forEach(function(m,mi){if(ids.indexOf(m.id)<0)return;var nm=m.name||'Meal';
+    if(!on){var k0=row.items.length;row.items=row.items.filter(function(i){return !(i&&i.meal===nm&&i.planRef&&i.vt);});n+=k0-row.items.length;return;}
+    if(m.flex||!(m.items||[]).length||((c&&c.jr)||[]).some(function(e){return e.meal===nm;}))return;
+    var rows=row.items.map(function(it,idx){return {it:it,idx:idx};}).filter(function(x){return (x.it.meal||'')===nm;}),pm=planMatch(mi,m,rows);if(pm.extra.length)return;
+    pm.plan.forEach(function(x){if(x.hit)return;var it=JSON.parse(JSON.stringify(x.pi));it.meal=nm;it.planRef=planRefOf(mi,x.ii,x.pi);it.vt=1;row.items.push(it);n++;});});
+  if(n){row.updated_at=new Date().toISOString();await DB.saveLog(row);}
+  vfKeep(d,row);if(n){try{if(d===today()){dpLoadToday();rwSyncFoodReward('logc');}if(typeof NUTRI_SUB!=='undefined'&&NUTRI_SUB==='log')loadDayLog();}catch(e){}}});}
+/* the numbers on screen while the assistant says them, and again on the black card when it stops */
+function vfTable(o){var N={p:'Protein',c:'Carbs',f:'Fat',cal:'Calories'};return '<table>'+['p','c','f','cal'].map(function(k){var u=k==='cal'?' kcal':' g',x=o.left[k]?(o.left[k].toLocaleString()+u+' left'):o.over[k]?(o.over[k].toLocaleString()+u+' over'):o.on.indexOf(k)>=0?'on target':'';
+    return '<tr><td>'+N[k]+'</td><td class="r"><b>'+o.t[k].toLocaleString()+u+'</b></td><td class="r">'+x+'</td></tr>';}).join('')+'</table>'+(o.has?'':'<span style="font-size:12.5px;color:#5B5B5B">No daily target is set in your plan yet.</span>');}
+function vfShow(o){addCard('<b style="font-size:15px">'+(o.d===today()?'Today':E(vxDayLabel(o.d)))+'</b>'+vfTable(o));}
+function vfHeard(said){var l=VF.line;if(!l||!said)return;var a=rtNums(said);if(a.indexOf(l.o.t.p)<0||a.indexOf(l.o.t.cal)<0||a.indexOf(l.o.t.c)<0)return;if(!VA.pending)vfShow(l.o);
+  if(!rtNums(l.text).every(function(n){return a.indexOf(n)>=0;}))vlCount('n_tot_bad');else vlCount('n_tot');}
+function vfDone(){var l=VF.line;VF.line=null;if(!l)return '';var N={p:'protein',c:'carbs',f:'fat',cal:''},f=function(o,w){var a=['p','c','f','cal'].filter(function(k){return o[k]>0;}).map(function(k){return o[k].toLocaleString()+(k==='cal'?' kcal':' g '+N[k]);});return a.length?('<br>'+w+': '+a.join(' \u00B7 ')):'';};
+  var t=l.o.t;return '<span style="color:#FFFFFF"><b>'+(l.o.d===today()?'Today':E(vxDayLabel(l.o.d)))+':</b> '+t.p.toLocaleString()+' g protein \u00B7 '+t.c.toLocaleString()+' g carbs \u00B7 '+t.f.toLocaleString()+' g fat \u00B7 '+t.cal.toLocaleString()+' kcal'+f(l.o.left,'Left')+f(l.o.over,'Over')+'</span>';}
+/* the read-back was spoken in the same breath as the food: is it enough to wait for the yes? */
+function vfSaidIt(said,calls,out){if(!/[?\uFF1F]/.test(said))return false;var s=said.toLowerCase(),lat=/[a-z]{3}/i.test(said)&&!/[\u0900-\u0D7F]/.test(said);
+  return calls.every(function(c,i){if(!/^add_(food|saved_meal)$/.test(c.name))return true;var r=out[i]||{};if(!r.not_saved_yet)return false;
+    if(r.usual_amounts){var n=rtNums(r.usual_amounts.join(' ')),a=rtNums(said);if(!/usual/i.test(said)&&!n.every(function(x){return a.indexOf(x)>=0;}))return false;}
+    if(!lat||c.name==='add_saved_meal')return true;var g={};try{g=JSON.parse(c.arguments||'{}');}catch(e){}
+    return (g.items||[]).every(function(x){var w=String(x.name||'').toLowerCase().split(/[^a-z]+/).filter(function(y){return y.length>2;});return !w.length||w.some(function(y){return s.indexOf(y.replace(/(es|s)$/,''))>=0;});});});}
 function wlog(){return (((PLAN||{}).milestones||{}).weightLog)||[];}
 function stepLogs(){try{return ((((PLAN.milestones||{}).cardio||{}).fatloss||{}).logs)||[];}catch(e){return [];}}
 function lastTime(name){try{var hist=(typeof WKO_HISTORY!=='undefined'&&WKO_HISTORY)||[];var n=String(name||'').toLowerCase();
@@ -51493,6 +51584,7 @@ async function applyPending(yes){
   if(!yes){try{p.o.restore&&p.o.restore();}catch(e){}addB('n','Cancelled');return {label:p.label,cancelled:true,saved:false};}
   var res;try{res=await p.apply();}catch(e){res={saved:false,error:String(e.message||e)};}
   if(res&&Array.isArray(res.items))res.items.forEach(function(r){addB('n',(r.saved?'Saved: ':'Not saved: ')+r.item);});else addB('n',res&&res.saved?('Saved: '+p.label):('Not saved: '+((res&&res.error)||'error')));
+  var fp=vfPend(p);if(res&&(res.saved||res.saved_count)&&fp.length)await vfAfter(res,fp);
   if(res&&res.saved){savedAdd(p.o.summary||p.label);var af=p.o.after||p.o.target;
     if(af&&VA.open)(async function(){for(var k=0;k<6;k++){await sleep(250);if(!VA.open||VA.pending||LIT.find)return;var e=null;try{e=af();}catch(_){}if(e){ensureVisible(e);if(onScreen(e)){litShow(af,'saved','Saved',{ms:2600});return;}}}})();}
   else{try{p.o.restore&&p.o.restore();}catch(e){}}
@@ -51543,13 +51635,13 @@ function micCard(){var s=micSteps();
   function shut(e){try{e.stopPropagation();}catch(_){}vaDone.removeAttribute('data-keep');vaDone.classList.remove('on');}
   if(y)y.onclick=function(e){shut(e);vlTap();};
   if(n)n.onclick=shut;}
-function showDone(why){var t=doneText();VA.savedList=[];var pts=VA.points||0;VA.points=0;try{vaDone.removeAttribute('data-keep');}catch(e){}if(why==='mic'&&!VA.held&&!t&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){micCard();return;}
+function showDone(why){var t=doneText(),tl=vfDone();VA.savedList=[];var pts=VA.points||0;VA.points=0;try{vaDone.removeAttribute('data-keep');}catch(e){}if(why==='mic'&&!VA.held&&!t&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){micCard();return;}
   var msg=why==='drop'?'The call dropped. Tap the red button to start again.':why==='quiet'?'Stopped after 40 seconds of quiet. Tap the red button to start again.':why==='mic'?MIC_MSG:why==='limit'?(VA.stopMsg||''):'';
   if(VA.held){heldBar(t,why==='hidden'?'':msg);return;}
   if(!t&&!msg){vaDone.classList.remove('on');return;}
   vaDone.innerHTML=(t?'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#E8170D" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-top:1px"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>':'')+
-    '<div style="display:flex;flex-direction:column;gap:4px;min-width:0"><b>'+(t?'Saved by voice':'Voice assistant stopped')+'</b><span>'+E(t||msg)+'</span>'+(t&&pts?('<span style="font-weight:700;color:#FFFFFF">+'+pts+' S2S Fit Points</span>'):'')+'</div>';
-  vaDone.classList.add('on');clearTimeout(VA.doneT);VA.doneT=setTimeout(function(){vaDone.classList.remove('on');},t?9000:6000);}
+    '<div style="display:flex;flex-direction:column;gap:4px;min-width:0"><b>'+(t?'Saved by voice':'Voice assistant stopped')+'</b><span>'+E(t||msg)+'</span>'+tl+(t&&pts?('<span style="font-weight:700;color:#FFFFFF">+'+pts+' S2S Fit Points</span>'):'')+'</div>';
+  vaDone.classList.add('on');clearTimeout(VA.doneT);VA.doneT=setTimeout(function(){vaDone.classList.remove('on');},tl?14000:t?9000:6000);}
 
 /* ---------- tools ---------- */
 var SCREENS={home:'home',training:'training',nutrition:'nutrition',food_log:'nutrition',progress:'goals',checkins:'checkins',messages:'chat',rewards:'rewards',step_challenge:'livechal',cardio:'cardio',membership:'membership',settings:'settings',fit_power:'power',form_check:'formcheck',knowledge:'knowledge'};
@@ -51651,10 +51743,11 @@ async function pdTick(d,a){var ms=mealListFor(d),said=String(a.meal||'').trim(),
     '<b style="font-size:15px">'+(on?'Tick as eaten?':'Remove the tick?')+'</b><table>'+ch.map(function(m){return '<tr><td>'+E(m.name)+'</td><td class="r"><b>'+E(vxDayLabel(d))+'</b></td></tr>';}).join('')+'</table>',on?'Tick':'Remove',
     async function(){var map=pdMealMap(d),was={};ch.forEach(function(m){was[m.id]=map[m.id];if(on)map[m.id]=1;else delete map[m.id];});
       try{await DB.saveMilestones(SESSION.id,PLAN.milestones);}catch(e){ch.forEach(function(m){if(was[m.id])map[m.id]=was[m.id];else delete map[m.id];});return {saved:false,error:'could not save'};}
-      try{await DB.addAudit({client_id:SESSION.id,actor:SESSION.email,action:on?'Ticked meals for an earlier day':'Removed meal ticks for an earlier day',detail:d+': '+names+' (voice)'});}catch(e){}
+      try{await vfPlanned(d,ch.map(function(m){return m.id;}),on);}catch(e){return {saved:false,error:'the meals are ticked, but their foods did not reach the food log'};}
+      try{DB.addAudit({client_id:SESSION.id,actor:SESSION.email,action:on?'Ticked meals for an earlier day':'Removed meal ticks for an earlier day',detail:d+': '+names+' (voice)'});}catch(e){}
       try{if($('diet-today'))renderDietToday();}catch(e){}
       return {saved:true,date:d,meals:ch.map(pdName),status:on?'done':'not ticked'};},
-    {key:'meal:'+d+':'+ids,row:'<tr><td>'+E(vxDayLabel(d))+': '+E(names)+'</td><td class="r"><b>'+(on?'ticked':'tick removed')+'</b></td></tr>',summary:names+(on?' ticked':' tick removed')+' for '+vxDayLabel(d)});
+    {key:'meal:'+d+':'+ids,fd:vfOn()?d:'',row:'<tr><td>'+E(vxDayLabel(d))+': '+E(names)+'</td><td class="r"><b>'+(on?'ticked':'tick removed')+'</b></td></tr>',summary:names+(on?' ticked':' tick removed')+' for '+vxDayLabel(d)});
   return {shown_for_confirmation:true,not_saved_yet:true,day:pdLbl(d),meals:ch.map(pdName),read_back:(on?'tick ':'remove the tick from ')+names+(on?' as eaten':'')+' for '+pdLbl(d)+' (not done yet, waiting for the yes)'};}
 /* tape measurements: the names the assistant uses -> the app's own fields */
 var PD_MEAS={neck:'neck',shoulders:'shoulders',chest:'chest',waist_narrowest:'waistMin',waist_widest:'waistWide',waist_navel:'waist',hips:'hips',arm_left:'armL',arm_right:'armR',thigh_left:'thighL',thigh_right:'thighR',calf:'calf'};
@@ -51675,9 +51768,9 @@ async function pdFoodAmount(d,a){var f=+a.amount_factor;if(!(f>=0.05&&f<=20)||f=
   var k=it.findIndex(function(x){return String(x.name||'').toLowerCase().indexOf(fn)>=0;});if(k<0)return {error:'no '+a.food_name+' on '+vxDayLabel(d),foods_that_day:it.slice(0,20).map(function(x){return x.name;})};
   var x=it[k],q0=(+x.qty||1),q1=Math.round(q0*f*100)/100,k0=Math.round((+x.cal||0)*q0),k1=Math.round((+x.cal||0)*q1);
   confirmCard('change the amount of '+x.name+' on '+d,'<b>Change amount · '+E(d===today()?'today':vxDayLabel(d))+'</b><table><tr><td>'+E(x.name)+'</td><td class="r"></td></tr><tr><td>Now</td><td class="r">'+k0+' kcal</td></tr><tr><td>Will be</td><td class="r"><b>'+k1+' kcal</b></td></tr></table>','Yes, change it',
-    async function(){x.qty=q1;row.updated_at=new Date().toISOString();try{await DB.saveLog(row);}catch(e){x.qty=q0;return {saved:false,error:'could not save'};}
+    async function(){x.qty=q1;row.updated_at=new Date().toISOString();try{await DB.saveLog(row);}catch(e){x.qty=q0;return {saved:false,error:'could not save'};}vfKeep(d,row);
       try{await DB.addAudit({client_id:SESSION.id,actor:SESSION.email,action:'Changed amount in food log',detail:d+': '+x.name+' '+k0+' → '+k1+' kcal (voice)'});}catch(e){}
-      try{if(typeof NUTRI_SUB!=='undefined'&&NUTRI_SUB==='log')await loadDayLog();}catch(e){}return {saved:true,date:d};});
+      try{if(typeof NUTRI_SUB!=='undefined'&&NUTRI_SUB==='log')await loadDayLog();}catch(e){}return {saved:true,date:d};},{fd:d});
   return {shown_for_confirmation:true,not_saved_yet:true,day:pdLbl(d),read_back:x.name+' from '+k0+' to '+k1+' calories for '+pdLbl(d)};}
 /* 25a: one card for a change or delete of body numbers: field, what is saved now, what it will be */
 function pdEditCard(label,title,d,rows,del,fn){confirmCard(label,'<b style="font-size:15px">'+E(title)+' · '+E(d===today()?'today':vxDayLabel(d))+'</b><table><tr><td></td><td class="r" style="color:#5B5B5B">Now</td><td class="r" style="color:#5B5B5B">Will be</td></tr>'+rows.map(function(r){return '<tr><td>'+E(r[0])+'</td><td class="r">'+E(r[1])+'</td><td class="r"><b>'+E(r[2])+'</b></td></tr>';}).join('')+'</table><span style="font-size:12px;color:#5B5B5B">The old numbers stay in the change history your coach can see.</span>',del?'Yes, delete':'Yes, change it',fn);}
@@ -51755,8 +51848,10 @@ var TOOLS={
     return {shown_for_confirmation:true,not_saved_yet:true,read_back:n+' steps'+(d===today()?' for today':' on '+d)};},
   tick_meal:async function(a){var pd=pdDay(a.date,14);if(pd.error)return pd;if(pd.d!==today())return pdTick(pd.d,a);var ms=mealList();var m=mealFind(a.meal);
     if(!m)return {error:'meal not found',meals:ms.map(function(x){return x.name;})};
-    if(a.status==='done'&&!m.done)await dpToggleMeal(m.id);if(a.status==='skipped'&&m.done)await dpToggleMeal(m.id);
-    if(a.status==='done')savedAdd(m.name+' ticked');return {meal:m.name,status:a.status,saved:true,ticked:dpMealIsDone(m.id)};},
+    var on=a.status==='done',flip=(on&&!m.done)||((a.status==='skipped'||(vfOn()&&a.status==='not_yet'))&&m.done),fail=false;
+    await Promise.all([flip?dpToggleMeal(m.id):null,(on||flip)?vfPlanned(today(),[m.id],on).catch(function(){fail=true;}):null]);
+    if(on)savedAdd(m.name+' ticked');var tr={meal:m.name,status:a.status,saved:true,ticked:dpMealIsDone(m.id)};if(fail)tr.note='The meal is ticked, but its foods did not reach the food log. Say so in one short line.';
+    if(vfOn()&&(on||flip))await vfAfter(tr,[{o:{fd:today()}}]);return tr;},
   add_food:async function(a){var pd=pdDay(a.date,14);if(pd.error)return pd;var D=pd.d,PAST=D!==today();var items=(a.items||[]).slice(0,12).map(foodItem);var meal=String(a.meal||'').trim()||'Extra',pms=PAST?mealListFor(D):mealList();
     /* 24a: food goes under the member's own planned meal. It used to land in Extra whenever the plan's meals are not called Breakfast, Lunch, Dinner or Snack (44 of 45 plans). */
     if(pms.length&&!/^(extra|extras|unplanned|outside|other|none)\b/i.test(meal)){var pm=mealFind(meal,pms);
@@ -51766,14 +51861,18 @@ var TOOLS={
     var fsig=items.map(function(i){return String(i.name||'').toLowerCase();}).join('|');
     pendTake(function(x){return !!(x.o&&x.o.fsig===fsig&&x.o.key!=='food:'+(PAST?D+':':'')+meal);});
     var tot=items.reduce(function(t,i){t.c+=i.cal*i.qty;t.p+=i.p*i.qty;return t;},{c:0,p:0});
-    confirmCard('add '+items.length+' food item(s) to '+meal+(PAST?' on '+D:''),'<b style="font-size:15px">Add to '+E(meal)+(PAST?' · '+E(vxDayLabel(D)):'')+'?</b><table>'+items.map(function(i){return '<tr><td><b>'+E(i.name)+'</b><br><span style="color:#5B5B5B">'+E(i._said)+(i._lib?' · library':' · estimate')+'</span></td><td class="r">'+Math.round(i.cal*i.qty)+' kcal<br>'+r1(i.p*i.qty)+' g protein</td></tr>';}).join('')+
+    confirmCard(vfOn()?('add to '+meal+(PAST?' on '+D:'')+': '+items.map(function(i){return (i._said.replace(/\s*\(~.*$/,'')+' '+i.name).trim();}).join(', ')):('add '+items.length+' food item(s) to '+meal+(PAST?' on '+D:'')),'<b style="font-size:15px">Add to '+E(meal)+(PAST?' · '+E(vxDayLabel(D)):'')+'?</b><table>'+items.map(function(i){return '<tr><td><b>'+E(i.name)+'</b><br><span style="color:#5B5B5B">'+E(i._said)+(i._lib?' · library':' · estimate')+'</span></td><td class="r">'+Math.round(i.cal*i.qty)+' kcal<br>'+r1(i.p*i.qty)+' g protein</td></tr>';}).join('')+
       '<tr><td><b>Total</b></td><td class="r"><b>'+Math.round(tot.c)+' kcal · '+r1(tot.p)+' g</b></td></tr></table>','Add to '+meal,
-      async function(){var row=null;try{row=await DB.getLog(SESSION.id,D);}catch(e){return {saved:false,error:'could not load that day'};}
+      function(){return vfQueue(async function(){var row=null;try{row=await DB.getLog(SESSION.id,D);}catch(e){return {saved:false,error:'could not load that day'};}
         row=row||{client_id:SESSION.id,log_date:D,items:[]};row.items=Array.isArray(row.items)?row.items:[];
         items.forEach(function(i){var c=Object.assign({},i);delete c._said;delete c._lib;c.meal=meal;row.items.push(c);});row.updated_at=new Date().toISOString();
-        await DB.saveLog(row);if(PAST){try{await pdAutoTick(D,meal);}catch(e){}}else{fedNote(meal);try{dpLoadToday();}catch(e){}try{rwSyncFoodReward('logc');}catch(e){}}try{await DB.addAudit({client_id:SESSION.id,actor:SESSION.email,action:'Added to food log',detail:items.length+' item(s) by voice → '+meal+(PAST?' ('+D+')':'')});}catch(e){}
-        try{if(typeof NUTRI_SUB!=='undefined'&&NUTRI_SUB==='log')await loadDayLog();}catch(e){}return {saved:true,meal:meal,date:D,items:items.length,kcal:Math.round(tot.c)};},{key:'food:'+(PAST?D+':':'')+meal,fsig:fsig,row:'<tr><td>'+E(meal)+(PAST?' · '+E(vxDayLabel(D)):'')+': '+E(items.map(function(i){return i.name;}).join(', '))+'</td><td class="r"><b>'+Math.round(tot.c)+' kcal</b></td></tr>',summary:items.length+(items.length===1?' food':' foods')+' in '+meal+(PAST?' for '+vxDayLabel(D):'')});
+        await DB.saveLog(row);vfKeep(D,row);if(PAST){try{await pdAutoTick(D,meal);}catch(e){}}else{fedNote(meal);try{dpLoadToday();}catch(e){}try{rwSyncFoodReward('logc');}catch(e){}}try{DB.addAudit({client_id:SESSION.id,actor:SESSION.email,action:'Added to food log',detail:items.length+' item(s) by voice → '+meal+(PAST?' ('+D+')':'')});}catch(e){}
+        try{if(typeof NUTRI_SUB!=='undefined'&&NUTRI_SUB==='log')await loadDayLog();}catch(e){}return {saved:true,meal:meal,date:D,items:items.length,kcal:Math.round(tot.c)};});},{key:'food:'+(PAST?D+':':'')+meal,fsig:fsig,fd:D,fmeal:meal,fitems:items,row:'<tr><td>'+E(meal)+(PAST?' · '+E(vxDayLabel(D)):'')+': '+E(items.map(function(i){return i.name;}).join(', '))+'</td><td class="r"><b>'+Math.round(tot.c)+' kcal</b></td></tr>',summary:items.length+(items.length===1?' food':' foods')+' in '+meal+(PAST?' for '+vxDayLabel(D):'')});
     var res={shown_for_confirmation:true,not_saved_yet:true,meal:meal,day:pdLbl(D),items:items.map(function(i){return i.name+' '+Math.round(i.cal*i.qty)+' kcal'+(i._lib?' (library)':' (estimate)');}),total_kcal:Math.round(tot.c)},us=mmUsualSay(items);if(us.length){res.usual_amounts=us;res.say_first='If the member did not say the amount themselves, the read-back must name it before the calories, like this: "'+us.join('; ')+'".';}return res;},
+  /* 28: the day's totals against its target, and the sentence to say */
+  food_totals:async function(a){var pd=pdDay(a.date,14);if(pd.error)return pd;await VF.q;var c=await vfLoad(pd.d),o=vfCalc(pd.d,c),r=vfAttach({day:pdLbl(pd.d)},o);delete r.all_meals_logged;
+    r.eaten={protein_g:o.t.p,carbs_g:o.t.c,fat_g:o.t.f,kcal:o.t.cal};if(o.has){r.left={protein_g:o.left.p||0,carbs_g:o.left.c||0,fat_g:o.left.f||0,kcal:o.left.cal||0};r.over={protein_g:o.over.p||0,carbs_g:o.over.c||0,fat_g:o.over.f||0,kcal:o.over.cal||0};}
+    r.food_totals_note='They asked: say food_totals word for word now. If they asked about one thing only (just the protein), say only that number and what is left or over of it. No advice and no opinion.';return r;},
   /* 25a: what is logged on one day (today or the last 14 days) */
   get_day:async function(a){var pd=pdDay(a.date,14);if(pd.error)return pd;var d=pd.d;
     var w=wlog().filter(function(x){return x.date===d;}).map(function(x){return x.value+' kg';}),s=stepLogs().find(function(x){return x.date===d;}),ms=mealListFor(d),food=[];
@@ -51895,14 +51994,14 @@ var TOOLS={
     var items=src.map(function(i){return {name:i.name,units:i.units||'',qty:+i.qty||1,p:+i.p||0,carb:+(i.carb||i.c)||0,f:+i.f||0,cal:+i.cal||0,cat:i.cat||''};}),tot=sumItems(items),nm=mmClean(t.name||'Meal').slice(0,40);
     confirmCard('add saved meal '+nm+' to '+meal+(PAST?' on '+D:''),'<b style="font-size:15px">Add '+E(nm)+' to '+E(meal)+(PAST?' \u00B7 '+E(vxDayLabel(D)):'')+'?</b><table>'+items.slice(0,8).map(function(i){return '<tr><td><b>'+E(i.name)+'</b></td><td class="r">'+Math.round((+i.cal||0)*(+i.qty||1))+' kcal</td></tr>';}).join('')+
       (items.length>8?'<tr><td>and '+(items.length-8)+' more</td><td class="r"></td></tr>':'')+'<tr><td><b>Total</b></td><td class="r"><b>'+Math.round(tot.cal)+' kcal \u00B7 '+r1(tot.p)+' g</b></td></tr></table>','Add to '+meal,
-      async function(){var row=null;try{row=await DB.getLog(SESSION.id,D);}catch(e){return {saved:false,error:'could not load that day'};}
+      function(){return vfQueue(async function(){var row=null;try{row=await DB.getLog(SESSION.id,D);}catch(e){return {saved:false,error:'could not load that day'};}
         row=row||{client_id:SESSION.id,log_date:D,items:[]};row.items=Array.isArray(row.items)?row.items:[];var n0=row.items.length;
         items.forEach(function(i){var c=Object.assign({},i);c.meal=meal;row.items.push(c);});row.updated_at=new Date().toISOString();
         try{await DB.saveLog(row);}catch(e){row.items.length=n0;return {saved:false,error:'could not save'};}
-        if(PAST){try{await pdAutoTick(D,meal);}catch(e){}}else{try{fedNote(meal);}catch(e){}try{dpLoadToday();}catch(e){}try{rwSyncFoodReward('logc');}catch(e){}}
+        vfKeep(D,row);if(PAST){try{await pdAutoTick(D,meal);}catch(e){}}else{try{fedNote(meal);}catch(e){}try{dpLoadToday();}catch(e){}try{rwSyncFoodReward('logc');}catch(e){}}
         try{await DB.addAudit({client_id:SESSION.id,actor:SESSION.email,action:'Added to food log',detail:'saved meal "'+nm+'" ('+items.length+' item(s)) by voice \u2192 '+meal+(PAST?' ('+D+')':'')});}catch(e){}
-        try{if(typeof NUTRI_SUB!=='undefined'&&NUTRI_SUB==='log')await loadDayLog();}catch(e){}return {saved:true,meal:meal,date:D,items:items.length,kcal:Math.round(tot.cal)};},
-      {key:'food:'+(PAST?D+':':'')+meal,row:'<tr><td>'+E(meal)+(PAST?' \u00B7 '+E(vxDayLabel(D)):'')+': '+E(nm)+'</td><td class="r"><b>'+Math.round(tot.cal)+' kcal</b></td></tr>',summary:nm+' in '+meal+(PAST?' for '+pdLbl(D):'')});
+        try{if(typeof NUTRI_SUB!=='undefined'&&NUTRI_SUB==='log')await loadDayLog();}catch(e){}return {saved:true,meal:meal,date:D,items:items.length,kcal:Math.round(tot.cal)};});},
+      {key:'food:'+(PAST?D+':':'')+meal,fd:D,fmeal:meal,fitems:items,row:'<tr><td>'+E(meal)+(PAST?' \u00B7 '+E(vxDayLabel(D)):'')+': '+E(nm)+'</td><td class="r"><b>'+Math.round(tot.cal)+' kcal</b></td></tr>',summary:nm+' in '+meal+(PAST?' for '+pdLbl(D):'')});
     return {shown_for_confirmation:true,not_saved_yet:true,day:pdLbl(D),meal:meal,read_back:nm+', '+items.length+(items.length===1?' food':' foods')+', '+Math.round(tot.cal)+' calories, to '+meal+(PAST?' for '+pdLbl(D):'')};},
   remember:async function(a){var note=mmClean(a.note).slice(0,140),list=mmNotes();
     if(note.length<4)return {error:'the note is empty: say in one short sentence what to remember'};
@@ -51976,7 +52075,7 @@ var TOOLS={
     if(a.what==='food_item'&&a.amount_factor!=null&&!a.delete)return pdFoodAmount(d,a);
     if(a.what==='food_item'){var row=null;try{row=await DB.getLog(SESSION.id,d);}catch(e){}var it=row&&(row.items||[]);var fn=String(a.food_name||'').toLowerCase();var k=it?it.findIndex(function(x){return String(x.name||'').toLowerCase().indexOf(fn)>=0;}):-1;if(k<0)return {error:'no '+a.food_name+' on '+d};
       confirmCard('delete '+it[k].name+' on '+d,'<b>Remove from food log · '+E(d)+'</b><table><tr><td>'+E(it[k].name)+'</td><td class="r">'+Math.round((+it[k].cal||0)*(+it[k].qty||1))+' kcal</td></tr></table>','Yes, remove',
-        async function(){var gone=row.items.splice(k,1)[0];row.updated_at=new Date().toISOString();await DB.saveLog(row);try{await DB.addAudit({client_id:SESSION.id,actor:SESSION.email,action:'Removed from food log',detail:d+': '+gone.name+' (voice)'});}catch(e){}try{if(typeof NUTRI_SUB!=='undefined'&&NUTRI_SUB==='log')await loadDayLog();}catch(e){}return {saved:true};});
+        async function(){var gone=row.items.splice(k,1)[0];row.updated_at=new Date().toISOString();await DB.saveLog(row);vfKeep(d,row);try{await DB.addAudit({client_id:SESSION.id,actor:SESSION.email,action:'Removed from food log',detail:d+': '+gone.name+' (voice)'});}catch(e){}try{if(typeof NUTRI_SUB!=='undefined'&&NUTRI_SUB==='log')await loadDayLog();}catch(e){}return {saved:true};},{fd:d});
       return {shown_for_confirmation:true,not_saved_yet:true,note:'this removes it; to change how much instead, call edit_entry with amount_factor'};}
     return {error:'unknown entry type'};},
   message_coach:async function(a){var t=String(a.text||'').trim().slice(0,1000);if(!t)return {error:'empty'};
@@ -52237,7 +52336,7 @@ async function rtEvent(ev){if(window.__VA_EVLOG)window.__VA_EVLOG.push([Date.now
   if(t==='output_audio_buffer.started'){RT.speaking=true;touch();setOrb('speak');st('Speaking… just talk to interrupt');if(RT.tq){vlTime('t_reply',Date.now()-RT.tq);RT.tq=0;}if(!VA.tools.t_first)vlTime('t_first',Date.now()-VA.t0);rtMode('talk');return;}
   if(t==='output_audio_buffer.stopped'||t==='output_audio_buffer.cleared'){RT.speaking=false;touch();if(!(RT.sp&&RT.sp.over&&!RT.sp.end))rtMode('listen');if(RT.on){setOrb('listen');st('Listening… just talk');}if(RT.endAfter){RT.endAfter=false;setTimeout(function(){closeVA('bye');},400);}return;}
   if(t==='response.output_audio_transcript.delta'){if(!RT.abub)RT.abub=rtAsstBubble();RT.abub.textContent+=ev.delta||'';say(RT.abub.textContent);return;}
-  if(t==='response.output_audio_transcript.done'){if(RT.abub&&ev.transcript)RT.abub.textContent=ev.transcript;if(ev.transcript){RT.lastSay=ev.transcript;RT.saidTurn=RT.turn;capLang(ev.transcript);say(ev.transcript);}RT.abub=null;return;}
+  if(t==='response.output_audio_transcript.done'){if(RT.abub&&ev.transcript)RT.abub.textContent=ev.transcript;if(ev.transcript){RT.lastSay=ev.transcript;RT.saidTurn=RT.turn;capLang(ev.transcript);say(ev.transcript);vfHeard(ev.transcript);}RT.abub=null;return;}
   if(t==='error'){var m=(ev.error&&ev.error.message)||'error';if(!/active response|cancel|does not exist|not found/i.test(m))addB('n','Voice: '+m);return;}
   if(t==='response.done'){touch();RT.resp=false;
     var rsp=ev.response||{};var u=rsp.usage;if(u)vlUse(u);
@@ -52252,13 +52351,13 @@ async function rtEvent(ev){if(window.__VA_EVLOG)window.__VA_EVLOG.push([Date.now
       if(!(RT.sp&&!RT.sp.end)){setOrb('listen');st('Listening\u2026 go on');rtMore();}
       return;}
     var spoke=(rsp.output||[]).filter(function(o){return o&&o.type==='message';}).map(function(o){return (o.content||[]).map(function(c){return c.transcript||c.text||'';}).join(' ');}).join(' ').trim();
-    var quick=!!spoke&&calls.every(function(c){return /^(log_(weight|steps|set|sets_bulk)|tick_meal)$/.test(c.name);});
+    var quick=!!spoke&&calls.every(function(c){return (vfOn()?/^(log_(weight|steps|set|sets_bulk)|tick_meal|add_food|add_saved_meal)$/:/^(log_(weight|steps|set|sets_bulk)|tick_meal)$/).test(c.name);}),outs=[];
     if(!spoke){st('Saving…');setOrb('wait');}RT.tool++;var mySeq=RT.seq;
     for(var k=0;k<calls.length;k++){var c=calls[k];var args={};try{args=JSON.parse(c.arguments||'{}');}catch(e){}
-      var res=await rtTool(c.name,args);if(RT.seq!==mySeq)return;if(quick&&!(res&&(res.not_saved_yet||(c.name==='tick_meal'&&res.saved))))quick=false;
+      var res=await rtTool(c.name,args);outs.push(res);if(RT.seq!==mySeq)return;if(quick&&!(res&&(res.not_saved_yet||(c.name==='tick_meal'&&res.saved))))quick=false;
       rtSend({type:'conversation.item.create',item:{type:'function_call_output',call_id:c.call_id,output:scrub(JSON.stringify(res)).slice(0,7000)}});}
     RT.tool=Math.max(0,RT.tool-1);
-    if(quick&&rtSaidIt(spoke)){vlCount('n_quick');rtLangFix();return;}   /* already read back, word for word */
+    if(quick&&rtSaidIt(spoke)&&vfSaidIt(spoke,calls,outs)){vlCount('n_quick');rtLangFix();return;}   /* already read back, word for word */
     if(RT.on){if(spoke&&VA.pending){rtNote('(App note: the outlined box shows '+VA.pending.label+'. Read exactly those numbers back and ask to save.)');return;}rtSend({type:'response.create'});}
     return;}
 }
@@ -52274,14 +52373,14 @@ function ctxLite(){var L=context().split('\n'),out=[];for(var i=0;i<L.length;i++
   if(!VA.pending){var nl=nextLine();if(nl)out.push('SAY NEXT (these exact numbers): '+nl);}
   return out.join('\n');}
 function rtNums(t){return (String(t||'').replace(/(\d),(?=\d{3}(?!\d))/g,'$1').replace(/(\d+)\s+and a half/gi,'$1.5').match(/\d+(?:\.\d+)?/g)||[]).map(Number);}
-function rtSaidIt(said){if(!VA.pending||!/[?？]/.test(said))return false;var a=rtNums(said),b=rtNums(String(VA.pending.label).replace(/\bset \d+/gi,''));return b.length>0&&b.every(function(n){return a.indexOf(n)>=0;});}
+function rtSaidIt(said){if(!VA.pending||!/[?？]/.test(said))return false;var a=rtNums(said),its=pendItems(VA.pending),food=vfOn()&&its.some(function(x){return !!x.o.fitems;}),b=rtNums((food?its.filter(function(x){return !x.o.fitems;}).map(function(x){return x.label;}).join(' '):String(VA.pending.label)).replace(/\bset \d+/gi,''));return (b.length>0||food)&&b.every(function(n){return a.indexOf(n)>=0;});}
 async function rtTool(name,args){
   var res;vlCount(name);
   try{
-    if(name==='confirm_pending'){var yes=String(args.answer).toLowerCase()==='yes',lab=VA.pending?VA.pending.label:'',job=applyPending(yes),slow={};
+    if(name==='confirm_pending'){var yes=String(args.answer).toLowerCase()==='yes',lab=VA.pending?VA.pending.label:'',fp=yes?vfPend(VA.pending):[],job=applyPending(yes),slow={};
       res=await Promise.race([job,sleep(450).then(function(){return slow;})]);
-      if(res===slow){res={saving_in_background:true,label:lab,note:'Do not say saved. Carry on as rule 20 says.'};
-        job.then(function(r){if(!(r&&(r.saved||r.cancelled))&&RT.on)rtNote('(App note: "'+lab+'" did NOT '+(r&&r.not_saved?('all save. These did not save: '+r.not_saved.join('; ')+'. Tell the member exactly which ones did not save'):'save. Tell the member it did not save')+' and ask if they want to try again.)');});}
+      if(res===slow){res={saving_in_background:true,label:lab,note:'Do not say saved. Carry on as rule 20 says.'};vfAhead(res,fp);var said0=res.food_totals||'';
+        job.then(function(r){if(r&&r.saved&&r.food_totals&&r.food_totals!==said0&&RT.on)rtSend({type:'conversation.item.create',item:{type:'message',role:'system',content:[{type:'input_text',text:scrub('(App note, say nothing now: it is saved. The newest food_totals is: "'+r.food_totals+'")')}]}});if(!(r&&(r.saved||r.cancelled))&&RT.on)rtNote('(App note: "'+lab+'" did NOT '+(r&&r.not_saved?('all save. These did not save: '+r.not_saved.join('; ')+'. Tell the member exactly which ones did not save'):'save. Tell the member it did not save')+' and ask if they want to try again.)');});}
       else if(res&&res.saved&&/save (it|both|them|all[^?]{0,16})\?/i.test(RT.lastSay)&&vcPlay('saved')){res.said_saved=true;res.note='You have just said Saved out loud. Do not say saved again: carry on as rule 20 says.';say('Saved.');}}
     else if(name==='end_call'){RT.endAfter=true;setTimeout(function(){if(RT.endAfter){RT.endAfter=false;closeVA('bye');}},9000);res={ok:true};}
     else{
@@ -52308,13 +52407,13 @@ async function turn(text,hidden){
       var j=await api({action:'chat',messages:scrubMsgs(VA.msgs),context:nameLine()+scrub(context())});
       if(j.usage)VA.cost.chat+=((j.usage.prompt_tokens||0)*0.4+(j.usage.completion_tokens||0)*1.6)/1e6;costPaint();
       var m=j.message||{};VA.msgs.push({role:'assistant',content:m.content||null,tool_calls:m.tool_calls||undefined});
-      if(m.tool_calls&&m.tool_calls.length){
+      if(m.tool_calls&&m.tool_calls.length){var outs=[];
         for(var k=0;k<m.tool_calls.length;k++){var tc=m.tool_calls[k];vlCount(tc.function&&tc.function.name);var fn=TOOLS[tc.function&&tc.function.name];var args={};try{args=JSON.parse(tc.function.arguments||'{}');}catch(e){}
           var res;try{args=vaRomanDeep(args);res=fn?await fn(args):{error:'unknown tool'};}catch(e){res={error:String(e.message||e)};}
-          VA.msgs.push({role:'tool',tool_call_id:tc.id,content:JSON.stringify(res).slice(0,5000)});}
-        if(m.content){addB('a',m.content);}
+          outs.push(res);VA.msgs.push({role:'tool',tool_call_id:tc.id,content:JSON.stringify(res).slice(0,5000)});}
+        if(m.content){addB('a',m.content);if(vfOn()&&VA.pending&&m.tool_calls.every(function(t){return /^add_(food|saved_meal)$/.test(t.function&&t.function.name);})&&vfSaidIt(m.content,m.tool_calls.map(function(t){return t.function;}),outs)){VA.speakP=speak(m.content);break;}}
         continue;}
-      if(m.content){addB('a',m.content);VA.speakP=speak(m.content);}
+      if(m.content){addB('a',m.content);vfHeard(m.content);VA.speakP=speak(m.content);}
       break;}
   }catch(e){if(!VA.stopping)addB('n',VA_DEMO?('Something went wrong: '+e.message):'That didn’t go through. Check your connection and try again.');}
   VA.busy=false;if(!LIVE.on)st('Tap the mic and talk');
@@ -52329,7 +52428,7 @@ async function userSays(text){text=String(text||'').trim();if(!text||VA.busy)ret
   await turn(text);}
 /* ---------- on / off: one button ---------- */
 var GREET='(The member just opened the assistant. Greet them briefly (no names) and ask what they would like to do. Do not list what is open and do not ask for any number.)';
-function openVA(){if(!demoOk()||!signedClient()||VA.open)return;vaBuild();if(!ui)return;vlSessionStart();wakeOn();fedLoad();VA.stopping=false;RT.micErr=false;clearTimeout(VA.doneT);vaDone.classList.remove('on');
+function openVA(){if(!demoOk()||!signedClient()||VA.open)return;vaBuild();if(!ui)return;vlSessionStart();wakeOn();VF.d={};VF.line=null;fedLoad();if(vfOn())vfLoad(today()).catch(function(){});VA.stopping=false;RT.micErr=false;clearTimeout(VA.doneT);vaDone.classList.remove('on');
   VA.open=true;VA.savedList=[];RT.greeted=false;RT.recon=false;RT.tries=0;RT.hold=false;RT.lastSay='';RT.ulang='';RT.want=null;RT.turn=0;RT.saidTurn=-1;RT.other=false;RT.asked=false;RT.picked=false;if(langOn()){if(langSet()){RT.ulang=VA.lang;RT.other=VA.lang!=='en';}}else{try{var pl=localStorage.getItem('va_ulang');if(pl&&pl!=='en'&&LNAME[pl]){RT.ulang=pl;RT.other=true;}}catch(e){}}layout();CAP.lang=(VA.lang&&VA.lang!=='auto'&&LBL[VA.lang])?VA.lang:'en';capLang('');
   say('');heard('Connecting…',true);setOrb('wait');ui.classList.add('open');fabSync();touch();heldBack();
   clearInterval(VA.quietT);VA.quietT=setInterval(function(){if(!VA.open)return;
