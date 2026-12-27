@@ -31368,10 +31368,11 @@ let LOG_DIRTY=false;
 function planRefOf(mi,ii,it){return 'pl:'+mi+':'+ii+':'+String((it&&it.name)||'').toLowerCase();}
 /* pair each plan item of a meal with its logged row (by planRef, or by name for older logs) */
 function planMatch(mi,m,rows){const used={};
-  const plan=((m&&m.items)||[]).map(function(pi,ii){const ref=planRefOf(mi,ii,pi),nm=String(pi.name||'').toLowerCase();
-    let hit=rows.find(function(r){return !used[r.idx]&&r.it.planRef===ref;});
-    if(!hit)hit=rows.find(function(r){return !used[r.idx]&&!r.it.planRef&&String(r.it.name||'').toLowerCase()===nm;});
-    if(hit)used[hit.idx]=1;return {pi:pi,ii:ii,hit:hit||null};});
+  /* first the row ticked from this very slot, then a row of the same food: a coach may add or move foods in the plan after the client has ticked */
+  const pis=((m&&m.items)||[]),hits=pis.map(function(pi,ii){const ref=planRefOf(mi,ii,pi),h=rows.find(function(r){return !used[r.idx]&&r.it.planRef===ref;});if(h)used[h.idx]=1;return h||null;});
+  const plan=pis.map(function(pi,ii){const nm=String(pi.name||'').toLowerCase();let hit=hits[ii];
+    if(!hit){hit=rows.find(function(r){return !used[r.idx]&&String(r.it.name||'').toLowerCase()===nm;});if(hit)used[hit.idx]=1;}
+    return {pi:pi,ii:ii,hit:hit||null};});
   return {plan:plan,extra:rows.filter(function(r){return !used[r.idx];})};}
 /* Ticks and +/- taps are saved once, 0.7 s after the last tap. The save keeps hold of the DAY IT WAS MADE ON (_logPend.log),
    so moving to another day before it fires can never write one day's food over another. logFlush() saves it straight away. */
