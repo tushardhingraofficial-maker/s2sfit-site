@@ -8019,6 +8019,8 @@ button.gw-card{cursor:pointer;font:inherit}
 .ldb-score.hot{background:#FDE3E1;color:#B3120A}
 .ldb-chips{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
 .ldb-chip{font-size:12px;font-weight:600;background:var(--card2);color:var(--text);border-radius:999px;padding:4px 9px}.ldb-chip.ldb-chip-sf{background:rgba(232,23,13,.12);color:var(--red);font-weight:800}
+button.ldb-chip.ldb-chip-sf{font-family:inherit;border:0;cursor:pointer;min-height:32px;padding:6px 11px;text-align:left}button.ldb-chip.ldb-chip-sf u{text-underline-offset:2px}.ldb-chip.ldb-chip-nf{background:none;border:1px dashed var(--border);color:var(--muted)}
+#sl-modal.sl-over{z-index:1500}#sl-modal.sl-over .ng-strip{display:none}#sl-pay:not(:empty){margin:0 0 14px}
 .ldb-next{font-size:14px;font-weight:600;color:var(--text);min-width:0}.ldb-next.bad{color:var(--red)}.ldb-next.ok{color:#0F7A3A}
 .ldb-btns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .ldb-empty{padding:28px 16px;color:var(--muted);text-align:center;min-width:900px}
@@ -9458,7 +9460,7 @@ textarea.annb-in{min-height:58px;resize:vertical}
 </div>
 <div class="overlay" id="sl-modal">
   <div class="modal">
-    <div class="modal-head"><div class="brand-logo admin-logo" role="img" aria-label="S2S Fit"></div><h2><svg class="hd-ic"><use href="#ic-phone"/></svg>Strategy Call leads</h2><span class="sync"><span class="small">VSL page · guide · pre-call form</span></span><span class="sp"></span><button class="icon-x" onclick="closeSL()">×</button></div>
+    <div class="modal-head"><div class="brand-logo admin-logo" role="img" aria-label="S2S Fit"></div><h2><svg class="hd-ic"><use href="#ic-phone"/></svg>Strategy Call leads</h2><span class="sync"><span class="small">VSL page · guide · pre-call form</span></span><span class="sp"></span><button class="icon-x" onclick="closeSL()" aria-label="Close">×</button></div>
     <div class="modal-body"><div id="sl-host"><div class="empty">Loading…</div></div></div>
   </div>
 </div>
@@ -10519,7 +10521,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-26a';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-27a';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -41116,12 +41118,12 @@ const SL_GATES=['cardio','strength','movement','mobility','conditioning'];
 const SL_STATUS=[['new','New'],['assessed','Assessed'],['called','Call done'],['won','Enrolled'],['lost','Not now'],['noshow','No-show']];
 const SL_FIELD={walk2k:'2 km walk (min)',fivek:'5 km run (min)',rhr:'Resting HR (bpm)',pushups:'Push-ups',pullups:'Pull-ups',squat:'Squat 1RM (kg)',deadlift:'Deadlift 1RM (kg)',bench:'Bench 1RM (kg)',chairstands:'Chair stands',plank:'Plank (s)',balance:'One-leg balance (s)',sitreach:'Sit-and-reach (cm)',carry:'Carry per hand (kg)',kbswing:'KB swing (kg)',ropes:'Battle ropes (s)'};
 async function openSL(){
-  $('sl-modal').classList.add('open');SL_VIEW=null;
+  ldbFormEnd();$('sl-modal').classList.add('open');SL_VIEW=null;
   const host=$('sl-host');if(host)host.innerHTML='<div class="empty" style="padding:30px">Loading…</div>';
   {const v=await kvLoad('strategy_page',null);SL_CFG=(v&&typeof v==='object')?v:{};}
   await slReload(true);
 }
-function closeSL(){$('sl-modal').classList.remove('open');}
+function closeSL(){$('sl-modal').classList.remove('open');const p=$('sl-pay');if(p)p.innerHTML='';SL_VIEW=null;ldbFormEnd(true);}
 async function slReload(render){
   if(DB.mode!=='api'){SL=[];if(render)$('sl-host').innerHTML='<div class="empty" style="padding:30px">Strategy Call leads need the live portal (API mode).</div>';return;}
   try{SL=await slApi('leadsList')||[];}catch(e){SL=[];toast('Couldn\'t load leads: '+e.message,true);}
@@ -41396,10 +41398,10 @@ function slReportHTML(l){
   if(!l)return '<div class="empty">Lead not found. <button class="btn-sm" onclick="slBack()">← Back</button></div>';
   const I=l.intake||{},r=l.latest,ev=l.ev||{},ad=slAddon(l),e=esc(l.email).replace(/'/g,'&#39;');
   const kv=(k,v)=>'<div class="sl-kv"><span>'+k+'</span><b>'+(v==null||v===''?'—':v)+'</b></div>';
-  let h='<div class="row" style="gap:8px;align-items:center;margin:0 0 12px;flex-wrap:wrap"><button class="btn-sm" onclick="slBack()">← All leads</button><span class="sp" style="flex:1"></span>'+
+  let h='<div class="row" style="gap:8px;align-items:center;margin:0 0 12px;flex-wrap:wrap">'+(LDBF.from?'<button class="btn-sm" onclick="closeSL()">← Back to leads</button>':'<button class="btn-sm" onclick="slBack()">← All leads</button>')+'<span class="sp" style="flex:1"></span>'+
     '<button class="btn-sm" onclick="slCopy(slPrep(SL.find(x=>x.email===\''+e+'\')),\'Call prep copied\')">📋 Copy call prep</button>'+
     '<button class="btn-sm" onclick="slPrint(\''+e+'\')">🖨 Print / PDF</button>'+
-    '<button class="btn-sm solid" onclick="slMakeClient(\''+e+'\')">'+(l.clientId?''+eicon('person')+' Open client page':''+eicon('plus')+' Set up as client')+'</button></div>';
+    '<button class="btn-sm solid" onclick="ldbFormLeave();slMakeClient(\''+e+'\')">'+(l.clientId?''+eicon('person')+' Open client page':''+eicon('plus')+' Set up as client')+'</button></div>';
   h+='<div class="sl-head">'+(r?'<div class="sl-big" style="background:'+SL_LV[r.level].c+'">'+r.level+'</div>':'')+'<div style="flex:1;min-width:200px"><div style="font-size:20px;font-weight:800">'+esc(l.name||l.email)+'</div>'+
     '<div class="small">'+esc(l.email)+(l.phone?' · '+esc(l.phone):'')+' · first seen '+slAgo(ev.firstSeen||l.created_at)+'</div>'+
     (r&&r.mode==='form'?'<div style="margin-top:4px">Pre-call form sent '+slAgo(r.completedAt)+' · starting point: <b>'+esc(I.exp||'—')+'</b></div>':(r?'<div style="margin-top:4px"><b>'+esc(SL_LV[r.level].n)+'</b> · spread '+r.spread.lo+'–'+r.spread.hi+(r.nextUnlock?' · next unlock <b>'+SL_DOM[r.nextUnlock]+'</b>':'')+' · '+(r.mode==='full'?'full':'quick')+' assessment, '+slAgo(r.completedAt)+'</div>':'<div style="margin-top:4px" class="small">Hasn\'t sent the pre-call form yet.</div>'))+'</div>'+
@@ -41410,6 +41412,7 @@ function slReportHTML(l){
       ('<b>Voucher not reserved yet</b><div class="small">Needs: video '+((ev.video||0)>=90?'✓':'✗')+' · client results '+(ev.proofAt?'✓':'✗')+' · pre-call form '+(l.latest?'✓':'✗')+' · then the call</div>'))+'</div>'+
     (l.callAttended?'<button class="btn-sm" onclick="slAttend(\''+e+'\',false)">Undo call attended</button>':'<button class="btn-sm solid" onclick="slAttend(\''+e+'\',true)">✅ Call attended'+(V?': unlock voucher':'')+'</button>')+
     (V&&V.active?(V.redeemed?' <button class="btn-sm" onclick="slRedeem(\''+e+'\',false)">Mark unused</button>':' <button class="btn-sm" onclick="slRedeem(\''+e+'\',true)">Mark used</button>'):'')+'</div>';
+  h+='<div id="sl-pay">'+slPayHTML(l)+'</div>';
   h+='<div class="sl-grid">';
   h+='<div class="card" style="margin:0"><div class="card-body"><div class="uline" style="margin:0 0 8px">'+eicon('targetC')+' Sales angle</div>'+
     kv('Goal',esc(I.goal))+kv('Ready to start',I.ready?esc(I.ready)+' / 10':'')+kv('What got in the way',esc((I.blockers||[]).join(', ')))+kv('Why now',esc(I.why))+kv('Who decides',esc(I.decider))+kv('Could start',esc(I.startwhen))+
@@ -48665,7 +48668,7 @@ function ldbStage(l){var st=ldbSt(l),na=Date.parse(l.next_at||'')||0,now=ldbNow(
   return ['Trying to reach',''];}
 function ldbNoNext(l){return ldbOpen(l)&&!ldbIsNow(l)&&!ldbBookedNoTime(l)&&!(Date.parse(l.next_at||'')>ldbNow())&&!ldbFutureAppt(l)&&(ldbNow()-Date.parse(l.received_at||l.created_at))<14*864e5;}
 function ldbAdName(id){var o=((LDB.d&&LDB.d.meta)||[]).find(function(x){return x.id===id;});return o?o.name:'';}
-function ldbChips(l){var c=(l.channels||[]).slice();var sfi=c.indexOf('Strategy page form'),sf='';if(sfi>=0){c.splice(sfi,1);sf='<span class="ldb-chip ldb-chip-sf" title="They filled in the pre-call form on the Strategy Call page; open the lead to see their answers">✓ Strategy form filled</span>';}
+function ldbChips(l){var c=(l.channels||[]).slice();var sfi=c.indexOf('Strategy page form'),sf='';if(sfi>=0)c.splice(sfi,1);sf=ldbFormChip(l,sfi>=0);
   if(l.meta_ad_id){var n=ldbAdName(l.meta_ad_id);c.push('Meta ad'+(n?' · '+n:''));}
   else if(l.meta_campaign_id){var cn=ldbAdName(l.meta_campaign_id);c.push('Meta ad'+(cn?' · '+cn:''));}
   else if(l.meta_channel==='meta_chat')c.push('Meta chat · ad unknown');else if(l.meta_channel==='meta_organic')c.push('Instagram / Facebook, not an ad');
@@ -48711,7 +48714,7 @@ function ldbNext(l){var na=Date.parse(l.next_at||'')||0,now=ldbNow(),st=ldbSt(l)
   return {t:'No next step',k:'bad'};}
 
 /* ---- load ---- */
-function ldbLoad(){return leadApi('board.list',{limit:600}).then(function(d){LDB.d=d||{leads:[],calls:[],meta:[]};LDB.err='';try{lfpLoad();}catch(_e){}
+function ldbLoad(){return leadApi('board.list',{limit:600}).then(function(d){LDB.d=d||{leads:[],calls:[],meta:[]};LDB.err='';try{lfpLoad();}catch(_e){}try{ldbFormsLoad();}catch(_e){}
     if(d&&d.now)LDB.off=Date.parse(d.now)-Date.now();ldbRender();ldbBarFrom(LDB.d.leads);}).catch(function(e){LDB.err=(e&&e.message)||'error';ldbRender();});}
 function leadsOpen(){
   if(!(typeof ADMIN_OK!=='undefined'&&ADMIN_OK)){toast('Coaches only',true);return;}
@@ -48720,7 +48723,7 @@ function leadsOpen(){
     document.body.appendChild(m);m.addEventListener('click',function(e){if(e.target===m)leadsClose();});}
   m.classList.add('open');ldbRender();ldbLoad();
   clearInterval(LDB.tick);LDB.tick=setInterval(function(){var mm=$('leads-modal');if(!mm||!mm.classList.contains('open')){clearInterval(LDB.tick);return;}ldbTickRows();},1000);
-  clearInterval(LDB.poll);LDB.poll=setInterval(function(){var mm=$('leads-modal');if(!mm||!mm.classList.contains('open')){clearInterval(LDB.poll);return;}if(!LDB.sheet&&!LDB.adding)ldbLoad();},60000);}
+  clearInterval(LDB.poll);LDB.poll=setInterval(function(){var mm=$('leads-modal');if(!mm||!mm.classList.contains('open')){clearInterval(LDB.poll);return;}if(!LDB.sheet&&!LDB.adding&&!LDBF.from)ldbLoad();},60000);}
 function leadsClose(){var m=$('leads-modal');if(m)m.classList.remove('open');clearInterval(LDB.tick);clearInterval(LDB.poll);}
 function ldbTab(t){LDB.tab=t;ldbRender();}
 function ldbKpis(){var L=(LDB.d&&LDB.d.leads)||[],now=ldbNow(),wk=now-7*864e5;
@@ -48739,7 +48742,7 @@ function ldbKpis(){var L=(LDB.d&&LDB.d.leads)||[],now=ldbNow(),wk=now-7*864e5;
     ['Avg time to first call',avg==null?'—':ldbMMSS(avg),'last 7 days',''],
     ['No next step',String(nn),'open leads, nothing booked',nn?'bad':''],
     ['Booked calls showing up',pct(shows,past.length),'last 30 days · from GHL','']];}
-function ldbRender(){var body=$('leads-body');if(!body)return;var d=LDB.d;
+function ldbRender(){try{slPayPaint();}catch(_p){}var body=$('leads-body');if(!body)return;var d=LDB.d;
   var sy=$('ldb-sync');if(sy){var g=d&&d.ghlSync;sy.textContent=g&&g.at?('GHL synced '+leadAgo(g.at)):'GHL sync starting';}
   if(LDB.err&&!d){body.innerHTML='<div class="rt-empty">Could not load leads: '+esc(LDB.err)+' <button class="btn-sm" onclick="ldbLoad()">Try again</button></div>';return;}
   if(!d){body.innerHTML='<div class="rt-empty">Loading leads…</div>';return;}
@@ -48801,7 +48804,7 @@ function ldbAnswers(l){var a=l.answers||{},S=a._strategy||{},rows=[];
   [['goal','Goal'],['startwhen','How soon'],['budget','Budget'],['blockers','In the way'],['days','Days a week'],['suburb','Suburb'],['why','Why now']].forEach(function(p){var v=S[p[0]];if(v&&!rows.some(function(r){return r[0]===p[1];}))rows.push([p[1],Array.isArray(v)?v.join(', '):String(v)]);});
   if(l.best_time)rows.push(['Best time',l.best_time]);
   return rows.map(function(r){return '<div class="ldb-kv"><span>'+esc(r[0])+'</span><b>'+esc(String(r[1]).slice(0,200))+'</b></div>';}).join('');}
-function ldbSheetRender(){var c=$('ldb-sheet-card');if(!c||!LDB.sheet)return;var l=ldbLead(LDB.sheet);if(!l){ldbSheetClose();return;}var s=LDB.sh;
+function ldbSheetRender(){try{slPayPaint();}catch(_p){}var c=$('ldb-sheet-card');if(!c||!LDB.sheet)return;var l=ldbLead(LDB.sheet);if(!l){ldbSheetClose();return;}var s=LDB.sh;
   var tryN=(l.attempts||0)+1,src=(l.channels||[])[0]||'Lead';
   var inFor=l.clock_on&&!l.first_call_at?'in for '+ldbMMSS((ldbNow()-Date.parse(l.clock_start))/1000):'came in '+ldbWhen(l.received_at||l.created_at);
   var h='<div class="ldb-sh-head"><div><div class="ldb-eyebrow">'+(ldbOpen(l)?(s.mode==='stage'?'CHANGE STAGE':'LOG A CALL · TRY '+Math.min(6,tryN)):'CLOSED LEAD')+'</div><h3>'+esc(l.name||'(no name)')+'</h3>'+
@@ -48809,6 +48812,7 @@ function ldbSheetRender(){var c=$('ldb-sheet-card');if(!c||!LDB.sheet)return;var
     '<button class="annb-x" onclick="ldbSheetClose()" aria-label="Close">×</button></div><div class="ldb-sh-body">';
   if(l.phone&&ldbOpen(l))h+='<div class="ldb-phone"><a class="btn-sm solid" href="tel:'+esc(l.phone)+'">Call '+esc(l.phone)+'</a><button class="btn-sm" onclick="slCopy(\''+esc(l.phone).replace(/'/g,'')+'\',\'Number copied\')">Copy number</button>'+(l.owner===ldbMe()?'':'<button class="btn-sm" onclick="ldbClaim(\''+l.id+'\')">I’ve got it</button>')+'</div>';
   var sg=ldbStage(l);h+='<div class="ldb-nowst">Stage now: <span class="ldb-stg '+sg[1]+'">'+esc(sg[0])+'</span> <span class="small">'+esc(ldbNext(l).t)+'</span></div>';
+  h+=ldbFormRow(l);
   try{h+=lfpBlock(l);}catch(_e){}
   if(ldbOpen(l))h+='<div class="ldb-mode" role="tablist"><button role="tab" aria-selected="'+(s.mode==='call')+'" class="'+(s.mode==='call'?'on':'')+'" onclick="ldbSet(\'mode\',\'call\')">Log a call</button><button role="tab" aria-selected="'+(s.mode==='stage')+'" class="'+(s.mode==='stage'?'on':'')+'" onclick="ldbSet(\'mode\',\'stage\')">Change stage</button></div>';
   if(!ldbOpen(l)||s.mode==='stage'){
@@ -48832,10 +48836,48 @@ function ldbSheetRender(){var c=$('ldb-sheet-card');if(!c||!LDB.sheet)return;var
       if(l.phone){var txt=s.sms||ldbSms(l);h+='<label class="ldb-field">Text to send them<textarea id="ldb-sms" rows="3" oninput="LDB.sh.sms=this.value">'+esc(txt)+'</textarea></label><div class="ldb-phone"><button class="btn-sm" onclick="ldbSendSms(\''+l.id+'\')">Send this text</button><button class="btn-sm" onclick="slCopy(($(\'ldb-sms\')||{}).value,\'Text copied\')">Copy text</button></div>';}}
     h+='<label class="ldb-field">Notes<textarea id="ldb-note" rows="3" placeholder="What they said, best time, anything the next coach should know" oninput="LDB.sh.note=this.value">'+esc(s.note)+'</textarea></label>';
     h+='<button class="btn ldb-save" '+(ldbCanSave()?'':'disabled ')+'onclick="ldbSave(\''+l.id+'\')">'+esc(ldbSaveLabel())+'</button>';}
-  var ans=ldbAnswers(l);if(ans)h+='<details class="ldb-det"><summary>What they told us</summary>'+ans+((l.channels||[]).indexOf('Strategy page form')>=0&&l.email?'<button class="btn-sm" onclick="ldbSheetClose();leadsClose();openSL();setTimeout(function(){try{slOpen(\''+esc(l.email)+'\');}catch(e){}},900)">Open the call-prep report</button>':'')+'</details>';
+  var ans=ldbAnswers(l);if(ans)h+='<details class="ldb-det"><summary>What they told us</summary>'+ans+'</details>';
   if(l.notes)h+='<details class="ldb-det"><summary>Earlier notes</summary><div class="ldb-pre">'+esc(l.notes)+'</div></details>';
   h+='<div class="ldb-lbl">History</div><div class="ldb-hist">'+ldbHist(l).map(function(x){return '<div>'+esc(x)+'</div>';}).join('')+'</div></div>';
   c.innerHTML=h;}
+/* ── Leads board: the strategy call pre-call form (2026-12-27a). Every lead shows whether the form is in and opens it on top of
+   the board, with the first payment inside. Forms are matched by email, then by mobile, from the same coach-only list as
+   Strategy call reports (slApi leadsList), so a form still shows when the lead's own "Strategy page form" tag is missing. ── */
+var LDBF={list:null,at:0,busy:false,from:null,sheet:null,want:false};
+function ldbPhKey(p){var d=String(p||'').replace(/\D/g,'');return d.length>=9?d.slice(-9):'';}
+function ldbFormsLoad(force){if(LDBF.busy||(!force&&LDBF.list&&Date.now()-LDBF.at<45000))return;LDBF.busy=true;
+  (DB.mode==='api'?slApi('leadsList'):Promise.resolve(ldbFormsDemo())).then(function(r){
+    LDBF.list=(r||[]).slice().sort(function(a,b){return (b.updated_at||'')>(a.updated_at||'')?1:-1;});LDBF.at=Date.now();LDBF.busy=false;
+    if(!LDBF.from)SL=LDBF.list;
+    try{slBadge();}catch(e){}ldbRender();ldbSheetRender();}).catch(function(){LDBF.busy=false;});}
+function ldbFormsDemo(){var at=new Date(Date.now()-2*3600e3).toISOString();return [{email:'mei.l@example.com',name:'Mei Lin',phone:'0412 555 118',status:'assessed',created_at:at,updated_at:at,ev:{visits:2,video:96,proofAt:at,firstSeen:at,lastSeen:at},
+  latest:{mode:'form',level:2,completedAt:at},assessments:[{at:at,mode:'form',level:2}],intake:{name:'Mei Lin',goal:'Lose body fat',exp:'On and off',days:'3',ready:8,why:'Sample answer',startwhen:'This week',decider:'Just me',blockers:['Time'],hesitation:['The cost'],budget:'$100 to $150',diet:'Vegetarian',sex:'Female',age:'34',weight:'70',height:'165'}}];}
+function ldbFormOf(l){if(!l||!LDBF.list)return null;var e=String(l.email||'').toLowerCase().trim(),k=ldbPhKey(l.phone),F=LDBF.list;
+  return (e&&F.find(function(f){return f.latest&&String(f.email||'').toLowerCase()===e;}))||(k&&F.find(function(f){return f.latest&&ldbPhKey(f.phone||(f.intake||{}).phone)===k;}))||null;}
+function ldbFormAt(f){return (f&&((f.latest||{}).completedAt||((f.assessments||[])[0]||{}).at))||'';}
+function ldbFormWho(l,f){var a=ldbFirst(l.name).toLowerCase(),b=ldbFirst(f.name).toLowerCase();return f.name&&l.name&&a!==b?' · under '+ldbFirst(f.name):'';}
+function ldbFormChip(l,tagged){var f=ldbFormOf(l);
+  if(f)return '<button type="button" class="ldb-chip ldb-chip-sf" title="Sent '+esc(slAgo(ldbFormAt(f)))+'. Tap to read their answers" onclick="ldbFormOpen(\''+l.id+'\')">✓ Pre-call form'+esc(ldbFormWho(l,f))+' · <u>Open</u></button>';
+  if(!LDBF.list)return tagged?'<span class="ldb-chip ldb-chip-sf">✓ Pre-call form</span>':'';
+  return '<span class="ldb-chip ldb-chip-nf" title="No pre-call form under this email or mobile">No pre-call form</span>';}
+function ldbFormRow(l){var f=ldbFormOf(l);if(!f&&!LDBF.list)return '';
+  return '<div class="ldb-nowst">Pre-call form: '+(f?'<span class="ldb-stg ok">In</span> <span class="small">sent '+esc(slAgo(ldbFormAt(f)))+esc(ldbFormWho(l,f))+'</span> <button class="btn-sm" onclick="ldbFormOpen(\''+l.id+'\')">Open form</button>':'<span class="ldb-stg">Not in</span> <span class="small">nothing under this email or mobile</span>')+'</div>';}
+function ldbFormOpen(id){var l=ldbLead(id),f=ldbFormOf(l),m=$('sl-modal');if(!f||!m){toast('No pre-call form from them yet',true);return;}
+  SL=LDBF.list;LDBF.from=id;var sh=$('ldb-sheet');LDBF.sheet=LDB.sheet&&sh&&sh.classList.contains('open')?LDB.sheet:null;if(LDBF.sheet)sh.classList.remove('open');   // the call sheet waits underneath with anything typed in it
+  m.classList.add('sl-over','open');slOpen(f.email);m.scrollTop=0;}
+/* back = true returns to the call sheet the form was opened from */
+function ldbFormEnd(back){var m=$('sl-modal'),was=LDBF.from,sh=LDBF.sheet;LDBF.from=null;LDBF.sheet=null;if(!was)return;if(m)m.classList.remove('sl-over');SL_VIEW=null;
+  try{ngSetLast('leads','leadsOpen');}catch(e){}
+  if(!back){if(sh)LDB.sheet=null;return;}if(sh&&LDB.sheet===sh){var s=$('ldb-sheet');if(s)s.classList.add('open');ldbSheetRender();}ldbRender();}
+function ldbFormLeave(){if(!LDBF.from)return;var v=SL_VIEW;LDBF.sheet=null;ldbFormEnd();SL_VIEW=v;ldbSheetClose();leadsClose();slRender();}
+/* first payment inside the opened form: the same block, invoice and record as on the lead itself (owner only) */
+function slPayLead(f){if(LDBF.from)return ldbLead(LDBF.from)||null;var L=(LDB.d&&LDB.d.leads)||[],e=String(f.email||'').toLowerCase(),k=ldbPhKey(f.phone||(f.intake||{}).phone);
+  return L.find(function(l){return e&&String(l.email||'').toLowerCase()===e;})||L.find(function(l){return k&&ldbPhKey(l.phone)===k;})||null;}
+function slPayHTML(f){if(!f||!payIsOwner())return '';
+  if(!LDB.d){if(!LDBF.want){LDBF.want=true;setTimeout(function(){ldbLoad().then(function(){LDBF.want=false;});},0);}
+    return '<div class="small">'+(LDB.err?'First payment could not load. <button class="btn-sm" onclick="LDB.err=\'\';slPayPaint()">Try again</button>':'Loading first payment…')+'</div>';}
+  var l=slPayLead(f);return l?lfpBlock(l):'<div class="small">They aren’t on the Leads board, so a first payment can’t be taken from here.</div>';}
+function slPayPaint(){var el=$('sl-pay');if(!el||!SL_VIEW)return;var f=SL.find(function(x){return x.email===SL_VIEW;});if(f)el.innerHTML=slPayHTML(f);}
 /* ── Leads board: first payment through Stripe (owner only, 2026-08-05gt). The card is typed on Stripe's own page,
    never in the portal. Server: s2s-billing sub_lead_* (dp_lead_payments). ── */
 var LFP={pays:{},form:null,busy:false,err:'',at:0};
