@@ -18544,6 +18544,7 @@ async function renderDashboard(){
     (sectionLive('nutrition')?DB.listJournal(SESSION.id).catch(()=>[]):Promise.resolve([])),
     (sectionLive('mytasks')?DB.listAssignments(SESSION.id).catch(()=>[]):Promise.resolve([]))
   ]);}catch(e){}
+  try{setTimeout(function(){jrPendingAll(journal);},4000);}catch(e){}   // meals still waiting for their estimate, from any day
   // weight
   let lw=null;try{const ws0=weightSorted();lw=ws0[ws0.length-1]||null;}catch(e){}
   const wToday=!!(lw&&String(lw.date||'').slice(0,10)===today);
@@ -20948,7 +20949,7 @@ async function dpLoadToday(){const d=todayISO();
   const tot={p:0,c:0,f:0,cal:0},names={};let ok=false;
   // tracked foods (dp_logs) + journaled meals — SAME total the Food Log shows
   try{const row=await DB.getLog(SESSION.id,d);const items=(row&&row.items)||[];const t=sumItems(items);tot.p+=t.p;tot.c+=t.c;tot.f+=t.f;tot.cal+=t.cal;items.forEach(function(it){if(it&&it.meal)names[it.meal]=1;});ok=true;}catch(e){}
-  try{const jr=await DB.listJournal(SESSION.id);(jr||[]).forEach(function(e){if(!e||String(e.date||'').slice(0,10)!==d)return;const n=e.nutrition;if(n){tot.p+=+n.p||0;tot.c+=+n.c||0;tot.f+=+n.f||0;tot.cal+=+n.cal||0;}if(e.meal)names[e.meal]=1;});ok=true;}catch(e){}
+  try{const jr=await DB.listJournal(SESSION.id);setTimeout(function(){jrPendingAll(jr);},2500);(jr||[]).forEach(function(e){if(!e||String(e.date||'').slice(0,10)!==d)return;const n=e.nutrition;if(n){tot.p+=+n.p||0;tot.c+=+n.c||0;tot.f+=+n.f||0;tot.cal+=+n.cal||0;}if(e.meal)names[e.meal]=1;});ok=true;}catch(e){}
   DP_TODAY={date:d,tot:tot,loaded:ok};
   // AUTO check-off: any planned (non-flexible) meal that has logged food/journal today → mark eaten, persisted once
   try{const todt=dayTypeForDate(PLAN,d),map=dpMealDoneMap();let dirty=false;
@@ -31158,7 +31159,7 @@ async function loadDayLog(){
   (res[1]||[]).forEach(function(c){(DAY_JR_CMT[c.post_key]=DAY_JR_CMT[c.post_key]||[]).push(c);});
   (res[2]||[]).forEach(function(l){(DAY_JR_LIKE[l.post_key]=DAY_JR_LIKE[l.post_key]||[]).push(l);});
   renderDayLog();
-  try{if(DAY_JOURNAL.some(function(x){return x&&x.nutrition&&x.nutrition.pending;}))setTimeout(jrPendingSweep,800);}catch(e){}
+  try{if(DAY_JOURNAL.some(function(x){return x&&x.nutrition&&x.nutrition.pending;}))setTimeout(jrPendingSweep,800);const _jAll=res[0]||[];setTimeout(function(){jrPendingAll(_jAll);},3000);}catch(e){}
 }
 /* summed macros of the day's journaled meals that carry a Smart estimate */
 function dayJournalTot(){return (DAY_JOURNAL||[]).reduce(function(a,e){const n=e&&e.nutrition;if(n){a.p+=+n.p||0;a.c+=+n.c||0;a.f+=+n.f||0;a.cal+=+n.cal||0;}return a;},{p:0,c:0,f:0,cal:0});}
@@ -32447,11 +32448,12 @@ async function renderJournal(){
     '<div class="log-cmts">'+clientCmtBlockInnerHTML('journal',e.id,cmap[e.id]||[],lmap[e.id]||[])+'</div></div>').join('');
 }
 let JR_RETRY_AT={},JR_RETRY_BUSY=false;
-async function jrRetryEst(id,quiet){
+async function jrRetryEst(id,quiet,entry){
   if(freeOn()&&freeAiLeft()<=0){if(!quiet)freeAiBlocked();return false;}
   if(DB.mode!=='api'){if(!quiet)toast('The meal estimator is not available here.',true);return false;}
   if(JR_RETRY_BUSY){if(!quiet)toast('Already working it out…');return false;}
-  const e=(DAY_JOURNAL||[]).find(function(x){return x&&x.id===id;});if(!e||!(e.nutrition&&e.nutrition.pending))return false;
+  const e=(DAY_JOURNAL||[]).find(function(x){return x&&x.id===id;})||(entry&&entry.id===id?entry:null);if(!e||!(e.nutrition&&e.nutrition.pending))return false;
+  if(quiet&&aiConsentVal()!=='yes')return false;   // in the background: only for a client who has said yes to AI estimates, and never with a pop-up
   if(!quiet&&aiConsentVal()!=='yes'&&!ADMIN_OK&&!(await aiConsentAsk(true)))return false;
   JR_RETRY_BUSY=true;JR_RETRY_AT[id]=Date.now();if(!quiet)toast('Working out the estimate…');
   try{
@@ -32480,7 +32482,19 @@ async function jrPendingSweep(){
     if(await jrRetryEst(e.id,true))return;   // the refresh after a success runs the sweep again
   }
 }
-try{window.addEventListener('online',function(){setTimeout(function(){try{if(typeof SESSION!=='undefined'&&SESSION&&SESSION.role!=='admin')jrPendingSweep();}catch(e){}},1500);});}catch(e){}
+/* Every pending meal, whatever day it is on: Home and Food tracking hand over the journal they have just loaded. It used to be
+   tried again only when the client opened that same day, so meals stayed at zero for weeks. One at a time, at most 5 a visit. */
+let JR_SWEEP_BUSY=false;
+async function jrPendingAll(list){
+  if(JR_SWEEP_BUSY||DB.mode!=='api'||ADMIN_OK||PREVIEW||freeOn()||!SESSION||navigator.onLine===false||aiConsentVal()!=='yes')return;
+  const all=(list||[]).filter(function(x){return x&&x.nutrition;}),todo=all.filter(function(x){return x.nutrition.pending&&Date.now()-(JR_RETRY_AT[x.id]||0)>120000;}).slice(0,5);
+  if(!todo.length)return;JR_SWEEP_BUSY=true;
+  let miss=0;
+  try{for(const e of todo){
+    if(all.some(function(x){return x.nutrition.retryOf===e.id;})){JR_RETRY_AT[e.id]=Date.now();try{await DB.deleteJournal(e.id);}catch(_){}continue;}   // finish a half-done retry
+    if(!(await jrRetryEst(e.id,true,e))&&++miss>1)break;   // two misses: still out of reach, next visit
+  }}finally{JR_SWEEP_BUSY=false;}}
+try{window.addEventListener('online',function(){setTimeout(function(){try{if(typeof SESSION!=='undefined'&&SESSION&&SESSION.role!=='admin'){jrPendingSweep();DB.listJournal(SESSION.id).then(jrPendingAll).catch(function(){});}}catch(e){}},1500);});}catch(e){}
 /* 11 Dec: edit a journaled meal's description and re-check the amounts with the estimator. The entry keeps its id
    (deleted and saved again), so coach comments and likes stay on it. Free version: description only, no estimate. */
 var JR_EDIT=null;
