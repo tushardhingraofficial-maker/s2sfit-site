@@ -11758,6 +11758,7 @@ function uPerGram(food){const baseG=uUnitGrams(food&&food.units,food);if(!(baseG
 function uUnitOptions(food){const out=[];const seen=new Set();const add=u=>{const k=uNorm(u);if(k&&!seen.has(k)){seen.add(k);out.push(u);}};
   const bk=uBaseKind(food);
   if(uKind(food&&food.units)==='other'&&uBaseAmt(food)==null)add((food&&food.units)||'serving');
+  if(uKind(food&&food.units)==='vol'&&uBaseAmt(food)==null)add(food.units);   // a food listed per "Cup" or "Tbsp" can be logged in cups or spoons
   if(uPerGram(food)){add('g');add('oz');}
   if(bk==='vol'){add('ml');add('cup');add('tbsp');add('tsp');}
   uAlts(food).forEach(a=>add(a.u));
@@ -31617,15 +31618,19 @@ function logAmountWarn(f,qty,unit){try{
       return {title:'Only '+qty+' '+unit+'?',msg:qty+' '+unit+' of '+f.name+' is about '+kc+' kcal. One '+la.u+' is about '+round(+la.g,0)+' g. If you had '+qty+' of those, tap the red button.',a:'Use '+qty+' × '+la.u+' ('+g+' g)',b:'Keep '+qty+' '+unit,fix:{qty:qty,unit:la.u}};}
     return {title:'Only '+qty+' '+unit+'?',msg:qty+' '+unit+' of '+f.name+' is about '+kc+' kcal. This box is in '+(u.charAt(0)==='m'?'millilitres':'grams')+', so enter the '+(u.charAt(0)==='m'?'amount you drank':'weight you ate')+'.',a:'Change amount',b:'Keep '+qty+' '+unit};
   }
-  if(!gramLike&&qty>=10&&kc>2000)return {title:'Check the amount',msg:qty+' × '+unit+' of '+f.name+' is about '+kc.toLocaleString()+' kcal. If you meant grams, change the unit to g.',a:'Change amount',b:'Keep it'};
+  if(gramLike&&kc>3000)return {title:'Check the amount',msg:qty.toLocaleString()+' '+unit+' of '+f.name+' is about '+kc.toLocaleString()+' kcal.',a:'Change amount',b:'Keep it'};
+  if(!gramLike&&(qty>=10&&kc>2000||kc>3000))return {title:'Check the amount',msg:qty+' × '+unit+' of '+f.name+' is about '+kc.toLocaleString()+' kcal. If you meant grams, change the unit to g.',a:'Change amount',b:'Keep it'};
 }catch(e){}return null;}
+/* the amount typed for a food; asks again when it is blank, zero or below (blank used to count as 1, and minus amounts took calories off the day) */
+function logQtyRead(key){const el=$('logqty-'+key),q=Number((el||{}).value);if(q>0&&isFinite(q))return q;
+  toast('Enter how much you had',true);try{el.focus();el.select();}catch(e){}return 0;}
 function addSheetAdd(sure){
   const key='as';
   const mealNm=ADDSHEET_MEAL||'Extra';
   /* relaxed: adding tracked ingredients to a meal that also has a photo is fine (macros already sum both) */
   const f=LOG_PICK[key]||null;
   if(!f){toast('Search and pick a food first',true);try{$('logadd-as').focus();}catch(e){}return;}
-  const qty=Number(($('logqty-'+key)||{}).value)||1;const unit=(($('logunit-'+key)||{}).value)||f.units;
+  const qty=logQtyRead(key);if(!qty)return;const unit=(($('logunit-'+key)||{}).value)||f.units;
   if(sure!==true){const w=logAmountWarn(f,qty,unit);
     if(w){uiChoice(w).then(function(r){
         if(r==='b'){addSheetAdd(true);return;}
@@ -31662,23 +31667,26 @@ function logAcInput(key){
 }
 let LOG_PICK={};
 /* "165 kcal / 100 g" — calories for the food's default serving, shown on the add-sheet result rows */
-function asRowBasis(f){try{const d=logSheetServing(f);const m=uMacros(f,d.qty,d.unit);const u=String(d.unit||'');
+function asRowBasis(f){try{let d=logSheetServing(f);const u=String(d.unit||'');if(logBareWeight(f)&&/^(g|ml)$/i.test(u))d={unit:u,qty:100};const m=uMacros(f,d.qty,d.unit);
   return Math.round(m.cal)+' kcal / '+((d.qty===1&&!/^(g|ml|oz)$/i.test(u))?u:(d.qty+' '+u));}catch(e){return Math.round((f&&f.cal)||0)+' kcal';}}
+/* a food listed per bare gram / ml ("grams", "1 g") with no serving of its own */
+function logBareWeight(f){const g=v=>ilParseGrams(v);return g(f&&f.units)===1&&!(g(f&&f.serve)>1);}
 function logDefaultServing(f){const serveG=ilParseGrams(f&&f.serve)||ilParseGrams(f&&f.units);const bk=uBaseKind(f);
-  const bare=!ilParseGrams(f&&f.serve)&&/^(g|ml|gram|grams|millilit)/i.test(String((f&&f.units)||'').trim());   // food listed per bare gram/ml → start at a sensible 100, never "1 g"
-  if(uPerGram(f)&&serveG>0)return {unit:(bk==='vol'?'ml':'g'),qty:(bare?100:serveG)};
+  if(uPerGram(f)&&serveG>0){const bare=logBareWeight(f),k=bare?(uMacros(f,100,bk==='vol'?'ml':'g').cal||0):0;   // bare gram / ml: start at 100, at 30 for nuts and seeds, at 10 for oil and ghee, never "1 g"
+    return {unit:(bk==='vol'?'ml':'g'),qty:(bare?(k>=800?10:(k>=500?30:100)):serveG)};}
   const alts=uAlts(f);if(alts.length)return {unit:alts[0].u,qty:1};
   return {unit:(uUnitOptions(f)[0]||(f&&f.units)||'serving'),qty:1};}
 /* zk, Add food sheet only: a food listed as "1 slice (~43 g)" offers "slice" as a unit and starts at 1 slice, not 43 g */
 function logSheetAlt(f){try{const la=uLabelAlt(f);return (la&&uPerGram(f)&&!uAlts(f).some(a=>uNorm(a.u)===la.u))?la:null;}catch(e){return null;}}
-function logSheetServing(f){const la=(!ilParseGrams(f&&f.serve))?logSheetAlt(f):null;return la?{unit:la.u,qty:1}:logDefaultServing(f);}
+function logSheetServing(f){const sv=uNorm(f&&f.serve),la=(!ilParseGrams(sv)||sv===uNorm(f&&f.units))?logSheetAlt(f):null;   // the list repeats the unit as the serving: "1 slice (~43 g)" starts at 1 slice, not 43 g
+  return la?{unit:la.u,qty:1}:logDefaultServing(f);}
 function logFillUnits(key,f,keepQty){const sel=$('logunit-'+key);if(!sel||!f)return;const units=uUnitOptions(f);const _la=logSheetAlt(f);if(_la)units.push(_la.u);const def=logSheetServing(f);
   sel.innerHTML=units.map(u=>'<option value="'+esc(u)+'"'+(uNorm(u)===uNorm(def.unit)?' selected':'')+'>'+esc(u)+'</option>').join('');
   if(!keepQty){const qi=$('logqty-'+key);if(qi)qi.value=def.qty;}}
 function logUnitChange(key){if(key==='as'){try{asSelSync();}catch(e){}}const f=LOG_PICK[key]||findIngByLabel((($('logadd-'+key)||{}).value)||'');const el=$('logmac-'+key);
   if(!f){if(el)el.textContent='';return;}
   const sel=$('logunit-'+key);if(sel&&(!sel.options.length||!sel.value))logFillUnits(key,f,true);
-  const q=+(($('logqty-'+key)||{}).value)||0;const u=((sel||{}).value)||(f.units);const m=uMacros(f,q,u);
+  const q=+(($('logqty-'+key)||{}).value)||0;const u=((sel||{}).value)||(f.units);const m=uMacros(f,Math.max(0,q),u);
   if(el&&key==='as'){el.innerHTML='<span><b>'+Math.round(m.cal)+'</b> kcal</span><span>P <b>'+round(m.p,0)+'g</b></span><span>C <b>'+round(m.c,0)+'g</b></span><span>F <b>'+round(m.f,0)+'g</b></span>';return;}
   if(el)el.innerHTML='= <b>'+Math.round(m.cal)+'</b> kcal · '+round(m.p,0)+'P '+round(m.c,0)+'C '+round(m.f,0)+'F';}
 function logPick(key,idx){const f=INGREDIENTS[idx];$('logadd-'+key).value=(key==='as'?f.name:ingLabel(f));LOG_PICK[key]=f;logFillUnits(key,f);$('logac-'+key).classList.remove('open');logUnitChange(key);}
@@ -31686,7 +31694,7 @@ function logAddNew(key){const inp=$('logadd-'+key);const q=inp?inp.value.trim():
   openIngredientReq();if(q){const ni=$('ing-name');if(ni)ni.value=q;const st=$('ing-req-status');if(st)st.textContent='';setTimeout(()=>{try{$('ing-name').focus();}catch(e){}},80);}}
 function addLogTo(key){
   const f=LOG_PICK[key]||findIngByLabel($('logadd-'+key).value);if(!f){toast('Pick a food from the list',true);return;}
-  const qty=Number($('logqty-'+key).value)||1;const unit=(($('logunit-'+key)||{}).value)||f.units;
+  const qty=logQtyRead(key);if(!qty)return;const unit=(($('logunit-'+key)||{}).value)||f.units;
   const pref=clientDiet();if(pref&&!dietAllows(pref,f))toast(''+f.name+' is off your '+pref+' plan — added anyway',true);
   const mealName=key==='extra'?'Extra':((DAY_MEALS[parseInt(key.slice(1))]||{}).name||'Meal');
   const it=uApplyUnit(f,qty,unit);it.name=f.name;it.cat=f.cat;it.meal=mealName;
@@ -31694,7 +31702,7 @@ function addLogTo(key){
   persistLog('Added '+qty+' '+unit+' '+f.name+' to '+mealName);
 }
 function rmLogFood(i){const it=DAYLOG.items[i];DAYLOG.items.splice(i,1);persistLog('Removed '+(it?it.name+(it.meal?' from '+it.meal:''):'item'));}
-function setLogQty(i,val){if(!DAYLOG.items[i])return;const q=Number(val)||0;DAYLOG.items[i].qty=q;persistLog('Set '+DAYLOG.items[i].name+' to '+q);}
+function setLogQty(i,val){if(!DAYLOG.items[i])return;const q=Math.max(0,Number(val)||0);DAYLOG.items[i].qty=q;persistLog('Set '+DAYLOG.items[i].name+' to '+q);}
 /* − / + stepper on a tracked food row: updates instantly, then saves ONCE after tapping stops (no save/toast spam) */
 let _logQtyT=null;
 function logQtyStep(idx,dir){
@@ -39050,7 +39058,7 @@ function ingYieldOut(raw,cooked){
 let RECIPES=[], RCP_LOADED=false, RCP_SEARCH='', RCP_DIET='all', RCP_DIET_DEFAULTED=false;
 let RCP_EDIT=null, RCP_EDIT_INGS=[], RCPE_MATCHES=[];
 const RCP_DIETS=[['all','All'],['mine','Mine'],['veg','Veg'],['vegan','Vegan'],['nonveg','Non-veg']];
-function recipeScaleIng(base,grams){const denom=ilParseGrams(base.units)||100;const k=(+grams||0)/denom;
+function recipeScaleIng(base,grams){const denom=ilParseGrams(base.units)||foodPieceG(base)||100;const k=(+grams||0)/denom;
   return {name:base.name,qty:(+grams||0)+' g',units:(+grams||0)+' g',p:Math.round((+base.p||0)*k*10)/10,carb:Math.round((+(base.carb||base.c)||0)*k*10)/10,f:Math.round((+base.f||0)*k*10)/10,cal:Math.round((+base.cal||0)*k)||Math.round(((+base.p||0)*4+(+(base.carb||base.c)||0)*4+(+base.f||0)*9)*k)};}
 function recipeTotals(ings){let p=0,c=0,f=0,cal=0;(ings||[]).forEach(it=>{p+=+it.p||0;c+=+(it.carb||it.c)||0;f+=+it.f||0;cal+=(+it.cal||0)||((+it.p||0)*4+(+(it.carb||it.c)||0)*4+(+it.f||0)*9);});return {p:Math.round(p*10)/10,carb:Math.round(c*10)/10,f:Math.round(f*10)/10,cal:Math.round(cal)};}
 /* best-effort diet guess from a recipe's name + ingredient names (fallback when the AI doesn't return a diet) */
@@ -39246,7 +39254,7 @@ async function rcpeIngSearch(){const q=(($('rcpe-ing-q')||{}).value||'').trim();
   if(!h)return;if(!RCPE_MATCHES.length){h.innerHTML='<div class="small" style="color:var(--muted);padding:4px">No match. Try <b>Find Food</b> to add it first.</div>';return;}
   h.innerHTML=RCPE_MATCHES.map((c,i)=>{const p=+c.p||0,ca=+(c.carb||c.c)||0,f=+c.f||0;let cal=+c.cal||0;if(!cal)cal=Math.round(p*4+ca*4+f*9);
     return '<button class="rcpe-match" onclick="rcpeAddMatch('+i+')"><span class="rcpe-match-n">'+esc(c.name)+' <span class="small" style="color:var(--muted)">/ '+esc(c.units||'100 g')+'</span></span><span class="mm-chip">'+cal+'</span><span class="rcpe-match-add">＋</span></button>';}).join('');}
-function rcpeAddMatch(i){const c=RCPE_MATCHES[i];if(!c)return;RCP_EDIT_INGS.push({name:c.name,units:c.units||'100 g',p:+c.p||0,carb:+(c.carb||c.c)||0,f:+c.f||0,cal:+c.cal||0,grams:ilParseGrams(c.serve)||100,needsAdd:false});
+function rcpeAddMatch(i){const c=RCPE_MATCHES[i];if(!c)return;RCP_EDIT_INGS.push({name:c.name,units:c.units||'100 g',p:+c.p||0,carb:+(c.carb||c.c)||0,f:+c.f||0,cal:+c.cal||0,grams:(ilParseGrams(c.serve)>1?ilParseGrams(c.serve):100),needsAdd:false});
   const q=$('rcpe-ing-q');if(q)q.value='';const h=$('rcpe-ing-matches');if(h)h.innerHTML='';RCPE_MATCHES=[];rcpeIngsRender();}
 /* recommend-&-add: an online-recipe ingredient that isn't in the database gets added TO the database
    (via the same automation that powers Find Food) rather than swapped for a loosely-related food. */
