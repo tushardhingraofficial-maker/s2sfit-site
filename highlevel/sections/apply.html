@@ -540,8 +540,8 @@ var FTEST={round:'r1',mode:'off',forms:'ABC'};
 var PRACTICE=false,FVER='',PRACTICE_LOG=[];
 (function(){var p;try{p=new URLSearchParams(location.search);}catch(_){return;}
   PRACTICE=p.get('practice')==='1'||/^deploy-preview-|--s2sfit-sections\./.test(location.hostname);
-  if(p.get('heat'))return;
   var want=String(p.get('test')||'').toLowerCase();
+  if(p.get('heat')){if(/^[abc]$/.test(want))FVER=want.toUpperCase();return;}   // tap map in the portal
   if(/^[abc]$/.test(want)){FVER=want.toUpperCase();return;}
   if(/^[abc]$/.test(FTEST.mode)){FVER=FTEST.mode.toUpperCase();return;}
   if(FTEST.mode!=='split')return;
@@ -608,6 +608,8 @@ function testForm(ver){
 var MV={how:'',open:false,skip:false,goalSet:false};
 function showOf(id,a){var s=sById(id),m={};((s&&s.options)||[]).forEach(function(o){m[o.label]=o.show||o.label;});return m[a]||String(a).split(', ').map(function(x){return m[x]||x;}).join(', ');}
 function mvEl(id){return document.getElementById(id);}
+/* what people do inside a step (portal, Lead form analytics): test forms only, never anything they type. Sent as a tap that carries meta.k. */
+var ACTS=0;function act(k,v,m){if(!FVER||ACTS>=150)return;ACTS++;try{trk('tap',{val:String(v||'').slice(0,100),meta:Object.assign({k:k},m||{})});}catch(_){}}
 function mvAnswer(id,v,how){answers[id]=v;MV.how=how;MV.open=false;trk('answer',{screen:id,val:v,ms:trkSince()});
   var n=defNext(id);if(n==='goal'&&MV.goalSet)n=defNext('goal');return n;}
 function mvHead(s,qi,qt,after){return '<div class="qnum st" style="--d:0">'+qnumHTML(qi,qt)+'</div><h2 class="q">'+words(s.q,60,45)+'</h2><p class="qsub st" style="--d:'+after+'">'+esc(s.sub||'')+'</p>';}
@@ -640,13 +642,13 @@ function slideInit(s){var rail=mvEl('mvRail'),k=mvEl('mvKnob'),nx=mvEl('mvNext')
   function put(v,soft){rail.classList.toggle('soft',!!soft);k.style.left=v;mvEl('mvFill').style.width=v;}
   function show(i){if(i===cur)return;cur=i;var x=o[i];mvEl('mvEm').textContent=x?x.em:s.em;mvEl('mvSay').textContent=x?x.say:s.say;mvEl('mvKem').textContent=x?x.em:(s.knob||'👉');
     document.querySelectorAll('.slab').forEach(function(b,j){b.classList.toggle('on',j===i);b.setAttribute('aria-pressed',j===i);});if(x){hap(8);sfx('pick',i);popIn(mvEl('mvEm'));}}
-  function done(i,h){how=h;set=i;show(i);put(fx(i),true);k.setAttribute('aria-valuenow',i+1);k.setAttribute('aria-valuetext',o[i].show||o[i].label);nx.disabled=false;nx.textContent='Next →';journey(s,true);}
+  function done(i,h){if(i!==set)act('slide',o[i].label,{how:h});how=h;set=i;show(i);put(fx(i),true);k.setAttribute('aria-valuenow',i+1);k.setAttribute('aria-valuetext',o[i].show||o[i].label);nx.disabled=false;nx.textContent='Next →';journey(s,true);}
   function rest(){if(set>=0){show(set);put(fx(set),true);}else{show(-1);put('33px',true);}}
   function near(v){var w=rail.clientWidth;return v<56?-1:Math.max(0,Math.min(n-1,Math.floor((v-66)/(w-66)*n)));}
   rail.addEventListener('pointerdown',function(e){if(e.button>0||d)return;k.classList.remove('nudge');var r=rail.getBoundingClientRect(),kr=k.getBoundingClientRect(),onK=k.contains(e.target);
     d={id:e.pointerId,x:e.clientX,c:onK?kr.left+kr.width/2-r.left:e.clientX-r.left,m:0};try{rail.setPointerCapture(e.pointerId);}catch(_){}});
   rail.addEventListener('pointermove',function(e){if(!d||e.pointerId!==d.id)return;var dx=e.clientX-d.x;d.m=Math.max(d.m,Math.abs(dx));if(d.m<4)return;c=Math.max(33,Math.min(rail.clientWidth-33,d.c+dx));put(c+'px');show(near(c));});
-  rail.addEventListener('pointerup',function(e){if(!d||e.pointerId!==d.id)return;var m=d.m,at=d.c;d=null;if(m<4){var t=near(at);if(t>=0)done(t,'tap');else{rest();k.classList.add('nudge');}return;}var i=near(c);if(i>=0)done(i,'drag');else rest();});
+  rail.addEventListener('pointerup',function(e){if(!d||e.pointerId!==d.id)return;var m=d.m,at=d.c;d=null;if(m<4){var t=near(at);if(t>=0)done(t,'tap');else{rest();k.classList.add('nudge');}return;}var i=near(c);if(i>=0)done(i,'drag');else{act('slide','Let go before an answer');rest();}});
   rail.addEventListener('pointercancel',function(){if(d){d=null;rest();}});
   k.addEventListener('keydown',function(e){var a={ArrowRight:1,ArrowUp:1,ArrowLeft:-1,ArrowDown:-1}[e.key];if(a){e.preventDefault();done(Math.max(0,Math.min(n-1,set+a)),'key');}else if(e.key==='Enter'&&set>=0)nx.click();});
   document.querySelectorAll('.slab').forEach(function(b){b.onclick=function(){k.classList.remove('nudge');done(+b.dataset.i,'tap');};});
@@ -663,13 +665,13 @@ function dragInit(s){var bag=mvEl('mvBag'),box=mvEl('opts'),busy=false,tapOnly=f
     b.addEventListener('pointermove',function(e){if(!d||e.pointerId!==d.id)return;var x=e.clientX-d.x,y=e.clientY-d.y;if(!d.on){if(Math.abs(x)+Math.abs(y)<9)return;d.on=true;b.classList.remove('st');b.classList.add('drag');bag.classList.add('aim');hap(8);}
       b.style.transform='translate('+x+'px, '+y+'px) scale(1.05)';var r=b.getBoundingClientRect(),g=bag.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;d.over=cx>g.left-20&&cx<g.right+20&&cy<g.bottom+26&&cy>g.top-60;bag.classList.toggle('over',d.over);});
     function end(e,cancel){if(!d||e.pointerId!==d.id)return;var on=d.on,ov=d.over;d=null;bag.classList.remove('aim','over');if(!on)return;sup=true;setTimeout(function(){sup=false;},80);
-      if(ov&&!cancel)drop(b,'drag',e);else{b.classList.remove('drag');b.style.transform='';sfx('off');}}
+      if(ov&&!cancel)drop(b,'drag',e);else{act('drag',s.options[+b.dataset.i].label);b.classList.remove('drag');b.style.transform='';sfx('off');}}
     b.addEventListener('pointerup',function(e){end(e,false);});b.addEventListener('pointercancel',function(e){end(e,true);});
     b.addEventListener('click',function(e){if(!sup)drop(b,'tap',e);});});
 }
 function swipeInit(s){var o=s.options,deck=mvEl('mvDeck'),cards=[].slice.call(deck.querySelectorAll('.swc')),i=0,yes=[],how='tap',over=false,d=null;
   function top(){cards.forEach(function(c,j){c.classList.toggle('top',j===i);c.classList.toggle('nxt',j===i+1);c.setAttribute('aria-hidden',j!==i);});}
-  function choose(y,h){if(over||SWAP)return;var c=cards[i],x=o[i];if(h==='drag')how='drag';c.classList.remove('move','hint');c.classList.add('out');c.style.transform='translate('+(y?1:-1)*(deck.clientWidth+80)+'px,-10px) rotate('+(y?18:-18)+'deg)';
+  function choose(y,h){if(over||SWAP)return;var c=cards[i],x=o[i];act('card',x.label,{y:y?'yes':'no',n:i+1,how:h});if(h==='drag')how='drag';c.classList.remove('move','hint');c.classList.add('out');c.style.transform='translate('+(y?1:-1)*(deck.clientWidth+80)+'px,-10px) rotate('+(y?18:-18)+'deg)';
     hap(12);sfx(y?'pick':'off',i+1);if(y)yes.push(x.label);i++;d=null;
     mvEl('mvSay').innerHTML=y?'<b>We can help: '+esc((optVis(s.id,x.label)||{}).fx||'')+'</b>':(i<o.length?'Card '+(i+1)+' of '+o.length:'All done');
     if(i>=o.length){over=true;mvEl('mvNo').disabled=mvEl('mvYes').disabled=true;journey(s,true);var n=mvAnswer(s.id,yes.length?yes.join(', '):'None of these',how);bpRender(s.id);setTimeout(function(){go(n);},y?1000:450);}else top();}
@@ -677,7 +679,7 @@ function swipeInit(s){var o=s.options,deck=mvEl('mvDeck'),cards=[].slice.call(de
   deck.addEventListener('pointerdown',function(e){if(over||e.button>0||d)return;var c=cards[i];c.classList.remove('hint');d={id:e.pointerId,x:e.clientX,t:Date.now(),dx:0,c:c};try{deck.setPointerCapture(e.pointerId);}catch(_){}});
   deck.addEventListener('pointermove',function(e){if(!d||e.pointerId!==d.id)return;var dx=d.dx=e.clientX-d.x;d.c.classList.add('move');d.c.style.transform='translate('+dx+'px,'+Math.abs(dx)*-.04+'px) rotate('+dx*.06+'deg)';d.c.style.setProperty('--y',Math.max(0,Math.min(1,dx/70)));d.c.style.setProperty('--n',Math.max(0,Math.min(1,-dx/70)));});
   function back(){if(!d)return;var c=d.c;d=null;c.classList.remove('move');c.style.transform='';c.style.setProperty('--y',0);c.style.setProperty('--n',0);}
-  deck.addEventListener('pointerup',function(e){if(!d||e.pointerId!==d.id)return;var v=Math.abs(d.dx)/Math.max(1,Date.now()-d.t);if(Math.abs(d.dx)>78||(Math.abs(d.dx)>34&&v>.45))choose(d.dx>0,'drag');else back();});
+  deck.addEventListener('pointerup',function(e){if(!d||e.pointerId!==d.id)return;var v=Math.abs(d.dx)/Math.max(1,Date.now()-d.t);if(Math.abs(d.dx)>78||(Math.abs(d.dx)>34&&v>.45))choose(d.dx>0,'drag');else{if(Math.abs(d.dx)>14)act('half',o[i].label);back();}});
   deck.addEventListener('pointercancel',back);
   mvEl('mvYes').onclick=function(){choose(true,'tap');};mvEl('mvNo').onclick=function(){choose(false,'tap');};
 }
@@ -690,12 +692,13 @@ function scratchInit(){var cv=mvEl('mvCv'),box=mvEl('mvScr'),x=cv.getContext('2d
     for(var s=0;s<=L;s++){var px=a[0]+(b[0]-a[0])*s/L,py=a[1]+(b[1]-a[1])*s/L;for(var i=0;i<NX;i++)for(var j=0;j<NY;j++){var k=i+'_'+j;if(!hit[k]&&Math.hypot((i+.5)*w/NX-px,(j+.5)*h/NY-py)<29){hit[k]=1;cnt++;if(cnt%6===0){hap(6);}}}}
     if(cnt/(NX*NY)>=.42)reveal('drag');}
   function at(e){var b=cv.getBoundingClientRect();return [(e.clientX-b.left)*w/b.width,(e.clientY-b.top)*h/b.height];}
-  function reveal(how){if(open)return;open=true;last=null;MV.how=how;MV.open=true;trk('answer',{screen:'result',val:FIRST_STEP[firstStep()][0],ms:trkSince()});
+  function reveal(how){if(open)return;open=true;act('scratch',how==='tap'?'Tapped to see it':'Scratched it open',{n:how==='tap'?pct():100});last=null;MV.how=how;MV.open=true;trk('answer',{screen:'result',val:FIRST_STEP[firstStep()][0],ms:trkSince()});
     cv.classList.add('off');setTimeout(function(){cv.remove();},420);var f=mvEl('mvFing');if(f)f.remove();mvEl('mvIn').removeAttribute('aria-hidden');mvEl('mvGo').classList.remove('wait');mvEl('mvFine').textContent=SCR_FINE;
     var q=document.querySelector('.mv .q');if(q)q.textContent='Here’s your first step';confetti();sfx('finish');hap([18,50,28]);}
   cv.addEventListener('pointerdown',function(e){if(open||e.button>0)return;var f=mvEl('mvFing');if(f)f.remove();try{cv.setPointerCapture(e.pointerId);}catch(_){}last=at(e);rub(last,last);});
   cv.addEventListener('pointermove',function(e){if(!last||open)return;var p=at(e);rub(last,p);last=p;});
-  ['pointerup','pointercancel'].forEach(function(k){cv.addEventListener(k,function(){last=null;});});
+  function pct(){return Math.min(99,Math.round(cnt/(NX*NY)/.42*100));}
+  ['pointerup','pointercancel'].forEach(function(k){cv.addEventListener(k,function(){if(last&&!open)act('scratch','Scratched part of it',{n:pct()});last=null;});});
   cv.addEventListener('touchmove',function(e){if(e.cancelable)e.preventDefault();},{passive:false});
   mvEl('mvShow').onclick=function(){reveal('tap');};
 }
@@ -724,10 +727,10 @@ function calSend(){if(SLOTS.busy)return;var n=val('f_name'),p=val('f_phone'),e=v
   setErr('');answers._contact={name:n,phone:p,email:e,time:''};if(cb)calCallback(cb);else calBook();}
 function calBusy(on){SLOTS.busy=on;var b=mvEl('subBtn')||mvEl('bookBtn'),k=mvEl('backBtn');if(k)k.disabled=on||path.length<=1;if(b){b.disabled=on;b.textContent=on?(MV.cb?'Sending…':'Booking your call…'):(MV.cb?'Ask for a call':'Book my free call');}}
 function calSave(){var had=!!leadId;return ensureLead().then(function(id){if(!id)throw new Error('no lead');if(!had){TRK.lead=String(id);trk('submit',{screen:'contact',ms:trkSince()});}return id;});}
-function calFail(){calBusy(false);var m='Sorry, that didn’t go through. Please tap the button again.';if(mvEl('cErr'))setErr(m);else if(mvEl('slotErr'))mvEl('slotErr').textContent=m;}
-function calBook(){var z=SLOTS.pick;if(!z)return;calBusy(true);
+function calFail(){act('book','Booking did not go through');calBusy(false);var m='Sorry, that didn’t go through. Please tap the button again.';if(mvEl('cErr'))setErr(m);else if(mvEl('slotErr'))mvEl('slotErr').textContent=m;}
+function calBook(){var z=SLOTS.pick;if(!z)return;act('book','Pressed Book');calBusy(true);
   calSave().then(function(id){return post({action:'lead.book',id:id,start:z,tz:SLOTS.tz,email:(answers._contact||{}).email||''});})
-  .then(function(r){if(r&&r.taken){SLOTS.busy=false;SLOTS.pick=null;MV.msg='That time was just taken. Please pick another. Your details are saved.';path=['when'];render();toTop();return;}
+  .then(function(r){if(r&&r.taken){act('book','That time was just taken');SLOTS.busy=false;SLOTS.pick=null;MV.msg='That time was just taken. Please pick another. Your details are saved.';path=['when'];render();toTop();return;}
     if(!r||!r.start)throw new Error('no booking');SLOTS.busy=false;markBooked(r);}).catch(calFail);}
 function calCallback(w){calBusy(true);calSave().then(function(id){return post({action:'lead.callback',id:id,when:w});}).then(function(){SLOTS.busy=false;
     var f=(nameLive||'').trim().split(/\s+/)[0];mvEl('backBtn').disabled=true;document.body.classList.add('lastscr');
@@ -958,7 +961,7 @@ function loadSlots(msg){var host=document.getElementById('slotbox');if(!host)ret
   host.innerHTML=tzBar()+'<div class="slotload">'+(msg?'<b>'+esc(msg)+'</b><br>':'')+'Finding open times…</div>';
   SLOTS.note=msg||'';post({action:'slots.get',tz:SLOTS.tz}).then(function(d){
     var days=(d&&d.days)||[];if(!days.length){ghlFallback('No open times showed up here.');return;}
-    SLOTS.days=days;SLOTS.pick=null;if(SLOTS.day>=days.length)SLOTS.day=0;
+    act('times','Times shown',{n:days.reduce(function(a,x){return a+x.slots.length;},0),d:days.length});SLOTS.days=days;SLOTS.pick=null;if(SLOTS.day>=days.length)SLOTS.day=0;
     if(FVER==='C'&&MV.keep){days.forEach(function(x,i){if(x.slots.indexOf(MV.keep)>=0){SLOTS.pick=MV.keep;SLOTS.day=i;}});MV.keep=null;}
     paintSlots();if(FVER==='C')fitScreen();
   }).catch(function(){ghlFallback();});}
@@ -969,8 +972,8 @@ function paintSlots(){var host=document.getElementById('slotbox');if(!host)retur
     g[1].map(function(z){return '<button type="button" class="slotb'+(SLOTS.pick===z?' on':'')+'" aria-pressed="'+(SLOTS.pick===z)+'" onclick="slotPick(\''+z+'\')">'+slotLabel(z)+'</button>';}).join('')+'</div></div>';}).join('')+
     '<button type="button" class="cbklink" onclick="askCallback()">'+(FVER?'None of these times suit me':'None of these work? Ask us to call you')+'</button></div>';
   host.innerHTML=tzBar()+(SLOTS.note?'<div class="slotnote" role="status">'+esc(SLOTS.note)+'</div>':'')+strip+list;slotFoot();}
-function slotDay(i){SLOTS.day=i;SLOTS.pick=null;hapT();paintSlots();var l=document.getElementById('slotlist');if(l)l.scrollTop=0;}
-function slotPick(z){if(SLOTS.busy)return;SLOTS.pick=z;SLOTS.note='';hapT();paintSlotsKeepScroll();if(FVER==='C')calTap();}
+function slotDay(i){var dp=SLOTS.days[i]?dayParts(SLOTS.days[i].date):null;act('day',dp?dp.k+' '+dp.n+' '+dp.m:'',{n:i+1});SLOTS.day=i;SLOTS.pick=null;hapT();paintSlots();var l=document.getElementById('slotlist');if(l)l.scrollTop=0;}
+function slotPick(z){if(SLOTS.busy)return;act('time',slotWhen(z),{n:SLOTS.day+1,h:Math.round((Date.parse(z)-Date.now())/36e5)});SLOTS.pick=z;SLOTS.note='';hapT();paintSlotsKeepScroll();if(FVER==='C')calTap();}
 function paintSlotsKeepScroll(){var l=document.getElementById('slotlist'),y=l?l.scrollTop:0;paintSlots();l=document.getElementById('slotlist');if(l)l.scrollTop=y;}
 function hapT(){try{if(typeof hap==='function')hap(10);if(typeof sfx==='function')sfx('pick',3);}catch(_){}}
 function slotWhen(z){var p=dayParts(z.substr(0,10));return p.k+' '+p.n+' '+p.m+' · '+slotLabel(z);}
@@ -980,23 +983,23 @@ function slotFoot(){var l=document.getElementById('slotLine'),b=document.getElem
 function ensureLead(){if(leadId)return Promise.resolve(leadId);var c=answers._contact||{};var clean={};Object.keys(answers).forEach(function(k){if(answers[k]!=null&&(FVER!=='C'||k!=='when'))clean[k]=answers[k];});
   return post({action:'lead.submit',name:c.name||'',phone:c.phone||'',email:c.email||'',best_time:'',answers:clean,source:'apply',utm:utm,hp:(document.getElementById('hp')||{}).value||''}).then(function(d){leadId=d&&d.id;s2sLeadPx(leadId);return leadId;});}
 function bookSlot(){if(!SLOTS.pick||SLOTS.busy)return;
-  if(FVER){var em=val('b_email'),ee=document.getElementById('slotErr');if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){if(ee)ee.textContent='Please add your email so we can send the video link.';var eb=document.getElementById('b_email');if(eb)eb.focus();return;}
+  if(FVER){var em=val('b_email'),ee=document.getElementById('slotErr');if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){trk('error',{val:'Please add your email so we can send the video link.'});if(ee)ee.textContent='Please add your email so we can send the video link.';var eb=document.getElementById('b_email');if(eb)eb.focus();return;}
     if(ee)ee.textContent='';answers._contact=answers._contact||{};if(answers._contact.email!==em){answers._contact.email=em;trk('field',{screen:'end',val:'email',ms:trkSince()});}}
-  SLOTS.busy=true;slotFoot();var z=SLOTS.pick;
+  SLOTS.busy=true;slotFoot();var z=SLOTS.pick;act('book','Pressed Book');
   ensureLead().then(function(id){if(!id)throw new Error('no lead');return post(FVER?{action:'lead.book',id:id,start:z,tz:SLOTS.tz,email:(answers._contact||{}).email||''}:{action:'lead.book',id:id,start:z,tz:SLOTS.tz});})
   .then(function(r){SLOTS.busy=false;
-    if(r&&r.taken){SLOTS.pick=null;calLoaded=true;loadSlots('That time was just taken. Here are the latest times.');slotFoot();return;}
+    if(r&&r.taken){act('book','That time was just taken');SLOTS.pick=null;calLoaded=true;loadSlots('That time was just taken. Here are the latest times.');slotFoot();return;}
     if(!r||!r.start)throw new Error('no booking');markBooked(r);})
-  .catch(function(){SLOTS.busy=false;slotFoot();var e=document.getElementById('slotErr');if(e)e.textContent='Sorry, that didn\'t go through. Please tap Book again.';});}
-function askCallback(){var host=document.getElementById('slotbox'),f=document.getElementById('slotfoot');if(f)f.hidden=true;if(!host)return;
+  .catch(function(){act('book','Booking did not go through');SLOTS.busy=false;slotFoot();var e=document.getElementById('slotErr');if(e)e.textContent='Sorry, that didn\'t go through. Please tap Book again.';});}
+function askCallback(){act('none','None of these times suit me');var host=document.getElementById('slotbox'),f=document.getElementById('slotfoot');if(f)f.hidden=true;if(!host)return;
   host.innerHTML='<div class="cbk"><b>When\'s best for a quick call?</b><div class="cbkrow">'+['Morning','Afternoon','Evening'].map(function(w){return '<button type="button" class="slotb" onclick="sendCallback(\''+w+'\')">'+w+'</button>';}).join('')+'</div>'+
     '<button type="button" class="cbklink" onclick="backToTimes()">Back to the times</button></div>';}
-function backToTimes(){var f=document.getElementById('slotfoot');if(f)f.hidden=false;paintSlots();}
-function sendCallback(w){if(FVER==='C'&&!leadId){calNoTime(w);return;}var host=document.getElementById('slotbox');if(host)host.innerHTML='<div class="slotload">Sending…</div>';
+function backToTimes(){act('none','Went back to the times');var f=document.getElementById('slotfoot');if(f)f.hidden=false;paintSlots();}
+function sendCallback(w){act('callback',w);if(FVER==='C'&&!leadId){calNoTime(w);return;}var host=document.getElementById('slotbox');if(host)host.innerHTML='<div class="slotload">Sending…</div>';
   ensureLead().then(function(id){return id?post({action:'lead.callback',id:id,when:w}):null;}).catch(function(){})
   .then(function(){var nm=(nameLive||'').trim().split(/\s+/)[0];if(host)host.innerHTML='<div class="cbk done"><div class="burst">'+svg('check',28)+'</div><b>'+(nm?esc(nm)+', thanks!':'Thanks!')+'</b><p>A coach will call you in the '+w.toLowerCase()+'.</p></div>';});}
 /* the old HighLevel calendar, only if the built-in times can't load */
-function ghlFallback(why){var cal=FORM.calendar||{};var host=document.getElementById('slotbox'),f=document.getElementById('slotfoot');if(f)f.hidden=true;if(!host)return;
+function ghlFallback(why){var cal=FORM.calendar||{};var host=document.getElementById('slotbox'),f=document.getElementById('slotfoot');if(f)f.hidden=true;if(!host)return;act('times','Times did not load',{n:0});
   if(FVER==='C'&&!leadId){host.innerHTML='<div class="slotload"><b>Times can’t load right now.</b><br>Leave your number and we’ll call you to find a time.<br><button type="button" class="cta" onclick="calNoTime(\'Any time\')">Leave my number</button></div>';return;}
   if(!cal.embed||DEMO||PRACTICE){host.innerHTML='<div class="slotload">'+(DEMO||PRACTICE?'(demo) The HighLevel calendar would show here.':'Times can\'t load right now. A coach will call you to book.')+'</div>';return;}
   host.innerHTML='<div class="calnote">'+svg('check',14)+'<span>'+(why?esc(why)+' ':'')+'Pick a time below. Your details are already filled in.</span></div><div class="calwrap" id="calwrap"></div>';
@@ -1460,6 +1463,7 @@ document.addEventListener('pointerup',function(e){var d=TRK_DOWN[e.pointerId];tr
   if(near===2)trk('rage',{val:d.key});
   if(d.el&&d.el.id==='vslBtn'){trk('vsl',{screen:'end'});trkFlush();}
 }catch(_){}},true);
+document.addEventListener('focusin',function(e){var m=/^[fb]_(name|phone|email|time)$/.exec((e.target&&e.target.id)||'');if(m&&FVER&&TRK.focus!==TRK.cur+m[1]){TRK.focus=TRK.cur+m[1];act('focus',m[1]);}});
 /* leaving: say where they were and for how long */
 function trkLeave(){if(TRK.off||!TRK.started||TRK.left)return;if(!TRK.seen){TRK.q=[];return;}TRK.left=1;trk('leave',{ms:trkSince()});trkFlush();}
 window.addEventListener('pagehide',trkLeave);
@@ -1471,7 +1475,7 @@ function heatReady(){
   document.body.classList.add('heatmode');
   var blk=document.createElement('div');blk.id='heatBlock';document.body.appendChild(blk);
   var c=document.createElement('canvas');c.id='heatCv';document.body.appendChild(c);
-  try{parent.postMessage({type:'s2s-heat-ready',screen:HEAT},'*');}catch(_){}
+  try{parent.postMessage({type:'s2s-heat-ready',screen:HEAT,form:FVER||'usual'},'*');}catch(_){}
   setTimeout(heatDraw,2600);window.addEventListener('resize',function(){setTimeout(heatDraw,300);});}
 window.addEventListener('message',function(e){var d=e.data;if(!HEAT||!d||d.type!=='s2s-heat'||!Array.isArray(d.pts))return;HEAT_PTS=d.pts.slice(0,5000);heatDraw();});
 function heatDraw(){var c=document.getElementById('heatCv'),card=document.querySelector('.card');if(!c||!card||!HEAT_PTS)return;
