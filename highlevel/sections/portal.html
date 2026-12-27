@@ -11732,9 +11732,12 @@ function uBaseKind(food){const u=uNorm(food&&food.units);if(/ml|milli|litre|lite
 /* zk: a food listed as a counted serving with its weight in brackets ("1 slice (~43 g)", "Scoop (30g)", "Bar (90 grams)")
    gets that serving as a unit of its own, so "2 slices" can be picked instead of typing grams. Names that are already
    weight / volume units (cup, tbsp …) are left to the conversion tables. */
-function uLabelAlt(food){try{const m=String((food&&food.units)||'').match(/^\s*(?:1\s+)?([a-z][a-z .\-]*?)\s*\(\s*(?:~|approx\.?\s*)?([\d.]+)\s*(?:g|gm|gms|gram|grams|ml)\s*\)\s*$/i);
-  if(!m)return null;const u=m[1].trim().toLowerCase(),g=parseFloat(m[2]);
-  if(!u||!(g>0)||u==='number'||uKind(u)!=='other')return null;return {u:u,g:g};}catch(e){return null;}}
+function uLabelAlt(food){try{const s=String((food&&food.units)||'').trim();let m,u='',g=0;
+  if((m=s.match(/^number\s*\(\s*1\s*=\s*(?:approx\.?\s*|~\s*)?([\d.]+)\s*(?:g|gm|gms|gram|grams|ml)\s*\)$/i))){u='piece';g=+m[1];}                       // "Number (1 = approx 50 g)"
+  else if((m=s.match(/^(?:serve\s*-\s*)?([\d.]+)\s*(?:g|gm|gms|gram|grams)\s*\(\s*([\d.]+)\s*scoops?\s*\)$/i))){u='scoop';g=+m[1]/(+m[2]||1);}        // "46 g (2 Scoop)"
+  else if((m=s.match(/^([\d.]+)?\s*([a-z][a-z .\-]*?)\s*\(\s*(?:~|approx\.?\s*)?([\d.]+)\s*(?:g|gm|gms|gram|grams|ml)(\s*ea\.?)?\s*\)$/i))){            // "1 slice (~43 g)", "2 pieces (~100 g)", "piece (~150 g ea)"
+    const n=m[4]?1:(+m[1]||1);u=m[2].trim().toLowerCase();g=+m[3]/n;if(n>1)u=u.replace(/s$/,'');if(u==='number'||u==='pieces')u='piece';}
+  if(!u||!(g>0)||uKind(u)!=='other')return null;return {u:u,g:Math.round(g*100)/100};}catch(e){return null;}}
 function uAlts(food){return Array.isArray(food&&food.altUnits)?food.altUnits.filter(a=>a&&a.u&&+a.g>0):[];}
 function uToGrams(qty,unit,food){qty=+qty||0;const k=uKind(unit);
   if(k==='mass')return qty*U_MASS[uNorm(unit)];
@@ -29221,12 +29224,23 @@ const UNIT_GRAMS=[
   [/\bslice\b|slices/i,30],[/\bscoop\b/i,30],[/\btbsp\b|tablespoon/i,15],[/\btsp\b|teaspoon/i,5],
   [/\bhandful\b/i,30],[/\bfist\b/i,150],[/\bpalm\b/i,100],[/\begg\b|eggs/i,50],
 ];
+/* how many the text says ("2 pieces", "1/2 cup", "1.5"), ignoring any weight in it; null when it gives no count */
+function foodCount(qty){let s=String(qty||'').toLowerCase().replace(/\([^)]*\)/g,' ').replace(/[\d.]+\s*(?:kg|g|gm|gms|gram|grams|ml|mls|millilit\w*|oz)\b/g,' ').replace(/(\d*)\s*½/g,function(_,d){return ' '+((+d||0)+0.5)+' ';});
+  const f=s.match(/(?:(\d+)\s+)?(\d+)\s*\/\s*(\d+)/);if(f&&+f[3]>0)return (+f[1]||0)+(+f[2])/(+f[3]);
+  const n=s.match(/\d+(?:\.\d+)?/);if(n)return +n[0]>0?+n[0]:null;return /\bhalf\b/.test(s)?0.5:null;}
+function foodHasWeight(qty){return /[\d.]+\s*(?:kg|g|gm|gms|gram|grams|ml|mls|millilit\w*)\b/i.test(String(qty||''));}
+/* does "2 slices" / "3" / "1 bowl" count the same thing as the food's own unit? A bowl is never a piece. */
+const FOOD_VESSEL=/\b(bowl|katori|cup|glass|plate|thali|tbsp|tablespoon|tsp|teaspoon|spoon|scoop|handful|fist|palm|serve|serving|portion|pack|packet|can|tin|bottle|jar|loaf|box)s?\b/i;
+function foodSameUnit(qty,unit){const v=function(x){const m=String(x||'').replace(/\([^)]*\)/g,' ').match(FOOD_VESSEL);if(!m)return '';const w=m[1].toLowerCase();return /^(serv|portion)/.test(w)?'serve':w==='katori'?'bowl':w;};return v(qty)===v(unit);}
+/* grams in one of a few foods that the list holds per piece without a weight */
+function foodPieceG(f){const n=String((f&&f.name)||'').toLowerCase(),u=String((f&&f.units)||'').trim();if(!/^(number|piece|egg)s?$/i.test(u))return null;
+  if(/^egg whites?\b/.test(n))return 33;if(/^(whole |boiled )?eggs?\b/.test(n))return 50;if(/^(chapati|chapatti|roti|phulka)\b/.test(n))return 40;return null;}
 // best gram estimate for an item from its qty string + name
 function foodGrams(qty,name){
   const s=((qty||'')+' '+(name||''));
-  const g=s.match(/([\d.]+)\s*(kg|gram|g\b|ml\b|millilit)/i);
+  const g=s.match(/([\d.]+)\s*(kg|gram|gms?\b|g\b|ml\b|millilit)/i);
   if(g){let v=parseFloat(g[1]);if(/kg/i.test(g[2]))v*=1000;if(v>0)return Math.round(v);}
-  const n=(String(qty||'').match(/([\d.]+)/)||[])[1];const count=n?Math.max(1,parseFloat(n)):1;
+  const count=foodCount(qty)||1;
   for(let i=0;i<UNIT_GRAMS.length;i++){if(UNIT_GRAMS[i][0].test(s))return Math.round(count*UNIT_GRAMS[i][1]);}
   if(/piece|\bpc\b|\bpcs\b|\bnos?\b/i.test(s))return Math.round(count*55);
   return Math.round(count*120);
@@ -29252,9 +29266,16 @@ function nutriGroundItem(it){
   const mem=fmMatch(it&&it.name);                  // 1) the client's own corrected value wins
   if(mem){const g=foodGrams(it.qty,it.name);it.cal=Math.round(mem.cal*g);it.p=Math.round(mem.p*g);it.c=Math.round(mem.c*g);it.f=Math.round(mem.f*g);it._src='mem';return true;}
   const m=bestIngMatch(it&&it.name);if(!m)return false;
-  const mg=ilParseGrams(m.units)||100;if(!(mg>0))return false;
-  const grams=foodGrams(it.qty,it.name);
-  const per={p:(+m.p||0)/mg,c:(+m.carb||0)/mg,f:(+m.f||0)/mg,cal:(+m.cal||0)/mg};
+  /* k = how many of the food's own unit were eaten. A food held per piece ("Eggs · Piece") is multiplied by the count: it used to
+     be read as "per 100 g", so 2 eggs were saved with the calories of one. No weight and no matching count → the estimate stands. */
+  const cnt=foodCount(it.qty),wt=foodHasWeight(it.qty),mg=ilParseGrams(m.units);let k=0;
+  if(mg==null){const pg=foodPieceG(m);
+    if(wt&&pg)k=foodGrams(it.qty,it.name)/pg;
+    else if((cnt>0||!String(it.qty||'').trim())&&foodSameUnit(it.qty,m.units))k=cnt||1;
+    else return false;}
+  else{const la=uLabelAlt(m);k=((la&&!wt&&cnt>0&&foodSameUnit(it.qty,la.u))?cnt*la.g:foodGrams(it.qty,it.name))/mg;}
+  if(!(k>0))return false;
+  const grams=k,per={p:+m.p||0,c:+m.carb||0,f:+m.f||0,cal:+m.cal||0};
   const dbCal=Math.round(per.cal*grams),aiCal=Math.round(+it.cal||0);
   if(aiCal>0&&dbCal>0&&dbCal/aiCal>=0.5&&dbCal/aiCal<=2){
     it.cal=dbCal;it.p=Math.round(per.p*grams);it.c=Math.round(per.c*grams);it.f=Math.round(per.f*grams);
@@ -29271,7 +29292,8 @@ function nutriGround(n){
   items.forEach(function(it){
     if(nutriGroundItem(it))return;
     const grams=foodGrams(it.qty,it.name),cal=Math.round(+it.cal||0),pr=nutriProfileFor(it.name,it.qty);
-    if(pr&&grams>=10){
+    /* powders: the profile is a drink's mix, not a powder's 100 g, so a 30 g scoop of whey (120 kcal) was cut to 39 */
+    if(pr&&grams>=10&&!(cal>0&&/whey|casein|isolate|mass gainer|protein\s*powder/i.test(it.name||''))){
       const k100=4*pr[0]+4*pr[1]+9*pr[2];               // kcal/100g ≈ Atwater of the profile's per-100g grams
       const est=Math.round(grams*k100/100);
       if(cal<=0||Math.abs(cal-grams)<=Math.max(3,grams*0.08)||cal>est*3||cal<est*0.34)it.cal=est;
