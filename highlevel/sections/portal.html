@@ -10529,7 +10529,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-28d';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-28e';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -21291,7 +21291,31 @@ async function ptpDbGet(path){
   if(path==='config/settings')return (await DB.getKV('pt_planner_settings'))||null;
   if(path==='stats/patterns')return (await DB.getKV('pt_planner_patterns'))||null;
   if(path.indexOf('weeks/')===0)return (await DB.getKV('pt_week:'+path.slice(6)))||null;
+  if(path.indexOf('formlab-times/')===0)return ptpFormLab(path.slice(14),false);
+  if(path.indexOf('formlab/')===0)return ptpFormLab(path.slice(8),true);
   return null;
+}
+/* Form Lab classes in the planner's week (Tushar, 28 Dec 2026). Times are fixed; who is enrolled is read fresh from the Form Lab record,
+   so it is right as people join or leave. enrolled = holds a seat; waiting = on the waitlist; told = only got the seats-open alert.
+   live=false answers at once with the times only, so that time is never offered as free while sign-ups load. ok=false: sign-ups unknown. */
+async function ptpFormLab(wk,live){
+  const out={seats:FL_SEATS,min:FL_MIN,live:!!live,ok:false,sessions:[]};
+  if(live){try{
+    if(flLiveMode())await Promise.race([flApi('get'),new Promise((_,no)=>setTimeout(()=>no(new Error('slow')),8000))]);else flLoad();
+    out.ok=!!FLD;
+  }catch(e){}}
+  const min=hm=>{const p=hm.split(':');return +p[0]*60+(+p[1]);};
+  out.sessions=flWeekSlots(wk).filter(s=>s.date>=FL_LAUNCH).map(s=>{
+    const o={key:s.key,day:s.slot.dow===0?6:s.slot.dow-1,start:min(s.slot.time),dur:min(s.slot.end)-min(s.slot.time),enrolled:[],waiting:[],told:0,decision:'',final:Date.now()>flCutoff(s).getTime()};
+    if(out.ok){
+      o.enrolled=flRoster(s).map(x=>({name:x.name||'Client',kind:x.kind,auto:!!x.auto}));
+      o.waiting=(FLD.wait||[]).filter(x=>x.key===s.key).map(x=>x.name||'Client');
+      const al=(FLD.alerts||[]).filter(x=>x.key===s.key).pop();o.told=al?(+al.count||0):0;
+      o.decision=(FLD.decisions||{})[s.key]||'';
+    }
+    return o;
+  });
+  return out;
 }
 async function ptpDbSet(path,data){
   if(path==='config/roster'){
@@ -52699,6 +52723,18 @@ h1,h2,h3{font-family:var(--display);font-weight:600;letter-spacing:.01em;margin:
 .blk.pushed.stale{opacity:1}
 .blk.pushed.stale b::before{content:"\270E\00a0"}
 .rowbtn{white-space:nowrap}
+.flb{position:absolute;border:0;border-radius:5px;padding:2px 6px;text-align:left;overflow:hidden;font-size:12px;line-height:1.3;background:var(--ink);color:var(--surface);cursor:pointer;display:block}
+.flb span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.flb b{font-weight:600}
+.flb:hover{opacity:.9}
+.flb.clash{box-shadow:0 0 0 2px var(--bad)}
+.flb.off{background:transparent;color:var(--muted);border:1px dashed var(--muted);text-decoration:line-through}
+.flh{flex-basis:100%;border:0;background:var(--ink);color:var(--surface);border-radius:4px;font-size:11px;line-height:1.5;padding:1px 6px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.flh.off{background:transparent;color:var(--muted);text-decoration:line-through}
+.dh{flex-wrap:wrap;align-content:flex-start}
+.daytabs .fldot{display:block;width:6px;height:6px;border-radius:50%;background:var(--accent);margin:1px auto 0}
+.fllist{margin:4px 0 0;padding-left:18px}
+.fllist li{margin:2px 0}
 .edcal{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:10px;margin-top:2px}
 .legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--muted);margin-top:8px;align-items:center}
 .sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
@@ -52812,7 +52848,8 @@ var S={
   week:upcomingWeek(), sessions:[], roster:[], settings:{customLocations:[],rate:60},
   brush:{lk:"GC",custom:"",dur:30}, armed:null, view:"design", mday:0, search:"",
   loading:true, loadError:"", db:null, mcp:null, saveState:"", checked:false, invites:false,
-  pushing:false, log:{}, pushSummary:"", prevCount:0, narrow:false, ed:null, confirm:null, patterns:null, meta:{autoPlan:null,notes:[]}
+  pushing:false, log:{}, pushSummary:"", prevCount:0, narrow:false, ed:null, confirm:null, patterns:null, meta:{autoPlan:null,notes:[]},
+  fl:null, flOpen:null
 };
 
 /* ---------- storage ---------- */
@@ -52874,9 +52911,74 @@ function analyse(){
       else{var need=travelNeed(p,s);if(need&&gap<need){if(!flags[s.id])flags[s.id]="flag";warn.push(DAYS[d]+": only "+gap+" min between "+locShort(p)+" ("+who(p).first+") and "+locShort(s)+" ("+who(s).first+", "+t12(s.start)+"). You usually leave "+need+".");}}
     }
   }
+  flbClasses().forEach(function(f){   // Form Lab is Tushar's time too: overlap = clash, and the drive to Gepps Cross counts
+    var before=null,after=null;
+    S.sessions.forEach(function(s){
+      if(s.day!==f.day)return;
+      if(s.start<f.start+f.dur&&f.start<s.start+s.dur){flags[s.id]="clash";warn.push(DAYS[f.day]+": "+who(s).first+" at "+t12(s.start)+" is booked over Form Lab ("+flbSpan(f)+", "+flbCount(f)+").");}
+      else if(s.start<f.start){if(!before||s.start>before.start)before=s;}
+      else if(!after||s.start<after.start)after=s;
+    });
+    [[before,before?f.start-before.start-before.dur:0,"before"],[after,after?after.start-f.start-f.dur:0,"after"]].forEach(function(x){
+      if(!x[0])return;var need=travelNeed(x[0],{lk:"GC"});
+      if(need&&x[1]<need){if(!flags[x[0].id])flags[x[0].id]="flag";warn.push(DAYS[f.day]+": only "+x[1]+" min "+x[2]+" Form Lab at Gepps Cross for "+who(x[0]).first+" ("+locShort(x[0])+", "+t12(x[0].start)+"). You usually leave "+need+".");}
+    });
+  });
   offClients().forEach(function(c){warn.push(c.first+" is not in the Active Clients list but has "+countFor(c.id)+" session"+(countFor(c.id)===1?"":"s")+" this week.");});
   S.sessions.forEach(function(s){if(!who(s).email)warn.push(who(s).first+" has no email, so the event will have no guest.");if(s.lk==="X"&&!s.loc)warn.push(who(s).first+" on "+DAYS[s.day]+" has a custom location with no address.");});
   return {flags:flags,risks:risks,warn:warn.filter(function(w,i,a){return a.indexOf(w)===i;})};
+}
+/* ---------- Form Lab in the week (times + who is enrolled, from the portal's Form Lab record) ---------- */
+function flbAll(){return (S.fl&&S.fl.week===S.week&&S.fl.sessions)||[];}
+function flbClasses(){return flbAll().filter(function(f){return f.decision!=="cancel";});}   // a cancelled class frees its time
+function flbKnown(){return !!(S.fl&&S.fl.ok);}
+function flbSpan(f){return t12(f.start)+" to "+t12(f.start+f.dur);}
+function flbCount(f){return flbKnown()?f.enrolled.length+" of "+S.fl.seats+" enrolled":(S.fl&&S.fl.live?"sign-ups not loaded":"loading sign-ups");}
+function flbState(f){
+  if(f.decision==="cancel")return "Cancelled";
+  if(!flbKnown())return S.fl&&S.fl.live?"Sign-ups could not be loaded":"Loading sign-ups";
+  var n=f.enrolled.length;
+  if(n>=S.fl.seats)return "Full";
+  if(n>=S.fl.min||f.decision==="run")return "Going ahead";
+  return "Needs "+(S.fl.min-n)+" more to run";
+}
+function flbHit(day,start,dur){var h=null;flbClasses().forEach(function(f){if(f.day===day&&start<f.start+f.dur&&f.start<start+dur)h=f;});return h;}
+function flbAsk(text,yes,fn){ask("That is Form Lab time",text,yes,fn,"Pick another time");}
+function flbWhy(f){return "Form Lab is on "+DAYS[f.day]+", "+flbSpan(f)+" at Gepps Cross, "+flbCount(f)+".";}
+async function flbLoad(live){
+  var wk=S.week,v=null;
+  try{v=await getDoc((live?"formlab/":"formlab-times/")+wk);}catch(e){}
+  if(wk!==S.week)return false;
+  if(!v||!Array.isArray(v.sessions)){if(live&&S.fl&&S.fl.week===wk&&!S.fl.live){S.fl.live=true;return true;}return false;}
+  if(live&&!v.ok&&flbKnown()&&S.fl.week===wk)return false;   // one missed refresh keeps the last good numbers
+  v.week=wk;
+  var ch=JSON.stringify(v)!==JSON.stringify(S.fl);S.fl=v;return ch;
+}
+async function flbRefresh(){
+  if(S.loading||S.loadError)return;
+  var ch=await flbLoad(true);
+  if(!ch||S.loading||drag)return;
+  renderStats();
+  if(S.view==="design")renderGrid(false);else if(!S.pushing&&!S.one)renderList();
+  if(S.flOpen&&!S.confirm)renderModal();
+}
+/* a plan made from past weeks: anything on Form Lab time goes to the nearest free time that day, or is left out if there is none */
+function flbClear(){
+  var notes=[];
+  S.sessions.slice().sort(function(a,b){return a.day-b.day||a.start-b.start;}).forEach(function(s){
+    var f=flbHit(s.day,s.start,s.dur);if(!f)return;
+    var best=null;
+    for(var st=DAY_START;st+s.dur<=DAY_END;st+=STEP){
+      if(Math.abs(st-s.start)>180||flbHit(s.day,st,s.dur))continue;
+      var ok=S.sessions.concat(flbClasses().map(function(x){return {day:x.day,start:x.start,dur:x.dur,lk:"GC"};})).every(function(o){
+        if(o===s||o.day!==s.day)return true;var g=travelNeed(o,s);return st>=o.start+o.dur+g||st+s.dur+g<=o.start;});
+      if(ok&&(best===null||Math.abs(st-s.start)<Math.abs(best-s.start)))best=st;
+    }
+    var nm=who(s).first+" "+DAYS[s.day].slice(0,3)+" "+t12(s.start);
+    if(best===null){S.sessions=S.sessions.filter(function(x){return x!==s;});notes.push(nm+" left out: it was on Form Lab time and nothing else was free near it.");}
+    else{s.start=best;notes.push(nm+" moved to "+t12(best)+" because of Form Lab.");}
+  });
+  return notes;
 }
 function countFor(cid){var n=0;S.sessions.forEach(function(s){if(s.cid===cid)n++;});return n;}
 function touch(){S.checked=false;S.pushSummary="";if(S.meta.autoPlan)S.meta.autoPlan.edited=true;saveWeek();}
@@ -52922,7 +53024,8 @@ function renderStats(){
   var rate=S.settings.rate||60;
   function tile(k,v,c){return '<div class="tile '+(c||"")+'"><div class="k">'+k+'</div><div class="v">'+v+'</div></div>';}
   $("stats").innerHTML=tile("Total sessions",t)+tile("Windsor Gardens",wg,"wg")+tile("Gepps Cross",gc,"gc")+tile("Other location",cx,"cx")+
-    tile("Coaching hours",(mins/60).toFixed(1))+tile("Est. revenue at $"+rate,"$"+(t*rate).toLocaleString("en-AU"))+tile("In calendar",pushed+" / "+t);
+    tile("Coaching hours",(mins/60).toFixed(1))+tile("Est. revenue at $"+rate,"$"+(t*rate).toLocaleString("en-AU"))+tile("In calendar",pushed+" / "+t)+
+    (flbAll().length?tile("Form Lab enrolled",flbKnown()?flbClasses().reduce(function(n,f){return n+f.enrolled.length;},0)+" / "+flbClasses().length*S.fl.seats:(S.fl.live?"?":"&hellip;")):"");
 }
 function flash(msg,kind){var n=$("notice");n.className="notice "+(kind||"");n.textContent=msg||"";}
 function renderMain(){
@@ -52956,7 +53059,7 @@ function renderDesign(){
     '</div>'+
     '<div class="daytabs" id="daytabs"></div>'+
     '<div class="gridwrap" id="gridwrap"><div id="grid"></div></div>'+
-    '<div class="legend"><span><i class="sw" style="background:var(--wg)"></i>Windsor Gardens</span><span><i class="sw" style="background:var(--gc)"></i>Gepps Cross</span><span><i class="sw" style="background:var(--cx)"></i>Custom</span><span><i class="sw" style="box-shadow:inset 0 0 0 2px var(--warn)"></i>Tight travel</span><span><i class="sw" style="box-shadow:inset 0 0 0 2px var(--bad)"></i>Overlap</span><span><i class="sw" style="outline:2px dashed var(--warn);outline-offset:-2px;background:var(--warn-bg)"></i>Not in Active list</span><span><i class="sw" style="background:var(--bad);border-radius:50%"></i>Cancelled here before</span><span>&#10003; already in calendar</span><span>&#9998; changed, calendar not updated yet</span></div>'+
+    '<div class="legend"><span><i class="sw" style="background:var(--wg)"></i>Windsor Gardens</span><span><i class="sw" style="background:var(--gc)"></i>Gepps Cross</span><span><i class="sw" style="background:var(--cx)"></i>Custom</span><span><i class="sw" style="box-shadow:inset 0 0 0 2px var(--warn)"></i>Tight travel</span><span><i class="sw" style="box-shadow:inset 0 0 0 2px var(--bad)"></i>Overlap</span><span><i class="sw" style="outline:2px dashed var(--warn);outline-offset:-2px;background:var(--warn-bg)"></i>Not in Active list</span><span><i class="sw" style="background:var(--bad);border-radius:50%"></i>Cancelled here before</span><span><i class="sw" style="background:var(--ink)"></i>Form Lab (tap for who is in)</span><span>&#10003; already in calendar</span><span>&#9998; changed, calendar not updated yet</span></div>'+
     '<div class="footbar"><span class="hint">'+(armed?esc(armed.first)+'\'s sessions are highlighted. Click any time slot to add another, or click the name again to clear.':'Book a session adds one client and puts it straight into Google Calendar. Or pick a client on the left, then click time slots to place them. Drag a session to another time or day, drag its bottom edge to change the length, and click its WG or GC tag to switch location. Click a session for everything else.')+'</span>'+
     '<button class="btn primary" data-act="to-list"'+(S.sessions.length?"":" disabled")+'>Approve design and generate list</button></div>'+
   '</section></div>';
@@ -52995,14 +53098,20 @@ function renderGrid(resetScroll){
   var days=S.narrow?[S.mday]:[0,1,2,3,4,5,6];
   var a=analyse(),H=(DAY_END-DAY_START)/STEP*ROW;
   var tabs=$("daytabs");
-  if(tabs)tabs.innerHTML=DAYS.map(function(d,i){var n=S.sessions.filter(function(s){return s.day===i;}).length;return '<button class="'+(i===S.mday?"on":"")+'" data-act="mday" data-d="'+i+'">'+d.slice(0,3)+'<b>'+n+'</b></button>';}).join("");
-  var head='<div class="ghead" style="--cols:'+days.length+'"><div></div>'+days.map(function(i){var n=S.sessions.filter(function(s){return s.day===i;}).length;return '<div class="dh"><span><b>'+DAYS[i].slice(0,3)+'</b> <span class="d">'+esc(shortDate(addDays(S.week,i)))+'</span></span><span class="cnt">'+n+'</span></div>';}).join("")+'</div>';
+  if(tabs)tabs.innerHTML=DAYS.map(function(d,i){var n=S.sessions.filter(function(s){return s.day===i;}).length;return '<button class="'+(i===S.mday?"on":"")+'" data-act="mday" data-d="'+i+'">'+d.slice(0,3)+'<b>'+n+'</b>'+(flbClasses().some(function(f){return f.day===i;})?'<i class="fldot" title="Form Lab this day"></i>':'')+'</button>';}).join("");
+  var flHead=function(i){return flbAll().filter(function(f){return f.day===i;}).map(function(f){return '<button class="flh'+(f.decision==="cancel"?" off":"")+'" data-act="fl-open" data-key="'+esc(f.key)+'">Form Lab '+t12(f.start).replace(":00","")+(flbKnown()?' &middot; '+f.enrolled.length+'/'+S.fl.seats:'')+'</button>';}).join("");};
+  var head='<div class="ghead" style="--cols:'+days.length+'"><div></div>'+days.map(function(i){var n=S.sessions.filter(function(s){return s.day===i;}).length;return '<div class="dh"><span><b>'+DAYS[i].slice(0,3)+'</b> <span class="d">'+esc(shortDate(addDays(S.week,i)))+'</span></span><span class="cnt">'+n+'</span>'+flHead(i)+'</div>';}).join("")+'</div>';
   var gut='<div class="gut" style="height:'+H+'px">';
   for(var m=DAY_START+60;m<DAY_END;m+=60)gut+='<span style="top:'+((m-DAY_START)/STEP*ROW)+'px">'+t12(m).replace(":00","")+'</span>';
   gut+='</div>';
   var body=days.map(function(i){
     var list=S.sessions.filter(function(s){return s.day===i;}).sort(function(x,y){return x.start-y.start||x.dur-y.dur;});
-    var blocks=layoutDay(list).map(function(o){
+    flbClasses().forEach(function(f){if(f.day===i)list.push({fl:f,start:f.start,dur:f.dur});});
+    list.sort(function(x,y){return x.start-y.start||(x.fl?-1:y.fl?1:x.dur-y.dur);});
+    var gone=flbAll().filter(function(f){return f.day===i&&f.decision==="cancel";}).map(function(f){return '<button class="flb off" data-act="fl-open" data-key="'+esc(f.key)+'" style="top:'+((f.start-DAY_START)/STEP*ROW)+'px;height:'+(f.dur/STEP*ROW-1)+'px;left:2px;right:2px">Form Lab cancelled</button>';}).join("");
+    var blocks=gone+layoutDay(list).map(function(o){
+      if(o.s.fl){var f0=o.s.fl,fw=100/o.n;
+        return '<button class="flb'+(o.n>1?" clash":"")+'" data-act="fl-open" data-key="'+esc(f0.key)+'" style="top:'+((f0.start-DAY_START)/STEP*ROW)+'px;height:'+(f0.dur/STEP*ROW-1)+'px;left:calc('+(o.c*fw)+'% + 2px);width:calc('+fw+'% - 4px)" title="'+esc("Form Lab, "+flbSpan(f0)+" at Gepps Cross. "+flbCount(f0)+". "+flbState(f0)+".")+'"><span><b>Form Lab</b> '+t12(f0.start)+'</span><span><b>'+esc(flbCount(f0))+'</b></span><span>'+(flbKnown()&&f0.waiting.length?f0.waiting.length+' waiting':esc(flbState(f0)))+'</span></button>';}
       var s=o.s,w=who(s),top=(s.start-DAY_START)/STEP*ROW,h=s.dur/STEP*ROW-1,wd=100/o.n;
       var f=a.flags[s.id]||"";
       return '<div role="button" tabindex="0" class="blk '+locCls(s)+(f?" "+f:"")+(s.pushed?" pushed":"")+(s.pushed&&s.pushed.stale?" stale":"")+(a.risks[s.id]?" risk":"")+(isOff(s.cid)?" off":"")+(S.armed?(s.cid===S.armed?" hl":" dim"):"")+'" data-act="edit" data-id="'+esc(s.id)+'" style="top:'+top+'px;height:'+h+'px;left:calc('+(o.c*wd)+'% + 2px);width:calc('+wd+'% - 4px)" title="'+esc(w.first+" ("+locFull(s)+") "+t12(s.start)+" to "+t12(s.start+s.dur)+(a.risks[s.id]?". "+a.risks[s.id]:""))+'"><span class="l"><b>'+esc(w.first)+'</b> <span class="t">'+t12(s.start)+'</span></span>'+(s.dur>=45?'<span class="l t">'+esc(locShort(s))+'</span>':'')+'<span class="lc" role="button" data-act="loc-cycle" data-id="'+esc(s.id)+'" title="Switch location">'+(s.lk==="X"?"Other":s.lk)+'</span><span class="rz"></span></div>';
@@ -53034,7 +53143,7 @@ function renderList(){
   }).join("");
   var canPush=S.checked&&!S.pushing&&S.mcp&&todo>0;
   $("main").innerHTML='<div class="listview">'+
-    '<div class="listhead"><div><h2>Appointment list</h2><p>'+rows.length+' sessions for Mon '+esc(shortDate(S.week))+' to Sun '+esc(shortDate(addDays(S.week,6)))+'. Nothing reaches the calendar until you push. Use Push or Update on a row to send just that one.</p></div>'+
+    '<div class="listhead"><div><h2>Appointment list</h2><p>'+rows.length+' sessions for Mon '+esc(shortDate(S.week))+' to Sun '+esc(shortDate(addDays(S.week,6)))+'. Nothing reaches the calendar until you push. Use Push or Update on a row to send just that one.</p>'+(flbClasses().length?'<p><b>Form Lab this week:</b> '+flbClasses().map(function(f){return esc(DAYS[f.day].slice(0,3)+" "+flbSpan(f)+", "+flbCount(f));}).join("; ")+'.</p>':'')+'</div>'+
     '<div class="grp"><button class="btn" data-act="to-design"'+(S.pushing?" disabled":"")+'>Back to design</button><button class="btn" data-act="copy-list">Copy list for the sheet</button></div></div>'+
     (a.warn.length?'<ul class="warnlist">'+a.warn.map(function(w){return '<li>'+esc(w)+'</li>';}).join("")+'</ul>':'')+
     '<div class="tablewrap"><table><thead><tr><th>#</th><th>First name</th><th>Date</th><th>Start</th><th>Finish</th><th>Min</th><th>Location</th><th>Guest email</th><th>Calendar title</th><th>Status</th></tr></thead><tbody>'+body+'</tbody></table></div>'+
@@ -53052,6 +53161,22 @@ function renderModal(){
   if(S.confirm){
     m.innerHTML='<div class="overlay"><div class="dialog" role="dialog" aria-modal="true"><h2>'+esc(S.confirm.title)+'</h2><p style="margin:0">'+esc(S.confirm.text)+'</p><div class="dlgbtns"><button class="btn" data-act="confirm-no">'+esc(S.confirm.no||"Cancel")+'</button><button class="btn primary" data-act="confirm-yes">'+esc(S.confirm.yes)+'</button></div></div></div>';return;
   }
+  if(S.flOpen){
+    var f=flbAll().filter(function(x){return x.key===S.flOpen;})[0];
+    if(f){
+      var over=S.sessions.filter(function(s){return f.decision!=="cancel"&&s.day===f.day&&s.start<f.start+f.dur&&f.start<s.start+s.dur;});
+      m.innerHTML='<div class="overlay"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="fl-h"><h2 id="fl-h">Form Lab, '+DAYS[f.day]+' '+esc(shortDate(addDays(S.week,f.day)))+'</h2>'+
+        '<div>'+flbSpan(f)+' at Gepps Cross. <b>'+esc(flbState(f))+'</b>.</div>'+
+        (over.length?'<div class="notice bad">Booked over this class: '+esc(over.map(function(s){return who(s).first+" at "+t12(s.start);}).join(", "))+'.</div>':'')+
+        (flbKnown()?'<div><b>Enrolled: '+f.enrolled.length+' of '+S.fl.seats+'</b>'+(f.enrolled.length?'<ul class="fllist">'+f.enrolled.map(function(x){return '<li>'+esc(x.name)+' <span class="sub">'+esc(x.kind+(x.auto?", booked in automatically":""))+'</span></li>';}).join("")+'</ul>':'<div class="sub">Nobody has taken a seat yet.</div>')+'</div>'+
+          '<div><b>Waiting: '+f.waiting.length+'</b>'+(f.waiting.length?'<ul class="fllist">'+f.waiting.map(function(x){return '<li>'+esc(x)+'</li>';}).join("")+'</ul>':'')+'</div>'+
+          (f.told?'<div class="sub">'+f.told+' client'+(f.told===1?' was':'s were')+' told that seats are open. They only count above once they book.</div>':'')
+          :'<div class="notice warn">'+(S.fl.live?'The sign-ups could not be loaded. The class time is still kept free.':'Loading the sign-ups…')+'</div>')+
+        '<div class="dlgbtns"><button class="btn left" data-act="fl-refresh">Refresh</button><button class="btn primary" data-act="fl-close">Close</button></div></div></div>';
+      return;
+    }
+    S.flOpen=null;
+  }
   var e=S.ed;if(!e){m.innerHTML="";return;}
   var opts=S.roster.filter(function(c){return isActive(c)||c.id===e.cid||countFor(c.id)>0;}).sort(function(a,b){return a.first.localeCompare(b.first);}).map(function(c){return '<option value="'+esc(c.id)+'"'+(c.id===e.cid?" selected":"")+'>'+esc(c.first+" "+(c.last||""))+'</option>';}).join("");
   if(e.cid&&!S.roster.some(function(c){return c.id===e.cid;}))opts='<option value="'+esc(e.cid)+'" selected>'+esc(e.first||"Unknown")+'</option>'+opts;
@@ -53066,8 +53191,8 @@ function renderModal(){
     '<div class="two"><div class="field"><label for="ed-dur">Length</label><select id="ed-dur">'+durs.map(function(d){return '<option value="'+d+'"'+(d===e.dur?" selected":"")+'>'+d+' minutes</option>';}).join("")+'</select></div>'+
     '<div class="field"><label for="ed-loc">Location</label><select id="ed-loc"><option value="WG"'+(e.lk==="WG"?" selected":"")+'>Windsor Gardens</option><option value="GC"'+(e.lk==="GC"?" selected":"")+'>Gepps Cross</option><option value="X"'+(e.lk==="X"?" selected":"")+'>Custom location</option></select></div></div>'+
     '<div class="field" id="ed-custom-wrap"'+(e.lk==="X"?"":" hidden")+'><label for="ed-custom">Custom location address</label><input id="ed-custom" type="text" list="ed-locs" value="'+esc(e.loc||"")+'"><datalist id="ed-locs">'+S.settings.customLocations.map(function(l){return '<option value="'+esc(l)+'">';}).join("")+'</datalist></div>'+
-    (e.isNew?'<div class="field"><label>Also add at the same time on</label><div class="days">'+DAYS.map(function(d,i){return i===e.day?"":'<label><input type="checkbox" class="ed-also" value="'+i+'">'+d.slice(0,3)+'</label>';}).join("")+'</div></div>':'')+
-    (S.mcp?'<div class="edcal"><label class="check" for="ed-notify"><input type="checkbox" id="ed-notify"><span>'+(e.pushed?"Email the client about this change":"Email the client a calendar invitation")+'</span></label></div>':'')+
+    (e.isNew?'<div class="field"><label>Also add at the same time on</label><div class="days">'+DAYS.map(function(d,i){return i===e.day?"":'<label><input type="checkbox" class="ed-also" value="'+i+'"'+(e.also&&e.also.indexOf(i)>=0?" checked":"")+'>'+d.slice(0,3)+'</label>';}).join("")+'</div></div>':'')+
+    (S.mcp?'<div class="edcal"><label class="check" for="ed-notify"><input type="checkbox" id="ed-notify"'+(e.notify?" checked":"")+'><span>'+(e.pushed?"Email the client about this change":"Email the client a calendar invitation")+'</span></label></div>':'')+
     '<div class="sub" id="ed-err" role="alert"></div>'+
     '<div class="dlgbtns">'+(e.isNew?'':'<button class="btn danger'+(countFor(e.cid)>1?'':' left')+'" data-act="ed-delete">'+(e.pushed&&e.pushed.id&&S.mcp?"Cancel this session":"Remove this session")+'</button>'+(countFor(e.cid)>1?'<button class="btn danger left" data-act="ed-delete-all">Remove all '+countFor(e.cid)+' this week</button>':''))+'<button class="btn" data-act="ed-cancel">Close</button>'+
       (S.mcp?'<button class="btn" data-act="ed-save">'+(e.isNew?"Add to plan only":e.pushed?"Save to plan only":"Save to plan")+'</button><button class="btn primary" data-act="ed-push">'+(e.isNew?"Book &amp; push now":e.pushed?"Save &amp; update calendar":"Save &amp; push now")+'</button>'
@@ -53089,15 +53214,26 @@ function slotClick(day,start){
   if(start+S.brush.dur>DAY_END)start=DAY_END-S.brush.dur;
   if(S.armed){
     if(S.brush.lk==="X"&&!S.brush.custom.trim()){flash("Type the custom location address first, then click the slot.","warn");return;}
-    addSession({cid:S.armed,day:day,start:start,dur:S.brush.dur,lk:S.brush.lk,loc:S.brush.custom});flash("");warnPlaced(S.sessions[S.sessions.length-1]);touch();refreshDesign();
+    var place=function(){addSession({cid:S.armed,day:day,start:start,dur:S.brush.dur,lk:S.brush.lk,loc:S.brush.custom});flash("");warnPlaced(S.sessions[S.sessions.length-1]);touch();refreshDesign();};
+    var fh=flbHit(day,start,S.brush.dur);
+    if(fh)flbAsk(flbWhy(fh)+" Book "+((findClient(S.armed)||snapFor(S.armed)).first)+" at "+t12(start)+" anyway?","Book anyway",place);else place();
   }else{S.ed={isNew:true,cid:"",day:day,start:start,dur:S.brush.dur,lk:S.brush.lk,loc:S.brush.custom};renderModal();}
 }
-function saveEditor(push){
+function saveEditor(push,sure){
   var e=S.ed,cid=$("ed-client").value,day=+$("ed-day").value,start=+$("ed-start").value,dur=+$("ed-dur").value,lk=$("ed-loc").value,loc=$("ed-custom").value.trim();
   if(!cid){$("ed-err").textContent="Choose a client.";return;}
   if(lk==="X"&&!loc){$("ed-err").textContent="Type the address for the custom location.";return;}
   if(push&&(S.pushing||S.one)){$("ed-err").textContent="Wait for the calendar to finish the last change.";return;}
   var notify=!!($("ed-notify")&&$("ed-notify").checked),done=[];
+  var also=[].slice.call(document.querySelectorAll(".ed-also:checked")).map(function(x){return +x.value;});
+  if(!sure){   // on Form Lab time: say so before anything is saved or sent; "Pick another time" comes back to this form as filled in
+    var was=byId(e.id),fh=null;
+    if(e.isNew||!was||was.day!==day||was.start!==start||was.dur!==dur||(push&&(!was.pushed||was.pushed.stale)))(e.isNew?[day].concat(also):[day]).forEach(function(d){fh=fh||flbHit(d,start,dur);});
+    if(fh){
+      S.ed=Object.assign({},e,{cid:cid,day:day,start:start,dur:dur,lk:lk,loc:loc,notify:notify,also:also});
+      flbAsk(flbWhy(fh)+" Keep this session at "+t12(start)+" anyway?",push?"Book anyway":"Save anyway",function(){saveEditor(push,true);});return;
+    }
+  }
   if(e.isNew){
     var days=[day];document.querySelectorAll(".ed-also:checked").forEach(function(x){if(days.indexOf(+x.value)<0)days.push(+x.value);});   // never the same day twice
     days.forEach(function(d){addSession({cid:cid,day:d,start:start,dur:dur,lk:lk,loc:loc,first:e.first,email:e.email});done.push(S.sessions[S.sessions.length-1]);});
@@ -53197,7 +53333,8 @@ async function switchWeek(iso){
   await loadWeek();
 }
 async function loadWeek(){
-  S.loading=true;S.loadError="";renderAll();
+  S.loading=true;S.loadError="";S.flOpen=null;renderAll();
+  await flbLoad(false);   // class times first, so Form Lab never looks free; the sign-ups follow
   try{
     var doc=await getDoc("weeks/"+S.week);
     S.sessions=(doc&&Array.isArray(doc.sessions)?doc.sessions:[]).map(function(s){s.id=s.id||uid();s.dur=+s.dur||30;s.start=+s.start;s.day=+s.day;s.lk=s.lk||"GC";return s;});
@@ -53206,6 +53343,7 @@ async function loadWeek(){
     S.prevCount=prev&&Array.isArray(prev.sessions)?prev.sessions.length:0;
   }catch(e){S.loadError="Your saved plan could not be reached. Nothing has been changed.";}
   S.loading=false;renderAll();
+  flbRefresh();
   await pullCalendar();   // reflect sessions already in Google Calendar for this week (live view)
   if(!S.loadError&&!S.sessions.length){var pc=await calWeekSessions(addDays(S.week,-7));if(pc&&pc.length)S.prevCount=pc.length;}
   if(!S.loadError&&!S.sessions.length&&S.prevCount)flash("This week is empty. Last week had "+S.prevCount+" sessions: use Copy last week's layout to start from it.","");
@@ -53285,7 +53423,8 @@ async function copyPrev(){
     .filter(function(s){var k=(s.cid||String(s.first||"").toLowerCase())+"|"+s.day+"|"+s.start;if(seen[k])return false;seen[k]=1;return true;});
   var unmatched=S.sessions.filter(function(s){return !s.cid;}).length;
   S.meta={autoPlan:null,notes:[]};S.log={};S.checked=false;S.pushSummary="";
-  flash("Copied "+S.sessions.length+" sessions from last week's "+(src==="calendar"?"Google Calendar":src==="plan-nocal"?"saved plan (no PT sessions were in your calendar that week)":"saved plan (your calendar could not be read)")+". Adjust anything that changed."+(unmatched?" "+unmatched+" could not be matched to a client: tap "+(unmatched===1?"it":"them")+" to pick the client.":""),unmatched?"warn":"ok");
+  var fn=flbClear();
+  flash("Copied "+S.sessions.length+" sessions from last week's "+(src==="calendar"?"Google Calendar":src==="plan-nocal"?"saved plan (no PT sessions were in your calendar that week)":"saved plan (your calendar could not be read)")+". Adjust anything that changed."+(unmatched?" "+unmatched+" could not be matched to a client: tap "+(unmatched===1?"it":"them")+" to pick the client.":"")+(fn.length?" "+fn.join(" "):""),unmatched||fn.length?"warn":"ok");
   touch();refreshDesign();renderGrid(true);
 }
 function autoPlan(){
@@ -53293,9 +53432,10 @@ function autoPlan(){
   if(!plan.length){flash("No trends are saved yet. They are refreshed every Friday.","warn");return;}
   S.sessions=plan.map(function(p){var c=findClient(p.cid);return {id:uid(),cid:p.cid,first:c?c.first:(p.first||""),email:c?(c.email||""):(p.email||""),day:+p.day,start:+p.start,dur:+p.dur||30,lk:p.lk||"GC",loc:p.lk==="X"?(p.loc||""):""};});
   S.meta={autoPlan:{at:new Date().toISOString(),by:"planner",edited:false},notes:Array.isArray(P.notes)?P.notes.slice():[]};
+  var fn=flbClear();S.meta.notes=fn.concat(S.meta.notes);
   S.log={};S.checked=false;S.pushSummary="";saveWeek();
   var n=Object.keys(analyse().risks).length;
-  flash("Auto-planned "+S.sessions.length+" sessions from your recent weeks (trends updated "+shortDate(String(P.generatedAt||"").slice(0,10))+")."+(n?" "+n+" sit on a day and time that was cancelled before; they are marked with a red dot.":""),n?"warn":"ok");
+  flash("Auto-planned "+S.sessions.length+" sessions from your recent weeks (trends updated "+shortDate(String(P.generatedAt||"").slice(0,10))+")."+(n?" "+n+" sit on a day and time that was cancelled before; they are marked with a red dot.":"")+(fn.length?" "+fn.join(" "):""),n||fn.length?"warn":"ok");
   renderDesign();
 }
 function ask(title,text,yes,fn,no){S.confirm={title:title,text:text,yes:yes,fn:fn,no:no||"Cancel"};renderModal();}
@@ -53413,7 +53553,7 @@ document.addEventListener("click",function(ev){
   if(!t){
     var col=ev.target.closest(".daycol");
     if(col&&S.view==="design"&&!S.loading){var r=col.getBoundingClientRect();var row=Math.max(0,Math.floor((ev.clientY-r.top)/ROW));slotClick(+col.dataset.day,DAY_START+row*STEP);}
-    else if(ev.target.classList&&ev.target.classList.contains("overlay")&&S.ed){S.ed=null;renderModal();}
+    else if(ev.target.classList&&ev.target.classList.contains("overlay")&&!S.confirm&&(S.flOpen||S.ed)){if(S.flOpen)S.flOpen=null;else S.ed=null;renderModal();}
     return;
   }
   var act=t.dataset.act;
@@ -53435,6 +53575,13 @@ document.addEventListener("click",function(ev){
       var cur=-1;opts.forEach(function(o,i){if(o[0]===ls.lk&&(ls.lk!=="X"||o[1]===ls.loc))cur=i;});
       var nx=opts[(cur+1)%opts.length];ls.lk=nx[0];ls.loc=nx[1];edited(ls);touch();refreshDesign();}
   }
+  else if(act==="fl-open"){
+    var fc=t.classList.contains("flb")&&!t.classList.contains("off")&&S.armed?t.closest(".daycol"):null;
+    if(fc){var fr=fc.getBoundingClientRect();slotClick(+fc.dataset.day,DAY_START+Math.max(0,Math.floor((ev.clientY-fr.top)/ROW))*STEP);}   // placing a client: same warning as any other slot
+    else{S.flOpen=t.dataset.key;renderModal();flbRefresh();}
+  }
+  else if(act==="fl-close"){S.flOpen=null;renderModal();}
+  else if(act==="fl-refresh")flbRefresh();
   else if(act==="ed-cancel"){S.ed=null;renderModal();}
   else if(act==="ed-save")saveEditor(false);
   else if(act==="ed-push")saveEditor(true);
@@ -53442,7 +53589,7 @@ document.addEventListener("click",function(ev){
     var bd=S.brush.dur,bs=Math.max(DAY_START,Math.min(DAY_END-bd,9*60));
     S.ed={isNew:true,cid:S.armed||"",day:S.mday||0,start:bs,dur:bd,lk:S.brush.lk,loc:S.brush.lk==="X"?S.brush.custom:""};renderModal();
   }
-  else if(act==="row-push"){var rs=byId(t.dataset.id);if(rs)pushSome([rs],S.invites);}
+  else if(act==="row-push"){var rs=byId(t.dataset.id);if(rs)flbGuard([rs],function(){pushSome([rs],S.invites);});}
   else if(act==="ed-delete"){
     var ds=byId(S.ed.id),dn=!!($("ed-notify")&&$("ed-notify").checked);
     if(ds&&ds.pushed&&ds.pushed.id&&S.mcp){   // in the calendar → cancel it there too (and in the client's app)
@@ -53464,14 +53611,21 @@ document.addEventListener("click",function(ev){
   else if(act==="to-list"){if(S.sessions.length){S.view="list";S.checked=false;S.ed=null;flash("");renderAll();window.scrollTo(0,0);}}
   else if(act==="to-design"){S.view="design";S.checked=false;renderAll();}
   else if(act==="copy-list")copyList();
-  else if(act==="push")pushAll();
+  else if(act==="push")flbGuard(S.sessions,pushAll);
 });
+function flbGuard(list,go){   // last look before anything on Form Lab time reaches the calendar
+  var hit=list.filter(function(s){return (!s.pushed||s.pushed.stale)&&flbHit(s.day,s.start,s.dur);});
+  if(!hit.length){go();return;}
+  flbAsk(hit.map(function(s){return who(s).first+", "+DAYS[s.day]+" "+t12(s.start);}).join("; ")+(hit.length===1?" is":" are")+" on Form Lab time ("+flbCount(flbHit(hit[0].day,hit[0].start,hit[0].dur))+"). Push to the calendar anyway?","Push anyway",go);
+}
+setInterval(function(){if(!document.hidden)flbRefresh();},60000);
+document.addEventListener("visibilitychange",function(){if(!document.hidden)flbRefresh();});
 /* ---------- drag to move, drag bottom edge to resize ---------- */
 var drag=null,suppressClick=false;
 function colAt(x){var cols=document.querySelectorAll(".daycol");for(var i=0;i<cols.length;i++){var r=cols[i].getBoundingClientRect();if(x>=r.left&&x<r.right)return cols[i];}return null;}
 function startDrag(){drag.active=true;drag.el.classList.add("dragging");if(drag.mode==="move"){drag.el.style.left="2px";drag.el.style.width="calc(100% - 4px)";}}
 document.addEventListener("pointerdown",function(ev){
-  if(S.view!=="design"||S.loading||ev.button>0||S.ed||S.confirm)return;
+  if(S.view!=="design"||S.loading||ev.button>0||S.ed||S.confirm||S.flOpen)return;
   var el=ev.target.closest(".blk");if(!el||ev.target.closest(".lc"))return;
   var s=byId(el.dataset.id);if(!s)return;
   var r=el.getBoundingClientRect();
@@ -53511,7 +53665,10 @@ function endDrag(ev,cancel){
   if(!d.active)return;
   suppressClick=true;setTimeout(function(){suppressClick=false;},60);
   var s=byId(d.id);
-  if(!cancel&&s&&(s.day!==d.day||s.start!==d.start||s.dur!==d.dur)){s.day=d.day;s.start=d.start;s.dur=d.dur;flash("");edited(s);warnPlaced(s);touch();}
+  if(!cancel&&s&&(s.day!==d.day||s.start!==d.start||s.dur!==d.dur)){
+    var move=function(){s.day=d.day;s.start=d.start;s.dur=d.dur;flash("");edited(s);warnPlaced(s);touch();},fh=flbHit(d.day,d.start,d.dur);
+    if(fh)flbAsk(flbWhy(fh)+" Move "+who(s).first+" to "+t12(d.start)+" anyway?","Move anyway",function(){move();refreshDesign();});else move();
+  }
   refreshDesign();
 }
 document.addEventListener("pointerup",function(ev){endDrag(ev,false);});
@@ -53532,7 +53689,7 @@ document.addEventListener("change",function(ev){
 });
 document.addEventListener("keydown",function(ev){
   if((ev.key==="Enter"||ev.key===" ")&&ev.target.classList&&ev.target.classList.contains("blk")){ev.preventDefault();var ks=byId(ev.target.dataset.id);if(ks){S.ed=Object.assign({isNew:false},clone(ks));renderModal();}return;}
-  if(ev.key==="Escape"){if(S.confirm){S.confirm=null;renderModal();}else if(S.ed){S.ed=null;renderModal();}else if(S.armed&&S.view==="design"){S.armed=null;renderDesign();}}});
+  if(ev.key==="Escape"){if(S.confirm){S.confirm=null;renderModal();}else if(S.flOpen){S.flOpen=null;renderModal();}else if(S.ed){S.ed=null;renderModal();}else if(S.armed&&S.view==="design"){S.armed=null;renderDesign();}}});
 var mq=window.matchMedia("(max-width: 820px)");S.narrow=mq.matches;
 if(mq.addEventListener)mq.addEventListener("change",function(e){S.narrow=e.matches;if(S.view==="design"&&!S.loading)renderGrid(false);});
 window.addEventListener("pagehide",function(){flushWeek();});
