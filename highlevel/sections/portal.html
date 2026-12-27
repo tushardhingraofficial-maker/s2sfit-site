@@ -31127,10 +31127,14 @@ document.addEventListener('click',e=>{if(!e.target.closest('.ac'))document.query
 
 /* ═══════════════ 9 · DAILY LOG / COMPLIANCE ═══════════════ */
 let DAYLOG=null, DAY_TARGET=null, DAY_MEALS=null, DAY_JOURNAL=[], DAY_JR_CMT={}, DAY_JR_LIKE={};
+/* the app was left open past midnight: a screen that was showing "today" moves on to the new today (a day the client picked stays) */
+let LOG_AUTO_DAY='';
+function logDayTurn(){const el=$('log-date'),t=todayISO();if(!el||!LOG_AUTO_DAY||LOG_AUTO_DAY===t||el.value!==LOG_AUTO_DAY)return false;el.value=t;LOG_AUTO_DAY=t;return true;}
+try{document.addEventListener('visibilitychange',function(){try{if(document.visibilityState==='visible'&&SESSION&&!ADMIN_OK&&logDayTurn()&&NUTRI_SUB==='log')loadDayLog();}catch(e){}});}catch(e){}
 async function loadDayLog(){
-  try{const _ld=$('log-date');if(_ld&&!_ld.value)_ld.value=todayISO();}catch(e){}   // show today's date instead of an empty box
+  try{logDayTurn();const _ld=$('log-date');if(_ld&&!_ld.value)_ld.value=todayISO();}catch(e){}   // show today's date instead of an empty box
   const _fl=logFlush();   // ticks still waiting to be saved go to the day they were made on, before this screen moves to another day
-  const date=$('log-date').value||todayISO();migratePlan(PLAN);try{ftDateLabel(date);}catch(e){}
+  const date=$('log-date').value||todayISO();LOG_AUTO_DAY=(date===todayISO())?date:'';migratePlan(PLAN);try{ftDateLabel(date);}catch(e){}
   if(!PLAN)return;   /* ho: the plan has not arrived yet; the screen is painted again when it does */
   const dt=dayTypeForDate(PLAN,date);DAY_TARGET=dt.target||{p:0,c:0,f:0,cal:0};DAY_MEALS=dt.meals||[];
   const el=$('log-daytype');if(el){el.textContent=dt.name||'';el.style.background=hexA(dt.color,.16);el.style.color=dt.color;}
@@ -31621,6 +31625,7 @@ function planToolsGo(k){planToolsClose();
 let ADDSHEET_MEAL='',ADDSHEET_KEY='';
 function asCaptureHome(){const cap=$('jr-capture'),home=$('jr-cap-home');if(cap&&home&&cap.parentNode!==home){home.appendChild(cap);cap.style.display='none';}}
 function mealAddOpen(key,name){
+  if(logDayTurn()){try{loadDayLog();}catch(e){}}   // past midnight: the food goes on the new day
   ADDSHEET_KEY=key;ADDSHEET_MEAL=name||'';try{loadRecipes();}catch(e){}
   const t=$('as-title');if(t)t.textContent='Add to '+(name||'meal');
   LOG_PICK['as']=null;const si=$('logadd-as');if(si)si.value='';const mac=$('logmac-as');if(mac)mac.textContent='';
