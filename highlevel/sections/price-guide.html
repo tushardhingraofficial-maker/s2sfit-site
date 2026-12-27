@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-version="v2026-12-27h">
+<html lang="en" data-version="v2026-12-27p">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -469,6 +469,7 @@ body.pdf .quote-stamp{display:block}
   body[data-s="decide"] .prepared{display:none!important}
 }
 .dz-go{display:block;width:100%;margin-top:18px;min-height:60px;background:var(--red);color:#fff;border:none;border-radius:12px;padding:16px 24px;font-family:var(--disp);font-weight:900;text-transform:uppercase;letter-spacing:.03em;font-size:22px;cursor:pointer}
+.cta.dz-open a{background:none;border:1px solid var(--line2);color:var(--ink);margin-top:14px}
 .dz-go:hover{background:#c81209}
 .dz-ask{padding:clamp(20px,6vh,64px) 0 40px}
 .dz-ask h2{font-family:var(--disp);font-weight:900;text-transform:uppercase;font-size:clamp(48px,13vw,92px);line-height:.88;color:#fff;text-wrap:balance}
@@ -480,7 +481,7 @@ body.pdf .quote-stamp{display:block}
 .dz-yes{position:relative;overflow:hidden;border:none;background:var(--red);min-height:clamp(150px,26vh,240px);padding:20px;font-weight:900;font-size:clamp(76px,20vw,140px);line-height:.85;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;animation:dzBeat 1.25s ease-in-out infinite}
 .dz-yes span,.dz-yes small{position:relative;display:block;pointer-events:none}
 .dz-yes small{margin-top:12px;font-family:var(--body);font-weight:600;font-size:17px;line-height:1.3;text-transform:none;letter-spacing:0}
-.dz-tag{position:relative;display:inline-flex;align-items:center;gap:8px;max-width:100%;margin-bottom:16px;padding:9px 16px;border-radius:999px;background:var(--gold);color:#191306;font-family:var(--disp);font-style:normal;font-weight:800;font-size:clamp(20px,5.4vw,28px);line-height:1.05;letter-spacing:.01em;pointer-events:none}
+.dz-tag{position:relative;display:flex;width:fit-content;align-items:center;gap:8px;max-width:100%;margin:8px auto 16px;padding:9px 16px;border-radius:999px;background:var(--gold);color:#191306;font-family:var(--disp);font-style:normal;font-weight:800;font-size:clamp(20px,5.4vw,28px);line-height:1.05;letter-spacing:.01em;pointer-events:none}
 .dz-offer{position:relative;display:block;margin:0 auto 20px;max-width:17em;font-family:var(--disp);font-weight:800;font-size:clamp(25px,6.6vw,40px);line-height:1.02;letter-spacing:0;text-wrap:balance;pointer-events:none}
 .dz-offer:empty{display:none}
 .dz-tag svg{flex:none;width:1.05em;height:1.05em}
@@ -979,7 +980,7 @@ if(window.PQ)document.documentElement.classList.add('pq','pq-wait');
     </nav>
   </section>
 
-  <!-- ===== FINAL DECISION: opens only from a private call link (?d=...), never on the public guide ===== -->
+  <!-- ===== FINAL DECISION: yes or no, on the public guide and from a private call link (?d=...) ===== -->
   <section class="screen" data-screen="decide">
     <div class="dz-ask" id="dz-ask">
       <h2 tabindex="-1" id="dz-q">Decision time<span id="dz-n1"></span></h2>
@@ -1406,11 +1407,13 @@ window.addEventListener('afterprint',()=>document.body.classList.remove('pdf'));
   load();
 })();
 /* ── Final decision + celebration ──
-   Runs only when the page is opened from a private call link (?d=token). The token names one lead on the server; the page never sends a
-   name, phone or contact id, so a stranger on the public guide cannot sign anyone up. */
+   On the public guide for everyone, and from a private call link (?d=token) for a sales call. Answers from the two are saved apart.
+   The page never sends a name, phone or contact id, and a yes signs nobody up and charges nobody.
+   A lead's own private price page (window.PQ is set there) never has this screen. */
 (function(){
   var tok=(new URLSearchParams(location.search).get('d')||''), demo=window.DZ_DEMO||null;
-  if(window.PQ||(!demo&&!/^[A-Za-z0-9_-]{24,64}$/.test(tok)))return;
+  if(window.PQ)return;
+  var open=!demo&&!/^[A-Za-z0-9_-]{24,64}$/.test(tok);if(open)tok='public-price-guide-s2sfit-com';
   var $=function(id){return document.getElementById(id);}, calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
   var who='', from='premium', busy=false, won=false, timer=0, sayT=0, conf=[], raf=0;
   function call(body){
@@ -1432,7 +1435,9 @@ window.addEventListener('afterprint',()=>document.body.classList.remove('pdf'));
   /* the "Ready to start?" boxes lead here instead of to the onboarding page */
   [].forEach.call(document.querySelectorAll('[data-screen="premium"] .cta,[data-screen="inperson"] .cta,[data-screen="calc"] .pagenav'),function(box){
     var b=document.createElement('button');b.type='button';b.className='dz-go';b.textContent='Time to decide';b.onclick=function(){if(won)again();else ask();};
-    var a=box.querySelector('a');if(a)a.style.display='none';box.appendChild(b);
+    var a=box.querySelector('a');
+    if(open&&a){box.classList.add('dz-open');box.insertBefore(b,a);}   /* visitors keep the normal way to start */
+    else{if(a)a.style.display='none';box.appendChild(b);}
   });
   function no(){
     won=false;goBtns('Time to decide');
@@ -1501,7 +1506,7 @@ window.addEventListener('afterprint',()=>document.body.classList.remove('pdf'));
     else show.innerHTML=bird();
     talk();
     choose(d.bonuses,d.id);
-    $('dz-s1').textContent=(d.saved===false||d.signup===false)?'Your coach will send your welcome message and your coaching agreement.':'Check your phone and email. Your welcome message and your coaching agreement are on their way.';
+    $('dz-s1').textContent=open?'If we haven\'t spoken yet, message us to book a quick call. Your coach then sends your welcome message and coaching agreement.':(d.saved===false||d.signup===false)?'Your coach will send your welcome message and your coaching agreement.':'Check your phone and email. Your welcome message and your coaching agreement are on their way.';
     var f=$('dz-foot');f.className='dz-foot'+(d.saved===false?' bad':'');f.textContent=demo?'':d.saved===false?'Your yes is in. Coach: add this sign-up in HighLevel by hand.':'';
     var old=$('dz-wipe');if(old)old.remove();
     var w=document.createElement('div');w.id='dz-wipe';w.setAttribute('aria-hidden','true');w.innerHTML='<b>YES!</b>';$('dz').appendChild(w);
@@ -1521,7 +1526,7 @@ window.addEventListener('afterprint',()=>document.body.classList.remove('pdf'));
         w.appendChild(el('p','dz-k','Your bonus'));w.appendChild(el('h3','',o.title));w.appendChild(el('p','',o.text));if(list.length>1)w.appendChild(s);
         box.textContent='';box.appendChild(w);$('dz-pop').classList.add('on');$('dz-ok').focus();burst(170);
         var f=$('dz-foot');f.className='dz-foot';f.textContent='';
-        Promise.resolve().then(function(){return call({action:'pick',id:id,pick:o.plan});}).catch(function(){f.className='dz-foot bad';f.textContent='Your yes is saved, but this pick isn\u2019t. Coach: please write it down.';});
+        Promise.resolve().then(function(){return call({action:'pick',id:id,pick:o.plan});}).catch(function(){f.className='dz-foot bad';f.textContent='Your yes is saved, but this pick isn\u2019t. '+(open?'Tell us which one when you message us.':'Coach: please write it down.');});
       };
       c.appendChild(b);
     });
@@ -1568,7 +1573,7 @@ window.addEventListener('afterprint',()=>document.body.classList.remove('pdf'));
   }
 
   window.dzAsk=ask;
-  Promise.resolve().then(function(){return call({action:'open'});}).then(function(d){setWho(d.first);$('dz-offer').textContent=d.offer||'';}).catch(function(){});
+  Promise.resolve().then(function(){return call({action:'open'});}).then(function(d){setWho(d.first);$('dz-offer').textContent=(d.offer||'').replace(/(\d) /g,'$1\u00a0');}).catch(function(){});
 })();
 </script>
 </body>
