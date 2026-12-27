@@ -10529,7 +10529,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-27f';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-27h';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -49421,161 +49421,287 @@ function ldbDemo(action,p){var now=Date.now(),iso=function(ms){return new Date(m
   return null;}
 
 
-/* ---------- Lead-form analytics: funnel, drop-off, answers, timings, sources + tap heatmap (apply.html → s2s-lead track → dp_lead_events) ---------- */
-var LFA={days:30,dev:'',tab:'overview',data:null,form:null,hs:null,hdev:'phone',pts:null,ptsKey:'',ready:false,seq:0};
+/* ---------- Lead-form analytics: every form side by side, then one form in detail: where people stop, each step, who they were, tap map ----------
+   apply.html → s2s-lead "track" → dp_lead_events. Read back by form through edge function s2s-form-stats (admin sign-in only, read only).
+   A test form sends its label with every step (r1A, r1B, r1C); a visit with no label is the current form. */
+var LFA={days:30,dev:'',src:'',tab:'stop',form:null,cmp:null,data:null,def:null,hs:null,hdev:'phone',pts:null,ptsKey:'',ready:false,shown:'',seq:0,open:{},ppl:null,stage:'',trip:{},sample:false};
 var LEAD_FORM_URL=window.LEAD_FORM_URL||'https://s2sfit-sections.netlify.app/sections/apply.html';
-function lfaDemoForm(){return {screens:[
-  {id:'goal',type:'single',q:"What's your #1 goal right now?",options:[{label:'Lose body fat',next:'fat_amount'},{label:'Build muscle & strength',next:'muscle_block'},{label:'Get fitter & healthier',next:'training_now'},{label:'Train for a sport or event',next:'training_now'}]},
-  {id:'fat_amount',type:'single',q:'Roughly how much would you love to lose?',options:[{label:'Under 5 kg'},{label:'5–15 kg'},{label:'15 kg or more'}]},
-  {id:'muscle_block',type:'single',q:"What's held your muscle gains back?",options:[{label:'No clear program'},{label:'Not eating enough'},{label:'Plateaued'}]},
-  {id:'training_now',type:'single',q:'How are you training right now?',options:[{label:'Brand new to it'},{label:'Train on and off'},{label:'Train regularly but stuck'}]},
-  {id:'obstacle',type:'multi',q:"What's gotten in the way before?",options:[{label:'Time'},{label:'Motivation / accountability'},{label:"Don't know what to do"},{label:'Injury or pain'},{label:'Nutrition'}]},
-  {id:'timeline',type:'single',q:'When would you like to start?',options:[{label:"I'm ready now"},{label:'Within the next month'},{label:'Just exploring for now'}]},
-  {id:'contact',type:'contact',q:'Last step — where should your coach reach you?'},{id:'end',type:'end'}]};}
-function lfaDemo(){var d=[],t=Date.now();for(var i=13;i>=0;i--){var n=6+((i*7)%9),sub=Math.round(n*.38),bk=Math.round(sub*.45);d.push({d:new Date(t-i*864e5).toISOString().slice(0,10),n:n,sub:sub,bk:bk});}
-  return {sessions:142,started:118,submitted:52,calView:51,booked:23,medianSecsToSubmit:96,
-    views:{goal:142,fat_amount:61,muscle_block:30,training_now:112,obstacle:104,timeline:96,contact:88,end:52},
-    answered:{goal:118,fat_amount:58,muscle_block:27,training_now:105,obstacle:97,timeline:90},
-    answers:[{s:'goal',v:'Lose body fat',n:61},{s:'goal',v:'Build muscle & strength',n:30},{s:'goal',v:'Get fitter & healthier',n:21},{s:'goal',v:'Train for a sport or event',n:6},
-      {s:'fat_amount',v:'5–15 kg',n:31},{s:'fat_amount',v:'15 kg or more',n:19},{s:'fat_amount',v:'Under 5 kg',n:8},{s:'muscle_block',v:'No clear program',n:15},{s:'muscle_block',v:'Plateaued',n:8},{s:'muscle_block',v:'Not eating enough',n:4},
-      {s:'training_now',v:'Train on and off',n:52},{s:'training_now',v:'Brand new to it',n:33},{s:'training_now',v:'Train regularly but stuck',n:20},
-      {s:'obstacle',v:'Time',n:54},{s:'obstacle',v:'Motivation / accountability',n:49},{s:'obstacle',v:'Nutrition',n:41},{s:'obstacle',v:"Don't know what to do",n:22},{s:'obstacle',v:'Injury or pain',n:9},{s:'obstacle',v:'Skipped',n:6},
-      {s:'timeline',v:"I'm ready now",n:41},{s:'timeline',v:'Within the next month',n:33},{s:'timeline',v:'Just exploring for now',n:16}],
-    timeMs:{goal:6200,fat_amount:4100,muscle_block:5200,training_now:3900,obstacle:11800,timeline:3500},
-    backs:{fat_amount:4,training_now:7,obstacle:3,timeline:5,contact:9},exits:{goal:24,fat_amount:3,muscle_block:3,training_now:7,obstacle:7,timeline:6,contact:36},
-    errors:[{v:'Please add your name and mobile number.',n:14},{v:'That email doesn’t look right.',n:3}],
-    fields:{name:79,phone:61,email:55,time:31},
-    sources:[{src:'facebook',n:88,sub:29,bk:12},{src:'instagram',n:31,sub:14,bk:7},{src:'direct',n:17,sub:7,bk:4},{src:'google',n:6,sub:2,bk:0}],
-    devices:[{dev:'phone',n:121,sub:43,bk:19},{dev:'desktop',n:17,sub:7,bk:3},{dev:'tablet',n:4,sub:2,bk:1}],
-    daily:d,rage:{goal:3,contact:2},dead:{goal:19,obstacle:6,contact:4},taps:{goal:171,fat_amount:66,muscle_block:31,training_now:118,obstacle:301,timeline:99,contact:214,end:61},
-    targets:[{s:'goal',v:'answer: Lose body fat',n:62},{s:'goal',v:'answer: Build muscle & strength',n:31},{s:'goal',v:'non-clickable: div.hero',n:17,dead:true},{s:'contact',v:'#subBtn',n:101},{s:'contact',v:'non-clickable: div.hero',n:4,dead:true},{s:'obstacle',v:'non-clickable: div.fixes',n:6,dead:true}],
-    firstAt:new Date(t-14*864e5).toISOString(),demo:true};}
-function lfaDemoPts(screen){var p=[],seed=7;function r(){seed=(seed*16807)%2147483647;return seed/2147483647;}
-  if(screen==='goal'){[[.27,1.32,46],[.73,1.32,24],[.27,1.72,16],[.73,1.72,6],[.5,.34,14]].forEach(function(z,k){for(var i=0;i<z[2];i++)p.push({x:z[0]+(r()-.5)*.28,y:z[1]+(r()-.5)*.22,d:k===4?1:0,r:k===4&&i<3?1:0});});}
-  else for(var i=0;i<60;i++)p.push({x:.15+r()*.7,y:.9+r()*1.1,d:0,r:0});return p;}
+var LFA_OPT={goal:[['Slimmer & lighter'],['Toned & defined','Toned & in shape'],['Stronger & fitter'],['More energy'],['Ready for a big day']]};
+/* the questions on each test form, in the words people see. o = [saved answer, words on screen] */
+var LFA_FORMS={
+  usual:{n:'Current form',d:'What everyone got before the three-form test'},
+  r1A:{n:'Short form',t:'a',d:'Four quick taps, then details and a time',s:[
+    {id:'goal',type:'single',q:'What do you want in 16 weeks?',o:LFA_OPT.goal},{id:'timeline',type:'single',q:'When do you want to start?',o:[["I'm ready now"],['Within the next month'],['Just exploring for now','Just looking for now']]},
+    {id:'where',type:'single',q:'Where do you want to train?',o:[['In person, Adelaide','At a gym in Adelaide'],['Online, from anywhere'],['Not sure yet']]},{id:'budget',type:'single',q:'How much can you spend each week?',o:[['$50–$100'],['$100–$150'],['$150+'],['Not sure yet']]},
+    {id:'contact',type:'contact'},{id:'end',type:'end'}]},
+  r1B:{n:'Quiz',t:'b',d:'Slide, drag, swipe and scratch, then details and a time',s:[
+    {id:'days',type:'slide',q:'How many days were you active last week?',o:[['None'],['1 or 2'],['3 or 4'],['5 or more','5+']]},{id:'goal',type:'drag',q:'What do you want most? (drag into the bag)',o:[['Slimmer & lighter','Lose weight'],['Toned & defined','Get in shape'],['Stronger & fitter','Get stronger'],['More energy'],['Ready for a big day','Look good for a big day']]},
+    {id:'block',type:'swipe',q:'What gets in your way? (swipe cards)',o:[['Long work hours','Work takes all my time'],['Family dinners and home food','Big family meals'],['Not knowing what to do','I don’t know what to do in the gym'],['Losing motivation after a few weeks','I start, then I stop']]},
+    {id:'where',type:'slide',q:'Where do you want to train?',o:[['In person, Adelaide','Gym in Adelaide'],['Not sure yet'],['Online, from anywhere','Online']]},{id:'timeline',type:'slide',q:'When do you want to start?',o:[['Just exploring for now','Just looking'],['Within the next month','In a month'],["I'm ready now",'Right away']]},
+    {id:'result',type:'result',q:'Scratch to see your first step'},{id:'contact',type:'contact'},{id:'end',type:'end'}]},
+  r1C:{n:'Calendar first',t:'c',d:'Pick a call time first, then one question and details',s:[
+    {id:'when',type:'when',q:'Pick a time for your free call'},{id:'goal',type:'single',q:'What do you want in 16 weeks?',o:LFA_OPT.goal},{id:'contact',type:'contact'}]}};
+function lfaF(k){return LFA_FORMS[k]||{n:'Form '+String(k),d:'A newer test form'};}
+function lfaPct(a,b){return b?Math.round(a*100/b):0;}
+function lfaPer(a,b){if(!b)return '–';var p=a*100/b;return p&&p<10?String(Math.round(p*10)/10):String(Math.round(p));}
+function lfaSecs(ms){if(ms==null)return '–';var s=Math.round(ms/1000);return s<60?s+' s':s<3600?Math.floor(s/60)+' min '+(s%60)+' s':Math.floor(s/3600)+' h '+Math.floor(s%3600/60)+' min';}
+function lfaGet(o,k){return (o&&o[k])||0;}
+function lfaN(n,one,many){return n+' '+(n===1?one:(many||one+'s'));}
+function lfaSrc(s){return ({fb:'Facebook',facebook:'Facebook','m.facebook.com':'Facebook',ig:'Instagram',instagram:'Instagram',an:'Other apps showing your Facebook ads',direct:'Direct link',website:'Your website',google:'Google'})[s]||s||'Unknown';}
+function lfaDev(d){return ({phone:'Phone',tablet:'Tablet',desktop:'Computer'})[d]||'Unknown';}
+function lfaBox(k){return ({name:'name',phone:'mobile',email:'email',time:'best time to call'})[k]||k;}
+function lfaWhen(at){try{return new Date(at).toLocaleString('en-AU',{timeZone:'Australia/Adelaide',weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});}catch(_){return '';}}
+function lfaThing(v){v=String(v||'');var m=v.match(/^non-clickable: [a-z0-9]+.([A-Za-z0-9_-]+)/);if(!m)return v=='non-clickable: page'?'the page background':v.replace(/^answer: /,'').replace(/^#subBtn$/,'the main button').replace(/^#mvNext$/,'the Next button').replace(/^#mvGo$/,'the “pick my time” button').replace(/^#mvShow$/,'“tap here to see it”').replace(/^#mvYes$/,'the Yes button').replace(/^#mvNo$/,'the No button').replace(/^#mvKnob$/,'the slider ball').replace(/^#bookBtn$/,'the Book button').replace(/^#backBtn$/,'the Back button').replace(/^#sndBtn$/,'the sound button').replace(/^#bpStrip$/,'the “your plan” strip').replace(/^#tzSel$/,'the time zone').replace(/^#vslBtn$/,'the button after booking').replace(/^#[fb]_(\w+)$/,function(_,k){return 'the '+lfaBox(k)+' box';});
+  var c=m[1],N={hero:'the picture at the top',q:'the question heading',qsub:'the line under the question',qnum:'the question counter',fixes:'the fixes list',fixrow:'the fixes list',react:'the reaction card',bp:'the plan panel',bpPhone:'the plan panel',journey:'the progress track',track:'the progress track',runner:'the progress track',runhead:'the progress track',ticket:'the $500 voucher',ticketwrap:'the $500 voucher',calnote:'the details-filled note',endhd:'the end-screen heading',hint:'the privacy line',foot:'the footer',card:'blank space on the card',shell:'blank space around the card',stage:'blank space on the card',screen:'blank space on the card',fit1:'the page background',eyebrow:'the line above the question',brandlogo:'the logo',slotline:'the “tap a time” line',slotfoot:'blank space near Book',slotlist:'blank space between times',sgrp:'blank space between times',opts:'the gap between answers',rail:'the slider bar',mvhero:'the picture above the slider',mvem:'the picture',bag:'the bag',deck:'the cards',swc:'a card'};return N[c]||c;}
+/* one thing a person did, in plain words */
+function lfaSay(e,form){var v=String(e.v||''),m=e.m||{k:e.k,y:e.y},q='“'+lfaShow(form,e.s,v)+'”',how={drag:' by sliding or dragging',tap:' with a tap',key:' with the keyboard'}[m.how]||'';
+  if(e.ev==='act')switch(m.k){
+    case 'slide':return /^Let go/.test(v)?'Let go of the slider before an answer':'Moved the slider to '+q;
+    case 'drag':return 'Dragged '+q+' but missed the bag';
+    case 'card':return 'Said '+(m.y==='yes'?'yes':'no')+' to '+q;
+    case 'half':return 'Started to swipe '+q+', then let go';
+    case 'scratch':return v+(m.n!=null&&m.n<100?' ('+m.n+'% scratched)':'');
+    case 'times':return m.n===0||/not load/.test(v)?'The open times did not load':m.n?'Was shown '+m.n+' open times over '+m.d+' days':'Was shown the open times';
+    case 'day':return 'Looked at '+v;case 'time':return 'Picked '+v;case 'none':return v==='Went back to the times'?v:'Said none of the times suit';
+    case 'callback':return 'Asked for a call instead ('+v.toLowerCase()+')';case 'focus':return 'Went into the '+lfaBox(v)+' box';default:return v;}
+  switch(e.ev){case 'start':return 'Opened the form';case 'view':return 'Saw “'+lfaLabel(lfaStep(form,e.s))+'”';case 'answer':return 'Answered '+q+how;case 'back':return 'Went back a step';
+    case 'field':return 'Filled in their '+lfaBox(v);case 'error':return 'Saw a message: “'+v+'”';case 'submit':return 'Gave their details';case 'booked':return 'Booked a call';case 'vsl':return 'Went on to the voucher page';
+    case 'rage':return 'Tapped the same spot again and again';case 'leave':return 'Left or switched away after '+lfaSecs(e.ms)+' on this step';
+    case 'tap':return 'Tapped '+lfaThing(v)+(m.dead||e.dead?', which isn’t a button':'');default:return '';}}
+function lfaDef(form){var F=LFA_FORMS[form];if(F&&F.s)return F.s;if(form==='usual')return ((LFA.def&&LFA.def.screens)||[]).filter(function(s){return s&&s.id;}).map(function(s){return {id:s.id,type:s.type,q:s.q,o:(s.options||[]).map(function(o){return [o.label];})};});return [];}
+/* the form's own steps in order, then any older step that people saw in this period */
+function lfaScreens(){var S=lfaDef(LFA.form).slice(),d=LFA.data||{},ord=d.order||[];Object.keys(d.views||{}).sort(function(a,b){return ord.indexOf(a)-ord.indexOf(b);}).forEach(function(id){if(/^[\w-]{1,40}$/.test(id)&&!S.some(function(s){return s.id===id;}))S.push(lfaStep(LFA.form,id));});return S;}
+function lfaStep(form,id){return lfaDef(form).filter(function(s){return s.id===id;})[0]||{id:id,type:id==='contact'?'contact':id==='end'?'end':'single',old:form==='usual',q:(form==='usual'?'Older question: ':'')+String(id||'').replace(/_/g,' ')};}
+function lfaLabel(s){if(!s)return '';if(s.type==='end')return 'Pick a time and book';if(s.type==='contact')return 'Leave your details';if(s.type==='stop')return 'Dead end: '+String(s.q||'thanks screen');var q=String(s.q||s.id);return q.length>64?q.slice(0,62)+'…':q;}
+function lfaShow(form,id,v){var s=lfaStep(form,id),m={};(s.o||[]).forEach(function(o){m[o[0]]=o[1]||o[0];});return m[v]||(s.type==='swipe'?String(v).split(', ').map(function(x){return m[x]||x;}).join(', '):v);}
+function lfaDoneWord(s){return s.type==='contact'?'gave details':s.type==='end'?'booked':s.type==='result'?'saw their result':s.type==='when'?'picked a time':'answered';}
+function lfaDoneN(d,s){return s.type==='contact'?(d.submitted||0):s.type==='end'?(d.booked||0):lfaGet(d.answered,s.id);}
 
-function lfaThing(v){v=String(v||'');var m=v.match(/^non-clickable: [a-z0-9]+.([A-Za-z0-9_-]+)/);if(!m)return v=='non-clickable: page'?'the page background':v.replace(/^#subBtn$/,'Save my blueprint button').replace(/^#backBtn$/,'Back button').replace(/^#sndBtn$/,'sound button').replace(/^#vslBtn$/,'After booking, continue button').replace(/^#f_/,'field: ');
-  var c=m[1],N={hero:'the picture at the top',q:'the question heading',qsub:'the line under the question',qnum:'the question counter',fixes:'the fixes list',fixrow:'the fixes list',react:'the reaction card',bp:'the blueprint panel',bpPhone:'the blueprint panel',journey:'the journey track',ticket:'the $500 voucher',ticketwrap:'the $500 voucher',calnote:'the details-filled note',endhd:'the end-screen heading',hint:'the privacy line',foot:'the footer',card:'blank space on the card'};return (N[c]||c)+' (not a button)';}
+/* ---- loading ---- */
+function lfaApi(action,extra){
+  var p=Object.assign({action:action,days:LFA.days,dev:LFA.dev,src:LFA.src},extra||{});
+  if(DB.mode!=='api'||LFA.sample){try{return Promise.resolve(lfaDemo(p));}catch(e){return Promise.reject(e);}}
+  return fetch(API_URL.replace(/\/[^\/]+$/,'/s2s-form-stats'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({token:DB.token},p))})
+    .then(function(r){return r.json().catch(function(){return {};}).then(function(j){if(!r.ok||j.error)throw new Error(r.status===401?'please sign in again':(j.error||'please try again'));return j.data;});});}
 function lfaOpen(){
   if(!(typeof ADMIN_OK!=='undefined'&&ADMIN_OK)){toast('Admins only',true);return;}
-  lfaCss();
+  lfaCss();LFA.form=null;LFA.sample=false;LFA.data=null;LFA.cmp=null;
   var m=document.getElementById('lfa-modal');if(!m){m=document.createElement('div');m.id='lfa-modal';m.className='annb-ov';document.body.appendChild(m);}
-  m.innerHTML='<div class="annb-card lfa-card" style="max-width:1000px"><div class="annb-head"><h3>Lead form analytics</h3><span class="lfa-hsub">who opened the form, where they stopped, what they tapped</span><button class="annb-x" onclick="lfaClose()">×</button></div><div class="annb-body" id="lfa-body"><div class="rt-empty">Loading…</div></div></div>';
+  m.innerHTML='<div class="annb-card lfa-card" style="max-width:1000px"><div class="annb-head"><h3>Lead form analytics</h3><span class="lfa-hsub">who got which form, where they stopped, what they did</span><button class="annb-x" aria-label="Close" onclick="lfaClose()">×</button></div><div class="annb-body" id="lfa-body"><div class="rt-empty">Loading…</div></div></div>';
   m.classList.add('open');lfaLoad();
 }
 function lfaClose(){var m=document.getElementById('lfa-modal');if(m)m.classList.remove('open');}
 function lfaLoad(){
-  var seq=++LFA.seq,b=document.getElementById('lfa-body');if(b&&LFA.data)b.style.opacity='.55';
-  var demo=DB.mode!=='api';
-  var p1=demo?Promise.resolve(lfaDemo()):leadApi('analytics.get',{days:LFA.days,dev:LFA.dev});
-  var p2=LFA.form?Promise.resolve(LFA.form):(demo?Promise.resolve(lfaDemoForm()):leadApi('form.get').catch(function(){return null;}));
-  Promise.all([p1,p2]).then(function(r){if(seq!==LFA.seq)return;LFA.data=r[0]||{};LFA.form=(r[1]&&r[1].screens&&r[1].screens.length)?r[1]:lfaDemoForm();lfaRender();})
-    .catch(function(e){if(seq!==LFA.seq)return;var b2=document.getElementById('lfa-body');if(b2){b2.style.opacity='';b2.innerHTML='<div class="rt-empty">Could not load analytics — '+esc((e&&e.message)||'error')+'</div>';}});
+  var seq=++LFA.seq,b=document.getElementById('lfa-body');if(b)b.style.opacity='.55';
+  var demo=DB.mode!=='api',jobs=[LFA.form?lfaApi('detail',{form:LFA.form}):lfaApi('compare'),LFA.def?LFA.def:(demo?lfaDemoForm():leadApi('form.get').catch(function(){return null;}))];
+  Promise.all(jobs).then(function(r){if(seq!==LFA.seq)return;LFA.def=(r[1]&&r[1].screens&&r[1].screens.length)?r[1]:lfaDemoForm();
+      if(LFA.form)LFA.data=r[0]||{};else LFA.cmp=r[0]||[];LFA.ptsKey='';lfaRender();if(LFA.form&&LFA.tab==='people')lfaPeople();})
+    .catch(function(e){if(seq!==LFA.seq)return;var b2=document.getElementById('lfa-body');if(b2){b2.style.opacity='';b2.innerHTML='<div class="rt-empty">Could not load the numbers: '+esc((e&&e.message)||'please try again')+'<br><button class="lfa-ref" style="margin-top:10px" onclick="lfaLoad()">Try again</button></div>';}});
 }
-function lfaSet(k,v){LFA[k]=v;if(k==='days'||k==='dev'){LFA.ptsKey='';lfaLoad();}else lfaRender();}
-function lfaScreens(){return ((LFA.form&&LFA.form.screens)||[]).filter(function(s){return s&&s.id;});}
-function lfaLabel(s){if(!s)return '';if(s.type==='end')return 'Booking screen';if(s.type==='contact')return 'Your details';var q=String(s.q||s.id);return q.length>54?q.slice(0,52)+'…':q;}
-function lfaPct(a,b){return b?Math.round(a*100/b):0;}
-function lfaSecs(ms){if(ms==null)return '–';var s=Math.round(ms/1000);return s<60?s+' s':Math.floor(s/60)+'m '+(s%60)+'s';}
-function lfaGet(o,k){return (o&&o[k])||0;}
-function lfaInsights(d){
-  var out=[],S=lfaScreens(),n=d.sessions||0;if(n<10)return out;
-  var worst=null;S.forEach(function(s){var v=lfaGet(d.views,s.id),x=lfaGet(d.exits,s.id);if(v>=5&&s.type!=='end'){var r=x/v;if(!worst||r>worst.r)worst={s:s,r:r,x:x,v:v};}});
-  if(worst&&worst.x)out.push({k:'drop',t:'Biggest drop-off: '+lfaPct(worst.x,worst.v)+'% of people who reach “'+lfaLabel(worst.s)+'” leave there ('+worst.x+' of '+worst.v+').'});
-  var slow=null;S.forEach(function(s){var m=lfaGet(d.timeMs,s.id);if(m&&(!slow||m>slow.m))slow={s:s,m:m};});
-  if(slow)out.push({k:'time',t:'Slowest question: people take a median '+lfaSecs(slow.m)+' on “'+lfaLabel(slow.s)+'”.'});
-  var dead=(d.targets||[]).filter(function(t){return t.dead&&t.n>=3;}).sort(function(a,b){return b.n-a.n;})[0];
-  if(dead){var ds=S.filter(function(s){return s.id===dead.s;})[0];out.push({k:'dead',t:dead.n+' taps on something that isn’t a button ('+lfaThing(dead.v).replace(' (not a button)','')+') on “'+lfaLabel(ds)+'” — people expect it to do something.'});}
-  var rg=Object.keys(d.rage||{}).filter(function(k){return d.rage[k]>=2;});if(rg.length)out.push({k:'rage',t:'Repeated frustrated taps on: '+rg.map(function(k){return '“'+lfaLabel(S.filter(function(s){return s.id===k;})[0]||{q:k})+'” ('+d.rage[k]+')';}).join(', ')+'.'});
-  var er=(d.errors||[])[0];if(er&&er.n>=3)out.push({k:'err',t:'Error shown '+er.n+' times: “'+er.v+'”.'});
-  var cv=lfaGet(d.views,'contact');if(cv>=5)out.push({k:'contact',t:lfaPct(d.submitted||0,cv)+'% of people who reach the details step give their details ('+(d.submitted||0)+' of '+cv+').'});
-  if((d.submitted||0)>=5)out.push({k:'book',t:lfaPct(d.booked||0,d.submitted)+'% of people who gave details went on to book ('+(d.booked||0)+' of '+d.submitted+').'});
-  var bestSrc=(d.sources||[]).filter(function(x){return x.n>=10;}).sort(function(a,b){return (b.sub/b.n)-(a.sub/a.n);})[0];
-  if(bestSrc&&(d.sources||[]).length>1)out.push({k:'src',t:'Best converting source: '+bestSrc.src+' — '+lfaPct(bestSrc.sub,bestSrc.n)+'% give their details ('+bestSrc.sub+' of '+bestSrc.n+').'});
-  return out;}
+function lfaSet(k,v){LFA[k]=v;if(k==='days'||k==='dev'||k==='src'){LFA.ppl=null;LFA.trip={};lfaLoad();}else{lfaRender();if(k==='tab'&&v==='people'&&!LFA.ppl)lfaPeople();}}
+function lfaPick(form){LFA.form=form||null;LFA.data=null;LFA.ppl=null;LFA.trip={};LFA.open={};LFA.stage='';LFA.hs=null;if(!form){LFA.tab='stop';LFA.sample=false;}var m=document.getElementById('lfa-modal');if(m)m.scrollTop=0;lfaLoad();}
+function lfaExample(on){LFA.sample=!!on;LFA.ppl=null;LFA.trip={};lfaLoad();}
+function lfaSeg(k,opts){return '<div class="lfa-seg">'+opts.map(function(x){return '<button class="'+(LFA[k]===x[0]?'on':'')+'" aria-pressed="'+(LFA[k]===x[0])+'" onclick="lfaSet(\''+k+'\','+(typeof x[0]==='number'?x[0]:'\''+x[0]+'\'')+')">'+x[1]+'</button>';}).join('')+'</div>';}
+function lfaCtl(){return '<div class="lfa-ctl">'+lfaSeg('days',[[7,'7 days'],[30,'30 days'],[90,'90 days']])+lfaSeg('dev',[['','All devices'],['phone','Phone'],['desktop','Computer']])+lfaSeg('src',[['','Everyone'],['meta','From Facebook and Instagram']])+'<button class="lfa-ref" onclick="lfaLoad()">Refresh</button></div>';}
 function lfaRender(){
-  var b=document.getElementById('lfa-body');if(!b)return;b.style.opacity='';var d=LFA.data||{},n=d.sessions||0;
-  var h='<div class="lfa-ctl"><div class="lfa-seg">'+[[7,'7 days'],[30,'30 days'],[90,'90 days']].map(function(x){return '<button class="'+(LFA.days===x[0]?'on':'')+'" onclick="lfaSet(\'days\','+x[0]+')">'+x[1]+'</button>';}).join('')+'</div>'+
-    '<div class="lfa-seg">'+[['','All devices'],['phone','Phone'],['desktop','Desktop']].map(function(x){return '<button class="'+(LFA.dev===x[0]?'on':'')+'" onclick="lfaSet(\'dev\',\''+x[0]+'\')">'+x[1]+'</button>';}).join('')+'</div>'+
-    '<button class="lfa-ref" onclick="lfaLoad()">Refresh</button></div>';
-  h+='<div class="lead-tabs">'+[['overview','Overview'],['questions','Questions'],['heat','Heatmap'],['sources','Sources']].map(function(t){return '<button class="lead-tab'+(LFA.tab===t[0]?' on':'')+'" onclick="lfaSet(\'tab\',\''+t[0]+'\')">'+t[1]+'</button>';}).join('')+'</div>';
-  if(d.demo)h+='<div class="lfa-demo">Sample numbers (demo mode)</div>';
-  if(!n){h+='<div class="rt-empty">No visits recorded in this period yet.<br>Tracking started on 8 Dec 2026 — numbers appear here as people open the form.</div>';b.innerHTML=h;return;}
-  if(LFA.tab==='overview')h+=lfaOverview(d);else if(LFA.tab==='questions')h+=lfaQuestions(d);else if(LFA.tab==='heat')h+=lfaHeat(d);else h+=lfaSources(d);
-  h+='<div class="rt-foot">Counted per visit (one browser session). Nothing typed into the form is recorded here — only which step people reached, what they picked, how long it took and where they tapped. Details and answers of people who submitted are in Leads.</div>';
+  var b=document.getElementById('lfa-body');if(!b)return;b.style.opacity='';
+  var h=lfaCtl();if(DB.mode!=='api'||LFA.sample)h+='<div class="lfa-demo">Example numbers, not real visits'+(LFA.sample?' <button onclick="lfaExample(false)">Back to the real numbers</button>':'')+'</div>';
+  if(!LFA.form){b.innerHTML=h+lfaCompare();return;}
+  var d=LFA.data||{},n=d.sessions||0,F=lfaF(LFA.form);
+  h+='<div class="lfa-top"><button class="lfa-ref" onclick="lfaPick()">‹ All forms</button><div><b>'+esc(F.n)+'</b><span>'+esc(F.d)+'</span></div></div>';
+  if(!n){b.innerHTML=h+'<div class="rt-empty"><b>Nobody has been sent to this form in this period.</b><br>Its numbers show here as soon as people get it.'+(LFA.form!=='usual'&&!LFA.sample?'<br><button class="lfa-ref" style="margin-top:12px" onclick="lfaExample(true)">Show me an example</button>':'')+'</div>';return;}
+  h+='<div class="lead-tabs">'+[['stop','Where people stop'],['steps','Each step'],['people','Who they were'],['heat','Tap map'],['from','When and from where']].map(function(t){return '<button class="lead-tab'+(LFA.tab===t[0]?' on':'')+'" onclick="lfaSet(\'tab\',\''+t[0]+'\')">'+t[1]+'</button>';}).join('')+'</div>';
+  h+=LFA.tab==='steps'?lfaSteps(d):LFA.tab==='people'?lfaPeopleHTML():LFA.tab==='heat'?lfaHeat(d):LFA.tab==='from'?lfaFrom(d):lfaStop(d);
+  h+='<div class="rt-foot">One visit is one person opening the form once. What people type is never recorded here, only which box they filled in. '+(d.auto?lfaN(d.auto,'visit')+' that looked like a robot or one of our own checks '+(d.auto===1?'is':'are')+' left out: they loaded the page unseen or without a link, and touched nothing.':'')+'</div>';
   b.innerHTML=h;if(LFA.tab==='heat')lfaHeatMount();
 }
-function lfaOverview(d){
-  var n=d.sessions||0,h='<div class="lfa-kpis">'+
-    '<div class="lead-kpi"><div class="n">'+n+'</div><div class="k">Visits</div></div>'+
-    '<div class="lead-kpi"><div class="n">'+lfaPct(d.started,n)+'%</div><div class="k">Answered Q1 · '+(d.started||0)+'</div></div>'+
-    '<div class="lead-kpi"><div class="n">'+lfaPct(d.submitted,n)+'%</div><div class="k">Gave details · '+(d.submitted||0)+'</div></div>'+
-    '<div class="lead-kpi hot"><div class="n">'+lfaPct(d.booked,n)+'%</div><div class="k">Booked · '+(d.booked||0)+'</div></div>'+
-    '<div class="lead-kpi"><div class="n">'+(d.medianSecsToSubmit!=null?lfaSecs(d.medianSecsToSubmit*1000):'–')+'</div><div class="k">Median time to finish</div></div></div>';
-  var ins=lfaInsights(d);
-  h+='<div class="lfa-sec">What to look at</div>'+(ins.length?'<div class="lfa-ins">'+ins.map(function(i){return '<div class="lfa-in '+i.k+'">'+esc(i.t)+'</div>';}).join('')+'</div>':'<div class="rt-empty" style="padding:10px">Suggestions appear after 10 visits.</div>');
-  var S=lfaScreens(),worst=null;S.forEach(function(s){var v=lfaGet(d.views,s.id),x=lfaGet(d.exits,s.id);if(v>=5&&s.type!=='end'&&x&&(!worst||x/v>worst.r))worst={id:s.id,r:x/v};});
-  h+='<div class="lfa-sec">Funnel — how far people get</div><div class="lfa-fun">';
-  S.forEach(function(s,i){var v=lfaGet(d.views,s.id),a=s.type==='contact'?(d.submitted||0):s.type==='end'?(d.booked||0):lfaGet(d.answered,s.id),x=lfaGet(d.exits,s.id);
-    var branch=s.id!=='goal'&&s.type==='single'&&S.some(function(o){return (o.options||[]).some(function(op){return op.next===s.id;});});
-    h+='<div class="lfa-frow'+(worst&&worst.id===s.id?' worst':'')+'"><div class="lfa-fl"><b>'+(i+1)+'.</b> '+esc(lfaLabel(s))+(branch?' <span class="lfa-tag">branch</span>':'')+(worst&&worst.id===s.id?' <span class="lfa-tag red">biggest drop-off</span>':'')+'</div>'+
-      '<div class="lfa-bar"><i style="width:'+lfaPct(v,n)+'%"></i><em style="width:'+lfaPct(a,n)+'%"></em></div>'+
-      '<div class="lfa-fn">'+v+' reached · '+a+' '+(s.type==='contact'?'gave details':s.type==='end'?'booked':'answered')+(s.type!=='end'?' · <span class="'+(x?'lfa-x':'')+'">'+x+' left here'+(v?' ('+lfaPct(x,v)+'%)':'')+'</span>':'')+'</div></div>';});
-  h+='</div><div class="lfa-leg"><span><i class="a"></i>reached</span><span><i class="b"></i>answered / moved on</span></div>';
-  var D=d.daily||[];if(D.length){var mx=Math.max.apply(null,D.map(function(x){return x.n;}))||1;
-    h+='<div class="lfa-sec">Visits per day</div><div class="lfa-days">'+D.map(function(x){return '<div class="lfa-day" title="'+esc(x.d)+': '+x.n+' visits, '+x.sub+' gave details, '+x.bk+' booked"><i style="height:'+Math.max(3,Math.round(x.n*100/mx))+'%"><em style="height:'+lfaPct(x.sub,x.n)+'%"></em></i><span>'+esc(String(x.d).slice(8,10))+'</span></div>';}).join('')+'</div><div class="lfa-leg"><span><i class="a"></i>visits</span><span><i class="b"></i>gave details</span></div>';}
+
+/* ---- all forms side by side ---- */
+var LFA_NEED=750;
+function lfaCompare(){
+  var C=(LFA.cmp||[]).filter(function(c){return /^[\w-]{1,20}$/.test(c.form);}),by={};C.forEach(function(c){by[c.form]=c;});
+  var keys=['usual','r1A','r1B','r1C'].concat(C.map(function(c){return c.form;}).filter(function(k){return !LFA_FORMS[k];})),out=0;C.forEach(function(c){out+=c.auto||0;});
+  var h='<div class="lfa-sec">Tap a form to see exactly where people stopped</div><div class="lfa-forms">'+keys.map(function(k){var c=by[k]||{},F=lfaF(k),n=c.opened||0,st=c.stop&&c.stop.s?lfaStep(k,c.stop.s):null;
+    return '<button class="lfa-form'+(n?'':' none')+'" onclick="lfaPick(\''+esc(k)+'\')"><b class="t">'+esc(F.n)+'</b><span class="d">'+esc(F.d)+'</span>'+
+      (n?'<span class="big">'+n+'</span><span class="k">'+(n===1?'person':'people')+' sent here</span><span class="ln"><b>'+(c.booked||0)+'</b> booked a call, '+lfaPer(c.booked||0,n)+' in every 100</span>'+(st?'<span class="ln">Most who stayed stopped at <b>'+esc(lfaLabel(st))+'</b></span>':''):'<span class="big">0</span><span class="k">Nobody sent here yet</span>')+'<span class="go">See the details ›</span></button>';}).join('')+'</div>';
+  var live=keys.filter(function(k){return by[k]&&by[k].opened;});
+  if(live.length){var R=[['opened','Sent to this form'],['looked','Stayed 3 seconds or more, or used it'],['started','Answered something'],['contact','Reached the details step'],['submitted','Gave their details'],['booked','Booked a call'],['callback','Asked for a call back instead'],['held','Showed up to the call',1],['noshow','Didn’t show up',1],['tocome','Call still to come',1],['unmarked','Call time passed, not marked yet',1],['joined','Joined',1]];
+    h+='<div class="lfa-sec">Side by side</div><div class="lfa-tw"><table class="lfa-tbl lfa-cmp"><tr><th></th>'+live.map(function(k){return '<th>'+esc(lfaF(k).n)+'</th>';}).join('')+'</tr>'+R.map(function(r){
+      var mx=live.length<2?100:Math.max.apply(null,live.map(function(k){return lfaPct(by[k][r[0]]||0,by[k].opened);}))||1;
+      return '<tr><td>'+r[1]+'</td>'+live.map(function(k){var c=by[k],v=c[r[0]]||0;if(r[0]==='opened')return '<td><b>'+v+'</b></td>';
+        return '<td><b>'+v+'</b> <small>'+(r[2]?'of '+lfaN(c.booked||0,'booking'):lfaPer(v,c.opened)+'%')+'</small>'+(r[2]?'':'<i class="mb"><em style="width:'+Math.round(lfaPct(v,c.opened)*100/mx)+'%"></em></i>')+'</td>';}).join('')+'</tr>';}).join('')+
+      '<tr><td>Usual time to give details</td>'+live.map(function(k){return '<td>'+(by[k].secs!=null?lfaSecs(by[k].secs*1000):'–')+'</td>';}).join('')+'</tr></table></div>';}
+  var T=keys.filter(function(k){return k!=='usual';});
+  h+='<div class="lfa-sec">Can you pick a winner yet?</div>'+T.map(function(k){var v=(by[k]&&by[k].fair)||0;return '<div class="lfa-ans"><span class="t">'+esc(lfaF(k).n)+'</span><span class="bar"><i style="width:'+Math.min(100,lfaPct(v,LFA_NEED))+'%"></i></span><span class="p">'+v+' of about '+LFA_NEED+'</span></div>';}).join('')+
+    '<div class="lfa-note">Each form needs about '+LFA_NEED+' phone visits from Facebook and Instagram before the difference is likely to be real. Until then, treat a lead as a hint. The current form ran at an earlier time, so it’s a guide and not part of the test.</div>';
+  h+='<div class="rt-foot">One visit is one person opening the form once.'+(out?' '+lfaN(out,'visit')+' that looked like a robot or one of our own checks '+(out===1?'is':'are')+' left out: they loaded the page unseen or without a link, and touched nothing.':'')+'</div>';
   return h;}
-function lfaQuestions(d){
-  var h='',S=lfaScreens();
-  S.forEach(function(s){if(s.type==='end')return;var v=lfaGet(d.views,s.id),a=lfaGet(d.answered,s.id);
-    var stats=['<span>'+v+' reached</span>',s.type==='contact'?'<span>'+(d.submitted||0)+' gave details</span>':'<span>median '+lfaSecs(d.timeMs&&d.timeMs[s.id])+'</span>','<span>'+lfaGet(d.backs,s.id)+' Back taps</span>','<span>'+lfaGet(d.dead,s.id)+' taps on non-buttons</span>'];
-    if(lfaGet(d.rage,s.id))stats.push('<span class="red">'+d.rage[s.id]+' frustrated taps</span>');
-    h+='<div class="lfa-q"><div class="lfa-qh">'+esc(lfaLabel(s))+'</div><div class="lfa-qs">'+stats.join('')+'</div>';
-    if(s.type==='single'||s.type==='multi'){var rows=(s.options||[]).map(function(o){var m=(d.answers||[]).filter(function(x){return x.s===s.id&&x.v===o.label;})[0];return {v:o.label,n:m?m.n:0};});
-      (d.answers||[]).forEach(function(x){if(x.s===s.id&&!rows.some(function(r){return r.v===x.v;}))rows.push({v:x.v,n:x.n});});
-      h+=rows.map(function(r){var p=lfaPct(r.n,a);return '<div class="lfa-ans"><span class="t">'+esc(r.v)+'</span><span class="bar"><i style="width:'+p+'%"></i></span><span class="p">'+p+'% · '+r.n+'</span></div>';}).join('');
-      if(s.type==='multi')h+='<div class="lfa-note">More than one can be picked, so these add up to more than 100%.</div>';}
-    else if(s.type==='contact'){var f=d.fields||{};h+=[['name','Name'],['phone','Mobile'],['email','Email'],['time','Best time to call']].map(function(k){var p=lfaPct(f[k[0]]||0,v);return '<div class="lfa-ans"><span class="t">'+k[1]+' filled in</span><span class="bar"><i style="width:'+p+'%"></i></span><span class="p">'+p+'% · '+(f[k[0]]||0)+'</span></div>';}).join('');
-      if((d.errors||[]).length)h+='<div class="lfa-note">Errors shown: '+(d.errors||[]).map(function(e){return '“'+esc(e.v)+'” ×'+e.n;}).join(' · ')+'</div>';}
-    var tg=(d.targets||[]).filter(function(t){return t.s===s.id;}).slice(0,5);
-    if(tg.length)h+='<div class="lfa-note">Most tapped: '+tg.map(function(t){return (t.dead?'<b class="red">':'<b>')+esc(lfaThing(t.v))+'</b> ×'+t.n;}).join(' · ')+'</div>';
+
+/* ---- one form: where people stop ---- */
+function lfaTips(d){
+  var out=[],S=lfaScreens(),n=d.sessions||0;if(n<10)return out;
+  var f=S[0],x0=f?lfaGet(d.exits,f.id):0;if(x0)out.push({k:'drop',t:lfaPct(x0,n)+'% leave on the very first screen ('+x0+' of '+n+')'+(d.quick?', '+d.quick+' of them in under 3 seconds':'')+'.'});
+  var worst=null;S.slice(1).forEach(function(s){var v=lfaGet(d.views,s.id),x=lfaGet(d.exits,s.id);if(v>=5&&x&&!s.old){var r=x/v;if(!worst||r>worst.r)worst={s:s,r:r,x:x,v:v};}});
+  if(worst)out.push({k:'drop',t:'After that, the biggest stop is “'+lfaLabel(worst.s)+'”: '+worst.x+' of the '+worst.v+' who got there went no further.'});
+  var sc=(d.actMax||[]).filter(function(a){return a.k==='scratch'&&a.p<100;}).length;if(sc>=2)out.push({k:'dead',t:lfaN(sc,'person','people')+' didn’t scratch the whole card.'});
+  (d.acts||[]).forEach(function(a){if(a.k==='none'&&/None/.test(a.v)&&a.n>=2)out.push({k:'err',t:lfaN(a.n,'person','people')+' said none of the times suit.'});if(a.k==='times'&&/not load/.test(a.v))out.push({k:'err',t:'The open times didn’t load for '+lfaN(a.n,'person','people')+'.'});if(a.k==='slide'&&/^Let go/.test(a.v)&&a.n>=3)out.push({k:'dead',t:lfaN(a.n,'person','people')+' let go of the slider before an answer.'});if(a.k==='drag'&&a.n>=3)out.push({k:'dead',t:lfaN(a.n,'person','people')+' dragged “'+lfaShow(LFA.form,a.s,a.v)+'” but missed the bag.'});});
+  var slow=null;S.forEach(function(s){var m=lfaGet(d.timeMs,s.id);if(m&&lfaGet(d.answered,s.id)>=5&&(!slow||m>slow.m))slow={s:s,m:m};});
+  if(slow)out.push({k:'time',t:'“'+lfaLabel(slow.s)+'” takes the longest to answer, usually '+lfaSecs(slow.m)+'.'});
+  var dead=(d.targets||[]).filter(function(t){return t.dead&&t.n>=3&&!/shell|card|screen|stage|page|fit1/.test(t.v);}).sort(function(a,b){return b.n-a.n;})[0];
+  if(dead)out.push({k:'dead',t:'People tapped '+lfaThing(dead.v)+' '+dead.n+' times on “'+lfaLabel(lfaStep(LFA.form,dead.s))+'”, but it isn’t a button.'});
+  var er=(d.errors||[]).filter(function(e){return !/^Page error|^Tap rescued/.test(e.v);})[0];if(er&&er.n>=2)out.push({k:'err',t:'The message “'+er.v+'” showed '+er.n+' times.'});
+  var cv=lfaGet(d.views,'contact');if(cv>=5)out.push({k:'contact',t:(d.submitted||0)+' of the '+cv+' who reached the details step gave their details.'});
+  if((d.submitted||0)>=5)out.push({k:'book',t:(d.booked||0)+' of the '+d.submitted+' who gave their details booked a call.'});
+  return out;}
+function lfaStop(d){
+  var n=d.sessions||0,K=[[n,'Sent to this form'],[d.looked||0,'Stayed or used it',1],[d.started||0,'Answered something',1],[d.submitted||0,'Gave details',1],[d.booked||0,'Booked a call',1]];
+  var h='<div class="lfa-kpis">'+K.map(function(k,i){return '<div class="lead-kpi'+(i===4?' hot':'')+'"><div class="n">'+k[0]+'</div><div class="k">'+k[1]+(k[2]?' · '+lfaPer(k[0],n)+'%':'')+'</div></div>';}).join('')+'</div>';
+  if(d.booked||d.callback){var a=[];if(d.held)a.push(d.held+' showed up');if(d.noshow)a.push(d.noshow+' didn’t show up');if(d.tocome)a.push(d.tocome+' still to come');if(d.unmarked)a.push(d.unmarked+' not marked yet');if(d.joined)a.push(d.joined+' joined');if(d.callback)a.push(d.callback+' asked for a call back instead');h+='<div class="lfa-note" style="margin:2px 0 0">After booking: '+esc(a.join(' · ')||'nothing marked yet')+'</div>';}
+  var t=lfaTips(d);h+='<div class="lfa-sec">What to look at</div>'+(t.length?'<div class="lfa-ins">'+t.map(function(i){return '<div class="lfa-in '+i.k+'">'+esc(i.t)+'</div>';}).join('')+'</div>':'<div class="rt-empty" style="padding:10px">Pointers show here after 10 visits.</div>');
+  var S=lfaScreens(),mx=null;S.forEach(function(s){var x=lfaGet(d.exits,s.id);if(x&&(!mx||x>mx.x))mx={id:s.id,x:x};});
+  h+='<div class="lfa-sec">Step by step: how far people get</div><div class="lfa-fun">';
+  S.forEach(function(s,i){var v=lfaGet(d.views,s.id),a=lfaDoneN(d,s),x=lfaGet(d.exits,s.id),e=(d.exitHow||{})[s.id]||{};if(s.old&&!v)return;
+    var how=[];if(e.quick)how.push(e.quick+' gone in under 3 seconds');if(e.looked)how.push(e.looked+' looked but touched nothing');if(e.touched)how.push(e.touched+' did something here first');
+    h+='<div class="lfa-frow'+(mx&&mx.id===s.id?' worst':'')+'"><div class="lfa-fl"><b>'+(s.old?'':(i+1)+'. ')+esc(lfaLabel(s))+'</b>'+(mx&&mx.id===s.id?' <span class="lfa-tag red">most people stop here</span>':'')+'</div>'+
+      '<div class="lfa-bar"><i style="width:'+lfaPct(v,n)+'%"></i><em style="width:'+lfaPct(a,n)+'%"></em></div>'+
+      '<div class="lfa-fn">'+v+' got here'+(s.type==='stop'?'':' · '+a+' '+lfaDoneWord(s))+' · <span class="'+(x?'lfa-x':'')+'">'+x+' stopped here'+(v?' ('+lfaPct(x,v)+'%)':'')+'</span></div>'+
+      (x&&how.length?'<div class="lfa-fn">How they left: '+how.join(' · ')+(lfaGet(d.leaveMs,s.id)?'. Usually after '+lfaSecs(d.leaveMs[s.id]):'')+'</div>':'')+
+      '<div class="lfa-fb"><button onclick="lfaToStep(\''+esc(s.id)+'\')">What they did here</button>'+(x?'<button onclick="lfaWho(\'stop:'+esc(s.id)+'\')">Who stopped here</button>':'')+'</div></div>';});
+  return h+'</div><div class="lfa-leg"><span><i class="a"></i>got to this step</span><span><i class="b"></i>finished it</span></div>';}
+function lfaToStep(id){LFA.tab='steps';lfaRender();var e=document.getElementById('lfa-st-'+id);if(e&&e.scrollIntoView)e.scrollIntoView({block:'start',behavior:'smooth'});}
+function lfaWho(stage){LFA.tab='people';LFA.stage=stage;LFA.ppl=null;lfaRender();lfaPeople();}
+
+/* ---- one form: every step in full ---- */
+function lfaBars(rows,base){return rows.map(function(r){var p=lfaPct(r[1],base);return '<div class="lfa-ans"><span class="t">'+esc(r[0])+'</span><span class="bar"><i style="width:'+Math.min(100,p)+'%"></i></span><span class="p">'+r[1]+' · '+p+'%</span></div>';}).join('');}
+function lfaSteps(d){
+  var h='',f=LFA.form;
+  lfaScreens().forEach(function(s,i){var v=lfaGet(d.views,s.id),a=lfaGet(d.answered,s.id);if(s.old&&!v)return;
+    var acts=(d.acts||[]).filter(function(x){return x.s===s.id;}),A=function(k){return acts.filter(function(x){return x.k===k;});},st=['<span>'+v+' got here</span>','<span>'+lfaDoneN(d,s)+' '+lfaDoneWord(s)+'</span>'];if(s.type==='stop')st.pop();
+    if(lfaGet(d.timeMs,s.id))st.push('<span>usually '+lfaSecs(d.timeMs[s.id])+' to answer</span>','<span>slower ones '+lfaSecs(lfaGet(d.slowMs,s.id))+' or more</span>');
+    if(lfaGet(d.changed,s.id))st.push('<span>'+d.changed[s.id]+' changed their answer</span>');if(lfaGet(d.backs,s.id))st.push('<span>'+lfaN(d.backs[s.id],'tap')+' on Back</span>');
+    if(lfaGet(d.dead,s.id))st.push('<span>'+lfaN(d.dead[s.id],'tap')+' on things that aren’t buttons</span>');if(lfaGet(d.rage,s.id))st.push('<span class="red">'+d.rage[s.id]+' annoyed repeat taps</span>');if(lfaGet(d.exits,s.id))st.push('<span class="red">'+d.exits[s.id]+' stopped here</span>');
+    h+='<div class="lfa-q" id="lfa-st-'+esc(s.id)+'"><div class="lfa-qh">'+(s.old?'':(i+1)+'. ')+esc(lfaLabel(s))+'</div><div class="lfa-qs">'+st.join('')+'</div>';
+    if(s.type==='swipe'){var C=A('card'),mxp=(d.actMax||[]).filter(function(x){return x.s===s.id&&x.k==='card';});
+      h+='<div class="lfa-sub">Each card</div>'+(s.o||[]).map(function(o){var y=0,no=0;C.forEach(function(c){if(c.v===o[0]){if(c.y==='yes')y+=c.n;else no+=c.n;}});return '<div class="lfa-ans"><span class="t">'+esc(o[1]||o[0])+'</span><span class="bar"><i style="width:'+lfaPct(y,y+no)+'%"></i></span><span class="p">'+y+' yes · '+no+' no</span></div>';}).join('');
+      var none=v-mxp.length,nc=(s.o||[]).length,cut=[];if(none>0)cut.push(none+' before any card');for(var q=1;q<nc;q++){var z=mxp.filter(function(x){return +x.p===q;}).length;if(z)cut.push(z+' after card '+q);}if(cut.length)h+='<div class="lfa-note">Didn’t finish the cards: '+cut.join(' · ')+'</div>';}
+    else if(s.type==='when'){h+=lfaTop('Times they chose',(d.answers||[]).filter(function(x){return x.s===s.id;}).map(function(x){return [x.v,x.n];}),a);}
+    else if(s.type==='result'){var P=(d.actMax||[]).filter(function(x){return x.s===s.id&&x.k==='scratch';}).map(function(x){return +x.p;});h+='<div class="lfa-sub">The scratch card</div>'+lfaBars([['Scratched it open',P.filter(function(p){return p>=100;}).length],['Scratched some, then stopped or tapped',P.filter(function(p){return p>0&&p<100;}).length],['Only tapped to see it',P.filter(function(p){return !p;}).length],['Didn’t touch it',Math.max(0,v-P.length)]],v);}
+    else if(s.type==='contact'){h+='<div class="lfa-sub">Boxes filled in</div>'+lfaBars(['name','phone','email','time'].filter(function(k){return k!=='time'||lfaGet(d.fields,k);}).map(function(k){return [lfaBox(k).replace(/^./,function(c){return c.toUpperCase();})+(k==='email'&&(f==='r1A'||f==='r1B')?' (asked with the time)':''),lfaGet(d.fields,k)];}),v);}
+    else if(s.type!=='end'&&s.type!=='stop'){var rows=(s.o||[]).map(function(o){var m=(d.answers||[]).filter(function(x){return x.s===s.id&&x.v===o[0];})[0];return [o[1]||o[0],m?m.n:0];});
+      (d.answers||[]).forEach(function(x){if(x.s===s.id&&!(s.o||[]).some(function(o){return o[0]===x.v;}))rows.push([x.v,x.n]);});h+='<div class="lfa-sub">What they answered</div>'+lfaBars(rows,a);}
+    var hw=(d.how||[]).filter(function(x){return x.s===s.id;});if(hw.length&&s.type!=='when')h+='<div class="lfa-note">How they answered: '+hw.map(function(x){return x.n+' '+({drag:s.type==='swipe'?'swiped':s.type==='result'?'scratched':s.type==='drag'?'dragged':'slid',tap:'tapped',key:'used the keyboard'}[x.h]||x.h);}).join(' · ')+'</div>';
+    if(s.type==='when'||s.type==='end'){h+=lfaTop('Days they looked at',A('day').map(function(x){return [x.v,x.n];}),v);if(s.type==='end')h+=lfaTop('Times they picked',A('time').map(function(x){return [x.v,x.n];}),v);}
+    var ot=acts.filter(function(x){return ['card','day','time','times','focus','scratch'].indexOf(x.k)<0;}).concat(A('times').filter(function(x){return /not load/.test(x.v);}));
+    if(ot.length)h+='<div class="lfa-sub">What else they did</div>'+ot.slice(0,12).map(function(x){return '<div class="lfa-tt"><span>'+esc(lfaSay({ev:'act',s:s.id,v:x.v,k:x.k,y:x.y},f))+'</span><b>'+lfaN(x.n,'person','people')+(x.c>x.n?', '+x.c+' times':'')+'</b></div>';}).join('');
+    var ld=lfaMerge((d.lastDo||[]).filter(function(x){return x.s===s.id;}).map(function(x){return [lfaSay(x,f),x.n];}));if(ld.length)h+='<div class="lfa-sub">The last thing people did before they stopped here</div>'+ld.slice(0,8).map(function(x){return '<div class="lfa-tt"><span>'+esc(x[0])+'</span><b>'+x[1]+'</b></div>';}).join('');
+    var er=(d.errors||[]).filter(function(x){return x.s===s.id;});if(er.length)h+='<div class="lfa-sub">Messages they saw</div>'+er.slice(0,8).map(function(x){return '<div class="lfa-tt dead"><span>'+esc(x.v)+'</span><b>'+x.n+'</b></div>';}).join('');
+    var tg=(d.targets||[]).filter(function(t){return t.s===s.id;}),m2=lfaMerge(tg.map(function(t){return [lfaThing(t.v)+(t.dead?' (not a button)':''),t.n];})).slice(0,6);
+    if(m2.length)h+='<div class="lfa-note">Most tapped: '+m2.map(function(t){return '<b>'+esc(t[0])+'</b> '+t[1];}).join(' · ')+'</div>';
     h+='</div>';});
   return h;}
-function lfaSources(d){
-  function tbl(rows,key,lbl){return '<table class="lfa-tbl"><tr><th>'+lbl+'</th><th>Visits</th><th>Gave details</th><th>Booked</th></tr>'+rows.map(function(r){return '<tr><td>'+esc(r[key]||'?')+'</td><td>'+r.n+'</td><td>'+r.sub+' <small>('+lfaPct(r.sub,r.n)+'%)</small></td><td>'+r.bk+' <small>('+lfaPct(r.bk,r.n)+'%)</small></td></tr>';}).join('')+'</table>';}
-  var S=lfaScreens(),ex=S.filter(function(s){return lfaGet(d.exits,s.id);}).sort(function(a,b){return lfaGet(d.exits,b.id)-lfaGet(d.exits,a.id);});
-  return '<div class="lfa-sec">Where visitors came from</div><div class="lfa-tw">'+tbl(d.sources||[],'src','Source')+'</div>'+
-    '<div class="lfa-sec">Devices</div><div class="lfa-tw">'+tbl(d.devices||[],'dev','Device')+'</div>'+
-    '<div class="lfa-sec">Where people stopped (without giving details)</div>'+(ex.length?'<div class="lfa-tw"><table class="lfa-tbl"><tr><th>Last screen seen</th><th>People</th></tr>'+ex.map(function(s){return '<tr><td>'+esc(lfaLabel(s))+'</td><td>'+lfaGet(d.exits,s.id)+'</td></tr>';}).join('')+'</table></div>':'<div class="rt-empty" style="padding:10px">Nobody has stopped part-way yet.</div>')+
-    '<div class="lfa-note">Source comes from the link’s utm_source (or Facebook / Google click ids, or the website they came from). Add <b>?utm_source=instagram</b> etc. to the links you share to tell them apart.</div>';}
-/* heatmap: the real form screen in an iframe (apply.html?heat=<screen>, read-only), taps drawn on top */
+function lfaMerge(rows){var m={},o=[];rows.forEach(function(r){if(!r[0])return;if(m[r[0]]==null){m[r[0]]=o.length;o.push([r[0],0]);}o[m[r[0]]][1]+=r[1];});return o.sort(function(a,b){return b[1]-a[1];});}
+function lfaTop(t,rows,base){rows=rows.slice().sort(function(a,b){return b[1]-a[1];});if(!rows.length)return '';return '<div class="lfa-sub">'+t+'</div>'+lfaBars(rows.slice(0,8),base)+(rows.length>8?'<div class="lfa-note">and '+(rows.length-8)+' more</div>':'');}
+
+/* ---- one form: the visits themselves ---- */
+function lfaPeople(more){var form=LFA.form,stage=LFA.stage,off=more&&LFA.ppl?LFA.ppl.rows.length:0,key=form+'|'+stage+'|'+LFA.days+LFA.dev+LFA.src;
+  lfaApi('visits',{form:form,stage:stage,offset:off}).then(function(r){if(form!==LFA.form||stage!==LFA.stage)return;r=r||{};LFA.ppl={key:key,total:r.total||0,rows:(more&&LFA.ppl?LFA.ppl.rows:[]).concat(r.rows||[])};if(LFA.tab==='people')lfaRender();})
+    .catch(function(){if(form===LFA.form){LFA.ppl={total:0,rows:[],err:1};if(LFA.tab==='people')lfaRender();}});}
+function lfaStage(s){LFA.stage=s;LFA.ppl=null;LFA.trip={};lfaRender();lfaPeople();}
+function lfaPeopleHTML(){
+  var P=LFA.ppl,T=[['','Stayed or used it'],['used','Touched something'],['gave','Gave details'],['booked','Booked'],['quick','Gone in under 3 seconds'],['auto','Robots and checks']],stop=/^stop:/.test(LFA.stage)?LFA.stage.slice(5):'';
+  if(stop)T.push([LFA.stage,'Stopped at: '+lfaLabel(lfaStep(LFA.form,stop))]);
+  var h='<div class="lfa-chips">'+T.map(function(t){return '<button class="'+(LFA.stage===t[0]?'on':'')+'" onclick="lfaStage(\''+esc(t[0])+'\')">'+esc(t[1])+'</button>';}).join('')+'</div>';
+  if(!P)return h+'<div class="rt-empty">Loading…</div>';if(P.err)return h+'<div class="rt-empty">Could not load the visits. <button class="lfa-ref" onclick="lfaStage(LFA.stage)">Try again</button></div>';
+  if(!P.rows.length)return h+'<div class="rt-empty">Nobody in this group in this period.</div>';
+  h+='<div class="lfa-note" style="margin:8px 0">'+lfaN(P.total,'visit')+'. Tap one to see every step they took. Names show only for people who left their details; everyone else is anonymous.</div>';
+  var O={joined:['Joined','g'],booked:['Booked a call','g'],callback:['Asked for a call back','a'],gave:['Gave details, didn’t book','a'],stopped:['Stopped','']};
+  h+=P.rows.map(function(r,i){var o=O[r.out]||O.stopped,op=!!LFA.open[r.sid];
+    return '<div class="lfa-v"><button class="lfa-vb" aria-expanded="'+op+'" onclick="lfaTrip('+i+')"><span class="nm">'+(r.name?esc(r.name):'Visitor')+'<small>'+esc(lfaWhen(r.at))+' · '+esc(lfaSrc(r.src))+' · '+lfaDev(r.dev)+' · '+(r.ms?lfaSecs(r.ms):'closed at once')+'</small></span><span class="lfa-tag '+o[1]+'">'+o[0]+(r.out==='stopped'&&r.last?' at '+esc(lfaLabel(lfaStep(LFA.form,r.last))):'')+(r.st==='noshow'?', didn’t show up':r.held&&r.out==='booked'?', showed up':'')+'</span></button>'+(op?'<div class="lfa-trip">'+lfaTripHTML(r)+'</div>':'')+'</div>';}).join('');
+  if(P.rows.length<P.total)h+='<div style="text-align:center;margin-top:10px"><button class="lfa-ref" onclick="lfaPeople(true)">Show more ('+(P.total-P.rows.length)+' left)</button></div>';
+  return h;}
+function lfaTrip(i){var r=LFA.ppl&&LFA.ppl.rows[i];if(!r)return;LFA.open[r.sid]=!LFA.open[r.sid];lfaRender();
+  if(LFA.open[r.sid]&&!LFA.trip[r.sid])lfaApi('visit',{sid:r.sid,form:LFA.form}).then(function(t){LFA.trip[r.sid]=t||{events:[]};if(LFA.tab==='people')lfaRender();}).catch(function(){LFA.trip[r.sid]={err:1,events:[]};if(LFA.tab==='people')lfaRender();});}
+function lfaTripHTML(r){var t=LFA.trip[r.sid];if(!t)return 'Loading…';if(t.err)return 'Could not load this visit. Close it and try again.';var E=(t.events||[]).filter(function(e,i,a){
+    if(e.ev==='cal_view'||e.ev==='rage')return e.ev==='rage';if(e.ev==='view'&&i&&a.slice(Math.max(0,i-2),i).some(function(p){return p.ev==='start'&&p.s===e.s;}))return false;
+    if(e.ev==='tap'){var x=a.slice(i+1,i+3).filter(function(p){return ['answer','act','back','submit','booked','error','vsl'].indexOf(p.ev)>=0;})[0];if(x&&Date.parse(x.at)-Date.parse(e.at)<700)return false;}return true;}),t0=E.length?Date.parse(E[0].at):0;
+  return E.map(function(e){var w=lfaSay(e,LFA.form);if(!w)return '';if(e.ev==='start')w='Opened the form at “'+lfaLabel(lfaStep(LFA.form,e.s))+'”';var ms=Date.parse(e.at)-t0;return '<div class="lfa-tl '+(e.ev==='view'||e.ev==='start'?'v':e.ev==='booked'||e.ev==='submit'?'g':e.ev==='error'||e.ev==='leave'||(e.m&&e.m.dead)?'r':'')+'"><span class="tm">'+(ms<1000?'0 s':lfaSecs(ms))+'</span><span>'+esc(w)+'</span></div>';}).join('')||'Nothing recorded.';}
+
+/* ---- one form: when and from where ---- */
+function lfaFrom(d){
+  function tbl(rows,key,lbl,f){return '<table class="lfa-tbl"><tr><th>'+lbl+'</th><th>Sent here</th><th>Answered</th><th>Gave details</th><th>Booked</th></tr>'+rows.map(function(r){return '<tr><td>'+esc(f(r[key]))+'</td><td>'+r.n+'</td>'+['st','sub','bk'].map(function(k){return '<td>'+(r[k]||0)+' <small>('+lfaPer(r[k]||0,r.n)+'%)</small></td>';}).join('')+'</tr>';}).join('')+'</table>';}
+  var h='<div class="lfa-sec">Where they came from</div><div class="lfa-tw">'+tbl(d.sources||[],'src','From',lfaSrc)+'</div><div class="lfa-sec">What they used</div><div class="lfa-tw">'+tbl(d.devices||[],'dev','Device',lfaDev)+'</div>';
+  function days(D,lab,t){var mx=Math.max.apply(null,D.map(function(x){return x.n;}))||1;return '<div class="lfa-days">'+D.map(function(x){return '<div class="lfa-day" title="'+esc(t(x))+'"><i style="height:'+(x.n?Math.max(3,Math.round(x.n*100/mx)):0)+'%"><em style="height:'+lfaPct(x.r,x.n)+'%"></em></i><span>'+esc(lab(x))+'</span></div>';}).join('')+'</div>';}
+  var D=(d.daily||[]).map(function(x){return {d:x.d,n:x.n,r:x.sub,bk:x.bk};});if(D.length)h+='<div class="lfa-sec">Visits each day</div>'+days(D,function(x){return String(x.d).slice(8,10).replace(/^0/,'');},function(x){return x.d+': '+x.n+' visits, '+x.r+' gave details, '+x.bk+' booked';})+'<div class="lfa-leg"><span><i class="a"></i>visits</span><span><i class="b"></i>gave details</span></div>';
+  var H=[];for(var i=0;i<24;i++){var g=(d.hours||[]).filter(function(x){return x.h===i;})[0]||{n:0,st:0,bk:0};H.push({h:i,n:g.n,r:g.st,bk:g.bk});}
+  h+='<div class="lfa-sec">Time of day (Adelaide)</div>'+days(H,function(x){return x.h%3?'':(x.h%12||12)+(x.h<12?'am':'pm');},function(x){return (x.h%12||12)+(x.h<12?' am: ':' pm: ')+x.n+' visits, '+x.r+' answered, '+x.bk+' booked';})+'<div class="lfa-leg"><span><i class="a"></i>visits</span><span><i class="b"></i>answered something</span></div>';
+  if(d.noise)h+='<div class="lfa-note">Facebook’s own app also reported a harmless fault of its own on '+lfaN(d.noise,'visit')+'. It’s left out because the form still worked.</div>';
+  return h;}
+
+/* ---- tap map: the real form screen in an iframe (apply.html?heat=<screen>, read only), taps drawn on top ---- */
 function lfaHeat(d){
-  var S=lfaScreens();if(!LFA.hs||!S.some(function(s){return s.id===LFA.hs;}))LFA.hs=S[0]&&S[0].id;
-  var h='<div class="lfa-chips">'+S.map(function(s){return '<button class="'+(LFA.hs===s.id?'on':'')+'" onclick="lfaSet(\'hs\',\''+s.id+'\')">'+esc(lfaLabel(s).length>26?lfaLabel(s).slice(0,24)+'…':lfaLabel(s))+' <small>'+lfaGet(d.taps,s.id)+'</small></button>';}).join('')+'</div>'+
-    '<div class="lfa-seg" style="margin:8px 0">'+[['phone','Phone layout'],['desktop','Desktop layout']].map(function(x){return '<button class="'+(LFA.hdev===x[0]?'on':'')+'" onclick="lfaSet(\'hdev\',\''+x[0]+'\')">'+x[1]+'</button>';}).join('')+'</div>';
+  var S=lfaScreens().filter(function(s){return !s.old;});if(!LFA.hs||!S.some(function(s){return s.id===LFA.hs;}))LFA.hs=S[0]&&S[0].id;
+  var h='<div class="lfa-chips">'+S.map(function(s){return '<button class="'+(LFA.hs===s.id?'on':'')+'" onclick="lfaSet(\'hs\',\''+esc(s.id)+'\')">'+esc(lfaLabel(s).length>26?lfaLabel(s).slice(0,24)+'…':lfaLabel(s))+' <small>'+lfaGet(d.taps,s.id)+'</small></button>';}).join('')+'</div><div style="margin:8px 0">'+lfaSeg('hdev',[['phone','Phone screen'],['desktop','Computer screen']])+'</div>';
   var tg=(d.targets||[]).filter(function(t){return t.s===LFA.hs;});
   h+='<div class="lfa-hw"><div class="lfa-frame" id="lfa-frame"><div class="rt-empty">Loading the screen…</div></div><div class="lfa-side"><div class="lfa-sec" style="margin-top:0">Most tapped here</div>'+
-    (tg.length?tg.slice(0,8).map(function(t){return '<div class="lfa-tt'+(t.dead?' dead':'')+'"><span>'+esc(lfaThing(t.v))+'</span><b>'+t.n+'</b></div>';}).join(''):'<div class="lfa-note">No taps recorded on this screen yet.</div>')+
-    '<div class="lfa-legh"><span class="g"></span>few taps → many taps<br><span class="o"></span>frustrated repeat taps</div><div class="lfa-note" id="lfa-hn"></div></div></div>';
+    (tg.length?tg.slice(0,10).map(function(t){return '<div class="lfa-tt'+(t.dead?' dead':'')+'"><span>'+esc(lfaThing(t.v))+(t.dead?' (not a button)':'')+'</span><b>'+t.n+'</b></div>';}).join(''):'<div class="lfa-note">No taps recorded on this screen yet.</div>')+
+    '<div class="lfa-legh"><span class="g"></span>few taps → many taps<br><span class="o"></span>annoyed repeat taps</div><div class="lfa-note" id="lfa-hn"></div></div></div>';
   return h;}
 function lfaHeatMount(){
-  var fr=document.getElementById('lfa-frame');if(!fr||!LFA.hs)return;var W=LFA.hdev==='desktop'?1280:390,H=LFA.hdev==='desktop'?860:844;
-  var col=fr.parentNode,cw=Math.max(200,(col&&col.clientWidth?col.clientWidth-(col.children.length>1&&getComputedStyle(col).gridTemplateColumns.split(' ').length>1?274:0):340)),sc=Math.min(LFA.hdev==='desktop'?1:.9,cw/W);LFA.ready=false;
+  var fr=document.getElementById('lfa-frame');if(!fr||!LFA.hs)return;var W=LFA.hdev==='desktop'?1280:390,H=LFA.hdev==='desktop'?860:844,F=lfaF(LFA.form);
+  var col=fr.parentNode,cw=Math.max(200,(col&&col.clientWidth?col.clientWidth-(col.children.length>1&&getComputedStyle(col).gridTemplateColumns.split(' ').length>1?274:0):340)),sc=Math.min(LFA.hdev==='desktop'?1:.9,cw/W);LFA.ready=false;LFA.shown='';
   fr.style.width=Math.floor(W*sc)+'px';fr.style.height=Math.round(H*sc)+'px';
-  fr.innerHTML='<iframe id="lfa-if" title="Form screen heatmap" src="'+esc(LEAD_FORM_URL+'?heat='+encodeURIComponent(LFA.hs))+'" style="width:'+W+'px;height:'+H+'px;transform:scale('+sc+');transform-origin:0 0;border:0"></iframe>';
-  var key=LFA.hs+'|'+LFA.hdev+'|'+LFA.days;if(LFA.ptsKey!==key){LFA.ptsKey=key;LFA.pts=null;
-    (DB.mode!=='api'?Promise.resolve(lfaDemoPts(LFA.hs)):leadApi('analytics.taps',{screen:LFA.hs,dev:LFA.hdev,days:LFA.days})).then(function(p){if(LFA.ptsKey!==key)return;LFA.pts=p||[];lfaHeatSend();}).catch(function(){LFA.pts=[];lfaHeatSend();});}
+  fr.innerHTML='<iframe id="lfa-if" title="Form screen with taps" src="'+esc(LEAD_FORM_URL+'?heat='+encodeURIComponent(LFA.hs)+(F.t?'&test='+F.t:''))+'" style="width:'+W+'px;height:'+H+'px;transform:scale('+sc+');transform-origin:0 0;border:0"></iframe>';
+  var key=[LFA.form,LFA.hs,LFA.hdev,LFA.days,LFA.src].join('|');if(LFA.ptsKey!==key){LFA.ptsKey=key;LFA.pts=null;
+    lfaApi('taps',{form:LFA.form,screen:LFA.hs,dev:LFA.hdev}).then(function(p){if(LFA.ptsKey!==key)return;LFA.pts=(p||[]).filter(function(x){return x.x!=null;});lfaHeatSend();}).catch(function(){if(LFA.ptsKey===key){LFA.pts=[];lfaHeatSend();}});}
   else lfaHeatSend();}
-function lfaHeatSend(){var f=document.getElementById('lfa-if'),n=document.getElementById('lfa-hn');if(n&&LFA.pts)n.textContent=LFA.pts.length+' taps on the '+(LFA.hdev==='desktop'?'desktop':'phone')+' layout, last '+LFA.days+' days. Positions are matched to the question card, so they are close but not pixel-exact across different screen sizes.';
+function lfaHeatSend(){var f=document.getElementById('lfa-if'),n=document.getElementById('lfa-hn'),t=lfaF(LFA.form).t,want=t?t.toUpperCase():'usual';
+  if(LFA.ready&&(LFA.shown||'usual')!==want){var fr=document.getElementById('lfa-frame');if(fr){fr.style.height='auto';fr.innerHTML='<div class="rt-empty" style="color:#fff">The picture of this screen shows here once this form is live. The taps are listed beside it.</div>';}return;}
+  if(n&&LFA.pts)n.textContent=lfaN(LFA.pts.length,'tap')+' on '+(LFA.hdev==='desktop'?'computers':'phones')+', last '+LFA.days+' days. The spots are close, not exact, because phones differ in size.';
   if(!f||!LFA.ready||!LFA.pts)return;try{f.contentWindow.postMessage({type:'s2s-heat',pts:LFA.pts},'*');}catch(_){}}
 if(!window.__lfaMsg){window.__lfaMsg=1;window.addEventListener('message',function(e){var d=e.data,f=document.getElementById('lfa-if');if(!d||!f||e.source!==f.contentWindow)return;
-  if(d.type==='s2s-heat-ready'){LFA.ready=true;lfaHeatSend();}});}
+  if(d.type==='s2s-heat-ready'){LFA.ready=true;LFA.shown=String(d.form||'usual');lfaHeatSend();}});}
+
+/* example numbers for demo mode and the "Show me an example" button: made up, never sent anywhere */
+function lfaDemoForm(){return {screens:[{id:'goal',type:'single',q:'16 weeks from now, what would you love to see?',options:[{label:'Slimmer & lighter'},{label:'Toned & defined'},{label:'Stronger & fitter'},{label:'More energy'},{label:'Ready for a big day'}]},{id:'timeline',type:'single',q:'How soon do you want to start?',options:[{label:"I'm ready now"},{label:'Within the next month'},{label:'Just exploring for now'}]},
+  {id:'budget',type:'single',q:'What are you comfortable investing in your fitness each week?',options:[{label:'$50–$100'},{label:'$100–$150'},{label:'$150+'},{label:'Not sure yet'}]},{id:'contact',type:'contact'},{id:'end',type:'end'},{id:'notfit',type:'stop',q:'Thanks for being honest'}]};}
+var LFA_DEMO={usual:{n:420,q:170,v:[420,96,84,58,24],sub:24,bk:12},r1A:{n:140,q:46,v:[140,52,47,43,40,22],sub:22,bk:11},r1B:{n:136,q:38,v:[136,71,60,49,46,44,37,19],sub:19,bk:9},r1C:{n:138,q:51,v:[138,40,33],sub:17,bk:15}};
+function lfaDemo(p){
+  var now=Date.now(),iso=function(m){return new Date(now-m*6e4).toISOString();};
+  function sum(k){var D=LFA_DEMO[k],S=lfaDef(k),noshow=Math.round(D.bk*.35),held=Math.round(D.bk*.4);return {form:k,opened:D.n,auto:k==='usual'?31:4,quick:D.q,looked:D.n-D.q,started:D.v[1],contact:D.v[S.map(function(s){return s.id;}).indexOf('contact')],submitted:D.sub,callback:k==='r1C'?2:0,booked:D.bk,held:held,noshow:noshow,tocome:D.bk-held-noshow,unmarked:0,joined:Math.round(D.bk*.15),fair:Math.round(D.n*.8),secs:k==='r1B'?74:48,stop:{s:S[0].id,n:D.n-D.q-D.v[1]}};}
+  if(p.action==='compare'){if(!LFA.def)LFA.def=lfaDemoForm();return Object.keys(LFA_DEMO).map(sum);}
+  if(p.action==='taps'){var P=[],sd=7,r=function(){sd=(sd*16807)%2147483647;return sd/2147483647;};for(var i=0;i<60;i++)P.push({x:.15+r()*.7,y:.9+r()*1.1,d:i%9?0:1,r:i%25?0:1});return P;}
+  var f=LFA_DEMO[p.form]?p.form:'usual',D=LFA_DEMO[f],S=lfaDef(f).filter(function(s){return s.type!=='stop';}),names=['Sample Aman','Sample Priya','Sample Karan'];
+  if(p.action==='visits'){var R=[];for(var j=0;j<12;j++){var o=['booked','stopped','stopped','gave','stopped','joined'][j%6];R.push({sid:'demo_'+f+'_'+j,at:iso(37+j*190),dev:'phone',src:j%3?'fb':'ig',kind:'person',ms:9000+j*7300,used:true,out:o,last:S[o==='stopped'?j%3:S.length-1].id,name:o==='stopped'?null:names[j%3],held:o==='joined'});}
+    if(/^stop/.test(p.stage||''))R=R.filter(function(x){return x.out==='stopped';});if(p.stage==='gave')R=R.filter(function(x){return x.name;});if(p.stage==='booked')R=R.filter(function(x){return /booked|joined/.test(x.out);});return {total:R.length,rows:R};}
+  if(p.action==='visit'){var T=now-36e5,E=[],add=function(ev,s,v,m,ms){T+=2300;E.push({at:new Date(T).toISOString(),ev:ev,s:s,v:v||null,ms:ms||null,m:m||{}});};add('start',S[0].id);S.slice(0,3).forEach(function(s,i){if(i)add('view',s.id);if(s.type==='slide')add('act',s.id,s.o[1][0],{k:'slide'});if(s.type==='drag')add('act',s.id,s.o[3][0],{k:'drag'});if(s.type==='swipe'){add('act',s.id,s.o[0][0],{k:'card',y:'yes',n:1});add('act',s.id,s.o[1][0],{k:'card',y:'no',n:2});return;}if(s.type==='when'){add('act',s.id,'Times shown',{k:'times',n:41,d:6});add('act',s.id,'Tue 29 Dec',{k:'day',n:2});add('act',s.id,'Tue 29 Dec · 6:30 pm',{k:'time',n:2});}if(s.o)add('answer',s.id,s.o[0][0],{how:s.type==='drag'?'drag':'tap'});if(s.type==='contact')add('field',s.id,'name');});add('leave',S[2].id,null,null,4100);return {sid:p.sid,form:f,events:E};}
+  var d=sum(f);d.sessions=d.opened;d.medianSecsToSubmit=d.secs;['views','answered','timeMs','slowMs','leaveMs','exits','exitHow','changed','backs','dead','taps','rage'].forEach(function(k){d[k]={};});['answers','how','acts','actMax','lastDo','errors','targets'].forEach(function(k){d[k]=[];});d.fields={name:0};d.order=S.map(function(s){return s.id;});
+  S.forEach(function(s,i){var v=D.v[i],nx=i+1<S.length?D.v[i+1]:D.bk,x=Math.max(0,v-nx);d.views[s.id]=v;d.exits[s.id]=x;d.exitHow[s.id]=i?{quick:0,looked:Math.round(x*.6),touched:x-Math.round(x*.6)}:{quick:D.q,looked:x-D.q-6,touched:6};d.leaveMs[s.id]=i?7200:3900;d.taps[s.id]=v;d.dead[s.id]=Math.round(v*.06);
+    if(s.o){d.answered[s.id]=nx;d.timeMs[s.id]=s.type==='swipe'?11800:4200+i*600;d.slowMs[s.id]=9800+i*900;d.changed[s.id]=2;d.how.push({s:s.id,h:'tap',n:s.type==='single'?nx:Math.round(nx*.4)});if(s.type!=='single')d.how.push({s:s.id,h:'drag',n:nx-Math.round(nx*.4)});var left=nx;s.o.forEach(function(o,k){var c=k===s.o.length-1?left:Math.round(left*.45);left-=c;d.answers.push({s:s.id,v:o[0],n:c});});}
+    if(s.type==='swipe'){s.o.forEach(function(o,k){d.acts.push({s:s.id,k:'card',v:o[0],y:'yes',n:Math.round(nx*(.7-k*.12)),c:nx},{s:s.id,k:'card',v:o[0],y:'no',n:nx-Math.round(nx*(.7-k*.12)),c:nx});});for(var q=0;q<v;q++)d.actMax.push({s:s.id,k:'card',p:q<nx?4:1+q%3});d.acts.push({s:s.id,k:'half',v:s.o[2][0],n:4,c:5});}
+    if(s.type==='drag')d.acts.push({s:s.id,k:'drag',v:s.o[3][0],n:5,c:7});if(s.type==='slide'&&!i)d.acts.push({s:s.id,k:'slide',v:'Let go before an answer',n:6,c:8});
+    if(s.type==='result'){d.answered[s.id]=nx;for(var z=0;z<v;z++)d.actMax.push({s:s.id,k:'scratch',p:z<26?100:z<34?30:0});}
+    if(s.type==='when'){d.answered[s.id]=nx;d.answers.push({s:s.id,v:'Tue 29 Dec · 6:30 pm Adelaide time',n:9},{s:s.id,v:'Mon 28 Dec · 7:00 pm Adelaide time',n:7},{s:s.id,v:'Wed 30 Dec · 12:30 pm Adelaide time',n:5});}
+    if(s.type==='when'||s.type==='end')d.acts.push({s:s.id,k:'day',v:'Tue 29 Dec',n:12,c:14},{s:s.id,k:'day',v:'Wed 30 Dec',n:8,c:8},{s:s.id,k:'none',v:'None of these times suit me',n:4,c:4});
+    if(s.type==='contact'){d.fields={name:v-6,phone:D.sub+2,email:D.sub};d.errors.push({s:s.id,v:'Please add a mobile like 0412 345 678.',n:4,p:3});d.lastDo.push({s:s.id,ev:'act',k:'focus',v:'phone',n:7});}
+    d.targets.push({s:s.id,v:'non-clickable: div.hero',n:3+i,dead:true});if(i<2)d.lastDo.push({s:s.id,ev:'tap',v:'non-clickable: div.hero',dead:true,n:3});});
+  d.sources=[{src:'fb',n:Math.round(d.sessions*.6),st:Math.round(d.started*.5),sub:Math.round(D.sub*.4),bk:Math.round(D.bk*.4)},{src:'ig',n:d.sessions-Math.round(d.sessions*.6),st:d.started-Math.round(d.started*.5),sub:D.sub-Math.round(D.sub*.4),bk:D.bk-Math.round(D.bk*.4)}];d.devices=[{dev:'phone',n:d.sessions,st:d.started,sub:D.sub,bk:D.bk}];
+  d.daily=[];for(var g=13;g>=0;g--){var y=Math.round(d.sessions/14*(.6+((g*7)%9)/10));d.daily.push({d:new Date(now-g*864e5).toISOString().slice(0,10),n:y,sub:Math.round(y*.15),bk:Math.round(y*.08)});}d.hours=[];for(var w=0;w<24;w++){var u=w<6?2:w<17?8:18-(w%5)*2;d.hours.push({h:w,n:u,st:Math.round(u*.4),bk:w>18?1:0});}return d;}
 function lfaCss(){try{if(document.getElementById('lfa-css'))return;var st=document.createElement('style');st.id='lfa-css';st.textContent=
   '.lfa-card{max-width:1000px}.lfa-card .annb-head{gap:10px}.lfa-hsub{flex:1;color:var(--muted,#6b7280);font-size:12.5px}'+
   '.lfa-ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}'+
   '.lfa-seg{display:inline-flex;border:1px solid var(--border,#e4e4e7);border-radius:999px;overflow:hidden}.lfa-seg button{border:0;background:var(--card,#fff);color:var(--muted,#6b7280);padding:6px 12px;font-size:12.5px;font-weight:600;cursor:pointer}.lfa-seg button.on{background:#121317;color:#fff}'+
   '.lfa-ref{border:1px solid var(--border,#e4e4e7);background:var(--card,#fff);border-radius:999px;padding:6px 12px;font-size:12.5px;font-weight:700;cursor:pointer;color:var(--text,#121317)}'+
   '.lfa-demo{display:inline-block;font-size:11.5px;font-weight:700;color:var(--muted,#6b7280);background:var(--bg2,#f3f4f6);border-radius:6px;padding:3px 8px;margin:4px 0 6px}'+
+  '.lfa-card .rt-foot{color:var(--muted,#6b7280)}.lfa-ans .p{min-width:88px;text-align:right}@media(max-width:600px){.lfa-hsub{display:none}.lfa-card .annb-head h3{flex:1}}'+
+  '.lfa-demo button{border:0;background:none;color:var(--red,#e8170d);font:inherit;text-decoration:underline;cursor:pointer;padding:4px}'+
+  '.lfa-forms{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}@media(max-width:860px){.lfa-forms{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:420px){.lfa-forms{grid-template-columns:minmax(0,1fr)}}'+
+  '.lfa-form{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:3px;border:1.5px solid var(--border,#e4e4e7);background:var(--card,#fff);color:var(--text,#121317);border-radius:14px;padding:13px 14px;cursor:pointer;font:inherit;min-width:0}.lfa-form:hover,.lfa-form:focus-visible{border-color:var(--red,#e8170d)}.lfa-form .t{font-size:16px;font-weight:800}.lfa-form .d{font-size:12px;color:var(--muted,#6b7280);line-height:1.4}.lfa-form .big{font-size:30px;font-weight:800;line-height:1.1;margin-top:8px}.lfa-form .k{font-size:12px;color:var(--muted,#6b7280)}.lfa-form .ln{font-size:12.5px;line-height:1.4;margin-top:5px;overflow-wrap:anywhere}.lfa-form .go{margin-top:auto;padding-top:10px;font-size:12.5px;font-weight:700;color:var(--red,#e8170d)}.lfa-form.none .big{color:var(--muted,#6b7280)}'+
+  '.lfa-cmp td{vertical-align:top;min-width:96px}.lfa-cmp td:first-child{min-width:130px}.lfa-cmp .mb{display:block;height:5px;border-radius:4px;background:var(--bg2,#f1f2f4);margin-top:4px;overflow:hidden}.lfa-cmp .mb em{display:block;height:100%;background:var(--red,#e8170d);border-radius:4px}'+
+  '.lfa-top{display:flex;gap:12px;align-items:center;margin:4px 0 12px}.lfa-top b{display:block;font-size:18px}.lfa-top span{font-size:12.5px;color:var(--muted,#6b7280)}.lfa-top .lfa-ref{white-space:nowrap}'+
+  '.lfa-fb{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.lfa-fb button{border:1px solid var(--border,#e4e4e7);background:none;color:var(--text,#121317);border-radius:999px;padding:6px 12px;font-size:12px;font-weight:700;cursor:pointer}'+
+  '.lfa-sub{font-size:12.5px;font-weight:800;margin:12px 0 4px}.lfa-tt b{white-space:nowrap;font-weight:700}.lfa-tag.g{background:#15803d;color:#fff}.lfa-tag.a{background:#b45309;color:#fff}'+
+  '.lfa-v{border:1px solid var(--border,#e4e4e7);border-radius:12px;margin-bottom:7px;overflow:hidden}.lfa-vb{display:flex;flex-wrap:wrap;gap:6px 10px;justify-content:space-between;align-items:center;width:100%;border:0;background:none;color:var(--text,#121317);text-align:left;padding:10px 12px;font:inherit;cursor:pointer}.lfa-vb .nm{font-weight:700;font-size:14px;min-width:0}.lfa-vb small{display:block;font-weight:400;font-size:12px;color:var(--muted,#6b7280);margin-top:1px}.lfa-vb .lfa-tag{white-space:normal;padding:3px 9px;font-size:11.5px}'+
+  '.lfa-trip{border-top:1px solid var(--border,#e4e4e7);padding:10px 12px;font-size:13px}.lfa-tl{display:grid;grid-template-columns:74px minmax(0,1fr);gap:8px;padding:3px 0}.lfa-tl .tm{color:var(--muted,#6b7280);font-size:12px;white-space:nowrap}.lfa-tl.v{font-weight:700;margin-top:5px}.lfa-tl.g{color:#15803d;font-weight:700}.lfa-tl.r{color:var(--red,#e8170d)}'+
   '.lfa-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:6px 0 4px}@media(max-width:700px){.lfa-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}'+
   '.lfa-sec{font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted,#6b7280);margin:16px 0 8px}'+
   '.lfa-ins{display:flex;flex-direction:column;gap:6px}.lfa-in{border:1px solid var(--border,#e4e4e7);border-left:4px solid #121317;border-radius:10px;padding:8px 11px;font-size:13.5px;line-height:1.45}.lfa-in.drop,.lfa-in.dead,.lfa-in.rage,.lfa-in.err{border-left-color:var(--red,#e8170d)}'+
