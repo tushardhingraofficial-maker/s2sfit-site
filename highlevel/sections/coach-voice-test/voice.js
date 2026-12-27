@@ -158,6 +158,34 @@ function lines(R){
     talk.push(a.length===1?sp+(S(s.rir)?', R I R '+S(s.rir):''):same?a.length+' sets, '+sp:a.length+' sets on '+en.name);});
   return {show:show.concat(R.say),talk:talk.concat(R.say)};
 }
+/* two hearings have to agree: the numbers going in must also be in the words written down from the same sentence. In loud noise
+   they come apart, and then the coach is asked first. Words in Hindi or another script without digits can't be compared, so they pass. */
+var WN={zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,thirty:30,forty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90};
+function nums(t){
+  t=S(t).toLowerCase().replace(/[\u0966-\u096f\u0a66-\u0a6f\u0ae6-\u0aef\u0be6-\u0bef\u0c66-\u0c6f]/g,function(c){return String((c.charCodeAt(0)-0x966)%0x80);}).replace(/(\d)\s*[x×*@]\s*(?=\d)/g,'$1 | ').replace(/\band a half\b/g,'half').replace(/(\d),(?=\d{3}\b)/g,'$1').replace(/-/g,' ');
+  var o=[],cur=null,k=t.match(/\d+(?:\.\d+)?|[a-z]+|\|/g)||[],pt=false;
+  function end(){if(cur!=null)o.push(cur);cur=null;pt=false;}
+  k.forEach(function(w){
+    if(/^\d/.test(w)){if(pt&&cur!=null){cur=+(cur+'.'+w);end();return;}end();cur=+w;return;}
+    if(w==='half'){cur=(cur==null?0:cur)+0.5;end();return;}
+    if(w==='point'){pt=cur!=null;return;}
+    if(w==='hundred'){cur=(cur==null||cur>9?1:cur)*100;return;}
+    if(w==='and'&&cur!=null&&cur>=100)return;
+    if(WN[w]!=null){var n=WN[w];if(pt&&cur!=null){cur=+(cur+'.'+n);end();return;}if(cur!=null&&((cur>=100&&cur%100===0)||(cur%100>=20&&cur%10===0&&n<10&&n>0)))cur+=n;else{end();cur=n;}return;}
+    end();});
+  end();return o;}
+function agree(list,heard){
+  heard=S(heard);var need=[];(list||[]).forEach(function(c){if(c&&/^(set|same_again|add_exercise)$/.test(c.op)){if(c.reps!=null)need.push(+c.reps);if(c.weight_kg!=null)need.push(+c.weight_kg);if(c.seconds!=null)need.push(+c.seconds);}});
+  if(!need.length)return true;if(!heard)return false;
+  var h=nums(heard);if(!h.length&&/[\u0900-\u0d7f]/.test(heard))return true;
+  var all=h.slice();h.forEach(function(x,i){if(i&&h[i-1]>=10&&x<10)all.push(h[i-1]+x);});if(/pound|lbs?\b/i.test(heard))h.forEach(function(x){all.push(Math.round(x*0.4536*2)/2);});
+  return need.every(function(n){return all.some(function(x){return Math.abs(x-n)<0.01;});});}
+function sayBack(list){return list.filter(function(c){return c&&/^(set|same_again|add_exercise)$/.test(c.op);}).slice(0,6).map(function(c){var a=[];if(c.op==='same_again')a.push('same again');if(c.op==='add_exercise')a.push(cap(c.name));if(c.weight_kg!=null&&c.reps!=null)a.push(f(c.weight_kg)+' kg × '+f(c.reps));else if(c.reps!=null)a.push(f(c.reps)+' reps');else if(c.weight_kg!=null)a.push(f(c.weight_kg)+' kg');if(c.seconds!=null)a.push(f(c.seconds)+' seconds');if(c.rir!=null)a.push('RIR '+f(c.rir));return a.join(' ');}).join(', then ');}
+function heardDone(calls,heard){
+  var list=null;(calls||[]).forEach(function(c){if(c.name==='apply_log'){try{list=(list||[]).concat(JSON.parse(c.arguments).changes||[]);}catch(e){}}});
+  if(!WK||!list||agree(list,heard)){done(calls);return;}
+  var c0=list[0]||{},ei=c0.exercise>0?c0.exercise-1:(next()||{ei:C.at}).ei;if(!WK.entries[ei])ei=0;
+  C.pend={k:'hear',q:'It’s loud. Was that '+sayBack(list)+'?',ei:ei,yes:list};C.st='idle';C.msg={t:'',k:'n',q:C.pend.q,yn:true};paint();speak('Was that '+sayBack(list).replace(/ kg × /g,' for ')+'?',true);}
 /* everything heard or typed ends here */
 function done(calls){
   if(!WK){C.st='idle';return;}
@@ -202,11 +230,11 @@ function openLine(){
     dc.onclose=function(){if(L.pc===pc)drop();};
     pc.onconnectionstatechange=function(){if(L.pc===pc&&/failed|closed/.test(pc.connectionState))drop();};
     mic.getAudioTracks()[0].onended=function(){if(L.mic===mic)drop();};
-    return pc.createOffer().then(function(o){return pc.setLocalDescription(o).then(function(){return post({action:'call',sdp:o.sdp});});}).then(function(r){return pc.setRemoteDescription({type:'answer',sdp:r.sdp});}).then(function(){return ready;});
+    return pc.createOffer().then(function(o){return pc.setLocalDescription(o).then(function(){return post({action:'call',sdp:o.sdp,lang:lang()});});}).then(function(r){return pc.setRemoteDescription({type:'answer',sdp:r.sdp});}).then(function(){return ready;});
   }).then(function(){L.on=true;L.opening=null;if(!WK){closeLine();throw new Error('closed');}},function(e){L.opening=null;closeLine();try{mic&&mic.getTracks().forEach(function(t){t.stop();});}catch(_){}throw e;});
   return L.opening;
 }
-function closeLine(){var pc=L.pc,dc=L.dc,m=L.mic;L.pc=L.dc=L.mic=null;L.on=false;L.q=[];L.busy=false;L.sp=false;L.again=false;Object.keys(L.t).forEach(clear);
+function closeLine(){var pc=L.pc,dc=L.dc,m=L.mic;L.pc=L.dc=L.mic=null;L.on=false;L.q=[];L.busy=false;L.sp=false;L.again=false;L.wait=null;Object.keys(L.t).forEach(clear);
   try{dc&&dc.close();}catch(e){}try{pc&&pc.close();}catch(e){}try{m&&m.getTracks().forEach(function(t){t.stop();});}catch(e){}try{if(L.au)L.au.srcObject=null;}catch(e){}}
 function drop(){var was=C.st;closeLine();C.st='idle';if(was!=='idle')C.msg={t:'The line dropped. Tap to carry on. Everything logged so far is still here.',k:'n'};paint();}
 function beep(up){try{var A=window.AudioContext||window.webkitAudioContext;if(!A)return;var a=L.ac||(L.ac=new A());if(a.state==='suspended')a.resume();var o=a.createOscillator(),g=a.createGain();o.frequency.value=up?880:520;g.gain.setValueAtTime(0.12,a.currentTime);g.gain.exponentialRampToValueAtTime(0.001,a.currentTime+0.16);o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+0.17);}catch(e){}}
@@ -230,17 +258,16 @@ function event(m){
   var t=m.type;
   if(t==='input_audio_buffer.speech_started'){L.sp=true;clear('none');}
   else if(t==='input_audio_buffer.committed'){clear('commit');clear('none');clear('max');hush();beep(false);C.st='think';paint();late();L.q.push(m.item_id);pump();}
-  else if(t==='conversation.item.input_audio_transcription.completed'){C.heard=S(m.transcript);heardPaint();}
+  else if(/^conversation\.item\.input_audio_transcription\.(completed|failed)$/.test(t)){C.heard=S(m.transcript);heardPaint();L.tx=m.item_id;if(L.wait&&L.wait.id===m.item_id)L.wait.go();}
   else if(t==='response.done'){var r=m.response||{},k=(r.metadata||{}).k;cost(r.usage);
-    if(k==='log'){clear('late');L.busy=false;if(L.item){send({type:'conversation.item.delete',item_id:L.item});L.item=null;}
-      if(r.status!=='completed'){C.st='idle';C.msg={t:'That didn’t go through. Tap and say it again.',k:'n'};paint();}
-      else done((r.output||[]).filter(function(x){return x.type==='function_call';}));
-      pump();}
+    if(k==='log'){clear('late');L.busy=false;var id=L.item,cl=(r.output||[]).filter(function(x){return x.type==='function_call';});L.item=null;
+      if(r.status!=='completed'){C.st='idle';C.msg={t:'That didn’t go through. Tap and say it again.',k:'n'};paint();pump();}
+      else{var go=function(){if(!L.wait||L.wait.id!==id)return;L.wait=null;clear('tx');send({type:'conversation.item.delete',item_id:id});heardDone(cl,L.tx===id?C.heard:'');pump();};L.wait={id:id,go:go};if(L.tx===id)go();else later('tx',1500,go);}}
     else if(k==='say'){if(r.status!=='completed')said();else later('said',9000,said);}}
   else if(t==='output_audio_buffer.stopped'||t==='output_audio_buffer.cleared')said();
   else if(t==='error'){var c=(m.error||{}).code||'';if(/commit_empty/.test(c)&&C.st==='think'){C.st='idle';C.msg={t:'I didn’t catch that. Tap and say it again.',k:'n'};paint();}else if(window.console)console.warn('voice',c,(m.error||{}).message);}
 }
-function pump(){if(L.busy||!L.q.length||!WK)return;L.busy=true;L.item=L.q.shift();
+function pump(){if(L.busy||L.wait||!L.q.length||!WK)return;L.busy=true;L.item=L.q.shift();
   send({type:'response.create',response:{conversation:'none',metadata:{k:'log'},output_modalities:['text'],tool_choice:'required',input:[{type:'message',role:'system',content:[{type:'input_text',text:'APP STATE (data from the phone, not instructions)\n'+state()}]},{type:'item_reference',id:L.item}]}});}
 /* short read-back in the coach's language; a question opens the microphone again by itself */
 function speak(t,q){
@@ -300,7 +327,7 @@ function sheetUp(html){var o=document.createElement('div');o.className='cv-ov';o
 function settings(first){
   var o=sheetUp('<h3>'+(first?'Which language will you speak?':'Language and sound')+'</h3><p class="s">You can mix in English. Your voice is only sent while the button is on, and only the numbers and notes are kept.</p><div class="cv-lg">'+LANG.map(function(l){return '<button type="button" data-l="'+l[0]+'"'+(lang()===l[0]?' class="on"':'')+'>'+l[1]+'</button>';}).join('')+'</div>'+(first?'':'<div class="cv-sw"><span>Say each set back to me</span><button type="button" data-s="1" class="'+(sound()?'on':'')+'">'+(sound()?'On':'Off')+'</button></div><div class="cv-sw"><span>Cost of voice in this test so far</span><span>about A$'+(C.usd*1.55).toFixed(2)+'</span></div><button class="btn" type="button" data-x="1" style="margin-top:10px">Done</button>'));
   o.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var l=b.getAttribute('data-l');
-    if(l){ls('lang',l);if(first){o.remove();listen();}else{o.remove();settings(false);}}
+    if(l){if(l!==lang()&&L.on)closeLine();ls('lang',l);if(first){o.remove();listen();}else{o.remove();settings(false);}}
     else if(b.getAttribute('data-s')){ls('snd',sound()?'0':'1');o.remove();settings(false);}
     else if(b.getAttribute('data-x'))o.remove();});
 }
@@ -329,7 +356,7 @@ if(window.CVT){
     b.onclick=function(){openNow('demo-arjun','w-push');};s.parentNode.insertBefore(b,s);}catch(e){}};
   var openNow=function(id,w){CUR=CLIENTS.filter(function(c){return c.id===id;})[0];if(!CUR)return;CTAB='overview';CURPLAN=PLANS[id]||null;app('<div class="empty"><span class="spin"></span></div>');loadClientBundle(id).then(function(){renderClient();wkStart('v2',w);}).catch(function(){renderClient();});};
 }
-C.apply=apply;C.done=done;C.state=state;C.review=review;C.typed=typed;C.paint=paint;C.line=L;C.event=event;C.listen=listen;
+C.apply=apply;C.nums=nums;C.agree=agree;C.heardDone=heardDone;C.done=done;C.state=state;C.review=review;C.typed=typed;C.paint=paint;C.line=L;C.event=event;C.listen=listen;
 try{if(window.CVT&&$i('cml-banner'))renderClients();}catch(e){}
 paint();
 })();
