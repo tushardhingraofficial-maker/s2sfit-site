@@ -464,6 +464,12 @@ button{font-family:inherit}
   body.fit4 .scrin{padding:9px 12px}body.fit4 .scrin h3{font-size:26px}body.fit4 .scr{margin-bottom:8px}body.fit4 .mv .qsub{font-size:13px;margin-bottom:6px}body.fit4 .mv .slab{min-height:44px;padding:5px 1px}body.fit4 .opts.tiles.chips .opt{min-height:46px;font-size:14.5px}
 }
 @media (prefers-reduced-motion:reduce){.knob.nudge,.swc.hint,.scrf{animation:none}}
+/* 27 Dec: calendar first (version C) */
+.caltime{display:flex;align-items:center;gap:10px;background:var(--brand-soft);color:var(--brand);border-radius:14px;padding:4px 14px;min-height:52px;margin-bottom:12px}.caltime b{color:var(--ink);font-size:15.5px;line-height:1.2;flex:1}.caltime svg{flex:none}.caltime .cbklink{align-self:center;padding:10px 0}
+.mvcal .slotload .cta{margin-top:12px}
+.mvcal .slotlist{max-height:none;overflow:visible}
+.mvcal .tzbar{display:flex;align-items:center;gap:10px;padding:7px 10px;margin-bottom:10px}.mvcal .tzbar{flex-wrap:nowrap}.mvcal .tzbar label{flex:none;white-space:nowrap;margin:0;font-size:13px}.mvcal .tzbar .tzsel{flex:1;min-width:0;width:auto;margin:0}
+.mvcal .slotlist .cbklink{align-self:center}
 </style>
 </head>
 <body>
@@ -524,22 +530,23 @@ button{font-family:inherit}
 <script>
 var DEMO=false;
 /* ---------------- lead form test, round 1 (26 Dec 2026) ----------------
-   A = short form, B = quiz. mode: 'off' = everyone gets the usual form (nothing below changes it),
-   'split' = each new visitor gets A or B, half each, and keeps it; 'a' = everyone gets A; 'b' = everyone gets B.
-   Look at one privately with ?test=a&practice=1 or ?test=b&practice=1. Practice shows the real open times but saves,
+   A = short form, B = quiz, C = calendar first. mode: 'off' = everyone gets the usual form (nothing below changes it),
+   'split' = each new visitor gets one of `forms`, equal shares, and keeps it; 'a', 'b' or 'c' = everyone gets that one.
+   To drop a form during the round, take its letter out of `forms`; people who had it get one of the others.
+   Look at one privately with ?test=a&practice=1 (or b, or c). Practice shows the real open times but saves,
    books, tracks and sends nothing. Netlify preview copies are always practice.
    The version goes with every tracked step (meta.v) and every lead (utm.fv). */
-var FTEST={round:'r1',mode:'off'};
+var FTEST={round:'r1',mode:'off',forms:'ABC'};
 var PRACTICE=false,FVER='',PRACTICE_LOG=[];
 (function(){var p;try{p=new URLSearchParams(location.search);}catch(_){return;}
   PRACTICE=p.get('practice')==='1'||/^deploy-preview-|--s2sfit-sections\./.test(location.hostname);
   if(p.get('heat'))return;
   var want=String(p.get('test')||'').toLowerCase();
-  if(want==='a'||want==='b'){FVER=want.toUpperCase();return;}
-  if(FTEST.mode==='a'||FTEST.mode==='b'){FVER=FTEST.mode.toUpperCase();return;}
+  if(/^[abc]$/.test(want)){FVER=want.toUpperCase();return;}
+  if(/^[abc]$/.test(FTEST.mode)){FVER=FTEST.mode.toUpperCase();return;}
   if(FTEST.mode!=='split')return;
   var k='s2s_form_'+FTEST.round,v='';try{v=localStorage.getItem(k)||'';}catch(_){}
-  if(v!=='A'&&v!=='B'){v=Math.random()<0.5?'A':'B';try{localStorage.setItem(k,v);}catch(_){}}
+  if(!v||FTEST.forms.indexOf(v)<0){v=FTEST.forms.charAt(Math.floor(Math.random()*FTEST.forms.length));try{localStorage.setItem(k,v);}catch(_){}}
   FVER=v;})();
 function practiceReply(p){PRACTICE_LOG.push(p);return new Promise(function(r){setTimeout(function(){
   if(p.action==='lead.submit')return r({id:'practice'});
@@ -583,6 +590,8 @@ function testForm(ver){
     {id:'timeline',type:'single',q:"When do you want to start?",options:[{label:"I'm ready now"},{label:"Within the next month"},{label:"Just exploring for now",show:"Just looking for now"}]},
     {id:'where',type:'single',q:"Where do you want to train?",options:[{label:"In person, Adelaide",show:"At a gym in Adelaide"},{label:"Online, from anywhere",show:"Online, from anywhere"},{label:"Not sure yet"}]},
     {id:'budget',type:'single',q:"How much can you spend on your fitness each week?",sub:"Any answer is fine. It helps us suggest the right plan.",options:[{label:"$50–$100"},{label:"$100–$150"},{label:"$150+"},{label:"Not sure yet"}]},contact,end];
+  else if(ver==='C')screens=[{id:'when',type:'when',q:"Pick a time for your free call"},
+    {id:'goal',type:'single',q:"What do you want in 16 weeks?",sub:"One quick question so your coach can get ready.",options:[{label:"Slimmer & lighter"},{label:"Toned & defined",show:"Toned & in shape"},{label:"Stronger & fitter"},{label:"More energy"},{label:"Ready for a big day"}]},contact,end];
   else screens=[
     {id:'days',type:'slide',q:"How many days were you active last week?",sub:"5 quick questions. Then scratch to see your first step.",em:'👋',say:"Hi! Slide the ball to answer.",options:[
       {label:"None",em:'🛋️',say:"No stress. Everyone starts somewhere."},{label:"1 or 2",em:'🚶',say:"Good start. Let’s build on it."},{label:"3 or 4",em:'🏋️',say:"Nice. You already show up."},{label:"5 or more",show:"5+",em:'🔥',say:"Wow. You’re on it."}]},
@@ -690,6 +699,39 @@ function scratchInit(){var cv=mvEl('mvCv'),box=mvEl('mvScr'),x=cv.getContext('2d
   cv.addEventListener('touchmove',function(e){if(e.cancelable)e.preventDefault();},{passive:false});
   mvEl('mvShow').onclick=function(){reveal('tap');};
 }
+/* ---------------- calendar first (C): a time, one tap, then details. The lead is saved and the call booked in one press ---------------- */
+function calHead(q,sub,step){return '<div class="qnum st" style="--d:0">'+qnumHTML(step,3)+'</div><h2 class="q">'+words(q,60,40)+'</h2><p class="qsub st" style="--d:220">'+esc(sub)+'</p>';}
+function calWhenHTML(dir){return '<div class="screen mvcal'+dir+'">'+calHead('Pick a time for your free call','30-minute video call with Tushar. You’ll leave with a simple plan.',1)+
+  '<div class="slotbox st" style="--d:260" id="slotbox"></div>'+(leadId?'<div class="slotfoot st" style="--d:320" id="slotfoot"><div class="slotline" id="slotLine">Tap a time above</div><div class="err" id="slotErr" role="alert"></div><button type="button" class="cta block" id="bookBtn" disabled onclick="calNext()">Book my free call</button></div>':'')+
+  '<div class="slotfine">Free, no card needed</div></div>';}
+/* first visit: tapping a time moves straight on (it can be changed later). After a taken time, details are in, so they press Book. */
+var CAL_T=null;function calTap(){clearTimeout(CAL_T);if(!leadId)CAL_T=setTimeout(calNext,480);}
+function calInit(msg){MV.keep=SLOTS.pick;SLOTS.tz=tzPick();trk('cal_view',{screen:'when'});loadSlots(msg);}
+function calGo(v){MV.cb=MV.cb||'';var n=mvAnswer('when',v,'tap');bpRender('when');go(n);}
+function calNext(){if(!SLOTS.pick||SLOTS.busy||SWAP)return;MV.cb='';if(leadId){calBook();return;}calGo(slotWhen(SLOTS.pick)+' '+tzName(SLOTS.tz||tzPick())+' time');}
+function calNoTime(w){if(SWAP)return;MV.cb=w;SLOTS.pick=null;calGo('No time suits: '+w);}
+function calContactHTML(dir){var c=answers._contact||{},cb=MV.cb,inp=function(id,ty,ph,ac,v,on,d){return '<input class="field st'+(v?' ok':'')+'" style="--d:'+d+'" id="'+id+'" type="'+ty+'" placeholder="'+ph+'" aria-label="'+ph+'" autocomplete="'+ac+'" oninput="'+on+'" value="'+esc(v||'')+'">';};
+  return '<div class="screen cform mvcal'+dir+'">'+calHead(cb?'How do we reach you?':'Who’s the call for?',cb?(cb==='Any time'?'We’ll call you to find a time.':'We’ll call you in the '+cb.toLowerCase()+' to find a time.'):'So we can send you the video link and a reminder.',3)+
+    (cb?'':'<div class="caltime st" style="--d:260">'+svg('cal',20)+'<b>'+esc(answers.when||'')+'</b><button type="button" class="cbklink" onclick="calChange()">Change</button></div>')+
+    inp('f_name','text','First name','given-name',nameLive,'nameType(this.value)',300)+inp('f_phone','tel','Mobile number','tel',c.phone,'fieldOk(this)',340)+(cb?'':inp('f_email','email','Email, for the video link','email',c.email,'fieldOk(this)',380))+
+    '<div class="err" id="cErr" role="alert"></div><button type="button" class="cta block st" style="--d:420" id="subBtn" onclick="calSend()">'+(cb?'Ask for a call':'Book my free call')+'</button>'+
+    '<div class="hint pphint st" style="--d:460"><span class="hint-t">🔒 Your details go straight to the S2S Fit team. Nothing is charged. </span><a class="pplink" href="https://s2sfit.com/privacy-policy" target="_blank" rel="noopener">Privacy policy</a></div></div>';}
+function calChange(){if(SWAP||SLOTS.busy)return;trk('back',{screen:'contact',ms:trkSince()});sfx('next');swapTo(function(){path=['when'];render();toTop();},-1);}
+function calSend(){if(SLOTS.busy)return;var n=val('f_name'),p=val('f_phone'),e=val('f_email'),cb=MV.cb;
+  if(!n){setErr('Please add your first name.');return;}
+  if(!/^(\+\d{8,15}|0\d{8,10})$/.test(p.replace(/[\s().-]/g,''))){setErr('Please add a mobile like 0412 345 678.');return;}
+  if(!cb&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)){setErr('Please add your email so we can send the video link.');return;}
+  setErr('');answers._contact={name:n,phone:p,email:e,time:''};if(cb)calCallback(cb);else calBook();}
+function calBusy(on){SLOTS.busy=on;var b=mvEl('subBtn')||mvEl('bookBtn'),k=mvEl('backBtn');if(k)k.disabled=on||path.length<=1;if(b){b.disabled=on;b.textContent=on?(MV.cb?'Sending…':'Booking your call…'):(MV.cb?'Ask for a call':'Book my free call');}}
+function calSave(){var had=!!leadId;return ensureLead().then(function(id){if(!id)throw new Error('no lead');if(!had){TRK.lead=String(id);trk('submit',{screen:'contact',ms:trkSince()});}return id;});}
+function calFail(){calBusy(false);var m='Sorry, that didn’t go through. Please tap the button again.';if(mvEl('cErr'))setErr(m);else if(mvEl('slotErr'))mvEl('slotErr').textContent=m;}
+function calBook(){var z=SLOTS.pick;if(!z)return;calBusy(true);
+  calSave().then(function(id){return post({action:'lead.book',id:id,start:z,tz:SLOTS.tz,email:(answers._contact||{}).email||''});})
+  .then(function(r){if(r&&r.taken){SLOTS.busy=false;SLOTS.pick=null;MV.msg='That time was just taken. Please pick another. Your details are saved.';path=['when'];render();toTop();return;}
+    if(!r||!r.start)throw new Error('no booking');SLOTS.busy=false;markBooked(r);}).catch(calFail);}
+function calCallback(w){calBusy(true);calSave().then(function(id){return post({action:'lead.callback',id:id,when:w});}).then(function(){SLOTS.busy=false;
+    var f=(nameLive||'').trim().split(/\s+/)[0];mvEl('backBtn').disabled=true;document.body.classList.add('lastscr');
+    mvEl('stage').innerHTML='<div class="screen"><div class="cbk done"><div class="burst">'+svg('check',28)+'</div><b>'+(f?esc(f)+', thanks!':'Thanks!')+'</b><p>'+(w==='Any time'?'A coach will call you to find a time.':'A coach will call you in the '+w.toLowerCase()+' to find a time.')+'</p></div></div>';sfx('finish');}).catch(calFail);}
 
 /* ---------------- icons ---------------- */
 var IC={
@@ -724,6 +766,7 @@ var VIS={
     "In person, Adelaide":{ic:'dumbbell',hint:'Derrimut Gepps Cross or Windsor Gardens',fx:'Coached at your Derrimut gym'},
     "Online, from anywhere":{ic:'phone',hint:'Your own gym, or at home',fx:'Coached in the app, wherever you are'},
     "Not sure yet":{ic:'compass',hint:'We can work it out on the call',fx:'We’ll work it out on your call'}}},
+  when:{row:'Your time',ic:'cal'},
   days:{row:'Active days',ic:'stairs',opts:{
     "None":{fx:'Start small'},"1 or 2":{fx:'Make it a habit'},"3 or 4":{fx:'Lift a little more'},"5 or more":{fx:'Eat and rest better'}}},
   block:{row:'What gets in the way',ic:'shield',opts:{
@@ -802,7 +845,7 @@ function optVis(id,label){var v=vis(id);if(!v||!v.opts)return null;return v.opts
 var PRE_GOAL_DONE=false;
 /* ?goal=<option label> (e.g. from the gym landing page) answers question 1 and opens question 2, once per visit. */
 function preGoal(){ if(PRE_GOAL_DONE)return null; PRE_GOAL_DONE=true; try{ var g=(new URLSearchParams(location.search).get('goal')||'').trim().toLowerCase(); if(!g)return null; var s=FVER?sById('goal'):FORM.screens[0]; if(!s||!s.options)return null; for(var i=0;i<s.options.length;i++){ var o=s.options[i]; if(String(o.label).toLowerCase()===g||String(o.label).toLowerCase()===String(ALIAS[g]||'').toLowerCase())return {id:s.id,label:o.label,next:o.next||s.next||(FVER?defNext(s.id):'end')}; } }catch(_){} return null; }
-function start(){ path=[FORM.screens[0].id]; answers={}; multiSel={}; leadId=null; booked=false; calLoaded=false; var pg=preGoal(); if(pg){ answers[pg.id]=pg.label; if(FVER==='B')MV.goalSet=true; else path.push(pg.next); } render(); }
+function start(){ path=[FORM.screens[0].id]; answers={}; multiSel={}; leadId=null; booked=false; calLoaded=false; var pg=preGoal(); if(pg){ answers[pg.id]=pg.label; if(FVER==='B'||FVER==='C')MV.goalSet=true; else path.push(pg.next); } render(); }
 
 
 
@@ -915,7 +958,9 @@ function loadSlots(msg){var host=document.getElementById('slotbox');if(!host)ret
   host.innerHTML=tzBar()+'<div class="slotload">'+(msg?'<b>'+esc(msg)+'</b><br>':'')+'Finding open times…</div>';
   SLOTS.note=msg||'';post({action:'slots.get',tz:SLOTS.tz}).then(function(d){
     var days=(d&&d.days)||[];if(!days.length){ghlFallback('No open times showed up here.');return;}
-    SLOTS.days=days;SLOTS.pick=null;if(SLOTS.day>=days.length)SLOTS.day=0;paintSlots();
+    SLOTS.days=days;SLOTS.pick=null;if(SLOTS.day>=days.length)SLOTS.day=0;
+    if(FVER==='C'&&MV.keep){days.forEach(function(x,i){if(x.slots.indexOf(MV.keep)>=0){SLOTS.pick=MV.keep;SLOTS.day=i;}});MV.keep=null;}
+    paintSlots();if(FVER==='C')fitScreen();
   }).catch(function(){ghlFallback();});}
 function paintSlots(){var host=document.getElementById('slotbox');if(!host)return;var D=SLOTS.days,cur=D[SLOTS.day]||D[0];
   var strip='<div class="daystrip" role="tablist" aria-label="Choose a day">'+D.map(function(d,i){var p=dayParts(d.date);return '<button type="button" role="tab" aria-selected="'+(i===SLOTS.day)+'" class="dayb'+(i===SLOTS.day?' on':'')+'" onclick="slotDay('+i+')"><span class="dk">'+p.k+'</span><span class="dn">'+p.n+'</span><span class="dc">'+d.slots.length+' time'+(d.slots.length>1?'s':'')+'</span></button>';}).join('')+'</div>';
@@ -925,14 +970,14 @@ function paintSlots(){var host=document.getElementById('slotbox');if(!host)retur
     '<button type="button" class="cbklink" onclick="askCallback()">'+(FVER?'None of these times suit me':'None of these work? Ask us to call you')+'</button></div>';
   host.innerHTML=tzBar()+(SLOTS.note?'<div class="slotnote" role="status">'+esc(SLOTS.note)+'</div>':'')+strip+list;slotFoot();}
 function slotDay(i){SLOTS.day=i;SLOTS.pick=null;hapT();paintSlots();var l=document.getElementById('slotlist');if(l)l.scrollTop=0;}
-function slotPick(z){if(SLOTS.busy)return;SLOTS.pick=z;SLOTS.note='';hapT();paintSlotsKeepScroll();}
+function slotPick(z){if(SLOTS.busy)return;SLOTS.pick=z;SLOTS.note='';hapT();paintSlotsKeepScroll();if(FVER==='C')calTap();}
 function paintSlotsKeepScroll(){var l=document.getElementById('slotlist'),y=l?l.scrollTop:0;paintSlots();l=document.getElementById('slotlist');if(l)l.scrollTop=y;}
 function hapT(){try{if(typeof hap==='function')hap(10);if(typeof sfx==='function')sfx('pick',3);}catch(_){}}
 function slotWhen(z){var p=dayParts(z.substr(0,10));return p.k+' '+p.n+' '+p.m+' · '+slotLabel(z);}
 function slotFoot(){var l=document.getElementById('slotLine'),b=document.getElementById('bookBtn');if(!l||!b)return;
   l.textContent=SLOTS.pick?slotWhen(SLOTS.pick)+' '+tzName(SLOTS.tz||tzPick())+' time (30 min)':'Tap a time above';l.classList.toggle('on',!!SLOTS.pick);
   b.disabled=!SLOTS.pick||SLOTS.busy;b.textContent=SLOTS.busy?'Booking your call…':'Book my free call';}
-function ensureLead(){if(leadId)return Promise.resolve(leadId);var c=answers._contact||{};var clean={};Object.keys(answers).forEach(function(k){if(answers[k]!=null)clean[k]=answers[k];});
+function ensureLead(){if(leadId)return Promise.resolve(leadId);var c=answers._contact||{};var clean={};Object.keys(answers).forEach(function(k){if(answers[k]!=null&&(FVER!=='C'||k!=='when'))clean[k]=answers[k];});
   return post({action:'lead.submit',name:c.name||'',phone:c.phone||'',email:c.email||'',best_time:'',answers:clean,source:'apply',utm:utm,hp:(document.getElementById('hp')||{}).value||''}).then(function(d){leadId=d&&d.id;s2sLeadPx(leadId);return leadId;});}
 function bookSlot(){if(!SLOTS.pick||SLOTS.busy)return;
   if(FVER){var em=val('b_email'),ee=document.getElementById('slotErr');if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){if(ee)ee.textContent='Please add your email so we can send the video link.';var eb=document.getElementById('b_email');if(eb)eb.focus();return;}
@@ -947,11 +992,12 @@ function askCallback(){var host=document.getElementById('slotbox'),f=document.ge
   host.innerHTML='<div class="cbk"><b>When\'s best for a quick call?</b><div class="cbkrow">'+['Morning','Afternoon','Evening'].map(function(w){return '<button type="button" class="slotb" onclick="sendCallback(\''+w+'\')">'+w+'</button>';}).join('')+'</div>'+
     '<button type="button" class="cbklink" onclick="backToTimes()">Back to the times</button></div>';}
 function backToTimes(){var f=document.getElementById('slotfoot');if(f)f.hidden=false;paintSlots();}
-function sendCallback(w){var host=document.getElementById('slotbox');if(host)host.innerHTML='<div class="slotload">Sending…</div>';
+function sendCallback(w){if(FVER==='C'&&!leadId){calNoTime(w);return;}var host=document.getElementById('slotbox');if(host)host.innerHTML='<div class="slotload">Sending…</div>';
   ensureLead().then(function(id){return id?post({action:'lead.callback',id:id,when:w}):null;}).catch(function(){})
   .then(function(){var nm=(nameLive||'').trim().split(/\s+/)[0];if(host)host.innerHTML='<div class="cbk done"><div class="burst">'+svg('check',28)+'</div><b>'+(nm?esc(nm)+', thanks!':'Thanks!')+'</b><p>A coach will call you in the '+w.toLowerCase()+'.</p></div>';});}
 /* the old HighLevel calendar, only if the built-in times can't load */
 function ghlFallback(why){var cal=FORM.calendar||{};var host=document.getElementById('slotbox'),f=document.getElementById('slotfoot');if(f)f.hidden=true;if(!host)return;
+  if(FVER==='C'&&!leadId){host.innerHTML='<div class="slotload"><b>Times can’t load right now.</b><br>Leave your number and we’ll call you to find a time.<br><button type="button" class="cta" onclick="calNoTime(\'Any time\')">Leave my number</button></div>';return;}
   if(!cal.embed||DEMO||PRACTICE){host.innerHTML='<div class="slotload">'+(DEMO||PRACTICE?'(demo) The HighLevel calendar would show here.':'Times can\'t load right now. A coach will call you to book.')+'</div>';return;}
   host.innerHTML='<div class="calnote">'+svg('check',14)+'<span>'+(why?esc(why)+' ':'')+'Pick a time below. Your details are already filled in.</span></div><div class="calwrap" id="calwrap"></div>';
   var ifr=document.createElement('iframe'); ifr.src=calSrc(cal.embed); ifr.id='ghlcal_'+Date.now(); ifr.setAttribute('scrolling','no'); ifr.setAttribute('allow','payment');
@@ -1020,7 +1066,7 @@ function lrBack(){clearTimeout(advT);advNext=null;if(path.length<=1)return;sfx('
 var advNext=null;function advNow(){clearTimeout(advT);var n=advNext;advNext=null;if(n)go(n);}
 document.addEventListener('animationend',function(e){var t=e.target;if(t&&t.classList&&t.classList.contains('st')&&/^up/.test(e.animationName))t.classList.remove('st');});
 function words(text,base,step){return String(text||'').split(/\s+/).filter(Boolean).map(function(w,i){return '<span class="w" style="--d:'+(base+i*step)+'">'+esc(w)+'</span>';}).join(' ');}
-function qnumHTML(qi,qt){var d='';for(var i=1;i<=qt;i++)d+='<i'+(i<=qi?' class="on"':'')+'></i>';return 'Question '+qi+' of '+qt+'<span class="dots" aria-hidden="true">'+d+'</span>';}
+function qnumHTML(qi,qt){var d='';for(var i=1;i<=qt;i++)d+='<i'+(i<=qi?' class="on"':'')+'></i>';return (FVER==='C'?'Step ':'Question ')+qi+' of '+qt+'<span class="dots" aria-hidden="true">'+d+'</span>';}
 
 /* ---------------- journey + blueprint ---------------- */
 var J_LAST='';
@@ -1130,7 +1176,7 @@ function render(){
   var s=sById(path[path.length-1])||sById('end');
   journey(s);bpRender();
   document.getElementById('backBtn').disabled=path.length<=1||s.type==='end'||booked;
-  var plan=pathPlan(),qi=plan.indexOf(s.id)+1,qt=plan.length-(FVER?1:0),h='',dir=NAVDIR<0?' back':'';
+  var plan=pathPlan(),qi=plan.indexOf(s.id)+1,qt=plan.length-(FVER&&FVER!=='C'?1:0),h='',dir=NAVDIR<0?' back':'';
   var nw=String(s.q||'').split(/\s+/).length,after=140+nw*45;
   if(s.type==='single'){
     var tiles=(vis(s.id)||{}).tiles;
@@ -1145,6 +1191,10 @@ function render(){
       '</div><div class="fixes" id="fixes">'+fixesHTML(s)+'</div><div class="navrow st" style="--d:'+(after+120+s.options.length*60)+'"><button class="cta block" onclick="multiNext(\''+s.id+'\')">'+(sel.length?'Lock in my '+sel.length+' fix'+(sel.length>1?'es':'')+' →':'Continue →')+'</button></div></div>';
   } else if(/^(slide|drag|swipe|result)$/.test(s.type)){
     h=mvHTML(s,qi,qt,dir,after);
+  } else if(s.type==='when'){
+    h=calWhenHTML(dir);
+  } else if(s.type==='contact'&&FVER==='C'){
+    h=calContactHTML(dir);
   } else if(s.type==='contact'&&FVER){
     h='<div class="screen cform'+dir+'"><div class="hero contact-hero st" style="--d:0">'+heroHTML(s)+'</div><div class="qnum st" style="--d:60">Your details</div><h2 class="q">'+words(s.q,120,40)+'</h2>'+
       '<p class="qsub st" style="--d:'+after+'">'+esc(s.sub||'')+'</p>'+
@@ -1188,12 +1238,12 @@ function render(){
       '<button type="button" class="cta block" id="bookBtn" disabled onclick="bookSlot()">Book my free call</button>'+
       '<div class="slotfine">Free · no card needed · your $500 voucher is held when you book</div></div></div>';
   }
-  document.body.classList.toggle('lastscr',s.type==='end'||s.type==='stop');
+  document.body.classList.toggle('lastscr',s.type==='end'||s.type==='stop'||s.type==='when');
   document.getElementById('stage').innerHTML=h;
   if(s.type==='end'){ calLoaded=false; mountCalendar(); }
   if(s.type==='single'&&answers[s.id]){var oi=s.options.map(function(o){return o.label;}).indexOf(answers[s.id]);if(oi>=0)setTimeout(function(){heroShow(s,answers[s.id]);},60);}
   var first=document.querySelector('#stage input'); if(first&&first.focus&&!first.value&&matchMedia('(hover:hover)').matches)try{first.focus({preventScroll:true});}catch(e){}
-  NAVDIR=1;fitScreen();if(FVER)mvInit(s);
+  NAVDIR=1;fitScreen();if(FVER)mvInit(s);if(s.type==='when'){var cm=MV.msg;MV.msg='';calInit(cm);}
 }
 /* phones: step the layout down until the whole question fits on the screen (no scrolling) */
 var FIT=['fit1','fit2','fit3','fit4'];
@@ -1455,7 +1505,7 @@ function val(id){var el=document.getElementById(id);return el?String(el.value||'
 
 document.addEventListener('keydown',function(e){
   var s=sById(path[path.length-1]); if(!s)return; if(e.target&&/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)&&e.key!=='Enter')return;
-  if(e.key==='Enter'){ if(s.type==='multi')multiNext(s.id); else if(s.type==='contact')submitLead(); else if(advT)advNow(); }
+  if(e.key==='Enter'){ if(s.type==='multi')multiNext(s.id); else if(s.type==='contact'){if(FVER==='C')calSend();else submitLead();} else if(advT)advNow(); }
   if((s.type==='single'||s.type==='multi')&&/^[1-9]$/.test(e.key)){ var i=+e.key-1; if(s.options&&s.options[i]){ if(s.type==='single')pick(s.id,i); else multi(s.id,i); } }
 });
 try{ var p=new URLSearchParams(location.search); if(FVER){utm.fv=FTEST.round+FVER;utm.tz=visitorTz();} ['utm_source','utm_medium','utm_campaign','utm_content','utm_term','ref','fbclid','gclid'].forEach(function(k){ if(p.get(k))utm[k]=p.get(k).slice(0,120); }); }catch(_){}
