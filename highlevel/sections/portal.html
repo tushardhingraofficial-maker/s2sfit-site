@@ -10529,7 +10529,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-28g';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-28j';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -50540,6 +50540,7 @@ function flActive(){return !freeOnSafe()&&!(typeof PLAN!=='undefined'&&PLAN&&(PL
 function flHomeCard(){const host=$('dash-fl');if(!host)return;if(!flLive()){host.innerHTML='';return;}flLoad();
   /* hl (22 Dec): on live, wait for the first Form Lab load; blank data showed the postcode card and the launch pop-up to people who had already answered */
   if(flLiveMode()&&!FL_SYNC_AT)return;
+  if(flrHome(host))return;   // a coach recommended Form Lab to this client: their card shows here instead
   if(!flSees()){const v=flLocal(flMe());if(v===null&&!freeOnSafe()){setTimeout(flLaunchCheck,900);host.innerHTML='<div class="fl-box fl-ask"><span class="fl-k">Quick question</span><b style="font-size:16px">What’s your postcode?</b><span class="fl-small">We run small coached sessions at our Gepps Cross gym. We’ll only show them if you live within '+FL_KM+' km.</span><div class="fl-row2"><input id="fl-pc" class="fl-ta" inputmode="numeric" maxlength="4" placeholder="e.g. 5092" aria-label="Postcode" style="min-height:48px"><button class="fl-btn blk" onclick="flAskPc()">Check</button></div><button class="fl-link" onclick="flAskPc(\'skip\')">I don’t live in South Australia</button></div>';}else host.innerHTML='';return;}
   const me=flMe(),mem=FLD.members[me],ss=flSessions(14);const mine=ss.find(s=>flIn(s,me)&&FLD.decisions[s.key]!=='cancel');
   const open=ss.find(s=>FLD.decisions[s.key]!=='cancel'&&flRoster(s).length<FL_SEATS&&!flIn(s,me));const p=FL_PRICE[flTier()];
@@ -50714,7 +50715,7 @@ function flPromoteWait(key){const s=flKey2S(key);if(!s)return;if(flRoster(s).len
   FLD.casual.push({key,cid:w.cid,name:w.name,tier:'momentum',status:'booked',checks:[],fromWait:true});FLD.notes.push({at:Date.now(),txt:w.name+' moved off the waitlist into '+flWhen(s)});}
 
 /* ───────── client: seats-open pop-up ───────── */
-function flAlertCheck(){if(!flLive())return;flLoad();const me=flMe();if(document.querySelector('.fl-ov')||document.querySelector('.overlay.open'))return;
+function flAlertCheck(){if(!flLive()||flrMute())return;flLoad();const me=flMe();if(document.querySelector('.fl-ov')||document.querySelector('.overlay.open'))return;
   if(!flSees(me))return;   /* 22b: every Premium and Momentum member who trains in person or lives nearby */
   const seen=FLD.seen=FLD.seen||{};
   const hit=FLD.alerts.slice().reverse().find(a=>{const s=flKey2S(a.key);return s&&!seen[a.key+'@'+a.at]&&!flIn(s,me)&&FLD.decisions[a.key]!=='cancel'&&flRoster(s).length<FL_SEATS;});
@@ -50726,7 +50727,7 @@ function flAlertCheck(){if(!flLive())return;flLoad();const me=flMe();if(document
 /* launch pop-up: shown once to each client who can use Form Lab, from the reveal day */
 let FL_LR=0,FL_LRT=0;
 function flLaunchLater(){const h=$('dash-fl');if(!h||!h.getClientRects().length||++FL_LR>12)return;clearTimeout(FL_LRT);FL_LRT=setTimeout(()=>{const h2=$('dash-fl');if(h2&&h2.getClientRects().length)flLaunchCheck();},1500);}
-function flLaunchCheck(){if(!flLive())return false;flLoad();if(flLiveMode()&&!FL_SYNC_AT)return false;const me=flMe();if(document.querySelector('.fl-ov')||document.querySelector('.overlay.open')){if(!(FLD.launchSeen||{})[me]&&flLocal(me)!=='far')flLaunchLater();return false;}
+function flLaunchCheck(){if(!flLive()||flrMute())return false;flLoad();if(flLiveMode()&&!FL_SYNC_AT)return false;const me=flMe();if(document.querySelector('.fl-ov')||document.querySelector('.overlay.open')){if(!(FLD.launchSeen||{})[me]&&flLocal(me)!=='far')flLaunchLater();return false;}
   FLD.launchSeen=FLD.launchSeen||{};if(FLD.launchSeen[me])return false;const v=flLocal(me);
   if(v==='far')return false;
   FLD.launchSeen[me]=todayISO();if(flLiveMode())flApi('launch').catch(()=>{});else flSave();
@@ -50742,14 +50743,14 @@ function freeOnSafe(){try{return freeOn();}catch(e){return false;}}
 
 /* ───────── coach: Form Lab board ───────── */
 let FL_TAB='sessions',FL_FLOOR=null;
-function flAdmOpen(){if(!flOn())return;flLoad();if(flLiveMode())flSync(true);flOv('fl-adm','<div class="fl-adm" id="fl-adm-host"></div>');flAdmRender();}
+function flAdmOpen(){if(!flOn())return;flLoad();if(flLiveMode())flSync(true);flOv('fl-adm','<div class="fl-adm" id="fl-adm-host"></div>');flAdmRender();flrAdmLoad();}
 function flAdmTab(t){FL_TAB=t;flAdmRender();}
 function flAdmRender(){const h=$('fl-adm-host');if(!h)return;const ss=flSessions(14);const booked=ss.slice(0,2).reduce((a,s)=>a+flRoster(s).length,0);
   const tab=(k,l)=>'<button class="fl-chip'+(FL_TAB===k?' on':'')+'" onclick="flAdmTab(\''+k+'\')">'+l+'</button>';
   let o='<div class="fl-adm-top"><div><span class="fl-k" style="color:#E8170D">Coaching panel'+(flLiveMode()?'':' · demo with sample people')+'</span><h2 class="fl-title">S2S Fit Form Lab</h2>'+(flRevealed()?'<span class="fl-reveal on">Visible to clients since Tue 22 Dec</span>':'<span class="fl-reveal">Hidden from clients until Tue 22 Dec (1 week before the first class)</span>')+'<span class="fl-small">'+FL_VENUE.name+' · Tue 7 pm + Sat 8 am · next 2 sessions: '+booked+' of '+(2*FL_SEATS)+' seats booked</span></div>'+
     '<button class="fl-btn out" style="flex:none;width:auto;padding:0 18px" onclick="flClose(\'fl-adm\')">Close</button></div>'+
-    '<div class="fl-tabs">'+tab('sessions','Sessions')+tab('floor','On the floor')+tab('members','Who’s on what')+tab('settings','Times & rules')+'</div>';
-  if(FL_TAB==='sessions')o+=flAdmSessions(ss);else if(FL_TAB==='floor')o+=flAdmFloor(ss);else if(FL_TAB==='members')o+=(flLiveMode()&&!FL_OWNER?'':flAdmMembers())+flAdmWho();else o+=flAdmSettings();
+    '<div class="fl-tabs">'+tab('sessions','Sessions')+tab('floor','On the floor')+tab('members','Who’s on what')+tab('settings','Times & rules')+(flrTabOn()?tab('rec','Recommend'):'')+'</div>';
+  if(FL_TAB==='sessions')o+=flAdmSessions(ss);else if(FL_TAB==='floor')o+=flAdmFloor(ss);else if(FL_TAB==='members')o+=(flLiveMode()&&!FL_OWNER?'':flAdmMembers())+flAdmWho();else if(FL_TAB==='rec'&&flrTabOn())o+=flrAdm();else o+=flAdmSettings();
   if(!flLiveMode())o+='<p class="fl-small" style="margin-top:14px">Demo: <button class="fl-link" onclick="flDemoReset()">reset the sample data</button></p>';h.innerHTML=o;}
 function flStatus(s){const n=flRoster(s).length,dec=FLD.decisions[s.key],past=Date.now()>flCutoff(s).getTime();
   if(dec==='cancel')return {t:'Cancelled',c:'k',need:false};if(dec==='run')return {t:'Running anyway · '+n+'/'+FL_SEATS,c:'g',need:false};
@@ -50831,6 +50832,133 @@ function flAdmSettings(){return '<div class="fl-box"><b style="font-size:17px">W
   '<div class="fl-box"><b style="font-size:17px">Prices (per 4 weeks)</b><span>Twice a week: Momentum $'+FL_PRICE.momentum.twice+' · Premium $'+FL_PRICE.premium.twice+'<br>Once a week: Momentum $'+FL_PRICE.momentum.once+' · Premium $'+FL_PRICE.premium.once+'<br>Casual seat: Momentum $'+FL_PRICE.momentum.casual+' · Premium $'+FL_PRICE.premium.casual+' (or points)<br>All 16 weeks upfront: '+Math.round(FL_UPFRONT_OFF*100)+'% off (twice: $'+flUpfront(FL_PRICE.momentum.twice)+' / $'+flUpfront(FL_PRICE.premium.twice)+' · once: $'+flUpfront(FL_PRICE.momentum.once)+' / $'+flUpfront(FL_PRICE.premium.once)+')</span></div>';}
 function flMeetSave(v){v=String(v||'').trim();if(flLiveMode()){flDo('meet',{text:v},'Saved. Clients see it on their booking.');return;}FLD.meet=v;flSave();flToast('Saved. Clients see it on their booking.');}
 function flDemoReset(){FLD=flSeed();flSave();FL_FLOOR=null;flAdmRender();try{flHomeCard();}catch(e){}flToast('Sample data reset.');}
+/* ───────── Recommend Form Lab (28 Dec 2026, Tushar) ─────────
+   A coach recommends Form Lab to someone who hasn't been getting PT; that client gets one pop-up with how to book, then a Home card.
+   Data: edge fn s2s-formlab-rec (table dp_formlab_recs). The server decides who can get it: off, test (listed profiles only) or on.
+   Bookings and payment stay with s2s-formlab. Client side never runs in demo mode or coach preview. */
+const FLR_URL=FL_URL?FL_URL.replace(/s2s-formlab$/,'s2s-formlab-rec'):'';
+let FLR={sid:'',state:'',rec:null,open:0,held:false},FLR_PV=null,FLR_ST={},FLR_ADM=null,FLR_PICK={},FLR_CUT=2,FLR_NOTE='',FLR_KEY='',FLR_BUSY=false;
+async function flrApi(action,args){if(!FLR_URL||!flTok())throw new Error('Please sign in again.');
+  const headers={'Content-Type':'application/json'};if(SUPABASE_ANON_KEY){headers.apikey=SUPABASE_ANON_KEY;headers.Authorization='Bearer '+SUPABASE_ANON_KEY;}
+  const res=await fetch(FLR_URL,{method:'POST',headers,body:JSON.stringify(Object.assign({action,token:flTok()},args||{}))});let j={};try{j=await res.json();}catch(e){}
+  if(!res.ok||j.error)throw new Error(j.error||'Something went wrong. Please try again.');return j.data||{};}
+/* ── client ── */
+function flrClient(){return !!(flLiveMode()&&FLR_URL&&SESSION&&SESSION.id&&!(typeof ADMIN_OK!=='undefined'&&ADMIN_OK)&&!(typeof PREVIEW!=='undefined'&&PREVIEW));}
+function flrGo(){if(!flrClient())return;const sid=SESSION.id;if(FLR.sid===sid)return;FLR={sid,state:'wait',rec:null,open:Date.now(),held:false};
+  const done=rec=>{if(FLR.sid!==sid||FLR.state!=='wait')return;FLR.rec=rec;FLR.state='done';try{flHomeCard();}catch(e){}if(rec)flrWatch(0);};
+  setTimeout(()=>done(null),8000);flrApi('get').then(d=>done(d.rec||null)).catch(()=>done(null));}
+function flrOwn(){return flrClient()&&FLR.sid===SESSION.id?FLR.rec:null;}
+/* booked = any Form Lab seat on or after the day it was recommended, or a plan */
+function flrBookedKey(cid,rec){const from=new Date(rec.at),d=from.getFullYear()+'-'+String(from.getMonth()+1).padStart(2,'0')+'-'+String(from.getDate()).padStart(2,'0');
+  const m=FLD.members[cid],b=m&&m.book||{},ks=FLD.casual.filter(x=>x.cid===cid&&x.status==='booked').map(x=>x.key).concat(Object.keys(b).filter(k=>b[k]==='booked'||b[k]==='auto'));
+  return ks.filter(k=>k.split('|')[0]>=d).sort()[0]||'';}
+function flrDone(cid,rec){return !!FLD.members[cid]||!!flrBookedKey(cid,rec);}
+function flrActive(){const r=flrOwn();return !!r&&!flrDone(flMe(),r)&&flLocal(flMe())!=='far';}
+/* the usual Form Lab pop-ups wait while we check, and stay away for 2 weeks after a recommendation */
+function flrMute(){if(!flrClient())return false;if(FLR.sid!==SESSION.id||FLR.state==='wait')return true;return flrActive()&&Date.now()-FLR.rec.at<14*864e5;}
+function flrHome(host){flrGo();flrAfterPay();if(!flrActive())return false;const r=FLR.rec;
+  host.innerHTML='<div class="fl-card"><div class="fl-h">'+esc(r.by)+' picked Form Lab for you</div><p>Do your own workout while Tushar fixes your form.</p>'+(r.want?'<p>You asked for '+esc(flrDay(r.want))+'. Your coach will send you a payment link.</p>':'')+
+    '<button class="fl-btn" onclick="flrOpen()">'+(r.want?'Pick another class':'Show me how')+'</button></div>';return true;}
+/* one pop-up each time the app opens: anything else in the first seconds goes first, and this one waits for the next open */
+function flrOther(){try{if(window.CALM_POP_USED||popScreenBusy()||document.querySelector('.overlay.open,#msgpop.open,#sc-ov,#free-sheet,[id$=-ov].open'))return true;
+  const sf=typeof sfLoad==='function'&&sfLoad();if(sf){let seen=null;try{seen=localStorage.getItem(sfSeenKey());}catch(e){seen='1';}if(!seen)return true;}}catch(e){}return false;}
+function flrWatch(n){const r=flrOwn();if(!r||r.seen||r.no||!flrActive()||FLR.held)return;if(flrOther()){FLR.held=true;return;}
+  if(Date.now()-FLR.open<5000||n<3){setTimeout(()=>flrWatch(n+1),1000);return;}
+  if(typeof CUR_SECTION!=='undefined'&&CUR_SECTION!=='home'){if(n<120)setTimeout(()=>flrWatch(n+1),5000);return;}
+  try{window.CALM_POP_USED='flrOpen';}catch(e){}flrOpen();}
+function flrCur(){return FLR_PV||flrOwn();}
+function flrTell(op,args){if(FLR_PV)return Promise.resolve(true);return flrApi(op,args).then(d=>{if(d.rec&&FLR.sid===((SESSION&&SESSION.id)||''))FLR.rec=d.rec;return true;});}
+function flrFirst(){return FLR_PV?FLR_PV.first:flMyName().split(' ')[0];}
+function flrDay(key){const s=flSessions(35).find(x=>x.key===key);return s?flD(s.date)+', '+flT(s.slot.time):flD(String(key).split('|')[0]);}
+function flrOpen(){const r=flrCur();if(!r)return;flLoad();FLR_ST={key:'',lifts:[]};if(!FLR_PV&&!r.seen){r.seen=Date.now();flrTell('seen').catch(()=>{});}
+  flrStep(!FLR_PV&&!flSees()?'pc':'pop');}
+function flrClose(){flClose('fl-rec');FLR_PV=null;}
+function flrNo(){if(!FLR_PV&&FLR.rec){FLR.rec.no=Date.now();flrTell('no').catch(()=>{});}flrClose();}
+/* how this person takes a seat: a free seat they already have, or by paying (plan members never get this) */
+function flrWay(){return !FLR_PV&&FLD.credits[flMe()]?'credit':'pay';}
+const FLR_FIG=(x,c,cap)=>'<g transform="translate('+x+' 0)" stroke="'+c+'" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="20" cy="13" r="8"/><path d="M20 22V50M20 27L8 38V52M20 27L32 38V52M20 50L11 66V84M20 50L29 66V84"/>'+(cap?'<path d="M12 6h20" stroke-width="6"/>':'')+'</g>';
+function flrStep(st){const r=flrCur();if(!r)return;FLR_ST.at=st;const price=FL_PRICE[flTier()].casual,free=flrWay()==='credit',B=(t,f,o)=>'<button class="fl-btn'+(o?' '+o:'')+'" onclick="'+f+'">'+t+'</button>';
+  const prog=n=>'<div class="flr-prog" aria-hidden="true">'+[1,2,3].map(i=>'<i class="'+(i<=n?'f':'')+'"></i>').join('')+'</div><span class="fl-small">Step '+n+' of 3</span>';
+  const H=t=>'<h3 class="fl-title">'+t+'</h3>';const s=FLR_ST.key?flSessions(21).find(x=>x.key===FLR_ST.key):null;let o='';
+  if(st==='pc')o=H('What’s your postcode?')+'<p>'+esc(r.by)+' wants you at a small coached class at our Gepps Cross gym. First, let’s check you live close enough.</p><label class="fl-small" for="flr-pc">Postcode</label><input id="flr-pc" class="fl-ta" style="font-size:20px;min-height:52px" inputmode="numeric" maxlength="4" autocomplete="postal-code" placeholder="e.g. 5092">'+B('Check','flrPc()')+B('Not now','flrNo()','out');
+  else if(st==='far')o=H('That’s a bit far')+'<p>Form Lab is at Gepps Cross in Adelaide, so it’s too far for you. We won’t show you this again.</p>'+B('OK','flrClose()');
+  else if(st==='pop'){const pk=r.key&&flSessions(21).find(x=>x.key===r.key&&flrFree(x));
+    o=H(esc(r.by)+' wants you at Form Lab')+'<div class="flr-note">'+esc(String(r.note||'').replace(/\{name\}/g,flrFirst()))+'<small>'+esc(r.by)+'</small></div>'+
+    '<div class="flr-pic"><svg viewBox="0 0 270 90" role="img" aria-label="Five people training, one of them you, and Tushar coaching">'+[0,1,2,3,4].map(i=>FLR_FIG(i*46,i===2?'#E8170D':'#9D968E')).join('')+FLR_FIG(230,'#121317',1)+'</svg>You in red, Tushar in the cap</div>'+
+    '<b>How to book</b><ol class="flr-how">'+['Pick your class',free?'Use your free seat':'Pay $'+price+' for your seat','Tell Tushar what to check'].map((x,i)=>'<li><span class="flr-n">'+(i+1)+'</span>'+x+'</li>').join('')+'</ol>'+
+    '<div class="flr-facts"><span><b>When:</b> '+(pk?esc(flrDay(pk.key)):FL_SLOTS.map(x=>x.day==='Tue'?'Tuesdays '+flT(x.time):'Saturdays '+flT(x.time)).join(' or '))+'</span><span><b>Where:</b> '+FL_VENUE.name+'</span><span><b>Cost:</b> '+(free?'free for you, you have a seat waiting':'$'+price+' a seat, on top of your coaching plan')+'</span></div>'+
+    B('Pick my class','flrStep(\'cls\')')+B('Not now','flrNo()','out')+
+    '<details class="flr-more"><summary>What happens in the class?</summary><p>You bring your own S2S workout. Up to '+FL_SEATS+' people train at the same time, each doing their own thing.</p><p>Tushar walks around, watches your sets and fixes your form. It takes 1 hour.</p></details>';}
+  else if(st==='cls'){const L=flSessions(14).filter(x=>x.at.getTime()>Date.now()&&FLD.decisions[x.key]!=='cancel'&&(FLR_PV||!flIn(x)));L.sort((a,b)=>(b.key===r.key)-(a.key===r.key));
+    o=prog(1)+H('Pick your class')+(L.length?L.map(x=>{const n=flRoster(x).length,l=FL_SEATS-n;let d='';for(let i=0;i<FL_SEATS;i++)d+='<i class="'+(i<n?'f':'')+'"></i>';
+      return '<button class="flr-cls'+(x.key===r.key?' p':'')+'" '+(l>0?'':'disabled ')+'onclick="flrPickCls(\''+x.key+'\')"><span class="fl-top"><b>'+esc(flWhen(x))+'</b><span class="fl-tag '+(l>0?'g':'k')+'">'+(l>0?l+' seat'+(l===1?'':'s')+' left':'Full')+'</span></span><span class="fl-dots" aria-hidden="true">'+d+'</span><span class="fl-small">'+(x.key===r.key?esc(r.by)+' picked this one for you. ':'')+(FLD.decisions[x.key]==='run'||n>=FL_MIN?'It’s on.':'Needs '+(FL_MIN-n)+' more to run.')+'</span></button>';}).join(''):'<p>No classes are open right now. Please check again soon.</p>')+B('Back','flrStep(\'pop\')','out');}
+  else if(st==='pay'&&s){const w=flrWay(),can=FLR_PV||(FLD.pay||{}).casual,off=w==='pay'&&(!can||(!FLR_PV&&appPayOff())),c=new Date(s.at.getTime()-12*3600000);
+    o=prog(2)+H(w==='pay'?(off?'Ask for your seat':'Pay for your seat'):'Use your free seat')+'<div class="fl-box"><b style="font-size:17px">'+esc(flWhen(s))+'</b><span class="fl-small">'+FL_VENUE.name+', with Tushar</span><div class="fl-price">$'+(w==='pay'?price:0)+'</div><span class="fl-small">'+
+      (w==='credit'?'You have '+FLD.credits[flMe()]+' free seat'+(FLD.credits[flMe()]>1?'s':'')+'. This uses one.':off?'Tell your coach you want this class and they’ll send you a payment link. Your seat is booked once you’ve paid.':'Card, Apple Pay or Google Pay on Stripe’s secure page. Your seat is booked as soon as you pay.')+'</span></div>'+
+      '<p>'+(c.getTime()>Date.now()?'You can cancel free until '+esc(c.toLocaleString('en-AU',{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}))+'.':'This class starts in less than 12 hours, so you can’t cancel for free.')+' If fewer than '+FL_MIN+' people book, Tushar may call it off, and you get your seat back for another day.</p>'+
+      (w==='pay'?(off?B('Ask for this class','flrWant()'):'<button class="fl-btn" id="fl-pay-go" onclick="flrPay()">Pay $'+price+'</button>'):B('Book my free seat','flrBook()'))+B('Back','flrStep(\'cls\')','out');}
+  else if(st==='asked')o=H('Your coach has your pick')+'<p>You asked for '+esc(flrDay(r.want||FLR_ST.key))+'. They’ll send you a payment link, and your seat is booked once you’ve paid.</p>'+B('Done','flrClose()');
+  else if(st==='pv')o=prog(3)+H('You’re in, '+esc(flrFirst()))+'<p>After they pay, they land here and pick what you should check.</p><div class="fl-chips">'+FL_CHECKS_FALLBACK.slice(0,6).map(x=>{const on=FLR_ST.lifts.indexOf(x)>=0;return '<button class="fl-chip'+(on?' on':'')+'" aria-pressed="'+on+'" onclick="flrLift(\''+x+'\')">'+x+'</button>';}).join('')+'</div>'+B('Close','flrClose()');
+  else{flrStep('cls');return;}
+  const ov=flOv('fl-rec','<div class="fl-sheet flr-sheet" role="dialog" aria-modal="true" aria-label="Form Lab" tabindex="-1">'+(FLR_PV?'<span class="fl-tag a" style="align-self:flex-start">Preview: nothing is booked, paid or sent</span>':'')+o+'</div>');
+  try{const d=ov.querySelector('.flr-sheet');d.scrollTop=0;d.focus({preventScroll:true});}catch(e){}}
+function flrFree(s){return s.at.getTime()>Date.now()&&FLD.decisions[s.key]!=='cancel'&&flRoster(s).length<FL_SEATS;}
+function flrPickCls(k){FLR_ST.key=k;flrStep('pay');}
+function flrLift(x){const L=FLR_ST.lifts,i=L.indexOf(x);if(i>=0)L.splice(i,1);else{if(L.length>=2){flToast('Pick up to 2.');return;}L.push(x);}flrStep('pv');}
+async function flrPc(){const v=(($('flr-pc')||{}).value||'').trim();if(!/^\d{4}$/.test(v)){flToast('Please type your 4-digit postcode.');return;}if(FLR_BUSY)return;FLR_BUSY=true;
+  try{await flApi('pc',{pc:v});flrStep(flSees()?'pop':'far');flRefresh();}catch(e){flToast(e.message);}FLR_BUSY=false;}
+async function flrBook(){if(FLR_BUSY)return;FLR_BUSY=true;const key=FLR_ST.key;const d=await flDo('creditBook',{key},'Your seat is booked.');FLR_BUSY=false;if(d){flrClose();flBookedOpen(key);}else flrStep('cls');}
+async function flrWant(){if(FLR_PV){flToast('Preview: this would tell you which class they want.');return;}if(FLR_BUSY)return;FLR_BUSY=true;try{await flrTell('want',{key:FLR_ST.key});flrStep('asked');flHomeCard();}catch(e){flToast(e.message);}FLR_BUSY=false;}
+/* pay: the same Stripe page as every casual seat. When they come back with the seat booked, open "What should Tushar check?" */
+function flrPay(){if(FLR_PV){flrStep('pv');return;}const key=FLR_ST.key;window.__flReq={kind:'casual',key};window.__flMode='oneoff';try{localStorage.setItem('flr_paid',JSON.stringify({key,at:Date.now(),me:flMe()}));}catch(e){}FLR.tries=0;flPayGo();}
+function flrAfterPay(){let p=null;try{p=JSON.parse(localStorage.getItem('flr_paid')||'null');}catch(e){}if(!p||!flrClient()||p.me!==SESSION.id)return;
+  const end=()=>{try{localStorage.removeItem('flr_paid');}catch(e){}};if(Date.now()-p.at>3600000){end();return;}
+  const s=flKey2S(p.key);if(s&&flIn(s)){end();flrClose();try{window.CALM_POP_USED=window.CALM_POP_USED||'flrOpen';}catch(e){}setTimeout(()=>{if(!document.querySelector('.fl-ov,.overlay.open'))flBookedOpen(p.key);},400);return;}
+  if((FLR.tries=(FLR.tries||0)+1)>10||FLR.poll)return;FLR.poll=setTimeout(()=>{FLR.poll=0;if(!document.hidden)flSync(true);},5000);}
+document.addEventListener('visibilitychange',function(){try{if(!document.hidden&&localStorage.getItem('flr_paid')&&flrClient()&&flLive()){FLR.tries=0;flSync(true);}}catch(e){}});
+/* ── coach: the Recommend tab ── */
+function flrTabOn(){return flLiveMode()&&!!FLR_ADM&&(FLR_ADM.mode==='on'||FLR_ADM.owner);}
+function flrAdmLoad(){if(!flLiveMode()||!FLR_URL)return Promise.resolve();return flrApi('get').then(d=>{FLR_ADM=d;if($('fl-adm-host'))flAdmRender();}).catch(()=>{});}
+async function flrAdmDo(action,args,ok){if(FLR_BUSY)return false;FLR_BUSY=true;try{FLR_ADM=await flrApi(action,args);flAdmRender();if(ok)flToast(ok);FLR_BUSY=false;return true;}catch(e){flToast(e.message);FLR_BUSY=false;return false;}}
+function flrTest(){return FLR_ADM.mode!=='on';}
+function flrCan(c){return FLR_ADM.mode==='on'||(FLR_ADM.mode==='test'&&(FLR_ADM.test||[]).indexOf(c)>=0);}
+function flrNm(c){return (FLD.roster[c]||{}).name||(FLD.members[c]||{}).name||'Client';}
+function flrSort(){const A=FLR_ADM,G={own:[],was:[],never:[],out:[],rec:[]},t=todayISO(),cut=addDaysISO(t,-7*FLR_CUT);
+  Object.keys(A.recs||{}).forEach(c=>{if(FLD.roster[c])G.rec.push(c);});
+  Object.keys(FLD.roster||{}).sort((a,b)=>flrNm(a).localeCompare(flrNm(b))).forEach(c=>{if((A.recs||{})[c])return;const own=flrTest()&&(A.test||[]).indexOf(c)>=0;if(own){G.own.push(c);return;}
+    if((A.team||[]).indexOf(c)>=0)return;const p=(A.pt||{})[c]||{},g=(A.tags||{})[c]||{};const up=flSessions(21).find(s=>flIn(s,c));let why='';
+    if(FLD.members[c])why='already has a Form Lab plan';else if(up)why='already booked into Form Lab for '+flD(up.date);else if(p.next)why='has PT booked for '+flD(p.next);else if(p.last&&p.last>cut)why='had PT on '+flD(p.last);else if(flLocal(c)==='far')why='lives too far away';else if(g.paused)why='is paused until '+flD(g.paused);
+    if(why)G.out.push([c,why]);else if(p.last)G.was.push(c);else G.never.push(c);});
+  G.was.sort((a,b)=>String(A.pt[b].last).localeCompare(String(A.pt[a].last)));return G;}
+function flrPicked(G){return G.own.concat(G.was,G.never).filter(c=>FLR_PICK[c]&&flrCan(c));}
+function flrStatus(c){const r=FLR_ADM.recs[c],k=flrBookedKey(c,r);if(k)return ['Booked '+flD(k.split('|')[0]),'g'];if(FLD.members[c])return ['Joined a plan','g'];if(flLocal(c)==='far')return ['Too far away','k'];if(r.want)return ['Wants '+flrDay(r.want)+': send a payment link','r'];if(r.no)return ['Said not now','a'];if(r.seen)return ['Seen','a'];return ['Not opened yet','k'];}
+function flrAdm(){const A=FLR_ADM,G=flrSort(),n=flrPicked(G).length,test=flrTest();
+  const row=c=>{const p=(A.pt||{})[c]||{},g=(A.tags||{})[c]||{},km=((FLD.pc||{})[c]||{}).km,on=!!FLR_PICK[c]&&flrCan(c);
+    const sub=p.last?'Last PT '+flD(p.last)+'. None booked.':'No PT sessions in the portal.'+(km!=null?' Lives '+km+' km away.':'');
+    const tg=(FLD.credits[c]?'<span class="fl-tag g">Has '+FLD.credits[c]+' free seat'+(FLD.credits[c]>1?'s':'')+'</span>':'')+(g.leaving?'<span class="fl-tag a">Leaving '+esc(flD(g.leaving))+'</span>':'')+(flLocal(c)===null&&!FLD.past[c]?'<span class="fl-tag a">Suburb not known, we’ll ask</span>':'');
+    return '<button type="button" class="flr-row'+(on?' on':'')+'" role="checkbox" aria-checked="'+on+'" '+(flrCan(c)?'':'disabled ')+'onclick="flrTick(\''+c+'\')"><span class="flr-box">'+(on?'✓':'')+'</span><span><b>'+esc(flrNm(c))+'</b><span class="fl-small">'+esc(sub)+'</span>'+(tg?'<br>'+tg:'')+'</span></button>';};
+  const grp=(t,L)=>L.length?'<b style="font-size:16px">'+t+'</b><div class="flr-list">'+L.map(row).join('')+'</div>':'';
+  let h='';
+  if(A.owner)h+='<div class="fl-box'+(test?' amber':'')+'"><b style="font-size:17px">'+(A.mode==='on'?'On: clients you recommend get the pop-up':A.mode==='test'?'Switched off for clients':'Switched off')+'</b><span>'+(A.mode==='on'?'They see it the next time they open the app.':A.mode==='test'?'Only your own profile can get it, so you can try it first.':'Nobody can get it, not even you.')+'</span><div class="fl-row2"><button class="fl-btn blk" onclick="flrPreview()">See what they see</button>'+
+    (A.mode==='on'?'<button class="fl-btn out" onclick="flrMode(\'test\')">Switch it off</button>':'<button class="fl-btn out" onclick="flrModeAsk()">Switch it on for clients</button>')+'</div></div>';
+  h+='<span>Tick who hasn’t been getting PT, then recommend Form Lab to them.</span><label style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">No PT for <select class="fl-sel" onchange="FLR_CUT=+this.value;flAdmRender()">'+[2,4].map(w=>'<option value="'+w+'"'+(FLR_CUT===w?' selected':'')+'>'+w+' weeks</option>').join('')+'</select> and none booked</label>';
+  if(G.rec.length)h+='<b style="font-size:16px">Recommended</b><div class="flr-list">'+G.rec.map(c=>{const s=flrStatus(c);return '<div class="fl-box" style="gap:4px"><div class="fl-top" style="flex-wrap:wrap"><b style="font-size:16px">'+esc(flrNm(c))+'</b><span class="fl-tag '+s[1]+'" style="white-space:normal">'+esc(s[0])+'</span></div><span class="fl-small">'+esc(A.recs[c].by)+', '+esc(new Date(A.recs[c].at).toLocaleDateString('en-AU',{day:'numeric',month:'short'}))+'</span><button class="fl-link" style="align-self:flex-start;min-height:40px" onclick="flrTake(\''+c+'\')">'+(s[1]==='g'?'Clear':'Take it back')+'</button></div>';}).join('')+'</div>';
+  h+=grp('Try it on yourself',G.own)+grp('Used to do PT',G.was)+grp('No PT yet, near Adelaide or not sure',G.never);
+  if(G.out.length)h+='<details class="flr-more"><summary>'+G.out.length+' client'+(G.out.length===1?'':'s')+' left out</summary>'+G.out.map(x=>'<p class="fl-small">'+esc(flrNm(x[0]))+' '+esc(x[1])+'.</p>').join('')+'</details>';
+  return h+'<div class="flr-bar"><button class="fl-btn" '+(n?'':'disabled ')+'onclick="flrNoteOpen()">'+(n?'Recommend to '+(n===1?esc(flrNm(flrPicked(G)[0]).split(' ')[0]):n+' clients'):'Tick someone first')+'</button></div>';}
+function flrTick(c){FLR_PICK[c]=!FLR_PICK[c];const h=$('fl-adm'),y=h?h.scrollTop:0;flAdmRender();if(h)h.scrollTop=y;}
+function flrMyBy(){try{const n=(COACH&&COACH.name)||(STAFF.me&&STAFF.me.name)||'';if(n)return String(n).trim().split(/\s+/)[0];}catch(e){}return 'Tushar';}
+function flrNoteDef(){return 'Hey {name}, it’s been a while since I’ve seen you train. Come to Form Lab. You do your own workout and '+(FLR_ADM&&FLR_ADM.owner?'I’ll fix':'Tushar fixes')+' your form as you go.';}
+function flrNoteOpen(){const L=flrPicked(flrSort());if(!L.length)return;if(!FLR_NOTE)FLR_NOTE=flrNoteDef();const f=esc(flrNm(L[0]).split(' ')[0]),n=L.length;const cl=[''].concat(flSessions(14).filter(flrFree).slice(0,4).map(s=>s.key));if(cl.indexOf(FLR_KEY)<0)FLR_KEY='';
+  flOv('fl-recnote','<div class="fl-sheet flr-sheet" role="dialog" aria-modal="true" aria-label="Your note"><h3 class="fl-title">Your note to '+(n===1?f:n+' clients')+'</h3><label class="fl-small" for="flr-note">Change the words if you like. {name} turns into their first name.</label><textarea id="flr-note" class="fl-ta" rows="5" maxlength="240" style="font-size:16px" oninput="FLR_NOTE=this.value">'+esc(FLR_NOTE)+'</textarea>'+
+    '<b>Which class?</b><div class="fl-chips" id="flr-cls">'+cl.map(k=>'<button type="button" class="fl-chip'+(k===FLR_KEY?' on':'')+'" aria-pressed="'+(k===FLR_KEY)+'" onclick="FLR_KEY=\''+k+'\';flrNoteOpen()">'+(k?esc(flrDay(k)):'Let them pick')+'</button>').join('')+'</div>'+
+    '<button class="fl-btn" onclick="flrSend()">Show '+(n===1?f:'all '+n)+' the pop-up</button><button class="fl-btn blk" onclick="flrPreview()">See what they see</button><button class="fl-btn out" onclick="flClose(\'fl-recnote\')">Go back</button></div>');}
+async function flrSend(){const L=flrPicked(flrSort());if(!L.length)return;if(!FLR_NOTE.trim()){flToast('Please write a short note.');return;}
+  if(await flrAdmDo('recommend',{ids:L,note:FLR_NOTE,key:FLR_KEY},(L.length===1?flrNm(L[0]).split(' ')[0]+' sees':L.length+' clients see')+' it next time they open the app.')){FLR_PICK={};flClose('fl-recnote');}}
+function flrTake(c){flrAdmDo('take',{cid:c},'Done. They won’t see it any more.');}
+function flrPreview(){const L=FLR_ADM?flrPicked(flrSort()):[];FLR_PV={by:flrMyBy(),note:FLR_NOTE||flrNoteDef(),key:FLR_KEY,first:L.length?flrNm(L[0]).split(' ')[0]:'Sam'};flrOpen();}
+function flrMode(m){flrAdmDo('mode',{mode:m},m==='on'?'It’s on. Clients you recommend get the pop-up.':'Switched off for clients.').then(ok=>{if(ok)flClose('fl-recmode');});}
+function flrModeAsk(){flOv('fl-recmode','<div class="fl-sheet" role="dialog" aria-modal="true" aria-label="Switch it on"><h3>Switch it on for clients?</h3><p>Nobody gets a pop-up yet. After this, any client you or your coaches recommend sees it the next time they open the app.</p><button class="fl-btn" onclick="flrMode(\'on\')">Switch it on</button><button class="fl-btn out" onclick="flClose(\'fl-recmode\')">Not yet</button></div>');}
 function flAdmBoot(){const b=$('fl-navbtn');if(b)b.style.display=(flOn()||FL_URL)?'':'none';}
 try{flAdmBoot();}catch(e){}
 (function(){if(document.getElementById('fl-css'))return;const css=`
@@ -50898,6 +51026,20 @@ body.fl-noscroll{overflow:hidden}
 .fl-play{width:52px;height:52px;border-radius:50%;background:#E8170D;position:relative;margin-bottom:6px}.fl-play:after{content:'';position:absolute;left:21px;top:16px;border-left:16px solid #fff;border-top:10px solid transparent;border-bottom:10px solid transparent}
 .fl-helps{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:15px;line-height:1.4}
 .fl-steps{margin:0;padding:0;list-style:none;counter-reset:fls;display:flex;flex-direction:column;gap:10px}.fl-steps li{counter-increment:fls;display:grid;grid-template-columns:30px 1fr;column-gap:10px;font-size:15px;line-height:1.4}.fl-steps li:before{content:counter(fls);grid-row:span 2;width:28px;height:28px;border-radius:50%;background:#121317;color:#fff;font:700 14px Barlow,sans-serif;display:flex;align-items:center;justify-content:center}.fl-steps li span{color:#5E5A55}
+.flr-sheet{max-height:94vh;max-height:94dvh;overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box}.flr-sheet .fl-title{font-size:31px}
+.flr-note{background:#121317;color:#fff;border-radius:16px 16px 16px 4px;padding:12px 14px;font-size:16px;line-height:1.42;white-space:pre-wrap;overflow-wrap:anywhere}.flr-note small{display:block;margin-top:6px;font-size:14px;color:#D9D4CF}
+.flr-pic{background:#F4F3F1;border-radius:16px;padding:14px 12px 10px;text-align:center;font-size:14px;font-weight:600}.flr-pic svg{display:block;width:100%;height:auto;max-width:270px;margin:0 auto}
+.flr-how{list-style:none;margin:0;padding:0;display:grid;gap:10px}.flr-how li{display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px;align-items:center;font-size:16px;font-weight:600;line-height:1.3}
+.flr-n{width:34px;height:34px;border-radius:50%;background:#E8170D;color:#fff;display:grid;place-items:center;font:800 20px/1 'Barlow Condensed',sans-serif}
+.flr-facts{display:grid;gap:4px;font-size:15px}
+.flr-prog{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.flr-prog i{height:6px;border-radius:9px;background:#DDD9D3}.flr-prog i.f{background:#E8170D}
+.flr-cls{text-align:left;background:#fff;color:#121317;border:2px solid #E2DED9;border-radius:16px;padding:14px;width:100%;display:grid;gap:8px;font:15px Barlow,sans-serif;cursor:pointer}.flr-cls b{font-size:17px}.flr-cls.p{border-color:#E8170D}.flr-cls:disabled{opacity:.6;cursor:default}
+.flr-more summary{min-height:44px;display:flex;align-items:center;font-weight:700;font-size:15px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}.flr-more p{margin:0 0 8px}
+.flr-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px}
+.flr-row{display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px;align-items:start;text-align:left;background:#fff;color:#121317;border:2px solid #E2DED9;border-radius:14px;padding:12px;width:100%;font:14px Barlow,sans-serif;cursor:pointer}.flr-row b{display:block;font-size:16px;line-height:1.3}.flr-row.on{border-color:#E8170D}.flr-row:disabled{opacity:.55;cursor:default}
+.flr-box{width:26px;height:26px;box-sizing:border-box;border:2px solid #121317;border-radius:8px;display:grid;place-items:center;font-weight:700;color:#fff;line-height:1}.on>.flr-box{background:#E8170D;border-color:#E8170D}
+.flr-row .fl-tag{display:inline-block;margin:6px 6px 0 0}.flr-bar{position:sticky;bottom:0;padding:12px 0 max(12px,env(safe-area-inset-bottom));background:#F4F3F1}.flr-bar .fl-btn:disabled{background:#D8D4CF;border-color:#D8D4CF;color:#5B5752;cursor:default}
+.flr-sheet .fl-link{align-self:flex-start;min-height:44px}
 .fl-link{background:none;border:0;color:#B8100A;font:600 13px Barlow,sans-serif;text-decoration:underline;cursor:pointer;padding:0}
 .fl-ask .fl-link{min-height:44px;display:inline-flex;align-items:center;align-self:flex-start;padding:0 2px}
 `;const st=document.createElement('style');st.id='fl-css';st.textContent=css;document.head.appendChild(st);})();
