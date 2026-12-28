@@ -15600,7 +15600,7 @@ function payNavBtn(){try{
   const n=(PAY.d?payRows().filter(r=>r.status_key==='unpaid').length:0)+(PC.d?pcTodo():0);
   b.innerHTML=PAY_IC+' Payments'+(n?' <span class="pill crit" style="margin-left:4px;padding:0 6px">'+n+'</span>':'');
 }catch(e){}}
-async function payApi(action,extra){
+async function payApi(action,extra,url){
   if(DB.mode==='demo'||!INV_URL){await new Promise(r=>setTimeout(r,150));const D=window.__PAY_DEMO||{};
     if(action==='pay_list')return D.list||{rows:[],meta:{},ready:true};
     if(action==='pay_recent')return D.recent||{rows:[],totals:{}};
@@ -15616,7 +15616,7 @@ async function payApi(action,extra){
       if(action==='pc_unskip'){r.state='needs_ok';r.credit=null;return {row:r};}}
     return {done:true};}
   const headers={'Content-Type':'application/json'};if(SUPABASE_ANON_KEY){headers['apikey']=SUPABASE_ANON_KEY;headers['Authorization']='Bearer '+SUPABASE_ANON_KEY;}
-  const res=await fetch(INV_URL,{method:'POST',headers:headers,body:JSON.stringify(Object.assign({action:action,token:DB.token},extra||{}))});
+  const res=await fetch(url||INV_URL,{method:'POST',headers:headers,body:JSON.stringify(Object.assign({action:action,token:DB.token},extra||{}))});
   let j={};try{j=await res.json();}catch(e){}
   if(!res.ok||j.error)throw new Error(j.error||('HTTP '+res.status));
   return j.data||{};
@@ -15830,7 +15830,7 @@ async function subApi(action,extra){
     if(action==='sub_lead_status'){const p=(D.lp||{})[extra.leadId];if(p&&D.payNow&&p.status==='open'){p.status='paid';p.paid_at=new Date().toISOString();p.card_saved=!D.noSave;if(!D.noSave){p.card_brand='visa';p.card_last4='4242';}}return {pay:p||null};}
     if(action==='sub_lead_void'){const p=(D.lp||{})[extra.leadId];if(p)p.status='void';return {pay:p||null};}
     return {};}
-  return payApi(action,extra);}
+  return payApi(action,extra,action.indexOf('sub_lead_')===0?'':INV_URL.replace(/[^\/]+$/,'s2s-sub'));}
 function subCents(v){const n=Number(String(v==null?'':v).replace(/[^0-9.]/g,''));return isFinite(n)?Math.round(n*100):0;}
 function subDollars(c){const n=(Number(c)||0)/100;return Number.isInteger(n)?String(n):n.toFixed(2);}
 function subEveryLabel(e){const x=SUB_EVERY.find(a=>a[0]===e);return x?x[1].toLowerCase():e;}
