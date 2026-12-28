@@ -10529,7 +10529,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-28l';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-28n';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -17863,12 +17863,23 @@ function renderBottomNav(){
 }
 /* cu: while a challenge is live, its button sits in the middle of the bottom bar (raised, red, pulsing until the client has joined /
    sent today's steps) instead of being tucked away in More. Back to normal once the challenge is over. */
+/* 28 Dec 2026 (Tushar): with no challenge on, a client's Challenge row sits in More right above Settings. "On" = live and not finished yet,
+   so one that is open to join but has not started counts as on. Coach view is left alone. */
+function lcAnyOn(){try{return ((LC_DATA&&LC_DATA.challenges)||[]).some(function(c){return !!(c&&c.live&&(c.v2?!lc2Ended(c):lcCountdown(c).state!=='ended'));});}catch(e){return false;}}
+function lcMoreRow(){
+  if(ADMIN_OK&&!PREVIEW)return;
+  const box=$('more-sections'),set=box&&box.querySelector('.bnav-btn[data-sec="settings"]');if(!set)return;
+  let row=box.querySelector('.bnav-btn[data-sec="livechal"]');
+  if(!row){if(!sectionLive('livechal'))return;row=navBuildMoreBtn('livechal',MORE_LABEL.livechal,'livechal');}
+  const top=[].slice.call(box.children).find(function(b){return b!==row&&!b.hasAttribute('data-va')&&!b.classList.contains('lk-callrow');});
+  box.insertBefore(row,(lcAnyOn()&&top)||set);
+}
 function lc2NavHero(){
   const nav=$('bottom-nav'),moreBtn=$('more-btn');if(!nav||!moreBtn)return;
   const cb=document.querySelector('#bottom-nav > .bnav-btn[data-sec="livechal"]');if(!cb)return;
   let ch=null;try{ch=(typeof LC_DATA!=='undefined'&&LC_DATA)?lc2Active():null;}catch(e){ch=null;}
-  const on=!!(ch&&ch.live&&!(ADMIN_OK&&!PREVIEW)&&sectionLive('livechal')&&lc2Now().date<=LC2.addDays(ch.endDate,1));
-  if(!on){if(cb.classList.contains('bnav-hero')){cb.classList.remove('bnav-hero','pulse');cb.classList.add('hidden');}return;}
+  const on=!!(ch&&ch.live&&!(ADMIN_OK&&!PREVIEW)&&sectionLive('livechal')&&!lc2Ended(ch));
+  if(!on){if(cb.classList.contains('bnav-hero')){cb.classList.remove('bnav-hero','pulse');cb.classList.add('hidden');}lcMoreRow();return;}
   cb.classList.add('bnav-hero');cb.classList.remove('hidden');
   const ic=cb.querySelector('.bnav-ic');if(ic)ic.innerHTML=svgIcon(ch.kind==='steps2'?'footprints':'livechal');
   const l=cb.querySelector('.bnav-lbl');if(l)l.textContent='Challenge';
@@ -55220,6 +55231,7 @@ function ezElse(){
   const LBL={training:'My workouts',cardio:'Cardio',formcheck:'Form check (send a video)',pt:'PT sessions',formlab:'Form Lab',nutrition:'Food & meal plan',goals:'Progress (weight, photos)',checkins:'Check-in calls',mytasks:'My tasks',livechal:'Challenge',knowledge:'Learn',rewards:'Rewards & points',settings:'Settings',power:'Power gifts'};
   const ks=[];['training','goals','nutrition','checkins','mytasks','cardio','formcheck','pt','formlab','livechal','knowledge','rewards'].forEach(function(k){try{if(sectionLive(k)&&ks.indexOf(k)<0)ks.push(k);}catch(e){}});
   try{if(typeof pwOpen==='function')ks.push('power');}catch(e){}
+  if(!lcAnyOn()&&ks.indexOf('livechal')>=0){ks.splice(ks.indexOf('livechal'),1);ks.push('livechal');}   // no challenge on: right above Settings, same as More
   ks.push('settings');
   ezSheet('Everything else',ks.map(function(k){return '<button class="ez-row" onclick="ezGo(\''+k+'\')"><span class="ez-ri">'+svgIcon(ICON[k]||'more')+'</span>'+esc(LBL[k]||SECTION_TITLES[k]||k)+'<span class="ez-go">›</span></button>';}).join('')+
     '<div class="small" style="color:var(--muted);font-size:14px;margin-top:6px">Want every screen with all the details? <a href="#" onclick="ezSet(\'full\');return false" style="color:var(--red);font-weight:700">Switch to the Full app</a></div>');
