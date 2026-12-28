@@ -10530,7 +10530,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-28q';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-28r';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -10634,6 +10634,13 @@ const NET_SILENT_ACTIONS={chatUnread:1};
 /* gl: reads that may be shared between screens for up to 4 s (never chat, messages, KV or anything read-then-saved) */
 const API_SHARED_READS={getPlan:1,listClients:1,overview:1,listWorkoutLogs:1,listProgress:1,listJournal:1,listCheckins:1,listCallLogs:1,getLog:1,listLogs:1,listIssues:1,getSops:1,getTaskLibrary:1,listTasks:1};
 const API_RC=new Map();
+/* ia (28 Dec, speed): the last answer to these reads stays in memory, so a screen can show it straight away while the fresh
+   one loads (DB.last). A save, send or delete forgets the answers it changes, and an answer that was asked for before a save
+   and arrived after it is not kept. Memory only: closing the app or signing out (new token) leaves nothing behind. */
+const API_LAST=new Map(),API_KEEP={getLog:1,listLogs:1,listJournal:1,listWorkoutLogs:1,listCheckins:1};let API_WR=0;
+function apiForget(action){if(action==='addAudit')return;API_WR++;
+  const only=/^saveLog$/.test(action)?/"action":"(getLog|listLogs)"/:/^(add|delete)Journal$/.test(action)?/"action":"listJournal"/:/^(save|delete)WorkoutLog$/.test(action)?/"action":"listWorkoutLogs"/:/^(add|delete)Checkin$/.test(action)?/"action":"listCheckins"/:/^(saveMilestones|toggleLike|addComment|sendMessage|sendGroupMessage|saveAvailability)$/.test(action)?/^$/:null;
+  if(!only){API_LAST.clear();return;}Array.from(API_LAST.keys()).forEach(function(k){if(only.test(k))API_LAST.delete(k);});}
 /* a save that goes to any other server function (Levels, Power, challenge…) also clears the shared reads, so the next read is fresh */
 try{(function(){const of=window.fetch;if(!of||of.__gl)return;const wf=function(u,o){try{const m=(o&&o.method)||'GET';if(m!=='GET'&&String((u&&u.url)||u)!==API_URL){let act='';try{const b=o&&o.body;if(typeof b==='string'&&b.length<4000)act=String((JSON.parse(b)||{}).action||'');}catch(_){}
     /* hd (20 Dec): a read sent to another server function (power state, PT list, chat latest, billing status, ingredients) is not a save - it leaves the shared reads alone; everything else still clears them */
@@ -10831,14 +10838,20 @@ const DB={
     /* gl (16 Dec): identical read requests made within 4 s share one server call (screens often ask for the same thing
        twice while drawing). Each caller gets its own copy. Any other action (a save, send, delete…) clears the store. */
     const _rd=(typeof API_SHARED_READS!=='undefined')&&API_SHARED_READS[action];
-    if(!_rd&&!/^(get|list|chatUnread|chatThreads|chatGroupThreads|overview|touch)/.test(action)){try{API_RC.clear();}catch(_){}}
+    if(!_rd&&!/^(get|list|chatUnread|chatThreads|chatGroupThreads|overview|touch)/.test(action)){try{API_RC.clear();}catch(_){}
+      try{apiForget(action);}catch(_){}try{return await this._apiRaw(action,_body,_ns);}finally{try{apiForget(action);}catch(_){}}}   // ia: before and after the save
     if(_rd){const h=API_RC.get(_body);if(h&&Date.now()-h.t<4000){const v=await h.p;return v==null?v:apiClone(v);}
       const pr=this._apiRaw(action,_body,_ns);API_RC.set(_body,{t:Date.now(),p:pr});
       pr.catch(function(){try{const c=API_RC.get(_body);if(c&&c.p===pr)API_RC.delete(_body);}catch(_){}});
       if(API_RC.size>80){try{API_RC.delete(API_RC.keys().next().value);}catch(_){}}
-      const v=await pr;return v==null?v:apiClone(v);}
+      const _wr=API_WR;const v=await pr;
+      if(API_KEEP[action]&&_wr===API_WR&&!(typeof ADMIN_OK!=='undefined'&&ADMIN_OK)){API_LAST.delete(_body);API_LAST.set(_body,{t:Date.now(),v:v});if(API_LAST.size>24)API_LAST.delete(API_LAST.keys().next().value);}   // ia
+      return v==null?v:apiClone(v);}
     return this._apiRaw(action,_body,_ns);
   },
+  /* ia: the last answer to a read (a copy), or undefined when there is none: DB.last('listJournal',{clientId:…}) */
+  last(action,payload){try{if(this.mode!=='api')return undefined;const h=API_LAST.get(JSON.stringify(Object.assign({action,token:this.token},payload||{})));
+    return (h&&Date.now()-h.t<12*3600000)?(h.v==null?null:apiClone(h.v)):undefined;}catch(e){return undefined;}},
   /* gs (17 Dec): plain reads asked for at the same moment (a screen opening asks for several at once) go to the server as
      ONE "batch" request; the server runs each one exactly as if it had come on its own. If the batch fails for any reason,
      each read is simply sent on its own as before. */
@@ -14616,7 +14629,29 @@ async function enterPortal(restore){
   if(!ADMIN_OK&&!PREVIEW){try{if(ACC&&ACC.status==='pending'&&!$('rfx-ov'))setTimeout(rfxResume,300);RNT.tries=0;setTimeout(function(){rntCheck(false);},4000);}catch(e){}}
   if(!ADMIN_OK){coachPushStartPoll();setTimeout(function(){try{coachPushCheck();}catch(e){}},1600);}   // coach-pushed workout handoff
   chatShowFab();startChatPolling();
+  if(!ADMIN_OK&&!PREVIEW)setTimeout(warmScreens,4500);
 }
+/* ia (28 Dec, speed): once Home has settled, what the slower screens start with is fetched quietly in one go, so they open
+   with their content. Members only, once per opening, only what the app doesn't already have; skipped with data saver on. */
+let WARM_FOR='';
+function warmScreens(){try{
+  if(DB.mode!=='api'||ADMIN_OK||PREVIEW||FREE_MODE||!SESSION||!PLAN||WARM_FOR===String(DB.token)||document.visibilityState!=='visible')return;
+  if(navigator.connection&&navigator.connection.saveData)return;
+  WARM_FOR=String(DB.token);const id=SESSION.id,t=todayISO(),f60=addDaysISO(t,-60),P=[];
+  const q=function(fn){try{P.push(Promise.resolve(fn()).catch(function(){}));}catch(e){}};
+  const w=function(action,payload,fn){if(DB.last(action,payload)===undefined)q(fn);};
+  if(sectionLive('nutrition')){const a=($('rng-start')||{}).value,b=($('rng-end')||{}).value;
+    w('getLog',{clientId:id,date:t},function(){return DB.getLog(id,t);});w('listJournal',{clientId:id},function(){return DB.listJournal(id);});
+    if(a&&b)w('listLogs',{clientId:id,from:a,to:b},function(){return DB.listLogs(id,a,b);});}
+  if(sectionLive('goals')){w('listWorkoutLogs',{clientId:id},function(){return DB.listWorkoutLogs(id);});
+    w('listJournal',{clientId:id,from:f60,to:t},function(){return DB.listJournal(id,f60,t);});w('listLogs',{clientId:id,from:f60,to:t},function(){return DB.listLogs(id,f60,t);});
+    q(function(){return (typeof lvcOk==='function'&&lvcOk())?lvcLoad():null;});}
+  if(sectionLive('checkins')){w('listCheckins',{clientId:id,from:null,to:null},function(){return DB.listCheckins(id);});q(function(){return ciLoadQuestions(false);});q(function(){return ciLoadHideStd(false);});
+    if(!CI_CALLS||CI_CALLS.id!==id)q(ciMyCalls);
+    Promise.all(P).then(function(){if(!SESSION||SESSION.id!==id)return;const wk=weekMonday(todayISO()),l=DB.last('listCheckins',{clientId:id,from:null,to:null})||[];
+      if(CI_BOOKED_WEEK!==wk&&!l.some(function(x){return x&&x.kind==='booking'&&ciWeekOf(x)===wk;}))bkWarm('checkin');});}   // no call booked yet this week: its open times too
+  if(sectionLive('rewards')&&!isMomentumMember())q(function(){return gwLoad(false).then(function(){if(GW&&GW.sid===id&&gwOn(GW.cfg)&&GW.g.leaderboard&&!GW.preview&&!GW.boardSeason)return gwRpc('dp_rw_season_board',{}).then(function(b){if(b&&GW&&GW.sid===id&&!GW.seasonNo&&!GW.boardSeason)GW.boardSeason=b;});});});   // the app can open on another screen than Home, so the week may not be loaded yet
+}catch(e){}}
 
 
 /* ══ dd: premium client chat — composer (+ sheet, mic↔send), optimistic send, header avatars, new-messages line ══ */
@@ -19009,10 +19044,16 @@ function bkCacheGet(kind,tz){try{const v=JSON.parse(localStorage.getItem(bkCache
   if(!days.length)return null;const mine=(v.mine&&v.mine.start&&Date.parse(v.mine.start)>Date.now())?v.mine:null;return {days:days,mine:mine};}catch(e){return null;}}
 function bkCachePut(kind,tz,days,mine){try{localStorage.setItem(bkCacheKey(kind,tz),JSON.stringify({at:Date.now(),days:(days||[]).map(function(d){return {date:d.date,slots:d.slots};}),mine:mine||null}));}catch(e){}}
 function bkCacheDrop(kind,tz){try{localStorage.removeItem(bkCacheKey(kind,tz));}catch(e){}}
+/* ia: one request at a time for the same open times, and a quiet way to have them ready before the screen opens */
+const BK_ASK={};
+function bkAsk(kind,tz){const k=kind+'|'+tz+'|'+((SESSION&&SESSION.id)||'');if(BK_ASK[k])return BK_ASK[k];
+  const p=bkApi('slots',{kind:kind,tz:tz});BK_ASK[k]=p;const done=function(){if(BK_ASK[k]===p)delete BK_ASK[k];};p.then(done,done);return p;}
+function bkWarm(kind){try{if(!bkUrl()||RFX.demo||bkCacheGet(kind,bkTz()))return;const tz=bkTz(),id=SESSION&&SESSION.id;
+    bkAsk(kind,tz).then(function(d){if(SESSION&&SESSION.id===id)bkCachePut(kind,tz,(d&&d.days)||[],(d&&d.mine)||null);},function(){});}catch(e){}}
 async function bkLoad(hostId){const st=BKS[hostId];if(!st)return;st.err='';st.days=null;st.slot='';st.cached=false;
   const c0=bkCacheGet(st.kind,st.tz);if(c0){st.days=c0.days;st.mine=c0.mine;st.di=0;st.cached=true;}
   bkDraw(hostId);
-  try{const d=await bkApi('slots',{kind:st.kind,tz:st.tz});if(BKS[hostId]!==st)return;const nd=(d&&d.days)||[],nm=(d&&d.mine)||null;bkCachePut(st.kind,st.tz,nd,nm);
+  try{const d=await bkAsk(st.kind,st.tz);if(BKS[hostId]!==st)return;const nd=(d&&d.days)||[],nm=(d&&d.mine)||null;bkCachePut(st.kind,st.tz,nd,nm);
     if(st.cached){st.cached=false;if(st.busy||st.done)return;if(bkSig(st.days,st.mine)===bkSig(nd,nm))return;   /* nothing changed: leave the screen alone */
       const cur=(st.days[st.di]||{}).date;st.days=nd;st.mine=nm;const ni=nd.findIndex(function(x){return x.date===cur;});st.di=ni>=0?ni:0;
       if(st.slot&&!(nd[st.di]&&nd[st.di].slots.indexOf(st.slot)>=0)){st.slot='';st.err='That time has just gone. Please pick another.';}}
@@ -19930,7 +19971,7 @@ async function gwLoad(force){
       const changed=!rec||JSON.stringify(rec.p)!==JSON.stringify(nr.p)||JSON.stringify(rec.t)!==JSON.stringify(nr.t)||fin;
       if(changed){rw.weeks[w]=nr;if(ok)_puts.push([w,nr]);}}
     if(!curProg)curProg=gwWeekProg(thisWs,A,PLAN);
-    GW={at:Date.now(),cfg:cfg,g:g,rw:rw,ok:ok,preview:preview,clock:gwClock(PLAN,rw,g),curProg:curProg,thisWs:thisWs,screen:(GW&&GW.screen)||'main',lbTab:(GW&&GW.lbTab)||'ticks',board:(GW&&GW.board)||null};
+    GW={at:Date.now(),cfg:cfg,g:g,rw:rw,ok:ok,preview:preview,clock:gwClock(PLAN,rw,g),curProg:curProg,thisWs:thisWs,screen:(GW&&GW.screen)||'main',lbTab:(GW&&GW.lbTab)||'ticks',board:(GW&&GW.board)||null,sid:SESSION.id,boardSeason:(GW&&GW.sid===SESSION.id&&!GW.seasonNo&&GW.boardSeason)||null};   // ia: the leaderboard from last time stays up while the fresh one loads
     if(_puts.length)(async function(){for(const x of _puts){try{const sv=await gwRpc('dp_rw_put_week',{p_week:x[0],p_rec:x[1]});if(sv&&rw.weeks[x[0]]===x[1])rw.weeks[x[0]]=sv;}catch(e){}}})();
     return GW;}catch(e){try{console.warn('rewards',e);}catch(_){}return GW;}finally{GW_LOADING=null;}})();
   return GW_LOADING;}
@@ -20056,7 +20097,9 @@ async function renderRewards(){
   if(_pb)_pb.then(b=>{if(b&&GW&&(GW.lbWeek||'season')==='season'&&!GW.seasonNo){GW.boardSeason=b;if(GW.screen!=='shop')gwPaint();}else gwLoadBoard();});else gwLoadBoard();
   setTimeout(gwMaybePop,500);}
 function gwPaint(){const host=$('rewards-host');if(!host||!GW)return;
-  host.innerHTML=GW.screen==='board'?gwBoardHTML():GW.screen==='shop'?gwShopHTML():gwMainHTML();if(GW.screen!=='board'&&GW.screen!=='shop')try{pwRewardsBanner(host.firstElementChild||host);}catch(e){}}
+  const _h=GW.screen==='board'?gwBoardHTML():GW.screen==='shop'?gwShopHTML():gwMainHTML();
+  if(host.__gwH===_h&&host.__gwN&&host.__gwN===host.firstElementChild)return;   // ia: already on screen, leave it alone
+  host.innerHTML=_h;host.__gwH=_h;host.__gwN=host.firstElementChild;if(GW.screen!=='board'&&GW.screen!=='shop')try{pwRewardsBanner(host.firstElementChild||host);}catch(e){}}
 async function gwLoadBoard(){if(!GW||!GW.g.leaderboard)return;const ws=weekMonday(todayISO());const mode=GW.lbWeek||'season';
   if(mode==='month'){try{GW.boardMonth=await gwRpc('dp_rw_month_board',{});}catch(e){GW.boardMonth={mode:'month',rows:[]};}}
   else if(mode==='season'){try{GW.boardSeason=await gwRpc('dp_rw_season_board',GW.seasonNo?{p_season:GW.seasonNo}:{});}catch(e){GW.boardSeason={mode:'season',rows:[]};}}
@@ -31514,8 +31557,12 @@ async function loadDayLog(){
   // is never blank while data loads in the background. If the date changed, reset to an empty-for-this-date shell.
   // The shell is marked _loading: nothing can be ticked or saved on it until the real day has arrived (it used to be
   // saved over the real day, wiping the food already logged).
-  if(!DAYLOG||DAYLOG.log_date!==date){DAYLOG={client_id:SESSION.id,log_date:date,items:[],_loading:true};DAY_JOURNAL=[];}
-  try{renderDayLog();}catch(e){}
+  if(!DAYLOG||DAYLOG.log_date!==date){DAYLOG={client_id:SESSION.id,log_date:date,items:[],_loading:true};DAY_JOURNAL=[];
+    /* ia: this day as the app last saw it shows at once (still marked _loading: look only, nothing can be ticked or saved on it) */
+    try{const l0=DB.last('getLog',{clientId:SESSION.id,date:date}),j0=(date<addDaysISO(todayISO(),-13))?null:DB.last('listJournal',{clientId:SESSION.id});
+      if(l0&&Array.isArray(l0.items))DAYLOG.items=l0.items;if(j0)DAY_JOURNAL=j0.filter(function(e){return e&&String(e.date||'').slice(0,10)===date;});}catch(e){}}
+  const _sig=function(){try{return JSON.stringify([DAYLOG.items||[],DAY_JOURNAL,DAY_JR_CMT,DAY_JR_LIKE],function(k,v){return k==='lid'?undefined:v;});}catch(e){return '';}};let _sig0='';   // ia: what is on screen, to skip an identical redraw
+  try{renderDayLog();_sig0=_sig();}catch(e){}
   // gq: journal, comments and likes start loading now, side by side with the day's log (they used to wait for it)
   const _pJ=Promise.all([
     (date<addDaysISO(todayISO(),-13)?DB.listJournal(SESSION.id,date,date):DB.listJournal(SESSION.id)).catch(function(){return [];}),
@@ -31536,7 +31583,7 @@ async function loadDayLog(){
   DAY_JR_CMT={};DAY_JR_LIKE={};
   (res[1]||[]).forEach(function(c){(DAY_JR_CMT[c.post_key]=DAY_JR_CMT[c.post_key]||[]).push(c);});
   (res[2]||[]).forEach(function(l){(DAY_JR_LIKE[l.post_key]=DAY_JR_LIKE[l.post_key]||[]).push(l);});
-  renderDayLog();
+  if(!_sig0||_sig()!==_sig0)renderDayLog();
   try{if(DAY_JOURNAL.some(function(x){return x&&x.nutrition&&x.nutrition.pending;}))setTimeout(jrPendingSweep,800);const _jAll=res[0]||[];setTimeout(function(){jrPendingAll(_jAll);},3000);}catch(e){}
 }
 /* summed macros of the day's journaled meals that carry a Smart estimate */
@@ -31838,7 +31885,7 @@ function planTickAdd(mi,ii){if(!DAYLOG||DAYLOG._loading)return -1;const m=(DAY_M
   const it=JSON.parse(JSON.stringify(pi));it.meal=m.name||'Meal';it.planRef=planRefOf(mi,ii,pi);
   DAYLOG.items=DAYLOG.items||[];DAYLOG.items.push(it);return DAYLOG.items.length-1;}
 function planTick(mi,ii){if(!logReady())return;if(planTickAdd(mi,ii)<0)return;try{renderDayLog();}catch(e){}logSaveSoon('Ticked a planned food');}
-function planUntick(idx){if(!DAYLOG||!DAYLOG.items||!DAYLOG.items[idx])return;DAYLOG.items.splice(idx,1);try{renderDayLog();}catch(e){}logSaveSoon('Unticked a planned food');}
+function planUntick(idx){if(!logReady())return;if(!DAYLOG||!DAYLOG.items||!DAYLOG.items[idx])return;DAYLOG.items.splice(idx,1);try{renderDayLog();}catch(e){}logSaveSoon('Unticked a planned food');}
 function planTickStep(mi,ii,dir){if(!logReady())return;const idx=planTickAdd(mi,ii);if(idx<0)return;logQtyStep(idx,dir);try{renderDayLog();}catch(e){}logSaveSoon('Ticked a planned food');}
 function planTickAll(mi){if(!logReady())return;const m=(DAY_MEALS||[])[mi];if(!m)return;const name=m.name||'Meal';
   const rows=(DAYLOG.items||[]).map(function(it,idx){return {it:it,idx:idx};}).filter(function(x){return (x.it.meal||'')===name;});
@@ -32160,11 +32207,12 @@ function addLogTo(key){
   DAYLOG.items=DAYLOG.items||[];DAYLOG.items.push(it);LOG_PICK[key]=null;
   persistLog('Added '+qty+' '+unit+' '+f.name+' to '+mealName);
 }
-function rmLogFood(i){const it=DAYLOG.items[i];DAYLOG.items.splice(i,1);persistLog('Removed '+(it?it.name+(it.meal?' from '+it.meal:''):'item'));}
-function setLogQty(i,val){if(!DAYLOG.items[i])return;const q=Math.max(0,Number(val)||0);DAYLOG.items[i].qty=q;persistLog('Set '+DAYLOG.items[i].name+' to '+q);}
+function rmLogFood(i){if(!logReady())return;const it=DAYLOG.items[i];DAYLOG.items.splice(i,1);persistLog('Removed '+(it?it.name+(it.meal?' from '+it.meal:''):'item'));}
+function setLogQty(i,val){if(!logReady())return;if(!DAYLOG.items[i])return;const q=Math.max(0,Number(val)||0);DAYLOG.items[i].qty=q;persistLog('Set '+DAYLOG.items[i].name+' to '+q);}
 /* − / + stepper on a tracked food row: updates instantly, then saves ONCE after tapping stops (no save/toast spam) */
 let _logQtyT=null;
 function logQtyStep(idx,dir){
+  if(!logReady())return;
   var it=(DAYLOG&&DAYLOG.items&&DAYLOG.items[idx]);if(!it)return;
   var q=Number(it.qty)||0;var u=String(it.units||'').toLowerCase();
   /* only a food measured in bare grams / ml steps by 5, 10 or 25. A counted unit that mentions a weight in brackets
@@ -32179,7 +32227,7 @@ function logQtyStep(idx,dir){
   logSaveSoon('Set '+it.name+' to '+it.qty);                       // saved once after tapping stops, against the day it was made on
 }
 async function prefillFromPlan(){DAYLOG.items=DAYLOG.items||[];(DAY_MEALS||[]).forEach(m=>(m.items||[]).forEach(it=>DAYLOG.items.push({...it,meal:(m.name||'Meal')})));await persistLog('Added all planned meals');}
-async function clearDayLog(){if(!(DAYLOG.items||[]).length)return;DAYLOG.items=[];await persistLog('Cleared day');}
+async function clearDayLog(){if(!logReady())return;if(!(DAYLOG.items||[]).length)return;DAYLOG.items=[];await persistLog('Cleared day');}
 async function copyYesterday(){const prev=addDaysISO($('log-date').value||todayISO(),-1);const row=await DB.getLog(SESSION.id,prev);if(!row||!(row.items||[]).length){toast('Nothing logged the day before',true);return;}DAYLOG.items=(DAYLOG.items||[]).concat(row.items.map(it=>({...it})));await persistLog('Copied '+prev);}
 async function persistLog(action){
   if(!logReady()){try{renderDayLog();}catch(e){}return;}
@@ -32213,8 +32261,17 @@ async function renderTrend(){
   const start=$('rng-start').value,end=$('rng-end').value;
   if(!start||!end||start>end){$('trend-chart').innerHTML='<p class="small">Pick a valid start and end date.</p>';return;}
   const _pJr=Promise.resolve().then(()=>start<addDaysISO(todayISO(),-13)?DB.listJournal(SESSION.id,start,end):DB.listJournal(SESSION.id));_pJr.catch(function(){});   // gr: journal loads alongside the logs
-  const logs=await DB.listLogs(SESSION.id,start,end),byDate={};logs.forEach(l=>byDate[l.log_date]=sumItems(l.items));
-  try{const jr=await _pJr;(jr||[]).forEach(function(e){if(!e||!e.nutrition)return;const d=String(e.date||'').slice(0,10);if(d<start||d>end)return;const n=e.nutrition;const b=byDate[d]||(byDate[d]={p:0,c:0,f:0,cal:0});b.p+=+n.p||0;b.c+=+n.c||0;b.f+=+n.f||0;b.cal+=+n.cal||0;});}catch(e){}   // journaled meals count toward compliance
+  /* ia: the chart from last time's answers first, then the fresh ones; drawn again only when something changed */
+  const _pLg=DB.listLogs(SESSION.id,start,end);_pLg.catch(function(){});let _k0='';
+  {const l0=DB.last('listLogs',{clientId:SESSION.id,from:start,to:end}),j0=DB.last('listJournal',start<addDaysISO(todayISO(),-13)?{clientId:SESSION.id,from:start,to:end}:{clientId:SESSION.id});
+    if(l0&&j0){try{_k0=JSON.stringify([l0,j0]);renderTrendWith(start,end,l0,j0);}catch(e){_k0='';}}}
+  const logs=await _pLg;let jr=[];try{jr=await _pJr;}catch(e){}
+  if($('rng-start').value!==start||$('rng-end').value!==end)return;   // another range was picked meanwhile
+  if(_k0&&JSON.stringify([logs,jr])===_k0)return;
+  renderTrendWith(start,end,logs,jr);}
+function renderTrendWith(start,end,logs,jr){
+  const byDate={};logs.forEach(l=>byDate[l.log_date]=sumItems(l.items));
+  try{(jr||[]).forEach(function(e){if(!e||!e.nutrition)return;const d=String(e.date||'').slice(0,10);if(d<start||d>end)return;const n=e.nutrition;const b=byDate[d]||(byDate[d]={p:0,c:0,f:0,cal:0});b.p+=+n.p||0;b.c+=+n.c||0;b.f+=+n.f||0;b.cal+=+n.cal||0;});}catch(e){}   // journaled meals count toward compliance
   const days=[];let d=start,g=0;while(d<=end&&g<400){days.push(d);d=addDaysISO(d,1);g++;}
   const tgtCal=dd=>calOf(dayTypeForDate(PLAN,dd).target);
   const logged=days.filter(dd=>byDate[dd]);
@@ -32855,9 +32912,12 @@ async function jrNutriInject(hostId,clientId,opts){
   if(!clientId){host.innerHTML=opts.showEmpty?'<div class="empty">Save this client first.</div>':'';return;}
   const today=todayISO(),from=addDaysISO(today,-60);
   let journal=[],logs=[];
-  try{journal=await DB.listJournal(clientId,from,today);}catch(e){}
-  try{logs=await DB.listLogs(clientId,from,today);}catch(e){}
-  const html=jrNutriSummaryHTML(journal,logs,opts);
+  /* ia: the numbers from last time show at once; both lists are asked for together; an unchanged summary is left alone */
+  let _was=null;{const j0=DB.last('listJournal',{clientId:clientId,from:from,to:today}),l0=DB.last('listLogs',{clientId:clientId,from:from,to:today});if(j0&&l0){try{_was=jrNutriSummaryHTML(j0,l0,opts);if(_was)host.innerHTML=_was;}catch(e){_was=null;}}}
+  let _bad=false;const _no=function(){_bad=true;return [];};
+  try{[journal,logs]=await Promise.all([DB.listJournal(clientId,from,today).catch(_no),DB.listLogs(clientId,from,today).catch(_no)]);}catch(e){}
+  if(_bad&&_was)return;   // no signal: last time's numbers stay
+  const html=jrNutriSummaryHTML(journal,logs,opts);if(html&&html===_was)return;
   host.innerHTML=html||(opts.showEmpty?'<div class="empty">No food logged yet — tracked foods and journaled meals will show here.</div>':'');
 }
 /* decode the stored photo field into an array (single data URL, or a JSON array of them) */
@@ -35630,23 +35690,30 @@ function hmHold(ids,until){let mem={};try{mem=JSON.parse(localStorage.getItem('s
     mem[el.id]=Math.round(el.getBoundingClientRect().height);});try{localStorage.setItem('s2s_hmem',JSON.stringify(mem));}catch(e){}},2500);}
 async function renderCheckins(){
   const _pMy=ciMyCalls().catch(()=>[]);const _pList=DB.listCheckins(SESSION.id).then(v=>({v:v}),e=>({e:e}));   // gq: fetched side by side, not one after another
+  /* ia: what the app already knows shows at once, the fresh lists follow */
+  try{const l0=DB.last('listCheckins',{clientId:SESSION.id,from:null,to:null});if(l0&&CI_QUESTIONS&&CI_CALLS&&CI_CALLS.id===SESSION.id){ciInjectCalendar();ciPaint(l0,CI_CALLS.rows);}}catch(e){}
   try{await Promise.all([ciLoadQuestions(true),ciLoadHideStd(true)]);}catch(e){}   // forms sent before ze still show with their questions
   ciInjectCalendar();
   const hh=$('ci-history');
   let list=[];{const _r=await _pList;if(_r.e){if(hh)hh.innerHTML='<div class="empty">Could not load check-ins.</div>';return;}list=_r.v;}
+  let myCalls=[];try{myCalls=await _pMy;}catch(e){myCalls=[];}
+  ciPaint(list,myCalls);
+  try{await ciRenderBookReward();}catch(e){}
+}
+let CI_CALLS=null;   // ia: the member's check-in calls as last loaded
+function ciPaint(list,myCalls){
+  const hh=$('ci-history');
   const forms=list.filter(x=>x.kind!=='booking');const wk=weekMonday(todayISO());
   const booked=CI_BOOKED_WEEK===wk||list.some(x=>x&&x.kind==='booking'&&ciWeekOf(x)===wk);
   CI_LIST=forms;
   const bp=$('ci-booked-pill');if(bp){let _pend=false;try{_pend=((((PLAN||{}).milestones||{}).rewards||{}).claims||[]).some(c=>c&&c.kind==='checkin_call'&&c.week===wk&&String(c.status||'pending')==='pending');}catch(e){}bp.textContent=booked?(_pend?'Booked · coach to confirm points':'Booked this week'):'Not booked this week';bp.className='pill '+(booked?'good':'muted');}
   {const _bb=$('ci-book-btn');if(_bb)_bb.style.display=booked?'none':'';}
-  let myCalls=[];try{myCalls=await _pMy;}catch(e){myCalls=[];}
   const nAll=forms.length+myCalls.length;
   const cnt=$('ci-count');if(cnt)cnt.textContent=nAll+(nAll===1?' check-in':' check-ins');
   const tc=$('ci-trends-card');if(tc)tc.style.display=(forms.length&&(CI_QUESTIONS||[]).some(q=>q.graph&&(q.type==='number'||q.type==='scale')))?'':'none';
   const cb=$('ci-compare-btn');if(cb)cb.style.display=forms.some(f=>f&&(f.photos||[]).length)?'':'none';
   const g=$('ci-graphs');if(g)g.innerHTML=forms.length?ciGraphsHTML(forms):'';
   if(hh)hh.innerHTML=nAll?ciHistoryHTML(forms.concat(myCalls).sort(function(a,b){return String(b.date||'').slice(0,10).localeCompare(String(a.date||'').slice(0,10));}),false):'<div class="empty">No check-in calls yet. Book your first one above.</div>';
-  try{await ciRenderBookReward();}catch(e){}
 }
 /* points note above the calendar (the amount comes from Rewards & Points, checkinPoints) */
 async function ciRenderBookReward(){
@@ -35717,6 +35784,7 @@ function suspInjectCalendar(){const host=$('susp-cal-embed');if(!host)return;con
 function suspState(){return (PLAN&&PLAN.milestones&&PLAN.milestones.suspension)||{};}
 async function renderSuspension(){
   const host=$('view-suspension');if(!host)return;
+  if(!SUSP_CFG&&!(BKS['susp-cal-embed']))bkWarm('membership');   // ia: the open times load alongside the settings, not after them
   await suspCfg();
   const weeks=suspWeeks();
   const notice=$('susp-notice');if(notice)notice.innerHTML=''+eicon('hourglass')+' Please note: membership suspensions take effect after a <b>'+weeks+'-week notice period</b> from the day you complete this process.';
@@ -36387,17 +36455,18 @@ function ciIsCheckinAttempt(r){return ciCallTypeIsCheckin(r)&&!ciCallReached(r);
 /* CLIENT side: the date and kind of their own check-in calls, nothing else. The coach's notes are never fetched
    (server function dp_my_checkin_calls returns call_at + medium only) and never copied into the record below. */
 async function ciMyCalls(){
-  var rows=[];
+  var rows=[],_ok=true;
   try{
     if(typeof SESSION==='undefined'||!SESSION||!SESSION.id)return [];
     if(DB.mode==='api'&&!(typeof ADMIN_OK!=='undefined'&&ADMIN_OK)){
       var r=await fetch(SUPABASE_URL+'/rest/v1/rpc/dp_my_checkin_calls',{method:'POST',headers:{'Content-Type':'application/json','apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+SUPABASE_ANON_KEY},body:JSON.stringify({p_token:DB.token})});
-      if(r.ok)rows=await r.json();
+      if(r.ok)rows=await r.json();else _ok=false;
     }else{
       rows=((await DB.listCallLogs())||[]).filter(function(x){return x.client_id===SESSION.id&&ciIsCheckinCall(x);});
     }
-  }catch(e){rows=[];}
-  return (Array.isArray(rows)?rows:[]).map(function(x){return {source:'callc',kind:'checkin',date:ciLocalDay(x.call_at),medium:String(x.medium||'phone')};}).filter(function(x){return /^\d{4}-\d{2}-\d{2}$/.test(x.date);});
+  }catch(e){rows=[];_ok=false;}
+  const _out=(Array.isArray(rows)?rows:[]).map(function(x){return {source:'callc',kind:'checkin',date:ciLocalDay(x.call_at),medium:String(x.medium||'phone')};}).filter(function(x){return /^\d{4}-\d{2}-\d{2}$/.test(x.date);});
+  if(_ok)CI_CALLS={id:SESSION.id,rows:_out};return _out;
 }
 function ciCallClientCardHTML(f){
   var m=({meet:'Video call',message:'Message',phone:'Phone call'})[f.medium]||'Phone call';
@@ -38085,20 +38154,22 @@ function renderProgressList(host,mcB){
     return '<button class="pg-row" onclick="gmBranch(\''+br+'\')"><span class="pg-ic">'+svgIcon(ic)+'</span><span class="pg-nm">'+esc(nm)+'</span>'+
       '<span class="pg-val"'+(valId?' id="'+valId+'"':'')+'>'+(val?esc(val):'<span class="pg-add">Add</span>')+(sub?'<span class="pg-sub '+(scls||'')+'">'+esc(sub)+'</span>':'')+'</span><span class="pg-go">›</span></button>';
   };
+  const _perfN=function(logs){const mo=todayISO().slice(0,7);const n=(logs||[]).filter(function(w){return String(w.date||'').slice(0,7)===mo;}).length;return n?(n+' this month'):'View lifts';};
+  const _wl0=DB.last('listWorkoutLogs',{clientId:SESSION.id});   // ia: last time's count straight away
   let h=(mcB||'')+'<div class="pg-landing">';
   if(hasRm)h+='<button class="pg-roadmap" onclick="gmBranch(\'roadmap\')"><span class="pg-rm-ic">'+svgIcon('climb')+'</span><span class="pg-rm-tx"><b>Your roadmap</b><span>See your journey &amp; goals</span></span><span class="pg-go">›</span></button>';
   h+='<div class="pg-list">'+
     row('weight','weight','Weight',wVal,(wD!=null?arr(wD,unit)+' since start':''),(wD==null?'':(wD<0?'good':wD>0?'bad':'')))+
     row('comp','composition','Body composition',cVal)+
     row('photos','history','Photos',phVal)+
-    row('perf','trend','Performance','…','','','pg-perf-val')+
+    row('perf','trend','Performance',_wl0?_perfN(_wl0):'…','','','pg-perf-val')+
     row('meas','goal','Measurements',measVal)+
     row('health','health','Health',hBP)+
   '</div></div>';
   if(freeOn())h+=freeProgressNudge();
   host.innerHTML=h;
   try{gmSyncHeight();}catch(e){}
-  try{DB.listWorkoutLogs(SESSION.id).then(function(logs){const mo=todayISO().slice(0,7);const n=(logs||[]).filter(function(w){return String(w.date||'').slice(0,7)===mo;}).length;const el=$('pg-perf-val');if(el)el.textContent=n?(n+' this month'):'View lifts';}).catch(function(){const el=$('pg-perf-val');if(el)el.textContent='View lifts';});}catch(e){}
+  try{DB.listWorkoutLogs(SESSION.id).then(function(logs){const el=$('pg-perf-val'),t=_perfN(logs);if(el&&el.textContent!==t)el.textContent=t;}).catch(function(){const el=$('pg-perf-val');if(el)el.textContent='View lifts';});}catch(e){}
 }
 function renderOverviewProgress(){try{renderOverviewProgress0();}finally{try{tutProgRender();}catch(e){}}}
 function renderOverviewProgress0(){
@@ -50781,7 +50852,8 @@ async function flApi(action,args){
 function flRefresh(){try{flHomeCard();}catch(e){}try{if(flInTab())flTabRender();}catch(e){}try{if($('fl-adm-host'))flAdmRender();}catch(e){}
   try{if(typeof applyNavVisibility==='function')applyNavVisibility();if(typeof renderGroupNav==='function'&&typeof CUR_SECTION!=='undefined')renderGroupNav(CUR_SECTION);}catch(e){}}
 function flSync(force){if(!flLiveMode()||!flOn())return Promise.resolve();if(FL_SYNCING)return FL_SYNCING;if(!force&&Date.now()-FL_SYNC_AT<20000)return Promise.resolve();
-  const sid=(SESSION&&SESSION.id)||'';FL_SYNCING=flApi('get').then(()=>{if(((SESSION&&SESSION.id)||'')===sid)flRefresh();}).catch(()=>{}).finally(()=>{FL_SYNCING=null;});return FL_SYNCING;}
+  const sid=(SESSION&&SESSION.id)||'';let _b='';try{if(FL_SYNC_AT)_b=JSON.stringify(FLD);}catch(e){}   // ia: nothing new = nothing redrawn (a video being watched keeps playing)
+  FL_SYNCING=flApi('get').then(()=>{let same=false;try{same=!!_b&&JSON.stringify(FLD)===_b;}catch(e){}if(!same&&((SESSION&&SESSION.id)||'')===sid)flRefresh();}).catch(()=>{}).finally(()=>{FL_SYNCING=null;});return FL_SYNCING;}
 /* run a server action, then re-render; returns true when it worked */
 async function flDo(action,args,okMsg){try{const d=await flApi(action,args);flRefresh();if(okMsg)flToast(okMsg);return d||true;}catch(e){flToast(e.message||'Something went wrong.');try{flSync(true);}catch(_){}return false;}}
 function flSave(){try{localStorage.setItem(FL_KEY,JSON.stringify(FLD));}catch(e){}}
