@@ -10529,7 +10529,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-28h';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-28m';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -15600,7 +15600,7 @@ function payNavBtn(){try{
   const n=(PAY.d?payRows().filter(r=>r.status_key==='unpaid').length:0)+(PC.d?pcTodo():0);
   b.innerHTML=PAY_IC+' Payments'+(n?' <span class="pill crit" style="margin-left:4px;padding:0 6px">'+n+'</span>':'');
 }catch(e){}}
-async function payApi(action,extra){
+async function payApi(action,extra,url){
   if(DB.mode==='demo'||!INV_URL){await new Promise(r=>setTimeout(r,150));const D=window.__PAY_DEMO||{};
     if(action==='pay_list')return D.list||{rows:[],meta:{},ready:true};
     if(action==='pay_recent')return D.recent||{rows:[],totals:{}};
@@ -15616,7 +15616,7 @@ async function payApi(action,extra){
       if(action==='pc_unskip'){r.state='needs_ok';r.credit=null;return {row:r};}}
     return {done:true};}
   const headers={'Content-Type':'application/json'};if(SUPABASE_ANON_KEY){headers['apikey']=SUPABASE_ANON_KEY;headers['Authorization']='Bearer '+SUPABASE_ANON_KEY;}
-  const res=await fetch(INV_URL,{method:'POST',headers:headers,body:JSON.stringify(Object.assign({action:action,token:DB.token},extra||{}))});
+  const res=await fetch(url||INV_URL,{method:'POST',headers:headers,body:JSON.stringify(Object.assign({action:action,token:DB.token},extra||{}))});
   let j={};try{j=await res.json();}catch(e){}
   if(!res.ok||j.error)throw new Error(j.error||('HTTP '+res.status));
   return j.data||{};
@@ -15639,7 +15639,7 @@ function payChipFor(r){const k=r.status_key;
   return payChip(k);}
 function paySubPrice(s){if(!s)return '';
   const fixed=s.net?payMoney(s.net,s.currency)+' '+payPer(s.interval,s.count):'';
-  const met=(s.items||[]).filter(i=>i.metered).map(i=>payMoney(i.unit,s.currency)+' per session used');
+  const met=(s.items||[]).filter(i=>i.metered).map(i=>i.unit?payMoney(i.unit,s.currency)+' per session used':'PT priced by sessions that week');
   return [fixed].concat(met).filter(Boolean).join(' + ')||(payMoney(0,s.currency)+' '+payPer(s.interval,s.count));}
 function payPlanName(s){const it=(s&&s.items)||[];if(!it.length)return '';return it[0].name+(it.length>1?' + '+(it.length-1)+' more':'');}
 /* amount of the next payment: a scheduled price change that starts on (or before) the next billing date wins */
@@ -15820,7 +15820,7 @@ const SUB_DEMO_TPL=[{id:'premium',name:'Premium coaching',desc:'S2S Fit Premium 
  {id:'pt',name:'PT sessions (usage)',desc:'S2S Fit PT Sessions (30 minutes): billed weekly for sessions attended',product:'prod_demo4',amount:5000,every:'1w',meter:'mtr_demo',disc:null}];
 async function subApi(action,extra){
   if(DB.mode==='demo'||!INV_URL){await new Promise(r=>setTimeout(r,200));const D=window.__SUB_DEMO||(window.__SUB_DEMO={tpl:JSON.parse(JSON.stringify(SUB_DEMO_TPL)),log:[]});
-    if(action==='sub_tpl')return {templates:D.tpl,fee:{amount:15000,name:'Onboarding fee'},ready:true};
+    if(action==='sub_tpl')return {templates:D.tpl,fee:{amount:15000,name:'Onboarding fee'},ready:true,tiers:true};
     if(action==='sub_tpl_save'){D.tpl=(extra.templates||[]).map(t=>Object.assign({},t));return {templates:D.tpl};}
     if(action==='sub_check')return {ready:true,customer:{id:'cus_demo',name:'',email:''},card:D.noCard?null:{brand:'visa',last4:'4242'},live:0,ptBusy:false};
     if(action==='sub_create'){const r=Object.assign({ok:true,steps:['Created subscription for demo'],schedule:'sub_sched_demo'},extra);D.log.unshift(r);return r;}
@@ -15830,7 +15830,11 @@ async function subApi(action,extra){
     if(action==='sub_lead_status'){const p=(D.lp||{})[extra.leadId];if(p&&D.payNow&&p.status==='open'){p.status='paid';p.paid_at=new Date().toISOString();p.card_saved=!D.noSave;if(!D.noSave){p.card_brand='visa';p.card_last4='4242';}}return {pay:p||null};}
     if(action==='sub_lead_void'){const p=(D.lp||{})[extra.leadId];if(p)p.status='void';return {pay:p||null};}
     return {};}
-  return payApi(action,extra);}
+  if(action.indexOf('sub_lead_')===0)return payApi(action,extra);
+  /* the form has its own server part; if that doesn't answer when the form opens, the older one runs it (flat PT price only) */
+  const own=INV_URL.replace(/[^\/]+$/,'s2s-sub');
+  if(action==='sub_tpl'){try{const d=await payApi(action,extra,own);window.__subOld=false;return d;}catch(e){const d=await payApi(action,extra);window.__subOld=true;return d;}}
+  return payApi(action,extra,window.__subOld?'':own);}
 function subCents(v){const n=Number(String(v==null?'':v).replace(/[^0-9.]/g,''));return isFinite(n)?Math.round(n*100):0;}
 function subDollars(c){const n=(Number(c)||0)/100;return Number.isInteger(n)?String(n):n.toFixed(2);}
 function subEveryLabel(e){const x=SUB_EVERY.find(a=>a[0]===e);return x?x[1].toLowerCase():e;}
@@ -15839,6 +15843,49 @@ function subAddEvery(d,e,n){const x=new Date(d.getTime());if(e==='1m')x.setMonth
 function subNet(f){const a=f.amount;if(!f.disc||!f.disc.type||!(f.disc.value>0))return a;
   return f.disc.type==='percent'?Math.round(a*(100-Math.min(100,f.disc.value))/100):Math.max(0,a-f.disc.value);}
 function subDateLbl(d,long){return d.toLocaleDateString('en-AU',long?{weekday:'short',day:'numeric',month:'short',year:'numeric'}:{weekday:'short',day:'numeric',month:'short'});}
+/* PT price by number of sessions that week + descriptions that follow the choices (28 Dec 2026). The server makes one
+   volume-tiered weekly price: the price for the number attended covers every session that week. f.tiers / template.tiers =
+   [cents each for 1 session, 2 sessions, …]; the last one also covers more sessions than listed. null = one flat price. */
+const SUB_MAX_TIERS=7;
+function subPtTpl(){return (SUB.tpl||[]).find(x=>x.meter)||null;}
+function subPtInfo(){const f=SUB.f,t=subTpl()||{};if(t.meter)return {main:true,unit:f.amount,tiers:f.tiers};if(f.pt.on)return {main:false,unit:f.pt.amount,tiers:f.tiers};return null;}
+function subTierEach(p,n){return p.tiers?p.tiers[Math.min(n,p.tiers.length)-1]||0:p.unit;}
+function subTierRow(p,n){const each=subTierEach(p,n),gross=each*n,d=p.main?SUB.f.disc:null;let net=gross;
+  if(d&&d.type&&d.value>0)net=d.type==='percent'?Math.round(gross*(100-Math.min(100,d.value))/100):Math.max(0,gross-d.value);
+  return {n:n,each:each,gross:gross,net:net,netEach:net/n};}
+function subTierCount(p){return p.tiers?p.tiers.length:3;}
+function subTierName(n,last){return n+(last?' or more':'')+' session'+(n>1||last?'s':'');}
+function subTierWords(tiers){return tiers.map((c,i)=>i===tiers.length-1?(i+1)+' or more '+payMoney(c,'AUD')+' each':i===0?'1 session '+payMoney(c,'AUD'):(i+1)+' sessions '+payMoney(c,'AUD')+' each').join(', ');}
+function subDescBase(d){return String(d||'').replace(/\s*[,:;.]?\s*\bbilled\s+(?:weekly|fortnightly|monthly|every\s+(?:\d+\s+)?(?:week|month)s?)\b(?:\s+for sessions attended)?\.?/ig,'').trim();}
+function subDescFor(t,o){const b=subDescBase(t.desc);
+  if(t.meter){const d=o.disc&&o.disc.type&&o.disc.value>0?o.disc:null;
+    return b+', billed weekly for sessions attended: '+(o.tiers?subTierWords(o.tiers):payMoney(o.amount,'AUD')+' a session')+(d?', less '+(d.type==='percent'?d.value+'%':payMoney(d.value,'AUD')+' a week')+(d.payments?' for the first '+d.payments+' week'+(d.payments>1?'s':''):''):'');}
+  const w={'1w':1,'2w':2,'4w':4}[o.every];
+  return b.replace(/\$[\d.,]*\d a (?:week|month)/,w?payMoney(o.amount/w,'AUD')+' a week':payMoney(o.amount,'AUD')+' a month')+', billed '+subEveryLabel(o.every);}
+function subPtDesc(){const f=SUB.f;return subDescFor(subPtTpl()||{meter:1,desc:'S2S Fit PT Sessions (30 minutes)'},{amount:f.pt.amount,tiers:f.tiers,disc:null});}
+function subSyncDesc(){const f=SUB.f,t=subTpl();if(!f||!t)return;if(!f.descOwn)f.desc=subDescFor(t,f);const a=$('sub-desc');if(a&&a.value!==f.desc)a.value=f.desc;
+  const n=$('sub-desc-note');if(n)n.innerHTML=f.descOwn?'You wrote this one, so it won’t change with the price or how often. <button type="button" class="sub-link" style="font-size:13px" onclick="SUB.f.descOwn=false;subPaintSum()">Use the automatic one</button>':'Follows the price and how often. You can type over it.';}
+/* what goes to Stripe: PT billed with weekly coaching sits on the same subscription, so both parts are in one description */
+function subDescs(){const f=SUB.f;const pt=f.pt.on?subPtDesc():'';return f.pt.on&&f.every==='1w'?{main:(f.desc?f.desc+'. ':'')+pt,pt:''}:{main:f.desc||'',pt:pt};}
+function subTierGet(w){return w==='e'?SUB.edit.list[SUB.edit.i]:SUB.f;}
+function subTierMode(w,on){const o=subTierGet(w),unit=w==='f'&&SUB.f.pt.on?SUB.f.pt.amount:o.amount;if(on){if(!o.tiers)o.tiers=o.tiersWas||[unit,0,0];}else if(o.tiers){o.tiersWas=o.tiers;o.tiers=null;}subPaint();}
+function subTierSet(w,i,v){const o=subTierGet(w);o.tiers[i]=subCents(v);if(i===0&&(w==='e'||(subTpl()||{}).meter))o.amount=o.tiers[0];subTierTotals(w);if(w==='f')subPaintSum();}
+function subTierAdd(w,d){const o=subTierGet(w);if(d>0){if(o.tiers.length<SUB_MAX_TIERS)o.tiers.push(0);}else if(o.tiers.length>2)o.tiers.pop();subPaint();if(d>0){const el=$('sub-t'+w+(o.tiers.length-1));if(el)el.focus();}}
+function subTierBad(tiers){if(!tiers)return '';const i=tiers.findIndex(c=>!(c>0));return i<0?'':'Enter the price for '+subTierName(i+1,i===tiers.length-1);}
+function subTierTotals(w){const o=subTierGet(w),L=o.tiers||[];let dip=0;L.forEach(function(c,i){const h=$('sub-tt'+w+i);if(h)h.textContent=c>0?'= '+payMoney(c*(i+1),'AUD')+(i===L.length-1?' for '+(i+1):' that week'):'';if(i&&!dip&&c>0&&L[i-1]>0&&c*(i+1)<L[i-1]*i)dip=i+1;});
+  const n=$('sub-tw'+w);if(n){n.style.display=dip?'':'none';n.textContent=dip?dip+' sessions would cost less in total than '+(dip-1)+'. Check the price for '+dip+'.':'';}}
+function subTierHTML(w){const o=subTierGet(w),L=o.tiers;
+  let h='<div class="sub-f"><label>How PT is priced</label><div class="sub-seg"><button type="button" class="'+(L?'':'on')+'" onclick="subTierMode(\''+w+'\',false)">Same price every session</button><button type="button" class="'+(L?'on':'')+'"'+(SUB.canTier?'':' disabled')+' onclick="subTierMode(\''+w+'\',true)">Price by number of sessions</button></div>';
+  if(L){h+='<div class="sub-tiers">'+L.map((c,i)=>'<div><label for="sub-t'+w+i+'">'+subTierName(i+1,i===L.length-1)+'</label><span class="in"><i>$</i><input id="sub-t'+w+i+'" inputmode="decimal" value="'+(c>0?esc(subDollars(c)):'')+'" oninput="subTierSet(\''+w+'\','+i+',this.value)"><i>each</i></span><b id="sub-tt'+w+i+'"></b></div>').join('')+'</div>'+
+    '<div style="display:flex;gap:16px;flex-wrap:wrap">'+(L.length<SUB_MAX_TIERS?'<button type="button" class="sub-link" onclick="subTierAdd(\''+w+'\',1)">+ Add a price for '+(L.length+1)+' sessions</button>':'')+(L.length>2?'<button type="button" class="sub-link" onclick="subTierAdd(\''+w+'\',-1)">Remove the last one</button>':'')+'</div>'+
+    '<div class="sub-warn" id="sub-tw'+w+'" style="display:none;margin-top:4px"></div><small>The price for how many they do that week covers every session that week. A week with no sessions costs nothing.</small>';}
+  return h+'</div>';}
+/* review table: what each session and each week costs, after any discount */
+function subTierTable(){const p=subPtInfo();if(!p)return '';const f=SUB.f,k=subTierCount(p),mix=!p.main&&f.every==='1w',base=mix?subNet(f):0;
+  const cell=(was,now)=>(was!==now?'<span class="sub-was">'+esc(payMoney(was,'AUD'))+'</span>':'')+esc(payMoney(now,'AUD'));
+  let h='<span class="sub-tt'+(mix?' four':'')+'"><b>Sessions that week</b><b>Each session</b><b>PT that week</b>'+(mix?'<b>With coaching</b>':'')+'<span>None</span><span>–</span><span>$0</span>'+(mix?'<span>'+esc(payMoney(base,'AUD'))+'</span>':'');
+  for(let n=1;n<=k;n++){const x=subTierRow(p,n),more=n===k;h+='<span>'+n+(more?' or more':'')+'</span><span>'+cell(x.each,x.netEach)+'</span><span>'+cell(x.gross,x.net)+(more?' for '+n:'')+'</span>'+(mix?'<span>'+esc(payMoney(base+x.net,'AUD'))+(more?' for '+n:'')+'</span>':'');}
+  return h+'</span>';}
 function subCss(){if($('sub-css'))return;const s=document.createElement('style');s.id='sub-css';s.textContent=
 '#sub-ov .modal{max-width:980px}#sub-ov .sub-steps{display:flex;gap:8px;margin:0 0 16px}#sub-ov .sub-steps>div{flex:1;display:flex;flex-direction:column;gap:6px;font:700 13px var(--sans);color:#8A8F98}'+
 '#sub-ov .sub-steps>div>i{height:4px;border-radius:4px;background:#E2E5EA}#sub-ov .sub-steps>div.on{color:var(--text)}#sub-ov .sub-steps>div.on>i{background:var(--red)}'+
@@ -15854,10 +15901,12 @@ function subCss(){if($('sub-css'))return;const s=document.createElement('style')
 '#sub-ov .sub-warn{margin-top:12px;padding:12px 14px;border-radius:12px;background:#FFF6E5;color:#6B4A00;font-size:14.5px;line-height:1.4}#sub-ov .sub-bad{margin-top:12px;padding:12px 14px;border-radius:12px;background:#FDECEA;color:#A3150B;font-size:14.5px;line-height:1.4}'+
 '#sub-ov .sub-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:18px}#sub-ov .sub-foot .g{display:flex;gap:10px;flex-wrap:wrap}'+
 '#sub-ov .sub-b{height:44px;padding:0 18px;border-radius:10px;font:700 15px var(--sans);cursor:pointer;border:0}#sub-ov .sub-b.red{background:var(--red);color:#fff}#sub-ov .sub-b.blk{background:#121317;color:#fff}#sub-ov .sub-b.out{background:#fff;color:#121317;border:1.5px solid #121317}#sub-ov .sub-b:disabled{opacity:.5;cursor:wait}'+
+'#sub-ov .sub-tiers{display:flex;flex-direction:column;gap:8px;margin-top:6px}#sub-ov .sub-tiers>div{display:grid;grid-template-columns:150px 170px minmax(0,1fr);gap:10px;align-items:center}#sub-ov .sub-tiers label{font:600 15px var(--sans)}#sub-ov .sub-tiers .in{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:14px}#sub-ov .sub-tiers .in i{font-style:normal}#sub-ov .sub-tiers .in input{min-width:0}#sub-ov .sub-tiers b{font:700 14.5px var(--sans)}'+
+'#sub-ov .sub-tt{display:grid;grid-template-columns:repeat(3,auto);gap:6px 14px;justify-content:start;font-size:14.5px}#sub-ov .sub-tt.four{grid-template-columns:repeat(4,auto)}#sub-ov .sub-tt b{font:700 12.5px var(--sans);color:#4A4F58}'+
 '#sub-ov .sub-link{background:none;border:0;padding:0;font:700 14px var(--sans);text-decoration:underline;cursor:pointer;color:#121317}'+
 '#sub-ov .sub-ed{display:grid;grid-template-columns:240px minmax(0,1fr);gap:20px}#sub-ov .sub-ed-list{display:flex;flex-direction:column;gap:6px}#sub-ov .sub-ed-list button{text-align:left;padding:10px 12px;border-radius:9px;border:0;background:#F3F4F7;font:700 15px var(--sans);cursor:pointer}#sub-ov .sub-ed-list button.on{background:#121317;color:#fff}#sub-ov .sub-ed-list button.add{background:#fff;border:1.5px dashed #8A8F98}'+
 '#sub-ov textarea{min-height:70px;box-sizing:border-box;border:1.5px solid var(--border);border-radius:10px;padding:10px 12px;font:600 15px/1.4 var(--sans);width:100%;resize:vertical}'+
-'@media (max-width:760px){#sub-ov .sub-grid,#sub-ov .sub-2,#sub-ov .sub-ed,#sub-ov .sub-pair{grid-template-columns:minmax(0,1fr)}#sub-ov .sub-rev>div{grid-template-columns:minmax(0,1fr);gap:2px}}';
+'@media (max-width:760px){#sub-ov .sub-grid,#sub-ov .sub-2,#sub-ov .sub-ed,#sub-ov .sub-pair{grid-template-columns:minmax(0,1fr)}#sub-ov .sub-rev>div{grid-template-columns:minmax(0,1fr);gap:2px}#sub-ov .sub-tiers>div{grid-template-columns:minmax(0,1fr) 150px;gap:2px 10px}#sub-ov .sub-tiers b{grid-column:2}#sub-ov .sub-tt{gap:6px 10px;font-size:14px}}';
 document.head.appendChild(s);}
 function subShell(){subCss();let m=$('sub-ov');
   if(!m){m=document.createElement('div');m.className='overlay';m.id='sub-ov';
@@ -15868,13 +15917,14 @@ function subClose(){const m=$('sub-ov');if(m)m.classList.remove('open');if(SUB.r
 async function subOpen(){if(!payIsOwner()){toast('Only the owner can create subscriptions',true);return;}if(!edClient){toast('Open a client first',true);return;}
   const m=subShell();m.classList.add('open');SUB.step=1;SUB.res=null;SUB.err='';SUB.chk=null;SUB.edit=null;
   $('sub-sub').textContent=edClient.name||'';$('sub-body').innerHTML='<div class="empty">Loading templates…</div>';
-  try{const d=await subApi('sub_tpl');SUB.tpl=d.templates||[];SUB.fee=d.fee||null;SUB.ready=d.ready!==false;}catch(e){$('sub-body').innerHTML='<div class="sub-bad">Couldn’t load templates: '+esc(e.message||e)+'</div>';return;}
+  try{const d=await subApi('sub_tpl');SUB.tpl=d.templates||[];SUB.fee=d.fee||null;SUB.ready=d.ready!==false;SUB.canTier=d.tiers===true;}catch(e){$('sub-body').innerHTML='<div class="sub-bad">Couldn’t load templates: '+esc(e.message||e)+'</div>';return;}
   const t0=SUB.tpl.find(t=>!t.meter)||SUB.tpl[0];const tm=new Date();tm.setDate(tm.getDate()+1);
-  SUB.f={tplId:t0?t0.id:'',amount:t0?t0.amount:0,every:t0?t0.every:'4w',start:subYmd(tm),pay:'card',payments:0,pt:{on:false,amount:5000},fee:false,disc:t0&&t0.disc?Object.assign({},t0.disc):{type:'',value:0,payments:0},desc:t0?t0.desc:'',idem:'x'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)};
+  SUB.f={tplId:t0?t0.id:'',amount:t0?t0.amount:0,every:t0?t0.every:'4w',start:subYmd(tm),pay:'card',payments:0,pt:{on:false,amount:(subPtTpl()||{}).amount||5000},tiers:subTplTiers(t0),descOwn:false,fee:false,disc:t0&&t0.disc?Object.assign({},t0.disc):{type:'',value:0,payments:0},desc:t0?t0.desc:'',idem:'x'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)};
   subPaint();
   subApi('sub_check',{clientId:edClient.id}).then(function(c){SUB.chk=c||{};if(SUB.chk.ready&&!SUB.chk.card&&SUB.f)SUB.f.pay='invoice';if($('sub-ov')&&$('sub-ov').classList.contains('open')&&SUB.step<4)subPaint();}).catch(function(e){SUB.chk={ready:false,error:String(e.message||e)};subPaint();});}
 function subTpl(){return (SUB.tpl||[]).find(t=>t.id===SUB.f.tplId)||null;}
-function subPick(id){const t=(SUB.tpl||[]).find(x=>x.id===id);if(!t)return;Object.assign(SUB.f,{tplId:id,amount:t.amount,every:t.meter?'1w':t.every,desc:t.desc,disc:t.disc?Object.assign({},t.disc):{type:'',value:0,payments:0}});if(t.meter)SUB.f.pt.on=false;subPaint();}
+function subTplTiers(t){const x=t&&t.meter?t:subPtTpl();return SUB.canTier&&x&&x.tiers&&x.tiers.length>1?x.tiers.slice():null;}
+function subPick(id){const t=(SUB.tpl||[]).find(x=>x.id===id);if(!t)return;Object.assign(SUB.f,{tplId:id,amount:t.amount,every:t.meter?'1w':t.every,desc:t.desc,descOwn:false,tiers:subTplTiers(t),tiersWas:null,disc:t.disc?Object.assign({},t.disc):{type:'',value:0,payments:0}});if(t.meter)SUB.f.pt.on=false;subPaint();}
 function subSet(k,v){const f=SUB.f;if(k==='amount')f.amount=subCents(v);else if(k==='ptAmount')f.pt.amount=subCents(v);else if(k==='payments')f.payments=Math.max(0,Math.min(104,parseInt(v,10)||0));
   else if(k==='discType'){f.disc.type=v;if(!v)f.disc.value=0;}else if(k==='discValue')f.disc.value=f.disc.type==='amount'?subCents(v):Math.max(0,Math.min(100,Number(v)||0));
   else if(k==='discPayments')f.disc.payments=Math.max(0,Math.min(104,parseInt(v,10)||0));else f[k]=v;
@@ -15888,64 +15938,71 @@ function subChkNote(){const c=SUB.chk;if(!SUB.ready||(c&&c.needKey))return '<div
   return o;}
 function subPaint(){const b=$('sub-body');if(!b||!SUB.f)return;const f=SUB.f,t=subTpl();
   if(SUB.edit){b.innerHTML=subEdHTML();return;}
+  if(SUB.step<4)subSyncDesc();
   if(SUB.step===4){b.innerHTML=subDoneHTML();return;}
   let o=subStepsHTML();
   if(SUB.step===1){
-    o+='<p style="margin:0 0 12px;color:var(--muted);font-size:15px">Pick a template. The description on the subscription and every invoice comes from the template.</p><div class="sub-grid">';
+    o+='<p style="margin:0 0 12px;color:var(--muted);font-size:15px">Pick a template. The description on the subscription starts from the template and follows the price and how often.</p><div class="sub-grid">';
     (SUB.tpl||[]).forEach(function(x){const net=subNet({amount:x.amount,disc:x.disc});
-      o+='<button type="button" class="sub-tpl'+(x.id===f.tplId?' on':'')+'" onclick="subPick(\''+esc(x.id)+'\')"><span style="display:flex;align-items:baseline;gap:8px;width:100%"><b>'+esc(x.name)+'</b>'+(x.meter?'<span class="small" style="font-weight:700;letter-spacing:.06em;background:#F3F4F7;padding:3px 6px;border-radius:5px">USAGE METER</span>':'')+'<span class="p">'+(net!==x.amount?'<span class="sub-was">'+esc(payMoney(x.amount,'AUD'))+'</span>':'')+esc(payMoney(net,'AUD'))+'</span></span><small>'+(x.meter?'per session, billed weekly':esc(subEveryLabel(x.every)))+(x.disc?' · '+esc(x.disc.type==='percent'?x.disc.value+'% off':payMoney(x.disc.value,'AUD')+' off')+(x.disc.payments?' for '+x.disc.payments+' payment'+(x.disc.payments>1?'s':''):''):'')+'</small><small style="color:#6A6F78">“'+esc(x.desc||'')+'”</small></button>';});
+      o+='<button type="button" class="sub-tpl'+(x.id===f.tplId?' on':'')+'" onclick="subPick(\''+esc(x.id)+'\')"><span style="display:flex;align-items:baseline;gap:8px;width:100%"><b>'+esc(x.name)+'</b>'+(x.meter?'<span class="small" style="font-weight:700;letter-spacing:.06em;background:#F3F4F7;padding:3px 6px;border-radius:5px">USAGE METER</span>':'')+'<span class="p">'+(net!==x.amount?'<span class="sub-was">'+esc(payMoney(x.amount,'AUD'))+'</span>':'')+(x.meter&&x.tiers?'from '+esc(payMoney(Math.min.apply(null,x.tiers),'AUD')):esc(payMoney(net,'AUD')))+'</span></span><small>'+(x.meter?(x.tiers?'per session, by sessions that week':'per session, billed weekly'):esc(subEveryLabel(x.every)))+(x.disc?' · '+esc(x.disc.type==='percent'?x.disc.value+'% off':payMoney(x.disc.value,'AUD')+' off')+(x.disc.payments?' for '+x.disc.payments+' payment'+(x.disc.payments>1?'s':''):''):'')+'</small><small style="color:#6A6F78">“'+esc(subDescFor(x,x))+'”</small></button>';});
     o+='</div>';
-    if(t&&!t.meter)o+='<label class="sub-row"><input type="checkbox" '+(f.pt.on?'checked':'')+(SUB.chk&&SUB.chk.ptBusy?' disabled':'')+' onchange="SUB.f.pt.on=this.checked"><span style="font-weight:600">Also bill PT sessions (usage meter)</span><span class="r">'+esc(payMoney(f.pt.amount,'AUD'))+' per session · weekly</span></label>';
+    if(t&&!t.meter)o+='<label class="sub-row"><input type="checkbox" '+(f.pt.on?'checked':'')+(SUB.chk&&SUB.chk.ptBusy?' disabled':'')+' onchange="SUB.f.pt.on=this.checked"><span style="font-weight:600">Also bill PT sessions (usage meter)</span><span class="r">'+(f.tiers?esc(f.tiers.map(c=>payMoney(c,'AUD')).join(' / '))+' by sessions':esc(payMoney(f.pt.amount,'AUD'))+' per session')+' · weekly</span></label>';
     if(SUB.fee)o+='<label class="sub-row"><input type="checkbox" '+(f.fee?'checked':'')+' onchange="SUB.f.fee=this.checked"><span style="font-weight:600">One-off onboarding fee on the first invoice</span><span class="r">'+esc(payMoney(SUB.fee.amount,'AUD'))+'</span></label>';
     o+=subChkNote();
     o+='<div class="sub-foot"><button type="button" class="sub-link" onclick="subEdOpen()">Edit templates</button><button type="button" class="sub-b blk" onclick="SUB.step=2;subPaint()"'+(t?'':' disabled')+'>Next: details</button></div>';}
   else if(SUB.step===2){
     o+='<div class="sub-2"><div>';
-    o+='<div class="sub-pair"><div class="sub-f"><label for="sub-start">Start date</label><input id="sub-start" type="date" value="'+esc(f.start)+'" onchange="subSet(\'start\',this.value)"><small>First charge on this day (9 am Adelaide). Today = straight away.</small></div>';
-    o+='<div class="sub-f"><label for="sub-amt">'+(t&&t.meter?'Price per session':'Amount')+' (inc GST)</label><input id="sub-amt" inputmode="decimal" value="'+esc(subDollars(f.amount))+'" oninput="subSet(\'amount\',this.value)"><small>Template: '+esc(payMoney(t?t.amount:0,'AUD'))+'. A change here is for this client only.</small></div></div>';
+    o+='<div class="sub-pair"><div class="sub-f"><label for="sub-start">Start date</label><input id="sub-start" type="date" value="'+esc(f.start)+'" onchange="subSet(\'start\',this.value)"><small>'+(t&&t.meter?'Sessions count from this day. The first sessions bill is a week later.':'First charge on this day (9 am Adelaide). Today = straight away.')+'</small></div>';
+    o+=t&&t.meter&&f.tiers?'</div>'+subTierHTML('f'):'<div class="sub-f"><label for="sub-amt">'+(t&&t.meter?'Price per session':'Amount')+' (inc GST)</label><input id="sub-amt" inputmode="decimal" value="'+esc(subDollars(f.amount))+'" oninput="subSet(\'amount\',this.value)"><small>Template: '+esc(payMoney(t?t.amount:0,'AUD'))+'. A change here is for this client only.</small></div></div>'+(t&&t.meter?subTierHTML('f'):'');
     o+='<div class="sub-f"><label>How often</label><div class="sub-seg">'+SUB_EVERY.map(e=>'<button type="button" class="'+(f.every===e[0]?'on':'')+'"'+(t&&t.meter&&e[0]!=='1w'?' disabled':'')+' onclick="subSet(\'every\',\''+e[0]+'\')">'+e[1]+'</button>').join('')+'</div>'+(t&&t.meter?'<small>PT usage is always billed weekly, like now.</small>':'')+'</div>';
     o+='<div class="sub-f"><label>Discount</label><div class="sub-seg">'+[['','None'],['percent','% off'],['amount','$ off']].map(d=>'<button type="button" class="'+((f.disc.type||'')===d[0]?'on':'')+'" onclick="subSet(\'discType\',\''+d[0]+'\')">'+d[1]+'</button>').join('')+'</div>';
     if(f.disc.type)o+='<div class="sub-pair" style="margin-top:8px"><div class="sub-f" style="margin:0"><label for="sub-dv">'+(f.disc.type==='percent'?'Percent off':'Dollars off')+'</label><input id="sub-dv" inputmode="decimal" value="'+esc(f.disc.type==='percent'?String(f.disc.value||''):subDollars(f.disc.value))+'" oninput="subSet(\'discValue\',this.value)"></div><div class="sub-f" style="margin:0"><label for="sub-dn">For how many payments</label><input id="sub-dn" inputmode="numeric" value="'+esc(String(f.disc.payments||''))+'" placeholder="All" oninput="subSet(\'discPayments\',this.value)"><small>Empty = every payment.</small></div></div>';
     o+='</div>';
-    if(f.pt.on)o+='<div class="sub-f"><label for="sub-pt">PT sessions · price per session</label><input id="sub-pt" inputmode="decimal" value="'+esc(subDollars(f.pt.amount))+'" oninput="subSet(\'ptAmount\',this.value)"><small>Billed weekly for sessions counted by the PT usage tool.'+(f.every!=='1w'?' Stripe bills weekly and '+esc(subEveryLabel(f.every))+' items separately, so PT becomes its own weekly subscription.':'')+'</small></div>';
+    if(f.pt.on)o+=subTierHTML('f')+'<div class="sub-f">'+(f.tiers?'':'<label for="sub-pt">PT sessions · price per session</label><input id="sub-pt" inputmode="decimal" value="'+esc(subDollars(f.pt.amount))+'" oninput="subSet(\'ptAmount\',this.value)">')+'<small>Billed weekly for sessions counted by the PT usage tool.'+(f.every!=='1w'?' Stripe bills weekly and '+esc(subEveryLabel(f.every))+' items separately, so PT becomes its own weekly subscription.':'')+'</small></div>';
     const noCard=SUB.chk&&SUB.chk.ready&&!SUB.chk.card;
     o+='<div class="sub-f"><label>How they pay</label><div class="sub-seg"><button type="button" class="'+(f.pay==='card'?'on':'')+'"'+(noCard?' disabled':'')+' onclick="subSet(\'pay\',\'card\')">Charge card on file</button><button type="button" class="'+(f.pay==='invoice'?'on':'')+'" onclick="subSet(\'pay\',\'invoice\')">Email invoice</button></div><small>'+(noCard?'No card on file in Stripe, so Stripe will email an invoice with a pay link (due in 3 days).':'Email invoice: Stripe emails a pay link each time, due in 3 days.')+'</small></div>';
     o+='<div class="sub-f"><label>Ends</label><div class="sub-seg"><button type="button" class="'+(!f.payments?'on':'')+'" onclick="SUB.f.payments=0;subPaint()">Never (until cancelled)</button><button type="button" class="'+(f.payments?'on':'')+'" onclick="SUB.f.payments=SUB.f.payments||4;subPaint()">After a number of payments</button></div>'+(f.payments?'<div class="sub-pair" style="margin-top:8px"><div class="sub-f" style="margin:0"><label for="sub-n">Number of payments</label><input id="sub-n" inputmode="numeric" value="'+f.payments+'" oninput="subSet(\'payments\',this.value)"></div></div>':'')+'</div>';
-    o+='<div class="sub-f"><label for="sub-desc">Description on subscription and invoices</label><textarea id="sub-desc" oninput="SUB.f.desc=this.value">'+esc(f.desc||'')+'</textarea><small>From the template. Change it in Edit templates to keep it the same for everyone.</small></div>';
+    o+='<div class="sub-f"><label for="sub-desc">Description on the subscription</label><textarea id="sub-desc" oninput="SUB.f.desc=this.value;SUB.f.descOwn=true;subPaintSum()">'+esc(f.desc||'')+'</textarea><small id="sub-desc-note"></small></div>';
     o+='</div><div class="sub-sum" id="sub-sum"></div></div>';
     o+='<div class="sub-foot"><button type="button" class="sub-b out" onclick="SUB.step=1;subPaint()">Back</button><button type="button" class="sub-b blk" onclick="subToReview()">Next: review</button></div>';}
   else if(SUB.step===3){o+=subReviewHTML();}
-  b.innerHTML=o;if(SUB.step===2)subPaintSum();}
+  b.innerHTML=o;if(SUB.step===2){subPaintSum();if(f.tiers&&(f.pt.on||(t&&t.meter)))subTierTotals('f');}}
 function subSchedule(){const f=SUB.f,t=subTpl()||{};const d0=new Date(f.start+'T09:00:00');const today=new Date();today.setHours(0,0,0,0);const start=isNaN(d0)||d0<today?new Date():d0;
   const net=subNet(f),dN=f.disc.type&&f.disc.value>0?(f.disc.payments||f.payments||0):0;const rows=[];
-  rows.push([subDateLbl(start,true)+(isNaN(d0)||d0<=new Date()?' (now)':''),(net!==f.amount?'<span class="sub-was">'+esc(payMoney(f.amount,'AUD'))+'</span>':'')+esc(payMoney(net,'AUD'))+(t.meter?' per session':'')+(f.fee&&SUB.fee?' + '+esc(payMoney(SUB.fee.amount,'AUD'))+' onboarding fee':'')]);
-  if(f.payments!==1)rows.push([t.meter?'Every week after':'Then '+esc(subEveryLabel(f.every)),(dN&&dN>1?esc(payMoney(net,'AUD'))+' for '+(dN-1)+' more, then '+esc(payMoney(f.amount,'AUD')):dN===1?esc(payMoney(f.amount,'AUD')):esc(payMoney(net,'AUD')))+(t.meter?' per session':'')]);
-  if(f.pt.on)rows.push(['Every week','PT sessions × '+esc(payMoney(f.pt.amount,'AUD'))]);
+  const lbl0=subDateLbl(start,true)+(isNaN(d0)||d0<=new Date()?' (now)':''),pi=subPtInfo();
+  const ptRows=function(){const k=subTierCount(pi);for(let n=1;n<=k;n++){const x=subTierRow(pi,n);rows.push([(pi.main?'':'PT, ')+subTierName(n,n===k),esc(payMoney(x.netEach,'AUD'))+' each · '+esc(payMoney(x.net,'AUD'))+(n===k?' for '+n:'')]);}};
+  if(t.meter){rows.push([lbl0,f.fee&&SUB.fee?esc(payMoney(SUB.fee.amount,'AUD'))+' onboarding fee':'Counting starts']);rows.push(['First sessions bill',subDateLbl(subAddEvery(start,'1w',1),true)]);ptRows();
+    if(dN&&dN!==f.payments)rows.push(['Discount','First '+dN+' week'+(dN>1?'s':'')+', then full price']);}
+  else rows.push([lbl0,(net!==f.amount?'<span class="sub-was">'+esc(payMoney(f.amount,'AUD'))+'</span>':'')+esc(payMoney(net,'AUD'))+(f.fee&&SUB.fee?' + '+esc(payMoney(SUB.fee.amount,'AUD'))+' onboarding fee':'')]);
+  if(!t.meter&&f.payments!==1)rows.push(['Then '+esc(subEveryLabel(f.every)),(dN&&dN>1?esc(payMoney(net,'AUD'))+' for '+(dN-1)+' more, then '+esc(payMoney(f.amount,'AUD')):dN===1?esc(payMoney(f.amount,'AUD')):esc(payMoney(net,'AUD')))]);
+  if(f.pt.on){if(f.tiers)ptRows();else rows.push(['Every week','PT sessions × '+esc(payMoney(f.pt.amount,'AUD'))]);}
   rows.push(['Ends',f.payments?'After '+f.payments+' payment'+(f.payments>1?'s':'')+': last one '+subDateLbl(subAddEvery(start,f.every,f.payments-1),true):'Until cancelled']);
   rows.push(['Pay by',f.pay==='invoice'?'Emailed invoice, due in 3 days':'Card on file'+(SUB.chk&&SUB.chk.card?' ('+esc(String(SUB.chk.card.brand||'').toUpperCase())+' •••• '+esc(SUB.chk.card.last4||'')+')':'')]);
   return {rows:rows,start:start,net:net};}
-function subPaintSum(){const h=$('sub-sum');if(!h)return;const s=subSchedule();const f=SUB.f;
-  h.innerHTML='<h4>What '+esc((edClient&&edClient.name||'they').split(' ')[0])+' will pay</h4>'+(s.net!==f.amount?'<div class="l"><span>Price</span><span><span class="sub-was">'+esc(payMoney(f.amount,'AUD'))+'</span>'+esc(payMoney(s.net,'AUD'))+'</span></div>':'')+s.rows.map(r=>'<div class="l"><span>'+r[0]+'</span><span>'+r[1]+'</span></div>').join('')+'<div style="height:1px;background:#E2E5EA"></div><span class="small" style="color:var(--muted)">Invoice line: “'+esc(f.desc||'')+'”</span>';}
-function subToReview(){const f=SUB.f;if(!(f.amount>0)){toast('Enter an amount',true);return;}if(f.pt.on&&!(f.pt.amount>0)){toast('Enter a PT session price',true);return;}
+function subPaintSum(){subSyncDesc();const h=$('sub-sum');if(!h)return;const s=subSchedule();const f=SUB.f,ds=subDescs();
+  h.innerHTML='<h4>What '+esc((edClient&&edClient.name||'they').split(' ')[0])+' will pay</h4>'+(s.net!==f.amount&&!(subTpl()||{}).meter?'<div class="l"><span>Price</span><span><span class="sub-was">'+esc(payMoney(f.amount,'AUD'))+'</span>'+esc(payMoney(s.net,'AUD'))+'</span></div>':'')+s.rows.map(r=>'<div class="l"><span>'+r[0]+'</span><span>'+r[1]+'</span></div>').join('')+'<div style="height:1px;background:#E2E5EA"></div><span class="small" style="color:var(--muted)">Description: “'+esc(ds.main)+'”</span>'+(ds.pt?'<span class="small" style="color:var(--muted)">PT description: “'+esc(ds.pt)+'”</span>':'');}
+function subToReview(){const f=SUB.f,tb=f.pt.on||(subTpl()||{}).meter?subTierBad(f.tiers):'';if(tb){toast(tb,true);return;}if(!(f.amount>0)){toast('Enter an amount',true);return;}if(f.pt.on&&!(f.pt.amount>0)){toast('Enter a PT session price',true);return;}
   if(f.disc.type&&!(f.disc.value>0)){toast('Enter the discount, or pick None',true);return;}if(f.disc.type==='amount'&&f.disc.value>=f.amount){toast('The discount can’t be the whole price',true);return;}
   SUB.step=3;SUB.err='';subPaint();}
-function subReviewHTML(){const f=SUB.f,t=subTpl()||{},s=subSchedule(),c=SUB.chk||{};
+function subReviewHTML(){const f=SUB.f,t=subTpl()||{},s=subSchedule(),c=SUB.chk||{},ds=subDescs();
   const rows=[['Client',esc((edClient&&edClient.name)||'')+(c.email?' · '+esc(c.email):'')],['Stripe customer',c.customer?'Existing customer':'New customer, created now'],
-    ['Plan',esc(t.name||'')+' · '+(s.net!==f.amount?'<span class="sub-was">'+esc(payMoney(f.amount,'AUD'))+'</span>':'')+esc(payMoney(s.net,'AUD'))+' '+(t.meter?'per session, billed weekly':esc(subEveryLabel(f.every)))+' (inc GST)'],
+    t.meter?['Plan',esc(t.name||'')+' · '+(f.tiers?'price by number of sessions':esc(payMoney(f.amount,'AUD'))+' per session')+', billed weekly (inc GST)']:['Plan',esc(t.name||'')+' · '+(s.net!==f.amount?'<span class="sub-was">'+esc(payMoney(f.amount,'AUD'))+'</span>':'')+esc(payMoney(s.net,'AUD'))+' '+esc(subEveryLabel(f.every))+' (inc GST)'],
+    t.meter?['What they pay',subTierTable()]:null,
     f.disc.type?['Discount',(f.disc.type==='percent'?f.disc.value+'% off':esc(payMoney(f.disc.value,'AUD'))+' off')+' · '+(f.disc.payments?'first '+f.disc.payments+' payment'+(f.disc.payments>1?'s':''):'every payment')]:null,
-    f.pt.on?['PT sessions',esc(payMoney(f.pt.amount,'AUD'))+' per session, billed weekly'+(f.every!=='1w'?' (its own weekly subscription)':'')]:null,
+    f.pt.on?['PT sessions',(f.tiers?'Price by number of sessions':esc(payMoney(f.pt.amount,'AUD'))+' per session')+', billed weekly'+(f.every!=='1w'?' (its own weekly subscription)':'')]:null,
+    f.pt.on?['What PT costs',subTierTable()]:null,
     f.fee&&SUB.fee?['Onboarding fee',esc(payMoney(SUB.fee.amount,'AUD'))+' once, on the first invoice']:null,
-    ['Starts',s.rows[0][0]],['Pay by',s.rows[s.rows.length-1][1]],['Ends',s.rows[s.rows.length-2][1]],['Description','“'+esc(f.desc||'')+'”']].filter(Boolean);
+    ['Starts',s.rows[0][0]],['Pay by',s.rows[s.rows.length-1][1]],['Ends',s.rows[s.rows.length-2][1]],['Description','“'+esc(ds.main)+'”'],ds.pt?['PT description','“'+esc(ds.pt)+'”']:null].filter(Boolean);
   const now=s.start<=new Date(Date.now()+60000);
   let o='<div class="sub-rev">'+rows.map(r=>'<div><span>'+r[0]+'</span><span>'+r[1]+'</span></div>').join('')+'</div>';
-  o+='<div class="sub-warn"><b>Check before you create.</b> '+(now?'The first payment is taken straight away.':'Nothing is charged today. The first payment is on '+esc(subDateLbl(s.start))+'.')+' Stripe emails '+esc(((edClient&&edClient.name)||'them').split(' ')[0])+' a '+(f.pay==='invoice'?'pay link':'receipt')+' each time.</div>';
+  o+='<div class="sub-warn"><b>Check before you create.</b> '+(t.meter&&!f.fee?'Nothing is charged today. Each bill covers the sessions counted that week, starting '+esc(subDateLbl(subAddEvery(s.start,'1w',1)))+'.':now?'The first payment is taken straight away.':'Nothing is charged today. The first payment is on '+esc(subDateLbl(s.start))+'.')+' Stripe emails '+esc(((edClient&&edClient.name)||'them').split(' ')[0])+' a '+(f.pay==='invoice'?'pay link':'receipt')+' each time.</div>';
   if(SUB.err)o+='<div class="sub-bad">'+esc(SUB.err)+'</div>';
   const can=SUB.ready&&!(SUB.chk&&SUB.chk.needKey)&&!(SUB.chk&&SUB.chk.ready===false);
   o+='<div class="sub-foot"><button type="button" class="sub-b out" onclick="SUB.step=2;subPaint()">Back</button><button type="button" class="sub-b red" id="sub-go" onclick="subCreate()"'+(can&&!SUB.busy?'':' disabled')+'>'+(SUB.busy?'Creating…':'Create subscription in Stripe')+'</button></div>';
   if(!can)o+='<div class="small" style="color:var(--muted);margin-top:8px;text-align:right">Creating is off until the Stripe write key is set.</div>';
   return o;}
-async function subCreate(){if(SUB.busy||!edClient)return;const f=SUB.f;SUB.busy=true;SUB.err='';subPaint();
-  try{const r=await subApi('sub_create',{clientId:edClient.id,tplId:f.tplId,amount:f.amount,every:f.every,start:f.start,pay:f.pay,payments:f.payments,pt:f.pt.on?{on:true,amount:f.pt.amount}:{on:false},fee:!!f.fee,disc:f.disc.type?f.disc:null,desc:f.desc,idem:f.idem});
+async function subCreate(){if(SUB.busy||!edClient)return;const f=SUB.f,t0=subTpl()||{},ds=subDescs();SUB.busy=true;SUB.err='';subPaint();
+  try{const r=await subApi('sub_create',{clientId:edClient.id,tplId:f.tplId,amount:f.amount,every:f.every,start:f.start,pay:f.pay,payments:f.payments,tiers:t0.meter?f.tiers:null,pt:f.pt.on?{on:true,amount:f.tiers?f.tiers[0]:f.pt.amount,tiers:f.tiers,desc:ds.pt}:{on:false},fee:!!f.fee,disc:f.disc.type?f.disc:null,desc:ds.main,idem:f.idem});
     SUB.res=r||{};SUB.busy=false;if(r&&r.needKey){SUB.err='The Stripe write key isn’t set yet, so nothing was created.';subPaint();return;}SUB.step=4;subPaint();}
   catch(e){SUB.busy=false;SUB.err=String(e.message||e);subPaint();}}
 function subDoneHTML(){const r=SUB.res||{},f=SUB.f,t=subTpl()||{};const s=subSchedule();const now=s.start<=new Date(Date.now()+60000);
@@ -15960,8 +16017,8 @@ function subEdHTML(){const E=SUB.edit,t=E.list[E.i];
   let o='<div class="sub-ed"><div class="sub-ed-list">'+E.list.map((x,i)=>'<button type="button" class="'+(i===E.i?'on':'')+'" onclick="SUB.edit.i='+i+';subPaint()">'+esc(x.name||'Untitled')+'</button>').join('')+'<button type="button" class="add" onclick="subEdAdd()">+ New template</button></div><div>';
   if(t){const net=subNet({amount:t.amount,disc:t.disc});
     o+='<div class="sub-f"><label for="se-name">Template name</label><input id="se-name" value="'+esc(t.name||'')+'" oninput="SUB.edit.list[SUB.edit.i].name=this.value"></div>';
-    o+='<div class="sub-f"><label for="se-desc">Description on subscription and invoices</label><textarea id="se-desc" oninput="SUB.edit.list[SUB.edit.i].desc=this.value">'+esc(t.desc||'')+'</textarea></div>';
-    o+='<div class="sub-pair"><div class="sub-f"><label for="se-amt">Default '+(t.meter?'price per session':'amount')+' (inc GST)</label><input id="se-amt" inputmode="decimal" value="'+esc(subDollars(t.amount))+'" oninput="SUB.edit.list[SUB.edit.i].amount=subCents(this.value);subEdPrice()"></div>';
+    o+='<div class="sub-f"><label for="se-desc">Description on the subscription</label><textarea id="se-desc" oninput="SUB.edit.list[SUB.edit.i].desc=this.value">'+esc(t.desc||'')+'</textarea><small>'+(t.meter?'The session prices are':'How often it’s billed is')+' added to the end for each client.</small></div>'+(t.meter?subTierHTML('e'):'');
+    o+='<div class="sub-pair"><div class="sub-f"'+(t.meter&&t.tiers?' style="display:none"':'')+'><label for="se-amt">Default '+(t.meter?'price per session':'amount')+' (inc GST)</label><input id="se-amt" inputmode="decimal" value="'+esc(subDollars(t.amount))+'" oninput="SUB.edit.list[SUB.edit.i].amount=subCents(this.value);subEdPrice()"></div>';
     o+='<div class="sub-f"><label for="se-every">Default how often</label><select id="se-every" '+(t.meter?'disabled':'')+' onchange="SUB.edit.list[SUB.edit.i].every=this.value">'+SUB_EVERY.map(e=>'<option value="'+e[0]+'"'+(t.every===e[0]?' selected':'')+'>'+e[1]+'</option>').join('')+'</select></div></div>';
     const d=t.disc||{type:'',value:0,payments:0};
     o+='<div class="sub-pair"><div class="sub-f"><label for="se-dt">Discount</label><select id="se-dt" onchange="subEdDisc(\'type\',this.value)"><option value=""'+(!d.type?' selected':'')+'>None</option><option value="percent"'+(d.type==='percent'?' selected':'')+'>% off</option><option value="amount"'+(d.type==='amount'?' selected':'')+'>$ off</option></select></div>';
@@ -15969,7 +16026,7 @@ function subEdHTML(){const E=SUB.edit,t=E.list[E.i];
     o+='<div class="sub-pair"><div class="sub-f"><label for="se-dn">Discount for how many payments</label><input id="se-dn" inputmode="numeric" placeholder="All" '+(d.type?'':'disabled')+' value="'+esc(String(d.payments||''))+'" oninput="subEdDisc(\'payments\',this.value)"></div><div class="sub-f"><label>Price clients see</label><div id="se-price" style="height:44px;display:flex;align-items:center;font:800 20px var(--disp)"></div></div></div>';
     o+='<div class="small" style="color:var(--muted)">Stripe product: '+(t.product?esc(t.product)+' (shared by everyone on this template)':'made the first time you use this template')+(t.meter?' · PT usage meter':'')+'</div>';
     o+='<div class="sub-foot"><button type="button" class="sub-link" onclick="subEdRemove()"'+(E.list.length<2?' disabled':'')+'>Remove this template</button><div class="g"><button type="button" class="sub-b out" onclick="subEdClose(false)">Cancel</button><button type="button" class="sub-b blk" onclick="subEdSave()"'+(E.busy?' disabled':'')+'>'+(E.busy?'Saving…':'Save templates')+'</button></div></div>';}
-  o+='</div></div>';setTimeout(subEdPrice,0);return o;}
+  o+='</div></div>';setTimeout(function(){subEdPrice();const x=SUB.edit&&SUB.edit.list[SUB.edit.i];if(x&&x.meter&&x.tiers)subTierTotals('e');},0);return o;}
 function subEdPrice(){const E=SUB.edit;if(!E)return;const t=E.list[E.i],h=$('se-price');if(!t||!h)return;const net=subNet({amount:t.amount,disc:t.disc});
   h.innerHTML=(net!==t.amount?'<span class="sub-was">'+esc(payMoney(t.amount,'AUD'))+'</span>':'')+esc(payMoney(net,'AUD'));}
 function subEdDisc(k,v){const t=SUB.edit.list[SUB.edit.i];t.disc=t.disc||{type:'',value:0,payments:0};
@@ -15979,6 +16036,7 @@ function subEdDisc(k,v){const t=SUB.edit.list[SUB.edit.i];t.disc=t.disc||{type:'
 function subEdAdd(){SUB.edit.list.push({id:'t'+Date.now().toString(36),name:'New template',desc:'S2S Fit Coaching',product:null,amount:10000,every:'4w',disc:null});SUB.edit.i=SUB.edit.list.length-1;subPaint();}
 function subEdRemove(){const E=SUB.edit;if(E.list.length<2)return;if(!E.confirm){E.confirm=1;toast('Tap Remove again to remove '+(E.list[E.i].name||'this template'));setTimeout(function(){if(SUB.edit)SUB.edit.confirm=0;},4000);return;}E.list.splice(E.i,1);E.i=0;E.confirm=0;subPaint();}
 async function subEdSave(){const E=SUB.edit;if(E.busy)return;if(E.list.some(t=>!(t.amount>0)||!String(t.name||'').trim())){toast('Each template needs a name and an amount',true);return;}
+  const tb=E.list.map(t=>t.meter?subTierBad(t.tiers):'').find(Boolean);if(tb){toast(tb,true);return;}
   E.busy=true;subPaint();try{const d=await subApi('sub_tpl_save',{templates:E.list});SUB.tpl=d.templates||E.list;toast('Templates saved');subEdClose(true);}catch(e){E.busy=false;subPaint();toast('Couldn’t save: '+(e.message||e),true);}}
 
 /* ── client profile: Payments tab ── */
@@ -16122,7 +16180,7 @@ function paySubBox(s,i,n){const cur=s.currency,its=s.items||[];
   else if(s.cancelAt)next='None · ends '+payShort(s.cancelAt);
   const L=s.latest;
   return '<div class="pay-box"><h4>Subscription'+(n>1?' '+(i+1)+' of '+n:'')+' <span class="pay-chip '+({active:'ok',trialing:'ok',past_due:'bad',unpaid:'bad',incomplete:'bad',paused:'warn'}[s.status]||'mute')+'">'+esc(String(s.status).replace(/_/g,' '))+'</span></h4><dl class="pay-dl">'+
-    '<dt>Plan</dt><dd>'+its.map(x=>esc(x.name)+' · '+(x.metered?payMoney(x.unit,cur)+' per session used':payMoney(x.amount,cur)+(x.qty>1?' ('+x.qty+' × '+payMoney(x.unit,cur)+')':''))).join('<br>')+'</dd>'+
+    '<dt>Plan</dt><dd>'+its.map(x=>esc(x.name)+' · '+(x.metered?(x.unit?payMoney(x.unit,cur)+' per session used':'priced by sessions that week'):payMoney(x.amount,cur)+(x.qty>1?' ('+x.qty+' × '+payMoney(x.unit,cur)+')':''))).join('<br>')+'</dd>'+
     (s.discount?'<dt>Discount</dt><dd>'+esc(s.discount.name||'Discount')+' · '+(s.discount.pct?s.discount.pct+'% off':payMoney(s.discount.off,cur)+' off')+(s.discount.end?' until '+esc(payDate(s.discount.end)):s.discount.duration==='forever'?' · forever':'')+'</dd>':'')+
     '<dt>Price</dt><dd>'+esc(paySubPrice(s))+(s.discount&&s.gross!==s.net?' <span style="color:var(--muted);font-weight:500">(was '+payMoney(s.gross,cur)+')</span>':'')+'</dd>'+
     '<dt>Paid by</dt><dd>'+esc(how)+'</dd>'+
