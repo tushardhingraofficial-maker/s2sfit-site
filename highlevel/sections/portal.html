@@ -20183,7 +20183,7 @@ function gwDailyClose(toRewards){gwPopClose();const m=document.getElementById('g
 function gwDailyGo(i){gwDailyClose(false);try{(new Function(GW_TICKS[i].go))();}catch(e){}}
 /* ca: a tapped notification can name a screen: ?go=<section> when the app opens, or a message from the service worker when it's already open */
 const PUSH_GO_OK={rewards:1,training:1,nutrition:1,cardio:1,checkins:1,goals:1,home:1,livechal:1,chat:1};
-function pushGo(go,th){if(!go||!PUSH_GO_OK[go]||!SESSION||(typeof ADMIN_OK!=='undefined'&&ADMIN_OK))return;try{navGo(go);}catch(e){try{setSection(go);}catch(_){}}
+function pushGo(go,th){if(!go||!PUSH_GO_OK[go]||!SESSION||(typeof ADMIN_OK!=='undefined'&&ADMIN_OK))return;if(go==='training'&&th==='resume'){wkoResumeAny();return;}try{navGo(go);}catch(e){try{setSection(go);}catch(_){}}
   /* go: a message notification opens that conversation (th = group id; empty = the coach chat) once the chat list has loaded */
   if(go==='chat'){th=String(th||'');if(th&&!/^[A-Za-z0-9_.:-]{1,80}$/.test(th))return;let n=0;(function w(){n++;const ok=!th||((typeof CLIENT_GROUPS!=='undefined')&&(CLIENT_GROUPS||[]).some(function(x){return x&&x.id===th;}));
     if(ok){try{clientOpenThread(th||null);}catch(e){}return;}if(n<30)setTimeout(w,200);})();}}
@@ -25247,6 +25247,17 @@ async function wkoResume(){const o=wkoLoadActive();if(!o||!o.w){toast('No saved 
   wkoLoadClientCols();
   WKO=o.w;WKO_IDX=o.i||0;WKO_START=o.t||Date.now();
   $('workout-modal').classList.add('open');renderWorkout();wkoStartClock();}
+/* "Resume workout" from a reminder (chat button or phone notification): open the workout that is still open, on this phone or,
+   if it was started on another phone, from the saved draft. Already saved or finished: show Training and say so. */
+async function wkoResumeAny(){
+  if(!SESSION||!SESSION.id||(typeof ADMIN_OK!=='undefined'&&ADMIN_OK))return;
+  if(WKO&&$('workout-modal')&&$('workout-modal').classList.contains('open'))return;
+  try{navGo('training');}catch(e){}
+  if(wkoLoadActive())return wkoResume();
+  let l=null;try{l=((await DB.listWorkoutLogs(SESSION.id))||[]).filter(function(x){return x&&x.summary&&x.summary.draft&&!wkLogDone(x);}).sort(function(a,b){return String(b.summary.at||'').localeCompare(String(a.summary.at||''));})[0];}catch(e){}
+  if(l&&l.day_id&&t2cWorkout(l.day_id))return wkoRunV2(String(l.date||'').slice(0,10),l.day_id);
+  toast('Nothing left open. That workout is saved.');
+}
 async function wkoDiscardActive(){if(!(await uiConfirm('Your unsaved entries will be removed.',{title:'Discard this workout?',ok:'Discard',cancel:'Keep it'})))return;wkoDropDraft();wkoRefreshTraining();toast('Unfinished workout discarded');}
 function closeWorkout(){
   wkoStopClock();try{wkoHistClose();}catch(e){}try{wk2SheetClose();wkoRestEnd();}catch(e){}
@@ -36958,7 +36969,7 @@ function autoCardHTML(m){autoCardCss();
   const btns=(Array.isArray(m.btns)?m.btns:[]).filter(function(b){return b&&b.label&&AUTO_GO[b.go]===1;}).slice(0,3);
   const note=coachSide?'<div class="ac-note">Automatic message'+(btns.length?'. The button works in the member\u2019s app.':'.')+'</div>':'';
   if(!btns.length)return note;
-  return '<div class="ac-btns">'+btns.map(function(b){return coachSide?('<span class="ac-btn off">'+esc(String(b.label))+'</span>'):('<button type="button" class="ac-btn" onclick="autoGo(\''+b.go+'\')">'+esc(String(b.label))+'</button>');}).join('')+'</div>'+note;}
+  return '<div class="ac-btns">'+btns.map(function(b){return coachSide?('<span class="ac-btn off">'+esc(String(b.label))+'</span>'):('<button type="button" class="ac-btn" onclick="'+(b.do==='resume'?'wkoResumeAny()':('autoGo(\''+b.go+'\')'))+'">'+esc(String(b.label))+'</button>');}).join('')+'</div>'+note;}
 function autoGo(k){if(AUTO_GO[k]!==1)return;
   try{
     if(k==='chat')return;
@@ -46997,6 +47008,8 @@ const PUSH_CATALOG=[
   {id:'weight',g:'comp',pref:'weight',icon:'⚖️',name:"Log today's weight",desc:'Morning reminder on weigh-in days.',kind:'sched',schedLabel:'Daily · 7am',on:false,title:''+'⚖️'+' Morning weigh-in',body:'Good morning {name} — a quick weigh-in keeps your trend moving.'},
   {id:'checkin',g:'comp',pref:'checkin',icon:'📋',name:'Weekly check-in call',desc:'A weekly reminder to book their check-in call.',kind:'sched',schedLabel:'Weekly · Mon 8am',on:true,title:''+'📋'+' Book your check-in call',body:'{name}, book this week’s check-in call with your coach. It takes a minute.'},
   {id:'workout',g:'comp',pref:'training',icon:'🏋️',name:"Today's workout",desc:'Reminder on scheduled training days if not logged.',kind:'sched',schedLabel:'Training days',on:false,title:''+'🏋️'+' Training today',body:"{name}, your workout is waiting — let's get it done 💪"},
+  {id:'wkopen',g:'comp',pref:'training',icon:'🏋️',name:'Workout left open · phone reminder',desc:'45 minutes after their last logged set, if the workout is still open. 7 am to 9:30 pm. Replaces the older 7:30 pm one.',kind:'event',schedLabel:'45 min after last set',on:false,title:'Finish your workout, {name}',body:'{workout} is still open, with {sets} logged. Tap to pick up where you left off.'},
+  {id:'wkopen_chat',g:'comp',pref:'training',icon:'💬',name:'Workout left open · chat message',desc:'One message in their Coaching Team chat, 90 minutes after the last set, if it is still open. Only the message is used, not the title.',kind:'event',schedLabel:'90 min after last set',on:false,title:'S2S Fit',body:'Hey {name}, {workout} is still open with {sets} logged. Tap below to do the rest. If you’re done for the day, open it and tap Finish & save. Otherwise it saves as it is in about 30 minutes.'},
   {id:'cardio',g:'comp',pref:'cardio',icon:'👟',name:'Steps / cardio target',desc:'Afternoon nudge if behind the daily step/cardio goal.',kind:'sched',schedLabel:'Daily · 5pm',on:false,title:''+'👟'+' Move a little more',body:"{name}, a short walk now gets you to today's step goal."},
   {id:'metrics',g:'comp',pref:'metrics',icon:'📏',name:'Measurements / photos due',desc:"When a metric's update cycle comes round (uses your metric schedule).",kind:'sched',schedLabel:'Per schedule',on:false,title:''+'📏'+' Time to measure up',body:"{name}, your measurements/photos are due — they show progress the scale can't."},
   {id:'streak',g:'comp',pref:'streak',icon:'🔥',name:'Streak at risk',desc:"Don't break a 2+ day logging streak.",kind:'sched',schedLabel:'Evening',on:true,title:"🔥 Don't break your streak!",body:"{name}, you're on a {streak}-day streak — log today to keep it alive."},
@@ -47035,7 +47048,9 @@ const PUSH_PREF_DEFAULT=(function(){var d={};PUSH_PREF_CATS.forEach(function(c){
 let PUSH_CAT_CFG=null;
 async function pushCatLoad(force){if(PUSH_CAT_CFG&&!force)return PUSH_CAT_CFG;try{const d=await kvLoad('push_catalog',null);PUSH_CAT_CFG=(d&&typeof d==='object')?d:{};}catch(e){PUSH_CAT_CFG={};}return PUSH_CAT_CFG;}
 function pushCatEff(id){const base=PUSH_CATALOG.find(function(x){return x.id===id;});if(!base)return null;const o=(PUSH_CAT_CFG&&PUSH_CAT_CFG[id])||{};return Object.assign({},base,{on:(base.coachOnly?false:(o.on!=null?!!o.on:!!base.on)),title:(o.title!=null?o.title:base.title),body:(o.body!=null?o.body:base.body)});}
-async function pushCatSave(){if(!kvGuard('push_catalog'))return false;try{await DB.setKV('push_catalog_bak',{cfg:PUSH_CAT_CFG,at:new Date().toISOString()});}catch(e){}try{await DB.setKV('push_catalog',PUSH_CAT_CFG||{});return true;}catch(e){toast('Could not save — '+((e&&e.message)||'error'),true);return false;}}
+/* The older 7:30 pm "Finish your workout" push (finishwk) reaches people who are still training. It rests while the new one is on. */
+function pushCatPair(c){try{if(!c)return;if(c.wkopen&&c.wkopen.on){c.finishwk=Object.assign({},c.finishwk,{on:false,by:'wkopen'});}else if(c.finishwk&&c.finishwk.by==='wkopen')delete c.finishwk;}catch(e){}}
+async function pushCatSave(){if(!kvGuard('push_catalog'))return false;pushCatPair(PUSH_CAT_CFG);try{await DB.setKV('push_catalog_bak',{cfg:PUSH_CAT_CFG,at:new Date().toISOString()});}catch(e){}try{await DB.setKV('push_catalog',PUSH_CAT_CFG||{});return true;}catch(e){toast('Could not save — '+((e&&e.message)||'error'),true);return false;}}
 function pushSupported(){if(IS_APP)return !!capP('PushNotifications');return ('serviceWorker' in navigator)&&('PushManager' in window)&&('Notification' in window);}
 function pushIsStandalone(){if(IS_APP)return true;try{return window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone===true;}catch(e){return false;}}
 function pushIsIOS(){return /iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);}
