@@ -10529,7 +10529,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-28i';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-28j';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -15830,7 +15830,11 @@ async function subApi(action,extra){
     if(action==='sub_lead_status'){const p=(D.lp||{})[extra.leadId];if(p&&D.payNow&&p.status==='open'){p.status='paid';p.paid_at=new Date().toISOString();p.card_saved=!D.noSave;if(!D.noSave){p.card_brand='visa';p.card_last4='4242';}}return {pay:p||null};}
     if(action==='sub_lead_void'){const p=(D.lp||{})[extra.leadId];if(p)p.status='void';return {pay:p||null};}
     return {};}
-  return payApi(action,extra,action.indexOf('sub_lead_')===0?'':INV_URL.replace(/[^\/]+$/,'s2s-sub'));}
+  if(action.indexOf('sub_lead_')===0)return payApi(action,extra);
+  /* the form has its own server part; if that doesn't answer when the form opens, the older one runs it (flat PT price only) */
+  const own=INV_URL.replace(/[^\/]+$/,'s2s-sub');
+  if(action==='sub_tpl'){try{const d=await payApi(action,extra,own);window.__subOld=false;return d;}catch(e){const d=await payApi(action,extra);window.__subOld=true;return d;}}
+  return payApi(action,extra,window.__subOld?'':own);}
 function subCents(v){const n=Number(String(v==null?'':v).replace(/[^0-9.]/g,''));return isFinite(n)?Math.round(n*100):0;}
 function subDollars(c){const n=(Number(c)||0)/100;return Number.isInteger(n)?String(n):n.toFixed(2);}
 function subEveryLabel(e){const x=SUB_EVERY.find(a=>a[0]===e);return x?x[1].toLowerCase():e;}
