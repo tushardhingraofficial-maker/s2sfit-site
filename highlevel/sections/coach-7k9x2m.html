@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light" data-version="2026-12-28e">
+<html lang="en" data-theme="light" data-version="2026-12-28x">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -4360,7 +4360,7 @@ function state(){
     var g=usual(en);if(g)o.push('   usually '+g);
     o.push('   sets: '+en.sets.map(function(s,j){return (j+1)+' '+(open1(en,s)?'open':'LOGGED');}).join(', '));
   });
-  o.push(nx?'NEXT: exercise '+(nx.ei+1)+' ('+S(WK.entries[nx.ei].name)+'), set '+(nx.si+1):'NEXT: every set is logged');
+  o.push(nx?'NEXT: exercise '+(nx.ei+1)+' ('+S(WK.entries[nx.ei].name)+'), set '+(nx.si+1):WK.entries.length?'NEXT: every set is logged':'NEXT: none, this workout has no exercises yet, so any exercise the coach names is a new one (add_exercise)');
   if(C.last)o.push('LAST CHANGED: exercise '+(C.last.ei+1)+', set '+(C.last.si+1));
   if(C.pend)o.push('QUESTION WAITING: '+C.pend.q+' (about exercise '+(C.pend.ei+1)+(C.pend.sis&&C.pend.sis.length?', set '+C.pend.sis.map(function(x){return x+1;}).join(' and '):'')+')');
   return o.join('\n');
@@ -4418,7 +4418,7 @@ function apply(list,sure){
     if(R.stop==='add_exercise'&&(c.exercise===0||c.exercise==null)){R.q.yes.push(c);return;}   /* its sets wait with it */
     if(c.op==='note'){if(!S(c.text))return;keep();if(c.exercise===0||c.exercise==null){WK.note=(S(WK.note)?S(WK.note)+'\n':'')+cap(c.text);R.say.push('Session note added');}
       else{var nn=WK.entries[c.exercise-1];if(!nn)return;nn.comment=(S(nn.comment)?S(nn.comment)+'\n':'')+cap(c.text);R.ch.push({ei:c.exercise-1,si:-1});R.say.push('Note added on '+nn.name);}return;}
-    var ei=which(c),en=WK.entries[ei];if(!en){ask('ex','Which exercise was that?',{ei:C.at});return;}
+    var ei=which(c),en=WK.entries[ei];if(!en){ask('ex','Which exercise was that?',{ei:Math.max(0,C.at)});return;}
     if(c.op==='skip'){if(en.sets.some(function(s){return !open1(en,s);})&&!sure){ask('skip',en.name+' has sets logged. Leave the rest of it out?',{ei:ei,yes:[{op:'skip',exercise:ei+1}]});return;}
       keep();en.src=Object.assign({},en.src||{},{skipped:true});R.ch.push({ei:ei,si:-1});R.say.push(en.name+' skipped');return;}
     if(c.op==='unskip'){keep();unskip(en);C.at=ei;R.ch.push({ei:ei,si:-1});R.say.push(en.name+' is back in');return;}
@@ -4623,11 +4623,11 @@ dock.addEventListener('click',function(e){var b=e.target.closest&&e.target.close
   else if(a==='hist'){var nn=next();wkHistoryOpen(nn?nn.ei:C.at);}});
 function heardPaint(){var h=$i('cv-hd');if(h)h.textContent=C.heard?'Heard: '+C.heard:'';}
 function paint(){
-  var on=!!(ON&&TOKEN&&WK&&document.querySelector('#app .wk-ex'));document.body.classList.toggle('cv-on',on);if(!on)return;
+  var on=!!(ON&&TOKEN&&WK&&document.querySelector(WK.entries.length?'#app .wk-ex':'#app [onclick="wkAddFreeEx()"]'));   /* a freestyle session starts with no exercises: the bar shows there too */document.body.classList.toggle('cv-on',on);if(!on)return;
   if(C.wid!==WK.sid+'|'+(WK.editId||'')){C.wid=WK.sid+'|'+(WK.editId||'');C.msg=null;C.pend=null;C.undo=[];C.last=null;C.at=0;C.flash=[];C.heard='';C.st='idle';}
   var cards=document.querySelectorAll('#app .wk-ex');WK.entries.forEach(function(en,i){if(skipped(en)&&cards[i]&&!cards[i].querySelector('.cv-sk')){var d=document.createElement('div');d.className='cv-sk';d.textContent='Skipped today';cards[i].insertBefore(d,cards[i].children[1]||null);}});
   var m=$i('cv-mic');m.className='cv-mic'+(C.st==='listen'?' live':C.st==='idle'?'':' busy');m.setAttribute('aria-label',C.st==='listen'?'Stop listening':'Log by voice');
-  var nx=next(),nt=nx?'Next: '+esc(WK.entries[nx.ei].name)+', set '+(nx.si+1)+(planTxt(WK.entries[nx.ei],WK.entries[nx.ei].sets[nx.si])?' · plan '+esc(planTxt(WK.entries[nx.ei],WK.entries[nx.ei].sets[nx.si])):''):'Every set is logged. Tap Check & save.';
+  var nx=next(),nt=nx?'Next: '+esc(WK.entries[nx.ei].name)+', set '+(nx.si+1)+(planTxt(WK.entries[nx.ei],WK.entries[nx.ei].sets[nx.si])?' · plan '+esc(planTxt(WK.entries[nx.ei],WK.entries[nx.ei].sets[nx.si])):''):!WK.entries.length?'No exercises yet. Start with a name, like “add bench press, 60 for 8”.':'Every set is logged. Tap Check & save.';
   var he=WK.entries[nx?nx.ei:C.at],lt=he?lastTxt(he):'',hb=lt?'<button type="button" data-cv="hist">History</button>':'';
   if(he)nt+='</p><p class="h">'+(lt?'Last time'+(nx?'':' on '+esc(he.name))+', '+esc(fmtDate(lastOne(he).date))+': '+esc(lt):S(he.name)?'First time on '+esc(he.name):'');
   var g=C.msg,h='';
@@ -4657,7 +4657,7 @@ function review(){
 }
 
 /* ---------- join the coach app: each of its own functions still does its job first ---------- */
-var app0=window.app;window.app=function(h){app0(h);paint();if(!WK)closeSoon();};
+var app0=window.app,tried=0;window.app=function(h){app0(h);paint();if(!WK)closeSoon();else if(!ON&&Date.now()-tried>15000){tried=Date.now();check();}};   /* weak signal when the app opened: ask again in the workout */
 function closeSoon(){if(L.pc&&C.st!=='wait')closeLine();if(!WK)C.st='idle';}
 var build0=window.wkBuildLog;window.wkBuildLog=function(wk,cid,t){var b=build0(wk,cid,t);if(wk.cv&&b&&b.log&&b.log.summary)b.log.summary.via='voice';return b;};
 document.addEventListener('visibilitychange',function(){if(document.hidden){hush();if(C.st==='listen')C.st='idle';later('bg',45000,closeLine);}else{clear('bg');paint();}});
