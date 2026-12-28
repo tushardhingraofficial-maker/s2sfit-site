@@ -10530,7 +10530,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-28w';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-28y';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -11950,7 +11950,7 @@ async function doRegister(){
     const demo=regCollectDemo();   // grab the optional lead-profile answers before the form is torn down
     try{history.replaceState(null,'',location.pathname+location.search);}catch(e){}   // back to the clean URL
     try{await accRequest(tier);}catch(e){}   // dc: Premium/Momentum wait for a coach's approval; Free goes straight to the free version
-    const _rf=await rfxStart(_rn);   // sent by a friend: the strategy call comes next, then the app opens (only while switched on)
+    const _rf=await rfxStart(_rn);   // sent by a friend: the onboarding call comes next, then the app opens (only while switched on)
     await enterPortal();saveSession();
     // brand-new client → flag the first-login profile wizard + auto-mark the strategy call (already done with Tushar)
     try{
@@ -17649,7 +17649,7 @@ function onbWizStart(){
   const fn=((SESSION&&(SESSION.name||''))||'').trim().split(' ')[0]||'there';
   $('onb-wiz-title').textContent='Welcome, '+fn+'! ';
   $('onb-wiz-sub').innerHTML='Your fitness strategy call with Tushar is done <b style="color:var(--good)">✓</b> — let’s set up your profile so your plan fits you.';
-  try{if(rfxOn())$('onb-wiz-sub').textContent=((PLAN&&PLAN.milestones)||{}).callFirst?'Your strategy call comes next. Let’s set up your profile first, so the call starts from your numbers.':'Let’s set up your profile so your plan fits you.';}catch(e){}
+  try{if(rfxOn())$('onb-wiz-sub').textContent=((PLAN&&PLAN.milestones)||{}).callFirst?'Your onboarding call comes next. Let’s set up your profile first, so the call starts from your numbers.':'Let’s set up your profile so your plan fits you.';}catch(e){}
   o.classList.add('open');document.body.classList.add('onb-wiz-open');
   onbWizRender();
 }
@@ -18984,7 +18984,8 @@ function lkHomeCard(sec,ic,t,s){hmCssOnce();return '<button type="button" class=
 function bkUrl(){try{return API_URL?API_URL.replace(/\/[^\/]+$/,'/s2s-book'):'';}catch(e){return '';}}
 const BK_INFO={strategy:{t:'Fitness strategy call',m:30,url:function(){return FREE_BOOK_URL;}},
   checkin:{t:'Weekly check-in call',m:20,url:function(){return CHECKIN_BOOKING_URL+'?embed=true';}},
-  membership:{t:'Call with your coach',m:30,url:function(){return suspCalUrl()+'?embed=true';}}};
+  membership:{t:'Call with your coach',m:30,url:function(){return suspCalUrl()+'?embed=true';}},
+  onboarding:{t:'S2S Fit onboarding call',m:45,url:function(){return 'https://api.leadconnectorhq.com/widget/booking/nXFVogWhuJIpofNXKqZH';}}};
 const BK_TZS=[['Australia/Adelaide','Adelaide'],['Australia/Sydney','Sydney, Melbourne'],['Australia/Brisbane','Brisbane'],['Australia/Perth','Perth'],['Asia/Kolkata','India'],['Asia/Dubai','Dubai'],['America/Toronto','Toronto'],['America/Vancouver','Vancouver'],['Pacific/Auckland','New Zealand'],['Europe/London','London']];
 const BKS={};   // one picker per place it is shown, by the id of its box
 function bkTz(){try{const z=Intl.DateTimeFormat().resolvedOptions().timeZone;if(z&&/^[A-Za-z_]+\/[A-Za-z0-9_+\-\/]+$/.test(z))return z;}catch(e){}return 'Australia/Adelaide';}
@@ -20573,7 +20574,7 @@ async function pwcCfg(c){try{await pwApi('config',{config:c});toast('Saved');}ca
    Three owner switches in Rewards → Rewards list. All start off, and off = the app behaves exactly as before.
      alerts : one list of earned rewards for the team (server: dp_rwa_*), and points for a referral only once the friend has used a service
      notes  : a client sees a note when points land, with the reason, the new total and how far the next reward is
-     signup : "Did someone send you?" at sign-up, then the strategy call, then straight into the app
+     signup : "Did someone send you?" at sign-up, then the onboarding call, then straight into the app
    Settings: config sections._rwAuto = {alerts,notes,signup:'on'|'off', notesSince}. */
 let RFX={demo:false,need:false,ans:'',cb:null,open:false},RNT={t:0,at:0,tries:0},RWA={d:null,at:0,busy:false,err:'',demo:null};
 function rwaFlag(k){try{const c=SECTION_LIVE&&SECTION_LIVE._rwAuto;return !!(c&&c[k]==='on');}catch(e){return false;}}
@@ -20624,13 +20625,13 @@ async function rntCheck(fresh){try{if(!rntOn())return;if(fresh){RNT.at=Date.now(
   if(document.querySelector('#free-sheet,#msgpop.open,#rnt-ov,#rfx-ov,.rwpop-wrap,#onb-wizard.open,#agr-gate.open')||popScreenBusy()||(typeof CUR_SECTION!=='undefined'&&CUR_SECTION!=='home'&&CUR_SECTION!=='rewards')){clearTimeout(RNT.t);if(RNT.tries++<30)RNT.t=setTimeout(function(){rntCheck(false);},20000);return;}
   RNT.tries=0;let cfg={};try{cfg=await rewardsCfg();}catch(e){}rntMark(L.map(function(e){return e.id;}));rntShow(L,rwPlanTotal(PLAN),cfg,false);}catch(e){}}
 try{document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&rntOn()&&Date.now()-RNT.at>60000){RNT.tries=0;setTimeout(function(){rntCheck(true);},1500);}});}catch(e){}
-function rntPreview(){rewardsCfg().catch(function(){return {};}).then(function(cfg){const n=new Date().toISOString(),y=new Date(Date.now()-864e5).toISOString();rntShow([{label:'Referral: Alex had their strategy call',points:1000,at:n},{label:'Step challenge, second place',points:300,at:y}],2950,cfg,true);});}
+function rntPreview(){rewardsCfg().catch(function(){return {};}).then(function(cfg){const n=new Date().toISOString(),y=new Date(Date.now()-864e5).toISOString();rntShow([{label:'Referral: Alex had their onboarding call',points:1000,at:n},{label:'Step challenge, second place',points:300,at:y}],2950,cfg,true);});}
 
-/* ── sign-up: "did someone send you?" → strategy call → app ── */
+/* ── sign-up: "did someone send you?" → onboarding call → app ── */
 function rfxOn(){return rwaFlag('signup');}
 function rfxGift(){try{return !!localStorage.getItem('s2s_power_code');}catch(e){return false;}}
 async function rfxRpc(fn,a){if(DB.mode!=='api')return fn==='dp_ref_start'?{ok:true}:fn==='dp_ref_mine'?{ref:false}:{ok:true,status:'approved',tier:'premium',req_tier:'premium'};return accRpc(fn,a);}
-function rfxFormHTML(tier,gift,name){const nx='<p class="rfx-nx">Next you pick a time for your free 30-minute strategy call. Your app opens as soon as it’s booked.</p>';
+function rfxFormHTML(tier,gift,name){const nx='<p class="rfx-nx">Next you pick a time for your 45-minute onboarding call. Your app opens as soon as it’s booked.</p>';
   if(!tier)return '';if(gift)return '<div class="rfx-q"><b>A friend sent you</b>'+nx+'</div>';
   const b=function(v,l){return '<button type="button" role="radio" aria-checked="'+(RFX.ans===v)+'" onclick="rfxAns(\''+v+'\')">'+l+'</button>';};
   return '<div class="rfx-q"><b id="rfx-l">Did someone send you to S2S Fit?</b><p>If a friend told you about us, we’d like to thank them.</p><div class="rfx-two" role="radiogroup" aria-labelledby="rfx-l">'+b('yes','Yes')+b('no','No')+'</div>'+
@@ -20642,17 +20643,17 @@ function rfxMissing(){if(!rfxOn()||rfxGift())return '';if(!RFX.ans)return 'Pleas
 /* after the account exists: true = this is a referred sign-up, so the call comes next */
 async function rfxStart(name){if(!rfxOn())return false;const gift=rfxGift();if(!gift&&RFX.ans!=='yes')return false;
   try{if(gift)await pwClaimMaybe();const j=await rfxRpc('dp_ref_start',{p_name:name||''});RFX.need=!!(j&&j.ok);return RFX.need;}catch(e){return false;}}
-function rfxShell(inner){rwaCssOnce();let o=$('rfx-ov');if(!o){o=document.createElement('div');o.id='rfx-ov';o.className='full fl-ov';o.setAttribute('role','dialog');o.setAttribute('aria-modal','true');o.setAttribute('aria-label','Book your strategy call');document.body.appendChild(o);}
+function rfxShell(inner){rwaCssOnce();let o=$('rfx-ov');if(!o){o=document.createElement('div');o.id='rfx-ov';o.className='full fl-ov';o.setAttribute('role','dialog');o.setAttribute('aria-modal','true');o.setAttribute('aria-label','Book your onboarding call');document.body.appendChild(o);}
   o.innerHTML='<div class="rfx-b">'+(RFX.demo?'<div class="rfx-demo">Preview. Nothing is saved or booked.</div>':'')+inner+(RFX.demo?'<button type="button" class="rfx-btn" onclick="rfxDemoEnd()">Close the preview</button>':'')+'</div>';try{document.body.style.overflow='hidden';o.scrollTop=0;}catch(e){}return o;}
 function rfxCallOpen(cb){if(cb)RFX.cb=cb;if($('rfx-bk'))return;RFX.open=false;
-  rfxShell('<h1>Pick a time for your strategy call</h1><p class="rfx-p">30 minutes with Tushar, free. You talk about your goal and what a normal week looks like. Your app opens as soon as you’ve booked.</p><div id="rfx-bk"></div><div id="rfx-more"><button type="button" class="rfx-btn" onclick="rfxEnter(\'fallback\')">None of these times work for me</button></div>');
-  bkMount('rfx-bk','strategy',{onDone:function(d){rfxEnter('booked',d);},onFallback:function(){const m=$('rfx-more');if(m)m.innerHTML='<button type="button" class="rfx-btn red" onclick="rfxEnter(\'fallback\')">I’ve booked, open my app</button>';}});}
+  rfxShell('<h1>Pick a time for your onboarding call</h1><p class="rfx-p">45 minutes on a video call with Tushar and the coaching team. You talk about your goal and what a normal week looks like, so we can set you up. Your app opens as soon as you’ve booked.</p><div id="rfx-bk"></div><div id="rfx-more"><button type="button" class="rfx-btn" onclick="rfxEnter(\'fallback\')">None of these times work for me</button></div>');
+  bkMount('rfx-bk','onboarding',{onDone:function(d){rfxEnter('booked',d);},onFallback:function(){const m=$('rfx-more');if(m)m.innerHTML='<button type="button" class="rfx-btn red" onclick="rfxEnter(\'fallback\')">I’ve booked, open my app</button>';}});}
 async function rfxEnter(how,d){if(RFX.open)return;RFX.open=true;const m=$('rfx-more');if(m)m.innerHTML='<p class="rfx-p" role="status">Opening your app…</p>';
   if(!RFX.demo){try{let j=await rfxRpc('dp_ref_open',{p_how:how});}
     catch(e){try{await rfxRpc('dp_ref_open',{p_how:'fallback'});}catch(e2){RFX.open=false;if(m)m.innerHTML='<p class="rfx-p" role="alert">Your call is safe, but the app couldn’t open just now. Check your connection and try again.</p><button type="button" class="rfx-btn red" onclick="rfxEnter(\''+how+'\')">Try again</button>';return;}}
     RFX.need=false;try{await accLoad();}catch(e){}}
   const when=d&&d.start?bkFmt(d.start,(BKS['rfx-bk']||{}).tz||'Australia/Adelaide'):'';
-  rfxShell('<h1>You’re in</h1>'+(when?'<p class="rfx-p">Your strategy call is booked. We’ll send you a confirmation.</p><div class="rfx-when">Strategy call<b>'+esc(when)+'</b></div>':'<p class="rfx-p">We’ll ring you to find a time for your strategy call.</p>')+'<p class="rfx-p">Everything is open while you wait. A few quick questions first, so your coach knows where you’re starting from.</p><button type="button" class="rfx-btn red" onclick="rfxDone()">'+(RFX.demo?'Open my app (end of preview)':'Open my app')+'</button>');}
+  rfxShell('<h1>You’re in</h1>'+(when?'<p class="rfx-p">Your onboarding call is booked. We’ll send you a confirmation.</p><div class="rfx-when">Onboarding call<b>'+esc(when)+'</b></div>':'<p class="rfx-p">We’ll ring you to find a time for your onboarding call.</p>')+'<p class="rfx-p">Everything is open while you wait. A few quick questions first, so your coach knows where you’re starting from.</p><button type="button" class="rfx-btn red" onclick="rfxDone()">'+(RFX.demo?'Open my app (end of preview)':'Open my app')+'</button>');}
 function rfxDone(){if(RFX.demo){rfxDemoEnd();return;}const o=$('rfx-ov');if(o)o.remove();try{document.body.style.overflow='';}catch(e){}const f=RFX.cb;RFX.cb=null;try{accLockClose();}catch(e){}if(f)try{f();}catch(e){}}
 /* the app was closed before the call was booked: pick up there instead of on the waiting screen */
 async function rfxResume(){try{if(!rfxOn()||ADMIN_OK||!ACC||ACC.status!=='pending')return;const j=await rfxRpc('dp_ref_mine');if(j&&j.ref&&!j.opened){RFX.need=true;rfxCallOpen();}}catch(e){}}
@@ -20667,11 +20668,11 @@ function rfxDemoDraw(){accCssOnce();const v=($('rfx-name')||{}).value||'';const 
 function rfxDemoNext(){const er=$('rfx-err');if(!RFX.pt){er.textContent='Please choose your account type.';return;}if(!RFX.ans){er.textContent='Please tell us if someone sent you.';return;}
   if(RFX.ans==='yes'){if((($('rfx-name')||{}).value||'').trim().length<2){er.textContent='Please add the name of the person who sent you.';return;}rfxCallOpen();return;}
   rfxShell('<h1>'+(RFX.pt==='free'?'The free version opens':'Waiting for approval')+'</h1><p class="rfx-p">Nobody sent them, so this is the same as today.</p>');}
-function rfxDemoEnd(){const z=(BKS['rfx-bk']||{}).tz;if(z)bkCacheDrop('strategy',z);delete BKS['rfx-bk'];RFX={demo:false,need:false,ans:'',cb:null,open:false};const o=$('rfx-ov');if(o)o.remove();try{document.body.style.overflow='';}catch(e){}}
+function rfxDemoEnd(){const z=(BKS['rfx-bk']||{}).tz;if(z)bkCacheDrop('onboarding',z);delete BKS['rfx-bk'];RFX={demo:false,need:false,ans:'',cb:null,open:false};const o=$('rfx-ov');if(o)o.remove();try{document.body.style.overflow='';}catch(e){}}
 
 /* ── team: the rewards list ── */
 function rwaDemoRpc(fn,a){const R=RWA.demo=RWA.demo||{cfg:{alerts:false,notes:false,signup:false},items:[
-    {key:'d1',kind:'ref_check',who:'coach',coach:'Demo Coach',client_id:'demo',title:'Did Sample Friend’s strategy call happen?',detail:'Booked for today, 10:00 AM. Yes adds 1,000 points for Sample Member.',pts:1000},
+    {key:'d1',kind:'ref_check',who:'coach',coach:'Demo Coach',client_id:'demo',title:'Did Sample Friend’s onboarding call happen?',detail:'Booked for today, 10:00 AM. Yes adds 1,000 points for Sample Member.',pts:1000},
     {key:'d2',kind:'ref_join',who:'owner',client_id:'demo',title:'Sample Friend has joined, so Sample Member has earned 10,000 points',detail:'The points go in when you tap.',pts:10000},
     {key:'d3',kind:'level',who:'coach',coach:'Demo Coach',client_id:'demo',title:'Sample Member has enough points for: Creatine',detail:'4,200 points now. Worth bringing up on the next call.'}]};
   if(fn==='dp_rwa_set'){R.cfg[a.p_flag]=!!a.p_on;return {};}
@@ -20698,9 +20699,9 @@ function rwaHTML(){rwaCssOnce();if(!RWA.at&&!RWA.busy)rwaLoad();const own=(funct
     if((on||own)&&!L.length)h+='<div class="gw-card"><div class="gw-muted">Nothing waiting.</div></div>';}
   if(own){const c=(d&&d.cfg)||{};const S=function(k,t,s){return '<div class="rwa-s"><div><b>'+t+'</b><div class="rwa-d">'+s+'</div></div><button type="button" role="switch" class="rwa-sw" aria-checked="'+(!!c[k])+'" aria-label="'+t+'"'+(d&&!RWA.err?'':' disabled')+' onclick="rwaSet(\''+k+'\','+(c[k]?'false':'true')+')">'+(c[k]?'On':'Off')+'</button></div>';};
     h+='<div class="gw-card"><h2 class="gw-h2">Try it, nothing is saved</h2><div class="gw-row" style="gap:8px;flex-wrap:wrap"><button type="button" class="gw-btn out" onclick="rntPreview()">See the points note</button><button type="button" class="gw-btn out" onclick="rfxPreview()">Walk through the sign-up</button></div></div>'+
-      '<div class="gw-card"><h2 class="gw-h2">Switches (owner only)</h2><div>'+S('alerts','Rewards list and points rules','Coaches get jobs in My Day and you get an email. A member gets 1,000 once their friend has used the consultation or coaching, and 10,000 when you confirm the friend joined.')+S('notes','Points note for clients','Clients see a note in their app each time points land: how many, what for, their total and the next reward.')+S('signup','Referral question at sign-up','People sent by a friend book a strategy call, then go straight into the app for 14 days from that call.')+'</div></div>';}
+      '<div class="gw-card"><h2 class="gw-h2">Switches (owner only)</h2><div>'+S('alerts','Rewards list and points rules','Coaches get jobs in My Day and you get an email. A member gets 1,000 once their friend has had the onboarding call or used the coaching, and 10,000 when you confirm the friend joined.')+S('notes','Points note for clients','Clients see a note in their app each time points land: how many, what for, their total and the next reward.')+S('signup','Referral question at sign-up','People sent by a friend book an onboarding call, then go straight into the app for 14 days from that call.')+'</div></div>';}
   return h;}
-async function rwaSet(k,on){const T={alerts:'Switch on the rewards list? Coaches start getting jobs, you start getting emails, and the 1,000 points come after a friend uses the consultation or coaching, not on approval.',notes:'Switch on the points note? From now on, clients see it in their app when points land.',signup:'Switch on the referral question? New people see it when they sign up, and referred people get in as soon as they book their call.'};
+async function rwaSet(k,on){const T={alerts:'Switch on the rewards list? Coaches start getting jobs, you start getting emails, and the 1,000 points come after a friend has the onboarding call or uses the coaching, not on approval.',notes:'Switch on the points note? From now on, clients see it in their app when points land.',signup:'Switch on the referral question? New people see it when they sign up, and referred people get in as soon as they book their call.'};
   if(on&&!(await uiConfirm(T[k],{title:'Switch on for everyone',ok:'Switch on',cancel:'Cancel'})))return;
   try{const c=await rwaRpc('dp_rwa_set',{p_flag:k,p_on:on});if(DB.mode==='api')SECTION_LIVE._rwAuto=c;toast(on?'Switched on':'Switched off');}catch(e){toast(String((e&&e.message)||'Couldn’t save'),true);}rwaLoad();}
 async function rwaAct(key,act,b){let v=null;if(act==='match'){const s=$('rwa-m-'+String(key).replace(/[^\w-]/g,'_'));v=s&&s.value;if(!v){toast('Pick a member first',true);return;}}
