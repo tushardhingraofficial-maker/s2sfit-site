@@ -10530,7 +10530,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-28r';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-28t';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -47426,18 +47426,49 @@ function iosViewportFix(delay){
      floats move the bar down by the gap (--vvf). Never while typing or pulling to refresh. */
   const SA=/iPhone|iPod/.test(navigator.userAgent||'')&&((navigator.standalone===true)||(function(){try{return matchMedia('(display-mode: standalone)').matches;}catch(e){return false;}})());   /* iPhone home-screen app only: an iPad window can change height on purpose */
   const BH={};let vvf=0,wt=0,told=false;
+  /* ib (28 Dec 2026): the usual cause, from the phones' own reports: after typing or coming back to the app, iPhone leaves the
+     home-screen app's window shorter than the screen by the height of the clock bar, nearly always on a screen with nothing to
+     scroll. So: put the bar in the right place straight away, then get iPhone to measure its window again (first by making the
+     page as tall as the screen for a moment, then by hiding and showing the app once), and only if neither works leave the bar
+     moved. Tried once each time the window goes short, never while typing, with a pop-up open or something playing. The report
+     says which step worked (fix=). */
+  const BHK='s2s_bar_h';let fixing=false,doneFor='',flips=0;
+  try{const o=SA&&JSON.parse(sessionStorage.getItem(BHK)||'null');if(o&&typeof o==='object')for(const k in o)if(+o[k]>0&&+o[k]<=Math.max(screen.width,screen.height))BH[k]=+o[k];}catch(e){}   /* kept over an app update reload, not over a fresh start */
+  function shortBy(m){const d=m.bh-m.ih;return SA&&!m.kb&&m.ih>m.iw&&Math.abs(m.vt)<=1&&Math.abs(m.vh-m.ih)<=2&&d>20&&d<=120;}
+  function tellBar(m,fix){if(told)return;told=true;try{diagAdd('stuck','Bottom bar floating','gap='+m.gap+';ih='+m.ih+';iw='+m.iw+';vh='+m.vh+';vt='+m.vt+';bh='+m.bh+';nb='+m.nb+';sy='+m.sy+';mx='+m.mx+';sa='+(SA?1:0)+';vvb='+(root.style.getPropertyValue('--vvb')||'0')+(fix?';fix='+fix:''),'bottom-bar-floating');}catch(e){}}
+  function canFlip(){try{if(flips>=3)return false;
+    if([].some.call(document.querySelectorAll('.overlay.open,.modal-bg.show,.sheet.open,.va-live'),function(o){return o.getClientRects().length>0;}))return false;
+    return ![].some.call(document.querySelectorAll('video,audio'),function(v){return !v.paused&&!v.ended;})&&![].some.call(document.querySelectorAll('#portal iframe'),function(f){return f.offsetParent!==null;});}catch(e){return false;}}
+  function flipPortal(){const po=document.getElementById('portal');if(!po||po.classList.contains('hidden'))return;flips++;
+    const y=window.scrollY||0,keep=[];po.querySelectorAll('*').forEach(function(el){if(el.scrollTop>0||el.scrollLeft>0)keep.push([el,el.scrollTop,el.scrollLeft]);});
+    const d=po.style.display;po.style.display='none';void root.offsetHeight;po.style.display=d;void po.offsetHeight;
+    keep.forEach(function(k){k[0].scrollTop=k[1];k[0].scrollLeft=k[2];});if(y)window.scrollTo(0,y);
+    try{document.getAnimations().forEach(function(a){const t=a.effect&&a.effect.getComputedTiming&&a.effect.getComputedTiming();if(t&&t.endTime!==Infinity&&a.playState==='running'&&a.effect.target&&po.contains(a.effect.target))a.finish();});}catch(e){}}   /* no entrance animations a second time */
+  function barWait(ms){return new Promise(function(r){setTimeout(r,ms);});}
+  async function fixShort(m){fixing=true;const was=root.style.minHeight;let fix='';
+    const full=function(){return window.innerWidth!==m.iw||window.innerHeight>=m.bh-2;},stop=function(){return typing()||document.visibilityState!=='visible'||window.innerWidth!==m.iw||root.classList.contains('ptr-pull');};
+    try{setF(m.gap);
+      root.style.minHeight=m.bh+'px';const y=window.scrollY||0;window.scrollTo(0,y+1);window.scrollTo(0,y);await barWait(260);
+      if(full())fix='tall';root.style.minHeight=was;
+      if(fix){await barWait(200);if(!full()&&!stop()){root.style.minHeight=m.bh+'px';await barWait(260);fix=full()?'hold':'';if(!fix)root.style.minHeight=was;}}   /* only stays right while the page is that tall: keep it */
+      if(!fix&&!stop()&&canFlip()){flipPortal();await barWait(260);if(full())fix='flip';}
+      if(stop()){setF(0);return;}
+      if(full())setF(0);
+      doneFor=m.iw+'x'+m.ih;tellBar(m,fix||'moved');
+    }catch(e){root.style.minHeight=was;}finally{fixing=false;wq(300);}}
   function setF(px){px=Math.max(0,Math.min(450,Math.round(px||0)));if(px!==vvf){vvf=px;root.style.setProperty('--vvf',px+'px');}}
   function measure(){const nav=document.getElementById('bottom-nav');if(!nav)return null;const nr=nav.getBoundingClientRect();if(!nr.height||getComputedStyle(nav).display==='none')return null;
     const ih=window.innerHeight,iw=window.innerWidth,kb=Math.abs(vv.height-ih)>40;
-    if(!typing()&&!kb&&ih>(BH[iw]||0))BH[iw]=ih;
+    if(!typing()&&!kb&&ih>(BH[iw]||0)){BH[iw]=ih;if(SA)try{sessionStorage.setItem(BHK,JSON.stringify(BH));}catch(e){}}
     const visB=vv.offsetTop+vv.height,T=(SA&&!kb)?Math.max(visB,BH[iw]||0):visB;
     const nb=nr.bottom-vvf;if(!(vv.height>80)||Math.abs(nb)>ih*4)return null;   /* where the bar sits without this fix */
     return {gap:Math.round(T-nb),ih:ih,iw:iw,vh:Math.round(vv.height),vt:Math.round(vv.offsetTop),bh:BH[iw]||0,nb:Math.round(nb),sy:Math.round(window.scrollY||0),mx:Math.max(0,(root.scrollHeight||0)-ih),kb:kb};}
-  function watch(){wt=0;try{
+  function watch(){wt=0;try{if(fixing)return;
     if(typing()||root.classList.contains('ptr-pull')||document.visibilityState!=='visible'){setF(0);return;}
     const m=measure();if(!m)return;
-    if(m.gap<=20){if(vvf&&m.gap<=2)setF(0);else if(vvf)setF(m.gap>0?m.gap:0);return;}
-    if(!told){told=true;try{diagAdd('stuck','Bottom bar floating','gap='+m.gap+';ih='+m.ih+';iw='+m.iw+';vh='+m.vh+';vt='+m.vt+';bh='+m.bh+';nb='+m.nb+';sy='+m.sy+';mx='+m.mx+';sa='+(SA?1:0)+';vvb='+(root.style.getPropertyValue('--vvb')||'0'),'bottom-bar-floating');}catch(e){}}
+    if(m.gap<=20){doneFor='';if(vvf&&m.gap<=2)setF(0);else if(vvf)setF(m.gap>0?m.gap:0);return;}
+    if(shortBy(m)){if(doneFor===m.iw+'x'+m.ih){setF(m.gap);return;}fixShort(m);return;}   /* already tried for this height: just keep the bar down, no more nudging */
+    tellBar(m,'');
     if(m.sy>m.mx+2){try{window.scrollTo(0,m.mx);}catch(e){}}
     try{iosViewportFix(0);}catch(e){}
     setTimeout(function(){try{if(typing())return setF(0);const m2=measure();if(m2)setF(m2.gap>20?m2.gap:0);}catch(e){}},450);
@@ -47445,7 +47476,8 @@ function iosViewportFix(delay){
   function wq(d){if(wt)clearTimeout(wt);wt=setTimeout(watch,d==null?600:d);}
   window.__navWatch=watch;window.__navMeasure=measure;
   window.addEventListener('scroll',function(){wq(700);},{passive:true});vv.addEventListener('resize',function(){wq(500);});
-  document.addEventListener('focusout',function(){wq(800);},true);document.addEventListener('focusin',function(){setF(0);},true);
+  window.addEventListener('resize',function(){try{if(vvf&&window.innerHeight>=(BH[window.innerWidth]||0)-2)setF(0);}catch(e){}wq(350);});
+  document.addEventListener('focusout',function(){wq(SA?500:800);},true);document.addEventListener('focusin',function(){setF(0);},true);
   document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')wq(700);});
   setInterval(function(){if(!wt&&document.visibilityState==='visible')watch();},3000);
   setTimeout(watch,1500);
