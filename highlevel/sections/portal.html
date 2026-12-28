@@ -7482,6 +7482,7 @@ html.calm #portal #view-training div.tw-wkhint > span.tw-gripmini{font-size:13px
           <button type="button" role="radio" aria-checked="false" class="acc-type" data-t="premium" onclick="regTier('premium')"><b>Premium coaching</b><span>Live 1:1 coaching with your own coach: calls at least once a week, and whenever you need one. Your account opens once your coach approves it.</span></button>
           <button type="button" role="radio" aria-checked="false" class="acc-type" data-t="free" onclick="regTier('free')"><b>Free version</b><span>Food log and progress tracker. Start straight away.</span></button>
         </div></div>
+      <div id="reg-ref-host"></div>
 
       <details class="reg-more"><summary class="uline" style="margin:0"><svg class="ic ic-emo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0M14 10V4a2 2 0 0 0-4 0v2M10 10.5V6a2 2 0 0 0-4 0v8a8 8 0 0 0 16 0v-2a2 2 0 0 0-4 0"/></svg> A little about you <span class="small" style="text-transform:none;font-weight:400;color:var(--muted)">— helps your coach tailor your plan (optional)</span></summary>
       <div class="row" style="gap:8px;flex-wrap:wrap">
@@ -10529,7 +10530,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-28g';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-28h';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -11910,7 +11911,7 @@ function showLogin(){FREE_MODE=false;try{freeApply();freeSheetClose();}catch(e){
   showAuthScreen('login');const p=$('login-pass');if(p)p.value='';
   setTimeout(function(){try{if(typeof lc2GuestBoot==='function')lc2GuestBoot();}catch(e){}},250);   // cs: opened from a team link
   if(CHAT_POLL){clearInterval(CHAT_POLL);CHAT_POLL=null;}['tasks-dock','chat-dock','tasks-reopen','chat-reopen','issue-fab','coach-chat-fab'].forEach(id=>{const e=$(id);if(e)e.classList.add('hidden');});}
-function showRegister(){try{accCssOnce();}catch(e){}try{setTimeout(pwRegBanner,60);}catch(e){}showAuthScreen('register');['reg-name','reg-email','reg-pass','reg-pass2','reg-demo-gender','reg-demo-age','reg-demo-loc','reg-demo-occ','reg-demo-goal','reg-demo-exp','reg-demo-train','reg-demo-motivation','reg-demo-interests','reg-demo-channel','reg-demo-pain','reg-demo-notes'].forEach(id=>{const e=$(id);if(e)e.value='';});const er=$('reg-err');if(er)er.textContent='';try{if(location.hash!=='#register')history.replaceState(null,'','#register');}catch(e){}}
+function showRegister(){try{accCssOnce();}catch(e){}try{RFX.ans='';const _n=$('rfx-name');if(_n)_n.value='';rfxForm();}catch(e){}try{setTimeout(pwRegBanner,60);}catch(e){}showAuthScreen('register');['reg-name','reg-email','reg-pass','reg-pass2','reg-demo-gender','reg-demo-age','reg-demo-loc','reg-demo-occ','reg-demo-goal','reg-demo-exp','reg-demo-train','reg-demo-motivation','reg-demo-interests','reg-demo-channel','reg-demo-pain','reg-demo-notes'].forEach(id=>{const e=$(id);if(e)e.value='';});const er=$('reg-err');if(er)er.textContent='';try{if(location.hash!=='#register')history.replaceState(null,'','#register');}catch(e){}}
 /* collect the optional lead-profile answers from the sign-up form → same shape bhDemoSave uses (budget left blank; that stays coach-only) */
 function regCollectDemo(){
   const g=id=>(($('reg-demo-'+id)||{}).value||'');
@@ -11929,26 +11930,29 @@ async function doRegister(){
   if(!pass||pass.length<4){err.textContent='Password must be at least 4 characters.';return;}
   if(pass!==pass2){err.textContent='Passwords don’t match.';return;}
   const tier=REG_TIER;if(!tier){err.textContent='Please choose your account type.';return;}
+  {const _rm=rfxMissing();if(_rm){err.textContent=_rm;return;}}const _rn=(($('rfx-name')||{}).value||'').trim();
   try{const r=await DB.register(name,email,pass);
     if(r.error){err.textContent=r.error;return;}
     SESSION={id:r.client.id,email:r.client.email,name:r.client.name};
     const demo=regCollectDemo();   // grab the optional lead-profile answers before the form is torn down
     try{history.replaceState(null,'',location.pathname+location.search);}catch(e){}   // back to the clean URL
     try{await accRequest(tier);}catch(e){}   // dc: Premium/Momentum wait for a coach's approval; Free goes straight to the free version
+    const _rf=await rfxStart(_rn);   // sent by a friend: the strategy call comes next, then the app opens (only while switched on)
     await enterPortal();saveSession();
     // brand-new client → flag the first-login profile wizard + auto-mark the strategy call (already done with Tushar)
     try{
       PLAN.milestones=PLAN.milestones||{goals:[]};
       if(tier!=='free'){PLAN.milestones.onboardPending=true;
-      await agrRequireOnRegister();}   // new sign-ups must sign the S2S Fit agreement (shown after the profile wizard); free sign-ups skip set-up
+      if(_rf){PLAN.milestones.callFirst=true;PLAN.milestones.agreementLater=true;}else await agrRequireOnRegister();}   // new sign-ups must sign the S2S Fit agreement (shown after the profile wizard); free sign-ups skip set-up
       if(demo)PLAN.milestones.leadProfile=Object.assign({},demo,{submittedAt:new Date().toISOString()});   // client-written; coach's Business Health hydrates the Audience panel from it
       if(tier!=='free'){PLAN.onboarding=PLAN.onboarding||{};PLAN.onboarding.stages=PLAN.onboarding.stages||{};
-      PLAN.onboarding.stages.strategy={s:'done',d:todayISO(),at:new Date().toISOString(),by:'Tushar'};}
+      if(!rfxOn())PLAN.onboarding.stages.strategy={s:'done',d:todayISO(),at:new Date().toISOString(),by:'Tushar'};}
       await DB.saveMilestones(SESSION.id,PLAN.milestones);
       if(tier!=='free'){try{await DB.saveOnboardingProgress(SESSION.id,PLAN.onboarding);}catch(e){}}
       try{DB.addAudit({client_id:SESSION.id,actor:'client',action:'Signed up',detail:'Asked for: '+tier});}catch(e){}
     }catch(e){}
-    if(tier!=='free')onbWizStart();
+    if(_rf)rfxCallOpen(function(){if(tier!=='free')onbWizStart();});
+    else if(tier!=='free')onbWizStart();
   }catch(e){err.textContent=(e&&e.message)||'Could not create your account.';}
 }
 /* ═══════════ STAFF SIGN-IN (checked on the server) — edge function s2s-staff-auth ═══════════
@@ -14609,6 +14613,7 @@ async function enterPortal(restore){
     if(!pcOpen()&&!$('reminder-modal').classList.contains('open'))maybeShowResolvedIssue();
     if(!pcOpen()&&!$('reminder-modal').classList.contains('open')&&!$('issue-modal').classList.contains('open'))maybeShowAssignedTasks();
     setTimeout(function(){try{maybeShowAnnounce();}catch(e){}},900);}
+  if(!ADMIN_OK&&!PREVIEW){try{if(ACC&&ACC.status==='pending'&&!$('rfx-ov'))setTimeout(rfxResume,300);RNT.tries=0;setTimeout(function(){rntCheck(false);},4000);}catch(e){}}
   if(!ADMIN_OK){coachPushStartPoll();setTimeout(function(){try{coachPushCheck();}catch(e){}},1600);}   // coach-pushed workout handoff
   chatShowFab();startChatPolling();
 }
@@ -14699,7 +14704,7 @@ function chatJumpBadge(){const b=$('chat-body'),bd=$('csd-badge'),sd=$('chat-scr
    _admin_list / _decide; a trigger on dp_clients makes self sign-ups (ids starting "c") pending. Existing and
    coach-made accounts have no row and are never gated. */
 let ACC={status:'approved'},REG_TIER='',ACC_POLL=null,ACC_ADM={rows:null,at:0,busy:false,open:true};
-function regTier(t){REG_TIER=t;try{const e=document.getElementById('reg-err');if(e&&e.textContent==='Please choose your account type.')e.textContent='';}catch(_){}document.querySelectorAll('#reg-tier .acc-type').forEach(function(b){const on=b.dataset.t===t;b.classList.toggle('on',on);b.setAttribute('aria-checked',on?'true':'false');});}
+function regTier(t){REG_TIER=t;try{const e=document.getElementById('reg-err');if(e&&e.textContent==='Please choose your account type.')e.textContent='';}catch(_){}document.querySelectorAll('#reg-tier .acc-type').forEach(function(b){const on=b.dataset.t===t;b.classList.toggle('on',on);b.setAttribute('aria-checked',on?'true':'false');});try{rfxForm();}catch(_){}}
 async function accRpc(fn,args){
   if(DB.mode!=='api')return accDemo(fn,args||{});
   const r=await fetch(SUPABASE_URL+'/rest/v1/rpc/'+fn,{method:'POST',headers:{'Content-Type':'application/json','apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+SUPABASE_ANON_KEY},body:JSON.stringify(Object.assign({p_token:DB.token},args||{}))});
@@ -14751,7 +14756,7 @@ function accCssOnce(){if($('acc-css'))return;const st=document.createElement('st
   '.acc-tag{font-size:11.5px;font-weight:800;border-radius:6px;padding:2px 7px;background:#FEF3E2;color:#7A4A00;white-space:nowrap}'+
   '.acc-panel select{min-height:36px;border-radius:8px;padding:0 8px}.acc-act{display:flex;gap:6px;align-items:center;flex-wrap:wrap}';
   document.head.appendChild(st);}
-function accLockOpen(){accCssOnce();const m=(PLAN&&PLAN.milestones)||{};const first=String((SESSION&&SESSION.name)||'').trim().split(/\s+/)[0]||'there';
+function accLockOpen(){if(RFX.need&&rfxOn()){rfxCallOpen();return;}accCssOnce();const m=(PLAN&&PLAN.milestones)||{};const first=String((SESSION&&SESSION.name)||'').trim().split(/\s+/)[0]||'there';
   let el=$('acc-lock');if(!el){el=document.createElement('div');el.id='acc-lock';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','Waiting for approval');document.body.appendChild(el);}
   const ok=function(t){return '<li class="ok"><i>✓</i>'+t+'</li>';};
   el.innerHTML='<div class="acc-box"><div class="brand-logo login-logo" role="img" aria-label="S2S Fit"></div><span class="acc-chip">Waiting for approval</span>'+
@@ -16670,6 +16675,7 @@ function onxItems(){const L=[];const first=function(html){const t=document.creat
     L.push({g:'acc',k:'Account',red:0,t1:(r.name||r.email||'New sign-up')+' · waiting for approval',t2:'Asked for '+(typeof accTierName==='function'?accTierName(r.req_tier||'premium'):'coaching')+(when?' · signed up '+when:''),btn:'Approve',on:'onxOpenAcc()'});});}catch(e){}
   try{(ONX.all||[]).forEach(function(it){if(it.type==='suspend'||it.type==='retain'){const b=first(it.actions);L.push({g:'acc',k:'Membership',red:0,t1:txt(it.title),t2:txt(it.body).slice(0,160),btn:b?b.txt:'Open',on:b?b.on:"notifOpenClient('"+mdQ(it.cid||'')+"')"});}
     else if(it.type==='strategy'){const b=first(it.actions);L.push({g:'lead',k:'Lead',red:1,t1:txt(it.title),t2:txt(it.body).slice(0,160),btn:b?b.txt:'Open leads',on:b?b.on:'notifOpenSL()'});}});}catch(e){}
+  try{rwaOnx().forEach(function(x){L.push(x);});}catch(e){}
   return L;}
 function onxOpenAcc(){try{ACC_ADM.open=true;const h=$('acc-admin-host');if(h){h.innerHTML=accAdminHTML();h.scrollIntoView({block:'start',behavior:'smooth'});}}catch(e){}}
 function onxOpenCoach(id){try{MD.view=id;MD.data=Object.assign({},MD.data||{});MD.score=null;}catch(e){}try{openTeam('myday');}catch(e){}try{mdLoad();}catch(e){}}
@@ -16683,10 +16689,10 @@ function onxRender(){try{
   if(!MD.ov&&Date.now()-ONX.t>60000){ONX.t=Date.now();try{mdLoadOv();}catch(e){}}
   if(!ONX.pt||Date.now()-ONX.pt>300000){ONX.pt=Date.now();try{if(typeof PAY!=='undefined'&&!PAY.d)payLoad(false).catch(function(){});}catch(e){}}
   if(!ONX.tk||Date.now()-ONX.tk>120000){ONX.tk=Date.now();try{DB.listTasks().then(function(L){if(Array.isArray(L)){TASKS=L;onxRender();}}).catch(function(){});}catch(e){}}
-  const all=onxItems();const F=[['all','All'],['med','Medical'],['pay','Payments'],['acc','Accounts'],['lead','Leads']].filter(function(x){return x[0]==='all'||x[0]!=='med'||all.some(function(r){return r.g==='med';});});
+  const all=onxItems();const F=[['all','All'],['med','Medical'],['pay','Payments'],['acc','Accounts'],['lead','Leads'],['rew','Rewards']].filter(function(x){return x[0]==='all'||(x[0]!=='med'&&x[0]!=='rew')||all.some(function(r){return r.g===x[0];});});
   const cnt=function(k){return k==='all'?all.length:all.filter(function(r){return r.g===k;}).length;};if(ONX.f!=='all'&&!cnt(ONX.f))ONX.f='all';
   const row=function(r){return '<div class="onx-r"><span class="onx-k'+(r.red?' red':'')+'">'+esc(r.k)+'</span><div><div class="onx-t1">'+esc(r.t1)+'</div>'+(r.t2?'<div class="onx-t2">'+esc(r.t2)+'</div>':'')+'</div><div>'+onxBtn(r.btn,r.on,r.red?'red':'')+'</div></div>';};
-  const GR=[['med','Medical'],['pay','Payments'],['acc','Accounts'],['lead','Leads']];
+  const GR=[['med','Medical'],['pay','Payments'],['acc','Accounts'],['lead','Leads'],['rew','Rewards']];
   const list=GR.map(function(g){const L=all.filter(function(r){return r.g===g[0]&&(ONX.f==='all'||ONX.f===g[0]);});return L.length?'<div class="onx-gl">'+g[1]+' · '+L.length+'</div>'+L.map(row).join(''):'';}).join('')||'<div class="onx-e">Nothing needs you right now.</div>';
   const mine=(MD.data&&mdOwnView())?md2RowsN():0;const req=(typeof TODO_ITEMS!=='undefined'?TODO_ITEMS.length:0);
   const coaches=(MD.ov||[]).map(function(c){const now=c.now!=null?c.now:c.red;return '<div class="onx-c"><div><b>'+esc(c.name)+'</b><span><em'+(now?'':' class="ok"')+'>'+now+' to do now</em> · '+c.open+' open'+(c.moved?' · '+c.moved+' moved to later':'')+' · '+c.done+' done</span></div>'+onxBtn('Open',"onxOpenCoach('"+mdQ(c.id)+"')")+'</div>';}).join('')||'<div class="onx-e">Loading the team…</div>';
@@ -17550,6 +17556,7 @@ function onbWizStart(){
   const fn=((SESSION&&(SESSION.name||''))||'').trim().split(' ')[0]||'there';
   $('onb-wiz-title').textContent='Welcome, '+fn+'! ';
   $('onb-wiz-sub').innerHTML='Your fitness strategy call with Tushar is done <b style="color:var(--good)">✓</b> — let’s set up your profile so your plan fits you.';
+  try{if(rfxOn())$('onb-wiz-sub').textContent=((PLAN&&PLAN.milestones)||{}).callFirst?'Your strategy call comes next. Let’s set up your profile first, so the call starts from your numbers.':'Let’s set up your profile so your plan fits you.';}catch(e){}
   o.classList.add('open');document.body.classList.add('onb-wiz-open');
   onbWizRender();
 }
@@ -18892,7 +18899,7 @@ function bkDemo(action,p){const I=BK_INFO[p.kind]||BK_INFO.strategy;
   if(action==='book'){const t0=Date.parse(p.start);return new Promise(function(r){setTimeout(function(){r({start:new Date(t0).toISOString(),end:new Date(t0+I.m*60000).toISOString(),mins:I.m});},600);});}
   return Promise.reject(new Error('Not available in the demo'));}
 async function bkApi(action,payload){
-  if(!bkUrl())return bkDemo(action,payload||{});
+  if(!bkUrl()||RFX.demo)return bkDemo(action,payload||{});
   let tok=null;try{tok=(typeof ADMIN_OK!=='undefined'&&ADMIN_OK)?null:(DB.token||null);}catch(e){}
   const r=await fetch(bkUrl(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({action:action,token:tok},payload||{}))});
   let j=null;try{j=await r.json();}catch(e){}
@@ -18980,6 +18987,7 @@ async function bkBook(hostId){const st=BKS[hostId];if(!st||st.busy||!st.slot)ret
       try{const n=await bkApi('slots',{kind:st.kind,tz:st.tz});st.days=(n&&n.days)||[];if(st.di>=st.days.length)st.di=0;}catch(e){}
       bkDraw(hostId);return;}
     st.busy=false;st.done={start:d.start,end:d.end};
+    if(RFX.demo){try{st.opts.onDone(d);}catch(e){}return;}
     try{localStorage.setItem('s2s_bk_'+st.kind+'_'+SESSION.id,JSON.stringify({start:d.start,tz:st.tz}));}catch(e){}
     bkDraw(hostId);
     try{if(DB.addAudit)DB.addAudit({client_id:SESSION.id,actor:'client',action:'Booked a call in the app',detail:BK_INFO[st.kind].t+' · '+bkFmt(d.start,'Australia/Adelaide')+' (Adelaide time)'});}catch(e){}
@@ -19413,7 +19421,7 @@ async function rewardsCfg(force){if(RW_CFG&&!force)return RW_CFG;if(RW_CFG_P)ret
 function rwPushEarned(entry){PLAN.milestones=PLAN.milestones||{goals:[]};
   const r=PLAN.milestones.rewards=PLAN.milestones.rewards||{total:0,ledger:[]};r.ledger=Array.isArray(r.ledger)?r.ledger:[];
   r.ledger.push(entry);r.total=Math.max(0,(+r.total||0)+(+entry.points||0));
-  const mir=PLAN.milestones.rewardsEarned=Array.isArray(PLAN.milestones.rewardsEarned)?PLAN.milestones.rewardsEarned:[];mir.push(entry);}
+  const mir=PLAN.milestones.rewardsEarned=Array.isArray(PLAN.milestones.rewardsEarned)?PLAN.milestones.rewardsEarned:[];mir.push(entry);try{rntMark([entry.id]);}catch(e){}}
 /* merge a fresh server rewards object with the client's own earned entries not yet reflected there */
 /* every points entry this client already has: the official ledger PLUS the phone's own earned list (a fresh plan from the server lacks the latter) — use for all once-only checks */
 function rwSeen(r,ms){ms=ms||(PLAN&&PLAN.milestones)||{};const out=[],ids={};[].concat(Array.isArray(r&&r.ledger)?r.ledger:[],Array.isArray(ms.rewardsEarned)?ms.rewardsEarned:[]).forEach(e=>{if(!e)return;if(e.id){if(ids[e.id])return;ids[e.id]=1;}out.push(e);});return out;}
@@ -19544,9 +19552,9 @@ async function _rwPopShow(points,label,total){
     '<div class="rwpop-plus">+'+points.toLocaleString()+'</div>'+
     '<div class="rwpop-unit">S2S Fit Points earned!</div>'+
     (label?'<div class="rwpop-reason">'+esc(label)+'</div>':'')+
-    (limit>0?('<div class="rwpop-bar"><i style="width:'+pct+'%"></i></div>'+
+    (rntPopFoot(cur,cfg)||(limit>0?('<div class="rwpop-bar"><i style="width:'+pct+'%"></i></div>'+
       '<div class="rwpop-foot">'+(toGo>0?('<b>'+cur.toLocaleString()+'</b> / '+limit.toLocaleString()+' pts · <b>'+toGo.toLocaleString()+'</b> to go to redeem '+eicon('gift')+''):(''+eicon('celebrate')+' <b>'+cur.toLocaleString()+' pts</b> — you can redeem now!'))+'</div>')
-     :('<div class="rwpop-foot">You now have <b>'+cur.toLocaleString()+'</b> S2S Fit Points</div>'))+
+     :('<div class="rwpop-foot">You now have <b>'+cur.toLocaleString()+'</b> S2S Fit Points</div>')))+
     '</div>';
   document.body.appendChild(wrap);
   try{if(navigator.vibrate)navigator.vibrate(55);}catch(e){}
@@ -20448,11 +20456,151 @@ async function pwcCopy(code,ff){const t='Hi '+ff+'! Here’s your link to set up
   try{await navigator.clipboard.writeText(t);toast('Invite text copied. Paste it into a text to '+ff);}catch(e){await uiPrompt({title:'Copy the invite',label:'Copy this text',value:t,multiline:true,ok:'Done'});}}
 async function pwcCfg(c){try{await pwApi('config',{config:c});toast('Saved');}catch(e){toast(String(e.message||'Couldn’t save'),true);}pwcLoad();}
 
+/* ═══════════ REWARDS THAT SPOT THEMSELVES + REFERRAL SIGN-UP (28 Dec 2026) ═══════════
+   Three owner switches in Rewards → Rewards list. All start off, and off = the app behaves exactly as before.
+     alerts : one list of earned rewards for the team (server: dp_rwa_*), and points for a referral only once the friend has used a service
+     notes  : a client sees a note when points land, with the reason, the new total and how far the next reward is
+     signup : "Did someone send you?" at sign-up, then the strategy call, then straight into the app
+   Settings: config sections._rwAuto = {alerts,notes,signup:'on'|'off', notesSince}. */
+let RFX={demo:false,need:false,ans:'',cb:null,open:false},RNT={t:0,at:0,tries:0},RWA={d:null,at:0,busy:false,err:'',demo:null};
+function rwaFlag(k){try{const c=SECTION_LIVE&&SECTION_LIVE._rwAuto;return !!(c&&c[k]==='on');}catch(e){return false;}}
+function rwaCssOnce(){if($('rwa-css'))return;const s=document.createElement('style');s.id='rwa-css';s.textContent=
+  '#rnt-ov,#rfx-ov{position:fixed;inset:0;z-index:9950;background:rgba(0,0,0,.62);display:flex;align-items:flex-end;justify-content:center;font-family:Barlow,var(--sans),sans-serif;color:#121317}#rfx-ov.full{background:#F4F5F7;overflow-y:auto;align-items:flex-start;padding:max(20px,env(safe-area-inset-top)) 14px max(20px,env(safe-area-inset-bottom))}'+
+  '#rnt-ov .rnt-b{background:#fff;width:100%;max-width:430px;max-height:92vh;max-height:92dvh;overflow:auto;border-radius:22px 22px 0 0;padding:20px 18px calc(18px + env(safe-area-inset-bottom,0px));box-sizing:border-box}'+
+  '@media(min-width:560px){#rnt-ov{align-items:center}#rnt-ov .rnt-b{border-radius:22px}}'+
+  '#rnt-ov .rnt-n{font:900 64px/.95 "Barlow Condensed",sans-serif;color:#D9150B;font-variant-numeric:tabular-nums}#rnt-ov h2{font:800 25px/1.1 "Barlow Condensed",sans-serif;margin:2px 0 0;color:#121317;text-transform:none;letter-spacing:0}'+
+  '#rnt-ov ul{list-style:none;margin:14px 0 0;padding:0}#rnt-ov li{display:flex;justify-content:space-between;gap:14px;padding:11px 0;border-top:1px solid #E3E5E9;font-size:15.5px;line-height:1.35}#rnt-ov li b{flex:none;font-variant-numeric:tabular-nums}'+
+  '#rnt-ov .rnt-t{background:#121317;color:#fff;border-radius:16px;padding:16px;margin-top:14px}#rnt-ov .rnt-t div{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:15px}#rnt-ov .rnt-t strong{font:800 28px/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}'+
+  '#rnt-ov .rnt-bar{height:10px;border-radius:5px;background:#3A3D44;margin:12px 0 10px;overflow:hidden;display:block!important}#rnt-ov .rnt-bar i{display:block;height:100%;background:#FF4A3D;border-radius:5px}#rnt-ov .rnt-t p{margin:0;font-size:15px;line-height:1.4;color:#fff}'+
+  '.rfx-btn{display:block;width:100%;min-height:50px;border-radius:12px;border:1.5px solid #121317;background:#fff;color:#121317;font:800 16px Barlow,var(--sans),sans-serif;cursor:pointer;padding:10px 14px}.rfx-btn.red{background:#D9150B;border-color:#D9150B;color:#fff}.rfx-btn[disabled]{opacity:.5;cursor:default}.rfx-btn:focus-visible,.rfx-two button:focus-visible{outline:3px solid #0B63CE;outline-offset:2px}'+
+  '#rnt-ov .rfx-btn{margin-top:10px}'+
+  '.rfx-q{margin:0 0 14px;padding:14px;border:1.5px solid #D3D6DB;border-radius:12px;background:#fff;color:#121317}.rfx-q>b{display:block;font-size:16px}.rfx-q p{margin:3px 0 10px;font-size:14px;line-height:1.4;color:#4A4E57}.rfx-two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.rfx-two button{min-height:48px;border:2px solid #C9CED6;border-radius:12px;background:#fff;color:#121317;font:700 15px Barlow,var(--sans),sans-serif;cursor:pointer}.rfx-two button[aria-checked=true]{border-color:#121317;background:#121317;color:#fff}.rfx-q label{display:block;font-size:14px;font-weight:700;margin-top:12px}.rfx-q input{margin-top:4px;width:100%;box-sizing:border-box}.rfx-q .rfx-nx{margin:12px 0 0;color:#121317;font-weight:600}'+
+  '#rfx-ov .rfx-b{background:#fff;width:100%;max-width:460px;margin:auto;border-radius:20px;padding:22px 16px;box-sizing:border-box;box-shadow:0 10px 30px rgba(18,19,23,.08)}#rfx-ov h1{font:900 32px/1.02 "Barlow Condensed",sans-serif;margin:0;color:#121317;text-transform:none;letter-spacing:0;text-wrap:balance}#rfx-ov .rfx-p{font-size:16px;line-height:1.45;margin:8px 0 12px;color:#33363C}#rfx-ov .rfx-demo{display:inline-block;background:#121317;color:#fff;border-radius:8px;padding:5px 10px;font-size:13px;font-weight:700;margin-bottom:12px}#rfx-ov .rfx-btn{margin-top:10px}'+
+  '#rfx-ov .rfx-when{background:#121317;color:#fff;border-radius:14px;padding:14px 16px;font-size:16px;margin:0 0 4px}#rfx-ov .rfx-when b{display:block;font-size:19px;margin-top:2px}'+
+  '.rwa-i{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:13px 0;border-top:1px solid #E2E6EB}.rwa-i:first-of-type{border-top:0}.rwa-i b{font-size:15.5px}.rwa-i .rwa-d{font-size:14px;line-height:1.4;color:#4A5159;margin-top:2px}.rwa-i .rwa-late{color:#B8120A;font-weight:700}.rwa-a{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.rwa-a select{min-height:40px;max-width:190px;border:1px solid #C9CED4;border-radius:10px;font:inherit;padding:0 8px;background:#fff;color:#161A1E}'+
+  '.rwa-s{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:12px 0;border-top:1px solid #E2E6EB}.rwa-s:first-of-type{border-top:0}.rwa-s .rwa-d{font-size:14px;line-height:1.4;color:#4A5159}.rwa-sw{min-width:76px;min-height:44px;border-radius:22px;border:1.5px solid #161A1E;background:#fff;color:#161A1E;font:800 14px Barlow,sans-serif;cursor:pointer}.rwa-sw[aria-checked=true]{background:#1E7A3C;border-color:#1E7A3C;color:#fff}'+
+  '@media(max-width:640px){.rwa-i{grid-template-columns:1fr}.rwa-a{justify-content:flex-start}}';
+  document.head.appendChild(s);}
+
+/* ── client: a note when points land ── */
+function rntOn(){try{return rwaFlag('notes')&&!!SESSION&&!ADMIN_OK&&!(typeof PREVIEW!=='undefined'&&PREVIEW)&&!FREE_MODE&&!isMomentumMember()&&sectionLive('rewards');}catch(e){return false;}}
+function rntKey(){return 's2s_rnt_'+((SESSION&&SESSION.id)||'');}
+function rntSeen(){try{const a=JSON.parse(localStorage.getItem(rntKey())||'[]');return Array.isArray(a)?a:[];}catch(e){return [];}}
+function rntMark(ids){if(!rwaFlag('notes'))return;try{const a=rntSeen();ids.forEach(function(i){if(i&&a.indexOf(i)<0)a.push(i);});localStorage.setItem(rntKey(),JSON.stringify(a.slice(-400)));}catch(e){}}
+/* the next thing these points buy: the points shop first, then the plan redeem level */
+function rntNext(total,cfg){let L=[];try{const g=gwCfg(cfg||RW_CFG||{});if(g.on!==false)L=g.shop.filter(function(x){return x.price>0;}).map(function(x){return {n:x.name.replace(/^1\s*x\s+/i,''),p:x.price};});}catch(e){}
+  const lim=Math.max(0,+((cfg||{}).redeemLimit)||0);if(lim)L.push({n:'money off your plan',p:lim});
+  L.sort(function(a,b){return a.p-b.p;});const nx=L.find(function(x){return x.p>total;})||null,got=L.filter(function(x){return x.p<=total;}).pop()||null;return {next:nx,got:got};}
+function rntProgHTML(total,cfg){const F=function(n){return Math.round(n).toLocaleString('en-AU');},N=rntNext(total,cfg);
+  return '<div class="rnt-t"><div><span>Your total</span><strong>'+F(total)+' points</strong></div>'+(N.next?'<span class="rnt-bar" aria-hidden="true"><i style="width:'+Math.max(2,Math.min(100,Math.round(total/N.next.p*100)))+'%"></i></span><p><b>'+F(total)+' of '+F(N.next.p)+'.</b> '+F(N.next.p-total)+' more points for: '+esc(N.next.n)+'.</p>':'')+
+    (N.got?'<p style="margin-top:'+(N.next?'6px':'10px')+'">You have enough now for: '+esc(N.got.n)+'.</p>':'')+'</div>';}
+function rntShow(list,total,cfg,demo){rwaCssOnce();const F=function(n){return Math.round(n).toLocaleString('en-AU');};const sum=list.reduce(function(a,e){return a+(+e.points||0);},0);
+  let o=$('rnt-ov');if(!o){o=document.createElement('div');o.id='rnt-ov';o.className='fl-ov';o.setAttribute('role','dialog');o.setAttribute('aria-modal','true');o.setAttribute('aria-label','Points added');o.onclick=function(e){if(e.target===o)rntClose();};document.body.appendChild(o);}
+  const few=list.slice(0,6),more=list.length-few.length;
+  o.innerHTML='<div class="rnt-b"><div class="rnt-n">+'+F(sum)+'</div><h2>'+(list.length>1?'points added to your rewards':'S2S Fit Points added')+'</h2><ul>'+
+    few.map(function(e){let d='';try{d=new Date(e.at).toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short'});}catch(_){}return '<li><span>'+esc(e.label||'Points')+'<br><small style="color:#5C6068;font-size:13.5px">'+esc(d)+'</small></span><b>+'+F(e.points)+'</b></li>';}).join('')+
+    (more>0?'<li><span>and '+more+' more in your points history</span></li>':'')+'</ul>'+rntProgHTML(total,cfg)+
+    '<button type="button" class="rfx-btn red" onclick="rntGo('+(demo?1:0)+')">See my rewards</button><button type="button" class="rfx-btn" onclick="rntClose()">Close</button></div>';
+  try{o.querySelector('.rfx-btn').focus({preventScroll:true});}catch(e){}}
+function rntPopFoot(cur,cfg){try{if(!rwaFlag('notes'))return '';const n=rntNext(cur,cfg).next;if(!n)return '';return '<div class="rwpop-bar"><i style="width:'+Math.min(100,Math.round(cur/n.p*100))+'%"></i></div><div class="rwpop-foot"><b>'+cur.toLocaleString()+'</b> of '+n.p.toLocaleString()+' · <b>'+(n.p-cur).toLocaleString()+'</b> to go for: '+esc(n.n)+'</div>';}catch(e){return '';}}
+function rntClose(){const o=$('rnt-ov');if(o)o.remove();}
+function rntGo(demo){rntClose();if(demo)return;try{setSection('rewards');}catch(e){}}
+function rntNew(){const c=SECTION_LIVE._rwAuto||{},from=Math.max(Date.parse(c.notesSince||'')||Date.now(),Date.now()-14*864e5),seen=rntSeen(),r=((PLAN&&PLAN.milestones)||{}).rewards||{},void_=Array.isArray(r.voided)?r.voided:[];
+  return rwSeen(r).filter(function(e){return e&&e.id&&(+e.points||0)>0&&seen.indexOf(e.id)<0&&void_.indexOf(e.id)<0&&(Date.parse(e.at||'')||0)>=from;}).sort(function(a,b){return String(b.at).localeCompare(String(a.at));});}
+async function rntCheck(fresh){try{if(!rntOn())return;if(fresh){RNT.at=Date.now();await gwFreshPoints();}if(!rntOn())return;const L=rntNew();if(!L.length)return;
+  if(document.querySelector('#free-sheet,#msgpop.open,#rnt-ov,#rfx-ov,.rwpop-wrap,#onb-wizard.open,#agr-gate.open')||popScreenBusy()||(typeof CUR_SECTION!=='undefined'&&CUR_SECTION!=='home'&&CUR_SECTION!=='rewards')){clearTimeout(RNT.t);if(RNT.tries++<30)RNT.t=setTimeout(function(){rntCheck(false);},20000);return;}
+  RNT.tries=0;let cfg={};try{cfg=await rewardsCfg();}catch(e){}rntMark(L.map(function(e){return e.id;}));rntShow(L,rwPlanTotal(PLAN),cfg,false);}catch(e){}}
+try{document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&rntOn()&&Date.now()-RNT.at>60000){RNT.tries=0;setTimeout(function(){rntCheck(true);},1500);}});}catch(e){}
+function rntPreview(){rewardsCfg().catch(function(){return {};}).then(function(cfg){const n=new Date().toISOString(),y=new Date(Date.now()-864e5).toISOString();rntShow([{label:'Referral: Alex had their strategy call',points:1000,at:n},{label:'Step challenge, second place',points:300,at:y}],2950,cfg,true);});}
+
+/* ── sign-up: "did someone send you?" → strategy call → app ── */
+function rfxOn(){return rwaFlag('signup');}
+function rfxGift(){try{return !!localStorage.getItem('s2s_power_code');}catch(e){return false;}}
+async function rfxRpc(fn,a){if(DB.mode!=='api')return fn==='dp_ref_start'?{ok:true}:fn==='dp_ref_mine'?{ref:false}:{ok:true,status:'approved',tier:'premium',req_tier:'premium'};return accRpc(fn,a);}
+function rfxFormHTML(tier,gift,name){const nx='<p class="rfx-nx">Next you pick a time for your free 30-minute strategy call. Your app opens as soon as it’s booked.</p>';
+  if(!tier)return '';if(gift)return '<div class="rfx-q"><b>A friend sent you</b>'+nx+'</div>';
+  const b=function(v,l){return '<button type="button" role="radio" aria-checked="'+(RFX.ans===v)+'" onclick="rfxAns(\''+v+'\')">'+l+'</button>';};
+  return '<div class="rfx-q"><b id="rfx-l">Did someone send you to S2S Fit?</b><p>If a friend told you about us, we’d like to thank them.</p><div class="rfx-two" role="radiogroup" aria-labelledby="rfx-l">'+b('yes','Yes')+b('no','No')+'</div>'+
+    (RFX.ans==='yes'?'<label>Their full name<input id="rfx-name" type="text" autocomplete="off" maxlength="60" placeholder="First and last name" value="'+esc(name||'')+'"></label>'+nx:'')+'</div>';}
+function rfxForm(){const h=$('reg-ref-host');if(!h)return;if(!rfxOn()){h.innerHTML='';return;}rwaCssOnce();const v=($('rfx-name')||{}).value||'';h.innerHTML=rfxFormHTML(REG_TIER,rfxGift(),v);}
+function rfxAns(v){RFX.ans=v;if(RFX.demo)rfxDemoDraw();else rfxForm();const i=$('rfx-name');if(v==='yes'&&i)i.focus();}
+/* what is missing on the form ('' = fine) */
+function rfxMissing(){if(!rfxOn()||rfxGift())return '';if(!RFX.ans)return 'Please tell us if someone sent you.';if(RFX.ans==='yes'&&(($('rfx-name')||{}).value||'').trim().length<2)return 'Please add the name of the person who sent you.';return '';}
+/* after the account exists: true = this is a referred sign-up, so the call comes next */
+async function rfxStart(name){if(!rfxOn())return false;const gift=rfxGift();if(!gift&&RFX.ans!=='yes')return false;
+  try{if(gift)await pwClaimMaybe();const j=await rfxRpc('dp_ref_start',{p_name:name||''});RFX.need=!!(j&&j.ok);return RFX.need;}catch(e){return false;}}
+function rfxShell(inner){rwaCssOnce();let o=$('rfx-ov');if(!o){o=document.createElement('div');o.id='rfx-ov';o.className='full fl-ov';o.setAttribute('role','dialog');o.setAttribute('aria-modal','true');o.setAttribute('aria-label','Book your strategy call');document.body.appendChild(o);}
+  o.innerHTML='<div class="rfx-b">'+(RFX.demo?'<div class="rfx-demo">Preview. Nothing is saved or booked.</div>':'')+inner+(RFX.demo?'<button type="button" class="rfx-btn" onclick="rfxDemoEnd()">Close the preview</button>':'')+'</div>';try{document.body.style.overflow='hidden';o.scrollTop=0;}catch(e){}return o;}
+function rfxCallOpen(cb){if(cb)RFX.cb=cb;if($('rfx-bk'))return;RFX.open=false;
+  rfxShell('<h1>Pick a time for your strategy call</h1><p class="rfx-p">30 minutes with Tushar, free. You talk about your goal and what a normal week looks like. Your app opens as soon as you’ve booked.</p><div id="rfx-bk"></div><div id="rfx-more"><button type="button" class="rfx-btn" onclick="rfxEnter(\'fallback\')">None of these times work for me</button></div>');
+  bkMount('rfx-bk','strategy',{onDone:function(d){rfxEnter('booked',d);},onFallback:function(){const m=$('rfx-more');if(m)m.innerHTML='<button type="button" class="rfx-btn red" onclick="rfxEnter(\'fallback\')">I’ve booked, open my app</button>';}});}
+async function rfxEnter(how,d){if(RFX.open)return;RFX.open=true;const m=$('rfx-more');if(m)m.innerHTML='<p class="rfx-p" role="status">Opening your app…</p>';
+  if(!RFX.demo){try{let j=await rfxRpc('dp_ref_open',{p_how:how});}
+    catch(e){try{await rfxRpc('dp_ref_open',{p_how:'fallback'});}catch(e2){RFX.open=false;if(m)m.innerHTML='<p class="rfx-p" role="alert">Your call is safe, but the app couldn’t open just now. Check your connection and try again.</p><button type="button" class="rfx-btn red" onclick="rfxEnter(\''+how+'\')">Try again</button>';return;}}
+    RFX.need=false;try{await accLoad();}catch(e){}}
+  const when=d&&d.start?bkFmt(d.start,(BKS['rfx-bk']||{}).tz||'Australia/Adelaide'):'';
+  rfxShell('<h1>You’re in</h1>'+(when?'<p class="rfx-p">Your strategy call is booked. We’ll send you a confirmation.</p><div class="rfx-when">Strategy call<b>'+esc(when)+'</b></div>':'<p class="rfx-p">We’ll ring you to find a time for your strategy call.</p>')+'<p class="rfx-p">Everything is open while you wait. A few quick questions first, so your coach knows where you’re starting from.</p><button type="button" class="rfx-btn red" onclick="rfxDone()">'+(RFX.demo?'Open my app (end of preview)':'Open my app')+'</button>');}
+function rfxDone(){if(RFX.demo){rfxDemoEnd();return;}const o=$('rfx-ov');if(o)o.remove();try{document.body.style.overflow='';}catch(e){}const f=RFX.cb;RFX.cb=null;try{accLockClose();}catch(e){}if(f)try{f();}catch(e){}}
+/* the app was closed before the call was booked: pick up there instead of on the waiting screen */
+async function rfxResume(){try{if(!rfxOn()||ADMIN_OK||!ACC||ACC.status!=='pending')return;const j=await rfxRpc('dp_ref_mine');if(j&&j.ref&&!j.opened){RFX.need=true;rfxCallOpen();}}catch(e){}}
+/* referred people sign the agreement before their first workout, not before they get in */
+async function rfxAgrFirst(again){try{const m=(PLAN&&PLAN.milestones)||{};if(ADMIN_OK||(typeof PREVIEW!=='undefined'&&PREVIEW)||!m.agreementLater||(m.agreement&&m.agreement.signedAt))return false;
+  await agrRequireOnRegister();try{await DB.saveMilestones(SESSION.id,PLAN.milestones);}catch(e){}agrOpen(function(){if(!agrNeeded())try{again();}catch(e){}});return true;}catch(e){return false;}}
+/* owner: walk through it with nothing saved */
+function rfxPreview(){RFX.demo=true;RFX.ans='';RFX.pt='';rfxDemoDraw();}
+function rfxDemoTier(t){RFX.pt=t;rfxDemoDraw();}
+function rfxDemoDraw(){accCssOnce();const v=($('rfx-name')||{}).value||'';const t=function(k,b,s){return '<button type="button" role="radio" aria-checked="'+(RFX.pt===k)+'" class="acc-type'+(RFX.pt===k?' on':'')+'" onclick="rfxDemoTier(\''+k+'\')"><b>'+b+'</b><span>'+s+'</span></button>';};
+  rfxShell('<h1>Create your account</h1><p class="rfx-p">Name, email and password sit above this, same as today.</p><div class="acc-types" role="radiogroup" aria-label="Account type" style="margin-bottom:14px">'+t('premium','Premium coaching','Live 1:1 coaching with your own coach.')+t('free','Free version','Food log and progress tracker.')+'</div>'+rfxFormHTML(RFX.pt,false,v)+'<div class="err-msg" id="rfx-err" role="alert"></div><button type="button" class="rfx-btn red" onclick="rfxDemoNext()">Create account</button>');}
+function rfxDemoNext(){const er=$('rfx-err');if(!RFX.pt){er.textContent='Please choose your account type.';return;}if(!RFX.ans){er.textContent='Please tell us if someone sent you.';return;}
+  if(RFX.ans==='yes'){if((($('rfx-name')||{}).value||'').trim().length<2){er.textContent='Please add the name of the person who sent you.';return;}rfxCallOpen();return;}
+  rfxShell('<h1>'+(RFX.pt==='free'?'The free version opens':'Waiting for approval')+'</h1><p class="rfx-p">Nobody sent them, so this is the same as today.</p>');}
+function rfxDemoEnd(){const z=(BKS['rfx-bk']||{}).tz;if(z)bkCacheDrop('strategy',z);delete BKS['rfx-bk'];RFX={demo:false,need:false,ans:'',cb:null,open:false};const o=$('rfx-ov');if(o)o.remove();try{document.body.style.overflow='';}catch(e){}}
+
+/* ── team: the rewards list ── */
+function rwaDemoRpc(fn,a){const R=RWA.demo=RWA.demo||{cfg:{alerts:false,notes:false,signup:false},items:[
+    {key:'d1',kind:'ref_check',who:'coach',coach:'Demo Coach',client_id:'demo',title:'Did Sample Friend’s strategy call happen?',detail:'Booked for today, 10:00 AM. Yes adds 1,000 points for Sample Member.',pts:1000},
+    {key:'d2',kind:'ref_join',who:'owner',client_id:'demo',title:'Sample Friend has joined, so Sample Member has earned 10,000 points',detail:'The points go in when you tap.',pts:10000},
+    {key:'d3',kind:'level',who:'coach',coach:'Demo Coach',client_id:'demo',title:'Sample Member has enough points for: Creatine',detail:'4,200 points now. Worth bringing up on the next call.'}]};
+  if(fn==='dp_rwa_set'){R.cfg[a.p_flag]=!!a.p_on;return {};}
+  if(fn==='dp_rwa_act'){R.items=R.items.filter(function(x){return x.key!==a.p_key;});return {ok:true,awarded:a.p_act==='joined'?10000:a.p_act==='call_done'?1000:0};}
+  return {owner:true,cfg:R.cfg,items:R.items.slice()};}
+async function rwaRpc(fn,a){if(DB.mode!=='api')return rwaDemoRpc(fn,a||{});const j=await gwRpc(fn,a||{});if(j&&j.error)throw new Error(j.error);return j;}
+async function rwaLoad(){if(RWA.busy)return;RWA.busy=true;try{RWA.d=await rwaRpc('dp_rwa_list');RWA.err='';}catch(e){RWA.err=/could not find the function|schema cache/i.test(String(e&&e.message))?'nofn':String((e&&e.message)||'error');}
+  RWA.busy=false;RWA.at=Date.now();if(GWC.tab==='auto')gwcPaint();try{if(rwaFlag('alerts'))onxRender();}catch(e){}}
+function rwaMembers(){return (GWC.rows||[]).slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name));});}
+function rwaRow(i,on){const q=mdQ(i.key),off=on?'':' disabled';const B=function(l,act,red){return '<button type="button" class="gw-btn '+(red?'red':'out')+' sm"'+off+' onclick="rwaAct(\''+q+'\',\''+act+'\',this)">'+l+'</button>';};let a='';
+  if(i.kind==='ref_match')a='<select id="rwa-m-'+esc(i.key).replace(/[^\w-]/g,'_')+'" aria-label="Member who sent them"'+off+'><option value="">Pick a member</option>'+rwaMembers().map(function(r){return '<option value="'+esc(r.id)+'">'+esc(r.name)+'</option>';}).join('')+'</select>'+B('Save','match',1);
+  else if(i.kind==='ref_check')a=B('Yes, it happened','call_done',1)+B('No-show','call_missed');
+  else if(i.kind==='ref_call')a=B('Call done','call_done',1);
+  else if(i.kind==='ref_join')a=B('Give '+(+i.pts||10000).toLocaleString('en-AU'),'joined',1);
+  else if(i.kind==='shop'||i.kind==='grad'||i.kind==='prize')a='<button type="button" class="gw-btn red sm" onclick="gwcTab(\'appr\')">Open approvals</button>';
+  else a=B('Done','dismiss');
+  return '<div class="rwa-i"><div><b>'+esc(i.title)+'</b><div class="rwa-d">'+esc(i.detail||'')+(i.who==='coach'&&RWA.d.owner?' <span'+(i.late?' class="rwa-late"':'')+'>'+(i.coach?'Job for '+esc(String(i.coach).split(' ')[0]):'No coach set yet')+(i.late?', not done after a day':'')+'.</span>':'')+'</div></div><div class="rwa-a">'+a+'</div></div>';}
+function rwaHTML(){rwaCssOnce();if(!RWA.at&&!RWA.busy)rwaLoad();const own=(function(){try{return isMaster();}catch(e){return false;}})(),d=RWA.d;let h='';
+  if(!d&&!RWA.err)h='<div class="gw-card"><div class="gw-muted">Loading…</div></div>';
+  else if(RWA.err)h='<div class="gw-card"><h2 class="gw-h2">Rewards list</h2><div class="gw-sm">'+(RWA.err==='nofn'?'The live list isn’t connected yet. The two previews below work now.':'Couldn’t load the list: '+esc(RWA.err))+'</div>'+(RWA.err==='nofn'?'':'<div><button type="button" class="gw-btn out sm" onclick="rwaLoad()">Try again</button></div>')+'</div>';
+  else{const on=!!(d.cfg&&d.cfg.alerts),L=d.items||[],G=function(t,x){return x.length?'<div class="gw-card"><h2 class="gw-h2">'+t+' ('+x.length+')</h2><div>'+x.map(function(i){return rwaRow(i,on);}).join('')+'</div></div>':'';};
+    if(!on)h+='<div class="gw-card" style="border-color:#161A1E"><div class="gw-sm"><b>Switched off.</b> '+(own?'This is what is waiting right now. The buttons here start working once you switch the list on.':'The owner hasn’t switched this on yet.')+'</div></div>';
+    if(on||own)h+=G('Needs your yes',L.filter(function(i){return i.who==='owner';}))+G(d.owner?'Coach jobs':'Your jobs',L.filter(function(i){return i.who!=='owner'&&i.kind!=='level';}))+G('Enough points to spend',L.filter(function(i){return i.kind==='level';}))||'';
+    if((on||own)&&!L.length)h+='<div class="gw-card"><div class="gw-muted">Nothing waiting.</div></div>';}
+  if(own){const c=(d&&d.cfg)||{};const S=function(k,t,s){return '<div class="rwa-s"><div><b>'+t+'</b><div class="rwa-d">'+s+'</div></div><button type="button" role="switch" class="rwa-sw" aria-checked="'+(!!c[k])+'" aria-label="'+t+'"'+(d&&!RWA.err?'':' disabled')+' onclick="rwaSet(\''+k+'\','+(c[k]?'false':'true')+')">'+(c[k]?'On':'Off')+'</button></div>';};
+    h+='<div class="gw-card"><h2 class="gw-h2">Try it, nothing is saved</h2><div class="gw-row" style="gap:8px;flex-wrap:wrap"><button type="button" class="gw-btn out" onclick="rntPreview()">See the points note</button><button type="button" class="gw-btn out" onclick="rfxPreview()">Walk through the sign-up</button></div></div>'+
+      '<div class="gw-card"><h2 class="gw-h2">Switches (owner only)</h2><div>'+S('alerts','Rewards list and points rules','Coaches get jobs in My Day and you get an email. A member gets 1,000 once their friend has used the consultation or coaching, and 10,000 when you confirm the friend joined.')+S('notes','Points note for clients','Clients see a note in their app each time points land: how many, what for, their total and the next reward.')+S('signup','Referral question at sign-up','People sent by a friend book a strategy call, then go straight into the app for 14 days from that call.')+'</div></div>';}
+  return h;}
+async function rwaSet(k,on){const T={alerts:'Switch on the rewards list? Coaches start getting jobs, you start getting emails, and the 1,000 points come after a friend uses the consultation or coaching, not on approval.',notes:'Switch on the points note? From now on, clients see it in their app when points land.',signup:'Switch on the referral question? New people see it when they sign up, and referred people get in as soon as they book their call.'};
+  if(on&&!(await uiConfirm(T[k],{title:'Switch on for everyone',ok:'Switch on',cancel:'Cancel'})))return;
+  try{const c=await rwaRpc('dp_rwa_set',{p_flag:k,p_on:on});if(DB.mode==='api')SECTION_LIVE._rwAuto=c;toast(on?'Switched on':'Switched off');}catch(e){toast(String((e&&e.message)||'Couldn’t save'),true);}rwaLoad();}
+async function rwaAct(key,act,b){let v=null;if(act==='match'){const s=$('rwa-m-'+String(key).replace(/[^\w-]/g,'_'));v=s&&s.value;if(!v){toast('Pick a member first',true);return;}}
+  if(act==='joined'&&!(await uiConfirm('Give 10,000 points for this friend joining? It can only be given once.',{title:'Friend joined',ok:'Give the points',cancel:'Cancel'})))return;
+  if(b)b.disabled=true;try{const j=await rwaRpc('dp_rwa_act',{p_key:key,p_act:act,p_val:v});toast(j&&j.awarded?(+j.awarded).toLocaleString('en-AU')+' points added':'Done');}catch(e){toast(String((e&&e.message)||'Couldn’t save'),true);}rwaLoad();}
+/* owner's Needs you: only while the list is on */
+function rwaOnx(){if(!rwaFlag('alerts'))return [];if(Date.now()-RWA.at>300000)rwaLoad();return ((RWA.d&&RWA.d.items)||[]).filter(function(i){return i.who==='owner'||i.late||(i.kind!=='level'&&!i.coach);}).map(function(i){return {g:'rew',k:'Reward',red:0,t1:i.title,t2:i.detail||'',btn:'Open',on:"gwcOpen('auto')"};});}
+
 /* ═══════════ COACH: Rewards + renewals board ═══════════ */
 let GWC={tab:'board',rows:[],rw:{},g:null,cfg:null,loading:false,open:null,prizes:null,paid:{}};
 /* bo: one Rewards page — Good weeks & renewals · Points shop & approvals · Leaderboard & prizes · Programme settings (incl. the S2S Fit Points programme) */
 function gwcOpen(tab){if(!(typeof ADMIN_OK!=='undefined'&&ADMIN_OK)){toast('Admins only',true);return;}
-  if(typeof tab==='string'&&['board','appr','lb','set'].indexOf(tab)>=0)GWC.tab=tab;
+  if(typeof tab==='string'&&['board','appr','lb','set','auto'].indexOf(tab)>=0)GWC.tab=tab;
   let m=document.getElementById('gwc-modal');if(!m){m=document.createElement('div');m.id='gwc-modal';m.className='annb-ov';document.body.appendChild(m);}
   if(!document.getElementById('gwc-main')){m.innerHTML='<div class="annb-card gwc-card"><div class="annb-head"><div><h3>Rewards</h3><div class="hub-sub" style="margin:2px 0 0">Good weeks · renewals · points shop · leaderboard · settings</div></div><button class="annb-x" onclick="gwcClose()">×</button></div><div class="annb-body"><div id="gwc-tabsbar"></div><div id="gwc-pts" style="display:none"></div><div id="gwc-main"></div></div></div>';
     const pb=document.getElementById('rw-points-body');if(pb)document.getElementById('gwc-pts').appendChild(pb);}
@@ -20483,12 +20631,12 @@ function gwcOnTrack(r){const g=GWC.g,c=r.clock;if(c.warm)return '—';const earn
   if(t)return (earned?gwMoney(earned)+' · ':'')+(t.min-c.good)+' from '+gwMoney(t.amt);return earned?gwMoney(earned):'<span style="color:#B8120A;font-weight:700">Nothing yet</span>';}
 function gwcPaint(){const m=document.getElementById('gwc-modal');if(!m)return;const body=m.querySelector('#gwc-main');if(!body)return;
   const pend=gwcPending();
-  const tabs='<div class="gwc-tabs hub-tabs"><button class="'+(GWC.tab==='board'?'on':'')+'" onclick="gwcTab(\'board\')">Good weeks &amp; renewals</button><button class="'+(GWC.tab==='appr'?'on':'')+'" onclick="gwcTab(\'appr\')">Points shop &amp; approvals ('+pend.length+')</button><button class="'+(GWC.tab==='lb'?'on':'')+'" onclick="gwcTab(\'lb\')">Leaderboard &amp; prizes</button><button class="'+(GWC.tab==='set'?'on':'')+'" onclick="gwcTab(\'set\')">Programme settings</button></div>';
+  const tabs='<div class="gwc-tabs hub-tabs"><button class="'+(GWC.tab==='board'?'on':'')+'" onclick="gwcTab(\'board\')">Good weeks &amp; renewals</button>'+(rwaFlag('alerts')||isMaster()?'<button class="'+(GWC.tab==='auto'?'on':'')+'" onclick="gwcTab(\'auto\')">Rewards list</button>':'')+'<button class="'+(GWC.tab==='appr'?'on':'')+'" onclick="gwcTab(\'appr\')">Points shop &amp; approvals ('+pend.length+')</button><button class="'+(GWC.tab==='lb'?'on':'')+'" onclick="gwcTab(\'lb\')">Leaderboard &amp; prizes</button><button class="'+(GWC.tab==='set'?'on':'')+'" onclick="gwcTab(\'set\')">Programme settings</button></div>';
   const tb=document.getElementById('gwc-tabsbar');if(tb)tb.innerHTML=tabs;
   const pts=document.getElementById('gwc-pts');if(pts)pts.style.display=GWC.tab==='set'?'':'none';
   if(GWC.tab==='set'&&!GWC.ptsLoaded){GWC.ptsLoaded=true;try{rwLoadPoints();}catch(e){}}
-  body.innerHTML=(GWC.tab==='lb'?gwcLbHTML():GWC.tab==='appr'?gwcApprHTML(pend):GWC.tab==='set'?'<div class="uline" style="margin:4px 0 10px">Good-week rules, shop &amp; prizes</div>'+gwcSetHTML():gwcBoardHTML());}
-function gwcTab(t){GWC.tab=t;gwcPaint();}
+  body.innerHTML=(GWC.tab==='auto'?rwaHTML():GWC.tab==='lb'?gwcLbHTML():GWC.tab==='appr'?gwcApprHTML(pend):GWC.tab==='set'?'<div class="uline" style="margin:4px 0 10px">Good-week rules, shop &amp; prizes</div>'+gwcSetHTML():gwcBoardHTML());}
+function gwcTab(t){GWC.tab=t;if(t==='auto'&&Date.now()-RWA.at>15000)rwaLoad();gwcPaint();}
 async function gwcLbLoad(m,force){GWC.lb=GWC.lb||{};GWC.lbBusy=GWC.lbBusy||{};if(GWC.lbBusy[m])return;if(GWC.lb[m]&&!force)return;GWC.lbBusy[m]=1;const ws=weekMonday(todayISO());
   try{GWC.lb[m]=m==='month'?await gwRpc('dp_rw_month_board',{}):m==='season'?await gwRpc('dp_rw_season_board',{}):await gwRpc('dp_rw_board',{p_month:m==='last'?addDaysISO(ws,-7):ws});}catch(e){GWC.lb[m]={rows:[],err:(e&&e.message)||'error'};}
   GWC.lbBusy[m]=0;if(GWC.tab==='lb')gwcPaint();}
@@ -24780,6 +24928,7 @@ async function wkoPrepLoads(){
   if(!Array.isArray(WKO_COLS))WKO_COLS=[];
 }
 async function startWorkout(dayId){
+  if(await rfxAgrFirst(function(){startWorkout(dayId);}))return;
   const tr=(PLAN&&PLAN.training)||{};const day=(tr.days||[]).find(d=>d.id===dayId)||(tr.days||[])[0];
   if(!day){toast('No workout to start',true);return;}
   const _saved=wkoLoadActive();
@@ -33778,6 +33927,7 @@ function twMoveWorkout(wid,fromDate,toDate){
 /* Tapping a workout shows a confirmation / "ready to train?" screen first; the runner only opens on Start. */
 let WKC_PENDING=null;
 async function startWorkoutV2(iso,wId){
+  if(await rfxAgrFirst(function(){startWorkoutV2(iso,wId);}))return;
   const w=t2cWorkout(wId);if(!w){toast('Workout not found',true);return;}
   if(cxIs(w)){cxOpen(iso,wId);return;}
   const _saved=wkoLoadActive();
