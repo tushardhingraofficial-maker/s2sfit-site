@@ -10530,7 +10530,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-28u';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-28w';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -51708,7 +51708,7 @@ function vlStatus(force){
   VL.p=fetch(VA_URL,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'status',token:tok})})
     .then(function(r){return r.json().catch(function(){return {};}).then(function(j){
       if(!r.ok&&r.status!==401&&r.status!==403)throw new Error('status '+r.status);
-      VL.st={tok:tok,key:key,enabled:r.ok&&!!j.enabled,consent:!!j.consent,engine:String(j.engine||'live'),lp:typeof j.lang==='string',vf:j.vf===true};if(VL.st.enabled&&VL.st.lp&&(j.lang||Date.now()-(VA.langAt||0)>60000))langApply(j.lang);if(VL.st.enabled&&typeof j.say==='string'&&(j.say||Date.now()-(VA.sayAt||0)>60000))sayApply(j.say);if(VL.st.enabled&&VL.st.consent)vcLoad();VL.stAt=Date.now();VL.failAt=0;VL.pending=false;return VL.st;});})
+      VL.st={tok:tok,key:key,enabled:r.ok&&!!j.enabled,consent:!!j.consent,engine:String(j.engine||'live'),lp:typeof j.lang==='string',vf:j.vf===true,br:j.br===true};if(VL.st.enabled&&VL.st.lp&&(j.lang||Date.now()-(VA.langAt||0)>60000))langApply(j.lang);if(VL.st.enabled&&typeof j.say==='string'&&(j.say||Date.now()-(VA.sayAt||0)>60000))sayApply(j.say);if(VL.st.enabled&&VL.st.consent)vcLoad();VL.stAt=Date.now();VL.failAt=0;VL.pending=false;return VL.st;});})
     .catch(function(){VL.failAt=Date.now();VL.p=null;VL.pending=false;return null;});
   return VL.p;}
 /* the button shows only for members it is switched on for, never in a coach's preview */
@@ -51997,7 +51997,7 @@ function scrub(t){t=String(t==null?'':t);
 function scrubMsgs(ms){return ms.map(function(m){var o=Object.assign({},m);if(o.content!=null)o.content=scrub(o.content);return o;});}
 /* ---------- server ---------- */
 async function api(body,ms){
-  body.lang=VA.lang;body.ab=1;if(langOn())body.lp=1;body.mt=1;body.ml=1;body.pd=1;body.mm=1;body.ln=1;if(vfOn())body.vf=1;if(body.packs==null)body.packs=(VA.packs||[]).slice();var ctl=ms&&window.AbortController?new AbortController():null,tm=ctl?setTimeout(function(){ctl.abort();},ms):0;
+  body.lang=VA.lang;body.ab=1;if(langOn())body.lp=1;body.mt=1;body.ml=1;body.pd=1;body.mm=1;body.ln=1;if(vfOn())body.vf=1;if(brOn())body.br=1;if(body.packs==null)body.packs=(VA.packs||[]).slice();var ctl=ms&&window.AbortController?new AbortController():null,tm=ctl?setTimeout(function(){ctl.abort();},ms):0;
   if(!VA_DEMO){body.token=vlToken();body.sid=VA.sid||'';}
   var h={'content-type':'application/json'};if(VA_DEMO)h['x-demo-token']=VA_TOKEN;
   var r,j={};try{r=await fetch(VA_URL,{method:'POST',headers:h,body:JSON.stringify(body),signal:ctl?ctl.signal:undefined});try{j=await r.json();}catch(e){}}finally{clearTimeout(tm);}
@@ -52084,6 +52084,9 @@ function mealFind(said,list){var ms=list||mealList(),s=String(said||'').toLowerC
    The app works out the numbers AND the sentence, in the member's language; the assistant only reads it out. */
 var VF={d:{},q:Promise.resolve(),line:null};
 function vfOn(){return !!VA_DEMO||!!(VL.st&&VL.st.vf);}
+/* 28 Dec 2026 (Tushar: "too many questions", "crisp one-liner prompts"): brief talk. The server switches it on (the test list first, then
+   everyone); off = the assistant talks exactly as before. The lines are short, warm and polite. */
+function brOn(){return VA_DEMO?VA_DEMO.br===true:!!(VL.st&&VL.st.vf&&VL.st.br);}
 /* one save of a day's food at a time: two quick yeses can never overwrite each other */
 function vfQueue(fn){var p=VF.q.then(fn,fn);VF.q=p.catch(function(){});return p;}
 function vfKeep(d,row){var c=VF.d[d]||(VF.d[d]={items:[],jr:null});c.items=((row&&row.items)||[]).slice();c.at=Date.now();return c;}
@@ -52126,8 +52129,13 @@ var VF_T={
   none:'మీ ప్లాన్‌లో రోజువారీ టార్గెట్ ఇంకా సెట్ కాలేదు.',wait:function(n){return n+' ఫోటో భోజనం ఇంకా లెక్కలోకి రాలేదు.';},skip:function(m){return 'టిక్ అయింది కానీ ఫుడ్ లాగ్ లేదు, అందుకే లెక్కలోకి రాలేదు: '+m+'.';},yday:'నిన్న',wd:function(w){return w+' నాడు';}}};
 function vfLang(){var l=langOn()&&langSet()?VA.lang:((RT.on&&RT.ulang)||CAP.lang);return VF_T[l]?l:'en';}
 function vfList(L,o){var a=['p','c','f','cal'].filter(function(k){return o[k]>0;}).map(function(k,i){var x=L.q(k,o[k]);return L===VF_T.en&&i?x.replace(' grams of ',' of '):x;});return a.length<2?a.join(''):a.slice(0,-1).join(', ')+L.and+a[a.length-1];}
+var BR_DAY={en:'Today',hi:'आज',pa:'ਅੱਜ',gu:'આજે',ta:'இன்று',te:'ఈరోజు'};
+function brList(L,o,all){return ['p','c','f','cal'].filter(function(k){return all||o[k]>0;}).map(function(k){return L===VF_T.en?(o[k]+' '+L.n[k]):(L.n[k]+' '+o[k]);}).join(', ');}
 function vfSay(o,lang){var L=VF_T[lang]||VF_T.en,w='',t=today();
   if(o.d!==t){if(o.d===vxAddDays(t,-1))w=L.yday;else{var n='';try{n=new Date(o.d+'T12:00:00').toLocaleDateString({en:'en-AU',hi:'hi-IN',pa:'pa-IN',gu:'gu-IN',ta:'ta-IN',te:'te-IN'}[lang]||'en-AU',{weekday:'long'});}catch(e){n=vxDayLabel(o.d);}w=lang==='gu'?n:L.wd(n);}}
+  if(brOn()){var bl=brList(L,o.left),bv=brList(L,o.over),bs=[(w||BR_DAY[lang]||BR_DAY.en)+': '+brList(L,o.t,true)+'.'];   /* the same numbers, as short as they go */
+    if(!o.has)bs.push(L.none);else{if(bl)bs.push(L===VF_T.en?('Left: '+bl+'.'):L.left(bl));if(bv)bs.push(L===VF_T.en?('Over: '+bv+'.'):L.over(bv));if(o.on.length&&(bl||bv||o.on.length>1))bs.push(L.on(o.on.map(function(k){return L.n[k];}).join(', ')));}
+    if(o.wait)bs.push(L.wait(o.wait));if(o.skip.length)bs.push(L.skip(o.skip.join(', ')));return bs.join(' ');}
   var s=[L.day(w)+L.had(o.t)],l=vfList(L,o.left),v=vfList(L,o.over);
   if(!o.has)s.push(L.none);else{if(l)s.push(L.left(l));if(v)s.push(L.over(v));if(o.on.length&&(l||v||o.on.length>1))s.push(L.on(o.on.map(function(k){return L.n[k];}).join(', ')));}
   if(o.wait)s.push(L.wait(o.wait));if(o.skip.length)s.push(L.skip(o.skip.join(', ')));
@@ -52135,7 +52143,7 @@ function vfSay(o,lang){var L=VF_T[lang]||VF_T.en,w='',t=today();
 /* what the assistant is handed after a food is saved: the finished sentence, to be read out once the member is done */
 function vfAttach(res,o){if(!res||!o)return res;var line=vfSay(o,vfLang());VF.line={o:o,text:line};res.food_totals=line;
   var ms=o.d===today()?mealList():[],all=ms.length>0&&ms.every(function(m){return m.done||m.own;});if(all)res.all_meals_logged=true;
-  res.food_totals_note=all?'Every planned meal of today is now logged: right after Saved, say food_totals word for word, then ask "Anything else?".':'Keep food_totals to yourself for now. When the member says they are finished, say the newest food_totals word for word before anything else.';return res;}
+  res.food_totals_note=all?'Every planned meal of today is now logged: right after Saved, say food_totals word for word, then '+(brOn()?'stop.':'ask "Anything else?".'):'Keep food_totals to yourself for now. When the member says they are finished, say the newest food_totals word for word before anything else.';return res;}
 function vfPend(p){return pendItems(p).filter(function(x){return x&&x.o&&x.o.fd;});}
 /* after a yes: from what the app holds (at once), or read again when it holds nothing for that day */
 async function vfAfter(res,its){if(!vfOn()||!its.length)return;var d=its[its.length-1].o.fd,c=VF.d[d];
@@ -52315,7 +52323,7 @@ async function applyPending(yes){
 }
 async function resolvePending(yes,how){
   if(!VA.pending)return;var res=await applyPending(yes),vs=!!(RT.on&&how==='tap'&&res&&res.saved&&!RT.speaking&&vcPlay('saved'));if(vs)say('Saved.');
-  var note=res.cancelled?('(App note: the member '+(how==='tap'?'tapped to cancel':'said no to')+' "'+res.label+'". Nothing was saved. Continue.)'):('(App note: the member '+(how==='tap'?'tapped the box to save':'said yes to save')+' "'+res.label+'". Result: '+JSON.stringify(res)+'. '+(res.saved?((vs?'You have just said Saved out loud. Do not say saved again: go':'Say it is saved in a couple of words and go')+' on as rule 20 says (the next set in a workout, otherwise ask what else).)'):'It did NOT all save. Tell the member exactly what did not save and ask if they want to try again.)'));
+  var note=res.cancelled?('(App note: the member '+(how==='tap'?'tapped to cancel':'said no to')+' "'+res.label+'". Nothing was saved. Continue.)'):('(App note: the member '+(how==='tap'?'tapped the box to save':'said yes to save')+' "'+res.label+'". Result: '+JSON.stringify(res)+'. '+(res.saved?((vs?'You have just said Saved out loud. Do not say saved again: go':brOn()?'Say "Saved, thank you!" and go':'Say it is saved in a couple of words and go')+(brOn()?' to the next set when a workout is open, otherwise only a thank-you of two to four words, no question.)':' on as rule 20 says (the next set in a workout, otherwise ask what else).)')):'It did NOT all save. Tell the member exactly what did not save and ask if they want to try again.)'));
   if(RT.on){rtNote(note);return;}
   await turn(note,true);
 }
@@ -52864,7 +52872,7 @@ var TOOLS={
     var el=addCard('<b>'+(sent?'Your coach has been told':'This is one for your coach')+'</b><span style="font-size:14px;color:#3A3A3A">I only help you log, so I can’t advise on this.'+(sent?' I’ve flagged it for your coach as urgent.':'')+' If it feels serious or sudden, stop and get medical help.</span><div class="va-row"><button class="va-btn va-red" type="button" data-k="m">Message my coach</button><button class="va-btn va-wht" type="button" data-k="c">Book a check-in call</button></div>');
     el.querySelector('[data-k=c]').onclick=function(){try{navGo('checkins');}catch(e){}closeVA();};
     el.querySelector('[data-k=m]').onclick=function(){userSays('Message my coach about: '+c);};
-    return {flagged:true,coach_told:sent,say:(sent?'Say in one short line that you have told their coach':'Say in one short line that this is one for their coach and offer to message the coach now')+', and that if it feels serious or sudden they should stop and get medical help. Nothing else: no advice, no cause, no questions about the symptom. Do not ask for any number in this reply.'};},
+    return {flagged:true,coach_told:sent,say:(brOn()?'Start with a short "I am sorry to hear that." Then: ':'')+(sent?'Say in one short line that you have told their coach':'Say in one short line that this is one for their coach and offer to message the coach now')+', and that if it feels serious or sudden they should stop and get medical help. Nothing else: no advice, no cause, no questions about the symptom. Do not ask for any number in this reply.'};},
   book_call:async function(){try{navGo('checkins');}catch(e){return {error:String(e.message)};}return {opened:'check-in booking calendar',note:'The booking calendar is open on their screen. Say in one short line that it is open and they tap a time that suits them. You cannot pick the time for them. Then stay quiet until they speak.'};}
 };
 function resum(lg){var t={totalSets:0,totalReps:0,volume:0};(lg.entries||[]).forEach(function(e){(e.sets||[]).forEach(function(s){if(s.done||s.reps){t.totalSets++;t.totalReps+=(+s.reps||0);t.volume+=(+s.reps||0)*(+s.weight||0);}});});lg.summary=Object.assign({},lg.summary||{},t);}
@@ -52976,9 +52984,9 @@ async function helloDone(mine){var h=RT.hello;RT.hello=null;
   var late=Date.now()-h.end;
   rtSend({type:'conversation.item.create',item:{type:'message',role:'assistant',content:[{type:'output_text',text:h.text}]}});
   if(late>700){rtNote('(App note: the line was not open while you asked that, so the answer was missed. Ask only the question again, in a few words, no greeting.)');return;}
-  if(h.ask){if(memberFirst())rtSend({type:'conversation.item.create',item:{type:'message',role:'system',content:[{type:'input_text',text:'(App note: you have just said that hello out loud, without their name. Start your next reply with their first name, said the way the context gives it (for example \u201CThanks, '+(sayClean(VA.sayName)||memberFirst())+'.\u201D), then carry on as usual.)'}]}});return;}
+  if(h.ask){if(memberFirst())rtSend({type:'conversation.item.create',item:{type:'message',role:'system',content:[{type:'input_text',text:'(App note: you have just said that hello out loud, without their name. Start your next reply with their first name, said the way the context gives it (for example \u201CThank'+(brOn()?' you':'s')+', '+(sayClean(VA.sayName)||memberFirst())+(brOn()?'!':'.')+'\u201D), then carry on as usual.)'}]}});return;}
   if(late<-500)await sleep(-late-500);
-  if(mine()&&RT.on)rtNote('(App note: you have just said hello out loud. No greeting now: carry on with the workout that is open, starting with the SAY NEXT line below.'+(memberFirst()?' Start your next reply with their first name, said the way the context gives it (for example \u201CThanks, '+(sayClean(VA.sayName)||memberFirst())+'.\u201D), then carry on as usual.':'')+'\n'+ctxLite()+')');}
+  if(mine()&&RT.on)rtNote('(App note: you have just said hello out loud. No greeting now: carry on with the workout that is open, starting with the SAY NEXT line below.'+(memberFirst()?' Start your next reply with their first name, said the way the context gives it (for example \u201CThank'+(brOn()?' you':'s')+', '+(sayClean(VA.sayName)||memberFirst())+(brOn()?'!':'.')+'\u201D), then carry on as usual.':'')+'\n'+ctxLite()+')');}
 async function rtStart(){
   if(RT.on||RT.starting)return RT.on;
   if(!window.RTCPeerConnection||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return false;
@@ -53074,22 +53082,24 @@ async function rtEvent(ev){if(window.__VA_EVLOG)window.__VA_EVLOG.push([Date.now
       if(!(RT.sp&&!RT.sp.end)){setOrb('listen');st('Listening\u2026 go on');rtMore();}
       return;}
     var spoke=(rsp.output||[]).filter(function(o){return o&&o.type==='message';}).map(function(o){return (o.content||[]).map(function(c){return c.transcript||c.text||'';}).join(' ');}).join(' ').trim();
-    var quick=!!spoke&&calls.every(function(c){return (vfOn()?/^(log_(weight|steps|set|sets_bulk)|tick_meal|add_food|add_saved_meal)$/:/^(log_(weight|steps|set|sets_bulk)|tick_meal)$/).test(c.name);}),outs=[];
-    if(!spoke){st('Saving…');setOrb('wait');}RT.tool++;var mySeq=RT.seq;
+    var quick=!!spoke&&calls.every(function(c,ci){if(c.name==='confirm_pending')return brOn()&&ci===0&&calls.length>1;return (vfOn()?/^(log_(weight|steps|set|sets_bulk)|tick_meal|add_food|add_saved_meal)$/:/^(log_(weight|steps|set|sets_bulk)|tick_meal)$/).test(c.name);}),outs=[];
+    RT.solo=!spoke&&calls.length===1;if(!spoke){st('Saving…');setOrb('wait');}RT.tool++;var mySeq=RT.seq;
     for(var k=0;k<calls.length;k++){var c=calls[k];var args={};try{args=JSON.parse(c.arguments||'{}');}catch(e){}
-      var res=await rtTool(c.name,args);outs.push(res);if(RT.seq!==mySeq)return;if(quick&&!(res&&(res.not_saved_yet||(c.name==='tick_meal'&&res.saved))))quick=false;
+      var res=await rtTool(c.name,args);outs.push(res);if(RT.seq!==mySeq)return;if(quick&&!(res&&(res.not_saved_yet||(c.name==='tick_meal'&&res.saved)||(c.name==='confirm_pending'&&(res.saved||res.saving_in_background)))))quick=false;
       rtSend({type:'conversation.item.create',item:{type:'function_call_output',call_id:c.call_id,output:scrub(JSON.stringify(res)).slice(0,7000)}});}
     RT.tool=Math.max(0,RT.tool-1);
     if(quick&&rtSaidIt(spoke)&&vfSaidIt(spoke,calls,outs)){vlCount('n_quick');rtLangFix();return;}   /* already read back, word for word */
-    if(RT.on){if(spoke&&VA.pending){rtNote('(App note: the outlined box shows '+VA.pending.label+'. Read exactly those numbers back and ask to save.)');return;}rtSend({type:'response.create'});}
+    if(RT.on){if(brOn()&&spoke&&calls.length>1&&calls[0].name==='confirm_pending'&&outs[0]&&!outs[0].saved&&!outs[0].saving_in_background){rtNote('(App note: "'+(outs[0].label||'the first thing')+'" did NOT save'+(outs[0].not_saved?(' in full. These did not save: '+outs[0].not_saved.join('; ')):'')+'. Tell the member that in one short line'+(VA.pending?(', then read '+VA.pending.label+' back and ask to save it'):'')+'.)');return;}
+      if(spoke&&VA.pending){rtNote('(App note: the outlined box shows '+VA.pending.label+'. Read exactly those numbers back and ask to save.)');return;}rtSend({type:'response.create'});}
     return;}
 }
 /* after each step: only what can have changed (less to read = a quicker answer) */
 function nextLine(){if(!wkoOpen())return '';for(var i=0;i<WKO.entries.length;i++){var e=WKO.entries[i];if(e.skipped)continue;var ss=e.sets||[];for(var j=0;j<ss.length;j++){var x=ss[j];if(x.done)continue;
     if(e.prep)return e.name+': done?';
     var t=x.target||{},r=x.reps||t.reps,w=x.weight||t.weight,l=String((lastTime(e.name).split(': ')[1]||'').split(', ')[j]||'').match(/^(?:([\d.]+)kg|bw)x([\d.]+)$/);
+    if(brOn())return (j===0?(e.name+', set 1'):('Set '+(j+1)))+(r?(': '+r+(w?(' at '+w):'')):(l?('. Last time '+l[2]+(l[1]?(' at '+l[1]):'')):''))+'.';
     return e.name+', set '+(j+1)+(r?('. Plan '+r+(w?(' at '+w):'')):'')+(l?((r?', last time ':'. Last time ')+l[2]+(l[1]?(' at '+l[1]):'')):'')+'. How did it go?';}}
-  return 'That is every exercise. How hard did it feel, 1 to 10?';}
+  return brOn()?'How hard was it, 1 to 10?':'That is every exercise. How hard did it feel, 1 to 10?';}
 function ctxLite(){var L=context().split('\n'),out=[];for(var i=0;i<L.length;i++){var x=L[i];
   if(/^(STILL OPEN TODAY|Weigh-in today|Steps today|WAITING FOR A YES|WORKOUT OPEN)/.test(x))out.push(x);
   else if(/<= NEXT UP/.test(x)){out.push(x);if(L[i+1]&&/^Exercise /.test(L[i+1]))out.push(L[i+1]);}}
@@ -53101,10 +53111,10 @@ async function rtTool(name,args){
   var res;vlCount(name);
   try{
     if(name==='confirm_pending'){var yes=String(args.answer).toLowerCase()==='yes',lab=VA.pending?VA.pending.label:'',fp=yes?vfPend(VA.pending):[],job=applyPending(yes),slow={};
-      res=await Promise.race([job,sleep(450).then(function(){return slow;})]);
-      if(res===slow){res={saving_in_background:true,label:lab,note:'Do not say saved. Carry on as rule 20 says.'};vfAhead(res,fp);var said0=res.food_totals||'';
+      res=await Promise.race([job,sleep(brOn()?1200:450).then(function(){return slow;})]);
+      if(res===slow){res={saving_in_background:true,label:lab,note:brOn()?'Do not say saved. Say only "Got it, thank you!", plus the next set in a workout.':'Do not say saved. Carry on as rule 20 says.'};vfAhead(res,fp);var said0=res.food_totals||'';
         job.then(function(r){if(r&&r.saved&&r.food_totals&&r.food_totals!==said0&&RT.on)rtSend({type:'conversation.item.create',item:{type:'message',role:'system',content:[{type:'input_text',text:scrub('(App note, say nothing now: it is saved. The newest food_totals is: "'+r.food_totals+'")')}]}});if(!(r&&(r.saved||r.cancelled))&&RT.on)rtNote('(App note: "'+lab+'" did NOT '+(r&&r.not_saved?('all save. These did not save: '+r.not_saved.join('; ')+'. Tell the member exactly which ones did not save'):'save. Tell the member it did not save')+' and ask if they want to try again.)');});}
-      else if(res&&res.saved&&/save (it|both|them|all[^?]{0,16})\?/i.test(RT.lastSay)&&vcPlay('saved')){res.said_saved=true;res.note='You have just said Saved out loud. Do not say saved again: carry on as rule 20 says.';say('Saved.');}}
+      else if(res&&res.saved&&(brOn()?(/\bsave( (it|both|them|all[^?]{0,16}))?\?/i.test(RT.lastSay)&&RT.solo&&!RT.speaking):/save (it|both|them|all[^?]{0,16})\?/i.test(RT.lastSay))&&vcPlay('saved')){res.said_saved=true;res.note=brOn()?'You have just said Saved out loud. Do not say saved again: only the next set in a workout, or food_totals when rule T3 calls for it, otherwise just a thank-you of two to four words and stop.':'You have just said Saved out loud. Do not say saved again: carry on as rule 20 says.';say('Saved.');}}
     else if(name==='end_call'){RT.endAfter=true;setTimeout(function(){if(RT.endAfter){RT.endAfter=false;closeVA('bye');}},9000);res={ok:true};}
     else{
       if(name==='log_set'&&args.same_as_last&&wkoOpen()){var last=null;WKO.entries.forEach(function(e,ei){(e.sets||[]).forEach(function(x){if(x.done)last={r:x.reps,w:x.weight};});});
@@ -53116,6 +53126,7 @@ async function rtTool(name,args){
     }
   }catch(e){res={error:String(e.message||e)};}
   if(res&&typeof res==='object'){if(langOn()&&langSet())res.reply_in=LNAME[VA.lang];else if(RT.ulang&&RT.other)res.reply_in=LNAME[RT.ulang];}
+  if(brOn()&&name==='flag_medical')return res;
   if(res&&typeof res==='object')res.app_now=(/^(start_workout|open_screen|finish_workout)$/.test(name)?context()+'\n':'')+ctxLite();
   return res;
 }
