@@ -10530,7 +10530,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-28p';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-28q';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -18636,7 +18636,8 @@ async function renderDashboard(){
   {const sc=$('dash-streak');if(sc)sc.innerHTML=streak>0?('<div class="dh2-streak" title="Day streak">'+eicon('fire')+' '+streak+'</div>'):'';}
   // workout status today / this week
   let wDoneToday=false,wSchedToday=false,doneWk=0,schedWk=0;
-  if(sectionLive('training')){try{const tc=t2c();const doneDates=new Set((wlogs||[]).filter(l=>wkLogDone(l)).map(l=>String(l.date||'').slice(0,10)));wDoneToday=doneDates.has(today);wSchedToday=t2cStrIds((tc.calendar||{})[today]).length>0;for(let i=0;i<7;i++){const iso=addDaysISO(wkStart,i);if(t2cStrIds((tc.calendar||{})[iso]).length)schedWk++;if(doneDates.has(iso)&&inWeek(iso))doneWk++;}}catch(_){}}
+  if(sectionLive('training')){try{const tc=t2c();const doneDates=new Set((wlogs||[]).filter(l=>wkLogDone(l)).map(l=>String(l.date||'').slice(0,10)));wDoneToday=doneDates.has(today);wSchedToday=t2cStrIds((tc.calendar||{})[today]).length>0;for(let i=0;i<7;i++){const iso=addDaysISO(wkStart,i);if(t2cStrIds((tc.calendar||{})[iso]).length)schedWk++;if(doneDates.has(iso)&&inWeek(iso))doneWk++;}
+    if(wSchedToday&&!wDoneToday&&wkMatchWeek(wlogs,tc.calendar,wdMonday(today)).day[today])wSchedToday=false;}catch(_){}}   /* today's workout was already done earlier this week */
   // ── Incomplete workouts: sets were logged but the session was never finished → nudge to resume & complete ──
   let wkIncomplete=[];
   if(sectionLive('training')){try{
@@ -25241,7 +25242,7 @@ function wkoUpdateLive(ei){const en=WKO&&WKO.entries[ei];if(!en)return;const el=
 function wkoEntryStatBits(en){const st=wkoEntryStats(en);if(st.aerobic){return [st.cardio.dur?(''+eicon('clock')+' '+st.cardio.dur+'m'):'',st.cardio.dist?(st.cardio.dist+' km'):'',st.cardio.cal?(st.cardio.cal+' kcal'):'',st.cardio.hr?(st.cardio.hr+' bpm'):''].filter(Boolean);}return [st.vol?(''+eicon('chartbar')+' '+lcNum(st.vol)+' kg vol'):'',st.best1?(''+eicon('muscle')+' '+st.best1+' kg 1RM'):''].filter(Boolean);}
 function wkoTotals(){let sets=0,reps=0,vol=0;(WKO.entries||[]).forEach(en=>en.sets.forEach(s=>{const r=+s.reps||0,w=+s.weight||0;if(r>0){sets++;reps+=r;vol+=r*w;}}));return{sets,reps,vol:Math.round(vol)};}
 /* A set counts as "done" if it's ticked OR the client entered any value in it. */
-function wkoSetLogged(s){if(!s)return false;if(s.done)return true;const ks=['reps','weight','rir','time','distance','calories','cal','hr','hold','duration'];return ks.some(function(k){return String(s[k]==null?'':s[k]).trim()!=='';});}
+function wkoSetLogged(s){if(!s)return false;if(s.done)return true;const ks=['reps','weight','rir','time','distance','calories','cal','hr','hold','duration','dur','dist'];return ks.some(function(k){return String(s[k]==null?'':s[k]).trim()!=='';});}
 /* Completion from sets logged vs planned (used when the client never moved the slider). */
 function wkoAutoCompletion(){let planned=0,logged=0;(WKO.entries||[]).forEach(function(en){if(en.skipped||en.prep)return;(en.sets||[]).forEach(function(s){planned++;if(wkoSetLogged(s))logged++;});});return planned?Math.max(0,Math.min(100,Math.round(logged/planned*100))):0;}
 /* ── premium one-exercise-focus logger ── */
@@ -26818,6 +26819,11 @@ async function wkoFinishRun(){
   try{await wkoFoldSaved();}catch(e){}
   if(!WKO)return;
   const t=wkoTotals();
+  /* 28 Dec 2026: finishing with nothing ticked or typed was saved as "not done" without asking. Now they say whether they did it. */
+  let noSets=false;
+  if(!(t.sets>0)&&!((WKO.completionManual?(+WKO.completion||0):wkoAutoCompletion())>0)&&!((WKO.keepSummary||WKO.summary||{}).mode==='description')){
+    const c=await uiChoice({title:'Did you do this workout?',msg:'No sets are ticked or filled in yet. You can still mark it done, but your weights won’t be saved for your progress.',a:'Yes, mark it done',b:'Go back and add sets'});
+    if(c!=='a'||!WKO)return;noSets=true;}
   const summary={totalSets:t.sets,totalReps:t.reps,volume:t.vol,exercises:WKO.entries.map(en=>{const es=wkoEntryStats(en);return {name:en.name,brand:en.brand||'',equipment:en.equipment||'',est1rm:Math.round(wkoEntryBest1RM(en)),vol:es.vol,sets:es.sets,reps:es.reps,aerobic:es.aerobic};}).filter(x=>x.est1rm>0||x.vol>0||x.aerobic)};
   const durationSec=WKO_START?wkoDurCap((Date.now()-WKO_START)/1000):0;
   const editing=!!WKO.editId&&!WKO.folded;
@@ -26831,8 +26837,9 @@ async function wkoFinishRun(){
   const log={id:WKO.editId||WKO.resumeId||wkoSid(WKO),client_id:SESSION.id,date:WKO.date,day_id:WKO.day_id,day_name:WKO.day_name,entries:WKO.entries,summary,completion:comp,duration_sec:durationSec,done:(comp>0||t.sets>0)};
   /* opened a day that was marked done with a note, then logged nothing: it stays as it was */
   if(ks&&ks.mode==='description'&&!(t.sets>0)&&!(comp>0)){summary.mode='description';summary.description=ks.description||'';log.entries=[];log.completion=100;log.done=true;}
+  if(noSets){summary.mode='description';summary.description='Finished without filling in the sets.';log.entries=[];log.completion=100;log.done=true;}
   const _w=WKO;let _saved=false;_w.finished=true;
-  try{await wkoDraftSettle();await DB.saveWorkoutLog(log);_saved=true;wkoClearActive();wkoStopClock();wkoShowSummary(summary,{durationSec:durationSec,comp:log.completion,editing:editing});try{if(_w.foldedFrom)DB.deleteWorkoutLog(_w.foldedFrom).catch(function(){});}catch(e){}try{if((!editing||_w.adopted)&&(log.done||(summary&&summary.totalSets>0))){const _pts=await rwAutoAward('workout','Finished your workout',50,{period:'wk:'+log.date,quiet:true});if(_pts>0)wkoSummaryPoints(_pts,'Finished your workout');}}catch(e){}}
+  try{await wkoDraftSettle();await DB.saveWorkoutLog(log);_saved=true;wkLogsStale();wkoClearActive();wkoStopClock();wkoShowSummary(summary,{durationSec:durationSec,comp:log.completion,editing:editing,done:log.done});try{if(_w.foldedFrom)DB.deleteWorkoutLog(_w.foldedFrom).catch(function(){});}catch(e){}try{if(!noSets&&(!editing||_w.adopted)&&(log.done||(summary&&summary.totalSets>0))){const _pts=await rwAutoAward('workout','Finished your workout',50,{period:'wk:'+log.date,quiet:true});if(_pts>0)wkoSummaryPoints(_pts,'Finished your workout');}}catch(e){}}
   catch(e){if(!_saved){try{_w.finished=false;}catch(_){}toast('Could not save — '+((e&&e.message)||'error'),true);wkoFinishPrompt();}}
 }
 async function wkoCommit(){return wkoFinishConfirm();}   /* back-compat alias */
@@ -26853,9 +26860,9 @@ function wkoShowSummary(summary,meta){
   let prHtml='';if(nPRs)prHtml='<div class="wko-sm-pr">'+eicon('trophy')+' '+nPRs+' new personal record'+(nPRs>1?'s':'')+' — '+prs.slice(0,3).map(p=>esc(p.name)+' '+p.e+' kg').join(' · ')+(nPRs>3?' +'+(nPRs-3)+' more':'')+'</div>';
   const o=document.createElement('div');o.id='wko-summary';o.className='wko-sm-back';
   const empty=empty0&&!xs.cDur&&!xs.cDist&&!xs.cCal;
-  o.innerHTML='<div class="wko-sm"><div class="big">'+eicon(empty?'dumbbell':'celebrate')+'</div><h3>'+(empty?'Workout saved':(meta.editing?'Session updated':'Workout complete'))+'</h3>'+
-    '<div class="sub">'+esc((WKO&&WKO.day_name)||'Session')+' · '+(empty?'nothing logged yet':(exN+' exercise'+(exN===1?'':'s')+' · '+(comp>=100?'100% complete':comp+'% done')))+'</div>'+
-    (empty?'<div class="sub" style="margin-top:8px">No sets were logged, so it does not count as done. Open it again from Training to add your sets.</div>':'')+
+  o.innerHTML='<div class="wko-sm"><div class="big">'+eicon(empty?'dumbbell':'celebrate')+'</div><h3>'+(empty?(meta.done?'Workout marked done':'Workout saved'):(meta.editing?'Session updated':'Workout complete'))+'</h3>'+
+    '<div class="sub">'+esc((WKO&&WKO.day_name)||'Session')+' · '+(empty?(meta.done?'no sets filled in':'nothing logged yet'):(exN+' exercise'+(exN===1?'':'s')+' · '+(comp>=100?'100% complete':comp+'% done')))+'</div>'+
+    ((empty&&!meta.done)?'<div class="sub" style="margin-top:8px">No sets were logged, so it does not count as done. Open it again from Training to add your sets.</div>':'')+
     (empty?'<div class="wko-sm-grid" style="display:none">':'<div class="wko-sm-grid">')+
       '<div class="wko-sm-stat"><b>'+lcNum(vol)+'</b><span>kg total volume</span></div>'+
       '<div class="wko-sm-stat"><b>'+sets+'</b><span>sets done</span></div>'+
@@ -33640,8 +33647,9 @@ async function msPhoto(gi,which,input){const f=input.files[0];if(!f)return;try{l
 /* ═══════════ CLIENT · Training v2 (calendar view + rebuilt runner) ═══════════ */
 function t2c(){const v=(PLAN&&PLAN.training&&PLAN.training.v2)||{};
   let cal=(v.calendar&&typeof v.calendar==='object')?v.calendar:{};
-  /* the client can reschedule their own week — stored in milestones.trainingCal and merged over the coach's calendar (coach preview sees the real plan) */
-  if(typeof ADMIN_OK==='undefined'||!ADMIN_OK){const ov=PLAN&&PLAN.milestones&&PLAN.milestones.trainingCal;if(ov&&typeof ov==='object'){cal=Object.assign({},cal);Object.keys(ov).forEach(function(d){cal[d]=ov[d];});}}
+  /* the client can reschedule their own week — stored in milestones.trainingCal and merged over the coach's calendar.
+     28 Dec 2026: the coach's "view as client" now merges it too; it used to show the original days, so moved workouts looked missed */
+  {const ov=PLAN&&PLAN.milestones&&PLAN.milestones.trainingCal;if(ov&&typeof ov==='object'){cal=Object.assign({},cal);Object.keys(ov).forEach(function(d){cal[d]=ov[d];});}}
   return {active:!!v.active,workouts:Array.isArray(v.workouts)?v.workouts:[],calendar:cal};}
 function t2cWorkout(id){return t2c().workouts.find(w=>w.id===id)||null;}
 /* ═══ zw · Cardio sessions in the training calendar ═══
@@ -33657,7 +33665,36 @@ function cxDone(iso){return !!cxLogFor(iso);}
 function t2cSameKind(ids,wid){const k=cxIsId(wid);const same=(Array.isArray(ids)?ids:[]).filter(function(x){return cxIsId(x)===k;});return {multi:same.length>1,wi:Math.max(0,same.indexOf(wid))};}
 /* ad: the coach's aim for a cardio session on this day, if one is set */
 function cxAimFor(iso){try{const ids=((t2c().calendar||{})[iso])||[];const id=ids.find(cxIsId);if(!id)return null;const c=cxCfg(t2cWorkout(id));return c.tv>0?{tv:c.tv,tu:c.tu}:null;}catch(e){return null;}}
-function t2cDayDone(iso,ids,done){done=done||WD2_DONE||new Set();if(done.has(iso))return true;return (Array.isArray(ids)?ids:[]).some(cxIsId)&&cxDone(iso);}
+function t2cDayDone(iso,ids,done){const wm=wkMatchDay(iso);if(wm)return !!wm.day[iso]||((Array.isArray(ids)?ids:[]).some(cxIsId)&&cxDone(iso));
+  done=done||WD2_DONE||new Set();if(done.has(iso))return true;return (Array.isArray(ids)?ids:[]).some(cxIsId)&&cxDone(iso);}
+/* 28 Dec 2026: a planned workout done on another day of the same Mon-Sun week counts as done. Each finished session is used once:
+   first for its own day and workout, then for the same workout planned on another day (an earlier day first), then for whatever was
+   planned on the day it was done. What is left over is an extra session.
+   slot['date|workout'] = its session · day[date] = that day's plan is done · at[date] = sessions done that day outside its own plan */
+function wkMatchWeek(logs,cal,mon){
+  const out={slot:{},day:{},at:{},extra:0},sun=addDaysISO(mon,6),fin={},slots=[];
+  (logs||[]).forEach(function(l){const d=String((l&&l.date)||'').slice(0,10);if(!d||d<mon||d>sun||!wkLogDone(l))return;
+    const k=d+'|'+String(l.day_id||l.id);if(!fin[k]||String(l.created_at||'')>String(fin[k].created_at||''))fin[k]=l;});
+  for(let i=0;i<7;i++){const d=addDaysISO(mon,i);t2cStrIds((cal||{})[d]).forEach(function(w){slots.push({d:d,w:String(w)});});}
+  let pool=Object.keys(fin).sort().map(function(k){return {d:String(fin[k].date).slice(0,10),w:String(fin[k].day_id||''),l:fin[k],to:''};});
+  const take=function(p,sl){out.slot[sl.d+'|'+sl.w]=p.l;out.day[sl.d]=1;p.to=sl.d;};
+  pool.forEach(function(p){if(!p.w)return;const sl=slots.find(function(x){return x.d===p.d&&x.w===p.w;});if(sl)take(p,sl);});
+  pool.forEach(function(p){if(p.to||!p.w)return;let best=null,bs=99;
+    slots.forEach(function(x){if(x.w!==p.w||out.slot[x.d+'|'+x.w])return;const n=Math.round((Date.parse(x.d)-Date.parse(p.d))/864e5),sc=n<0?-n:n+10;if(sc<bs){bs=sc;best=x;}});
+    if(best)take(p,best);});
+  pool.forEach(function(p){if(p.to)return;if(slots.some(function(x){return x.d===p.d;})&&!out.day[p.d]){out.day[p.d]=1;p.to=p.d;p.swap=1;}else out.extra++;});
+  pool.forEach(function(p){if(p.to===p.d&&!p.swap)return;(out.at[p.d]=out.at[p.d]||[]).push({l:p.l,to:p.swap?'':p.to});});
+  return out;}
+/* the signed-in client's week around a date, from the sessions Training last loaded; null until they are loaded */
+let WKM_LOGS=null,WKM_FOR='',WKM_MEMO={};
+function wkMatchDay(iso){try{if(!WKM_LOGS||!SESSION||WKM_FOR!==SESSION.id)return null;const mon=wdMonday(iso),cal=t2c().calendar,wk={};
+  for(let i=0;i<7;i++){const d=addDaysISO(mon,i);wk[d]=cal[d]||[];}
+  const k=mon+JSON.stringify(wk);return WKM_MEMO[k]||(WKM_MEMO[k]=wkMatchWeek(WKM_LOGS,wk,mon));}catch(e){return null;}}
+/* the finished session for a planned workout, also when it was done on another day that week; else what is saved on its own day */
+function wd2LogForSlot(iso,wid){const own=wd2LogForWorkout(iso,wid);if(own&&wkLogDone(own))return own;const wm=wkMatchDay(iso);return (wm&&wm.slot[iso+'|'+String(wid||'')])||own;}
+function wkDowShort(iso){try{return new Date(iso+'T00:00:00').toLocaleDateString(undefined,{weekday:'short'});}catch(e){return iso;}}
+/* a workout was just saved: the progress screens read the sessions again the next time they open */
+function wkLogsStale(){try{PERF_AT=0;}catch(e){}try{CDX_WL=null;}catch(e){}try{EXH_AT={};}catch(e){}}
 function cxCfg(w){const c=(w&&w.cardio)||{};return {log:c.log||'any',tv:Math.max(0,+c.tv||0),tu:c.tu||'kcal',note:String(c.note||'')};}
 function cxUnit(u){return u==='steps'?'steps':u==='min'?'min':'kcal';}
 function cxAimTxt(w){const c=cxCfg(w);if(c.tv>0)return 'Aim '+c.tv.toLocaleString()+' '+cxUnit(c.tu);return c.log==='steps'?'Log your steps':c.log==='kcal'?'Log the calories you burned':'Log your steps or calories';}
@@ -33782,7 +33819,7 @@ async function cxLogSave(){
 }
 
 let WD2_DONE=null, WD2_PARTIAL=null, WD2_LOGS=null, WD2_LOG_WID=null, WD2=null, WD2_TIMER=null, WD2_WEEK=0, TW_RELIB=false, WD2_FRESH_AT=0, WD2_LOADING=false;
-async function wd2LoadDone(){WD2_LOADING=true;try{const logs=await DB.listWorkoutLogs(SESSION.id);WK_LOGS=logs||[];
+async function wd2LoadDone(){WD2_LOADING=true;try{const _for=SESSION.id,logs=await DB.listWorkoutLogs(_for);WK_LOGS=logs||[];WKM_LOGS=WK_LOGS;WKM_FOR=_for;WKM_MEMO={};
   WD2_LOGS={};WD2_LOG_WID={};(logs||[]).forEach(l=>{const d=String(l.date||'').slice(0,10);if(!d)return;const prev=WD2_LOGS[d];if(!prev||String(l.created_at||'')>String(prev.created_at||''))WD2_LOGS[d]=l;const wk=d+'|'+String(l.day_id||'');const pw=WD2_LOG_WID[wk];if(!pw||String(l.created_at||'')>String(pw.created_at||''))WD2_LOG_WID[wk]=l;});
   WD2_DONE=new Set();WD2_PARTIAL=new Set();
   Object.keys(WD2_LOGS).forEach(d=>{const l=WD2_LOGS[d];if(wkLogDone(l))WD2_DONE.add(d);else WD2_PARTIAL.add(d);});   // a logged-but-unfinished day is "partial", not done
@@ -33861,7 +33898,7 @@ function renderTrainingV2(){
     h+=todayW.map((id,twi)=>{
       const w=t2cWorkout(id);if(!w)return '';
       if(cxIs(w)){const sk=t2cSameKind(todayW,id);return cxHeroHTML(today,id,w,sk.multi?2:1,sk.wi);}
-      const myLog=wd2LogForWorkout(today,id);const dn=wkLogDone(myLog);
+      const myLog=wd2LogForSlot(today,id);const dn=wkLogDone(myLog);const _on=dn?String(myLog.date||today).slice(0,10):today;
       let exCount=0,setCount=0;const flat=[];
       (w.sections||[]).forEach(s=>(s.exercises||[]).forEach(e=>{flat.push(e);exCount++;setCount+=wdExSets(e).filter(x=>!x.tech).length;}));
       const mins=Math.max(10,Math.round(setCount*2.6));
@@ -33870,14 +33907,14 @@ function renderTrainingV2(){
       let hero='<div class="tw-hero"><div class="tw-kick">'+esc(kick)+(w.focus?(' · '+esc(w.focus)):'')+'</div>';
       hero+='<div class="tw-name">'+esc(w.name||'Workout')+'</div>';
       if(musc.length)hero+='<div class="tw-focus">'+esc(musc.slice(0,4).join(' · '))+'</div>';
-      hero+='<div class="tw-chips"><span class="tw-chip">'+eicon('muscle')+' Strength</span><span class="tw-chip">'+eicon('bolt')+' '+exCount+' exercises</span>'+(dn?'<span class="tw-chip">✓ Completed today</span>':'')+'</div>';
+      hero+='<div class="tw-chips"><span class="tw-chip">'+eicon('muscle')+' Strength</span><span class="tw-chip">'+eicon('bolt')+' '+exCount+' exercises</span>'+(dn?'<span class="tw-chip">✓ Completed '+(_on===today?'today':esc(wkDowShort(_on)+' '+fmtDate(_on)))+'</span>':'')+'</div>';
       hero+='<div class="tw-row"><div class="tw-stats">'+
         '<div class="tw-stat"><b>'+exCount+'</b><span>Exercises</span></div>'+
         '<div class="tw-stat"><b>'+setCount+'</b><span>Sets</span></div>'+
         '<div class="tw-stat"><b>~'+mins+'</b><span>Minutes</span></div></div>'+
         '<svg class="tw-ring" width="64" height="64" viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="7"/><circle cx="32" cy="32" r="26" fill="none" stroke="#3ed47e" stroke-width="7" stroke-linecap="round" stroke-dasharray="'+dash.toFixed(1)+' '+circ+'" transform="rotate(-90 32 32)"/><text x="32" y="30" text-anchor="middle" font-size="15" font-weight="900" fill="#fff" font-family="var(--disp)">'+wkDoneN+'/'+wkPlan+'</text><text x="32" y="45" text-anchor="middle" font-size="11" fill="#aab2bf" font-family="var(--sans)">week</text></svg>';
       hero+='</div>';
-      if(dn){hero+=wd2FinishedPanel(myLog,today,id)+'</div>';return hero;}
+      if(dn){hero+=wd2FinishedPanel(myLog,_on,id)+(_on===today?'':'<div class="tw-done-btns"><button class="tw-cta ghost" onclick="startWorkoutV2(\''+today+'\',\''+id+'\')">Do it again today</button></div>')+'</div>';return hero;}
       const _part=!!(myLog&&!dn);
       const _ppct=_part?Math.round(myLog.completion||0):0;
       if(_part)hero=hero.replace('<div class="tw-chips">','<div class="tw-chips"><span class="tw-chip" style="background:rgba(245,158,11,.22);color:#fde68a">↻ In progress'+(_ppct?' · '+_ppct+'%':'')+'</span>');
@@ -33899,9 +33936,10 @@ function renderTrainingV2(){
   const label=(WD2_WEEK===0?'This week':WD2_WEEK===1?'Next week':WD2_WEEK===-1?'Last week':(fmtDate(ws)+' – '+fmtDate(we)));
   const canPrev=showPast||WD2_WEEK>0,canNext=showNext||WD2_WEEK<0;
   let bPlan=0,bDone=0;for(let i=0;i<7;i++){const iso=addDaysISO(ws,i);if((c[iso]||[]).length){bPlan++;if(t2cDayDone(iso,c[iso],done))bDone++;}}
+  const wm=wkMatchDay(ws),bExtra=wm?wm.extra:0;
   let wk='<div class="tw-wk">';
   wk+='<div class="tw-wknav"><button class="btn-xxs"'+(canPrev?'':' disabled style="opacity:.4"')+' onclick="wd2WeekNav(-1)">‹</button><b>'+esc(label)+'</b><button class="btn-xxs"'+(canNext?'':' disabled style="opacity:.4"')+' onclick="wd2WeekNav(1)">›</button></div>';
-  wk+='<div class="tw-wk-top">'+'<div class="tw-wk-prog"><div class="lbl"><span>'+(WD2_WEEK<0?'Sessions done':WD2_WEEK>0?'Planned':'Sessions done')+'</span><span>'+bDone+' of '+bPlan+'</span></div><div class="tw-wk-bar"><i style="width:'+(bPlan?Math.round(bDone/bPlan*100):0)+'%"></i></div></div></div>';
+  wk+='<div class="tw-wk-top">'+'<div class="tw-wk-prog"><div class="lbl"><span>'+(WD2_WEEK<0?'Sessions done':WD2_WEEK>0?'Planned':'Sessions done')+'</span><span>'+bDone+' of '+bPlan+(bExtra?' · '+bExtra+' extra':'')+'</span></div><div class="tw-wk-bar"><i style="width:'+(bPlan?Math.round(bDone/bPlan*100):0)+'%"></i></div></div></div>';
   if(WD2_WEEK===0&&streak>=2)wk+='<div class="tw-streak" title="Planned workouts finished in a row, counting earlier weeks">'+eicon('fire')+' '+streak+' planned workouts in a row</div>';   // gb: streak on its own line so it is not read as this week's count
   const canResched=(typeof ADMIN_OK==='undefined'||!ADMIN_OK);
   wk+='<div class="tw-wkhint">'+(canResched?'Drag <span class="tw-gripmini">⠿</span> to move a workout to another day':'Your weekly schedule')+'</div>';
@@ -33920,20 +33958,27 @@ function renderTrainingV2(){
         const musc=[];flat.forEach(e=>{const lib=e.exId?exById(e.exId):null;const bp=lib&&lib.bodyPart;if(bp&&musc.indexOf(bp)<0)musc.push(bp);});
         const summ=(sk.multi?('#'+(sk.wi+1)+' · '):'')+exCount+' ex · ~'+mins+' min'+(musc.length?(' · '+musc.slice(0,2).join(', ')):(w.focus?(' · '+esc(w.focus)):''));
         // done is per-WORKOUT (not per-day): each allocated workout starts / opens its own log independently
-        const myLog=wd2LogForWorkout(iso,wid);
+        const myLog=wd2LogForSlot(iso,wid);
         const cDone=wkLogDone(myLog);
-        const cPart=!!(myLog&&!cDone), cMiss=(iso<today)&&!cDone&&!cPart;
+        const cOn=cDone?String(myLog.date||iso).slice(0,10):iso;   // the day it was really done
+        const cSwap=!cDone&&!!(wm&&(wm.at[iso]||[]).some(function(a){return !a.to;})&&wm.day[iso]);   // another session was done on this day instead
+        const cPart=!!(myLog&&!cDone), cMiss=(iso<today)&&!cDone&&!cPart&&!cSwap;
         const onclick=cDone?('wkoShowLogSummary(\''+myLog.id+'\')'):('startWorkoutV2(\''+iso+'\',\''+esc(wid)+'\')');
         const canDrag=canResched&&!cDone;
         const cls=cDone?'done':isT?'today':cMiss?'missed':'';
-        const statTxt=cDone?'done':cPart?'resume':isT?'today':cMiss?'missed':'';
+        const statTxt=cDone?(cOn===iso?'done':'done '+esc(wkDowShort(cOn))):cPart?'resume':isT?'today':cMiss?'missed':cSwap?'swapped':'';
         return '<div class="tw-wk-card'+(cls?' '+cls:'')+'"'+(canDrag?' data-wid="'+esc(wid)+'" data-date="'+iso+'"':'')+' onclick="'+onclick+'">'+
           (canDrag?'<span class="tw-grip" aria-label="Drag to another day">⠿</span>':'<span class="tw-grip ghost">'+(cDone?'✓':cMiss?'!':'·')+'</span>')+
           '<div class="tw-wk-meta"><b>'+esc(w.name||'Workout')+'</b><span>'+summ+'</span></div>'+
           '<span class="tw-wk-stat '+cls+'">'+statTxt+'</span>'+
           '<span class="tw-wk-go">›</span></div>';
       }).join('');
-    } else { slot='<div class="tw-rest-cell">Rest day</div>'; }
+    } else { slot=''; }
+    /* sessions done on this day that were planned for another day, or not planned at all */
+    ((wm&&wm.at[iso])||[]).forEach(function(a){const s=a.l.summary||{};
+      slot+='<div class="tw-wk-card done" onclick="wkoShowLogSummary(\''+esc(String(a.l.id))+'\')"><span class="tw-grip ghost">✓</span><div class="tw-wk-meta"><b>'+esc(a.l.day_name||'Workout')+'</b><span>'+
+        (a.to?'Planned for '+esc(wkDowShort(a.to)+' '+fmtDate(a.to)):'Not on this day’s plan')+((+s.totalSets>0)?' · '+(+s.totalSets)+(+s.totalSets===1?' set':' sets'):'')+'</span></div><span class="tw-wk-stat done">done</span><span class="tw-wk-go">›</span></div>';});
+    if(!slot)slot='<div class="tw-rest-cell">Rest day</div>';
     wk+='<div class="tw-wd'+(w2.length?'':' rest')+(isT?' is-today':'')+'" data-date="'+iso+'"><div class="tw-wd-day"><span class="dow">'+d.toLocaleDateString(undefined,{weekday:'short'})+'</span><span class="dn">'+d.getDate()+'</span></div><div class="tw-wd-slot">'+slot+'</div></div>';
   }
   wk+='</div></div>';
@@ -34057,7 +34102,7 @@ async function wkoQuickSave(){
   const log={id:(_prev&&_prev.id)||uid(),client_id:SESSION.id,date:iso,day_id:w.id||'',day_name:w.name||'Workout',
     entries:[],summary:{mode:'description',description:note,totalSets:0,totalReps:0,volume:0,exercises:[]},
     completion:100,duration_sec:0,done:true};
-  try{await DB.saveWorkoutLog(log);wkoCloseConfirm();toast('✓ Marked done');WD2_DONE=null;WD2_PARTIAL=null;WD2_LOGS=null;try{renderTraining();}catch(e){}}
+  try{await DB.saveWorkoutLog(log);wkLogsStale();wkoCloseConfirm();toast('✓ Marked done');WD2_DONE=null;WD2_PARTIAL=null;WD2_LOGS=null;try{renderTraining();}catch(e){}}
   catch(e){toast('Could not save — '+((e&&e.message)||'error'),true);}
 }
 /* clicking an already-logged workout shows its recorded stats first, with an Edit option */
@@ -38511,13 +38556,27 @@ function renderMeasurements(){
   host.innerHTML=h;
 }
 /* ═══════════ TRAINING EXERCISE PERFORMANCE (strength / volume per exercise over time) ═══════════ */
-let PERF_LOGS=null,PERF_EX='',PERF_METRIC='strength';
+let PERF_LOGS=null,PERF_EX='',PERF_METRIC='strength',PERF_AT=0,PERF_FOR='';
+/* every finished workout, also the ones marked done with a note (they have no weights, so the exercise charts below cannot show them) */
+function perfSessHTML(logs){
+  const seen={},all=(logs||[]).filter(function(l){return l&&l.date&&wkLogDone(l);}).sort(function(a,b){return String(b.date)+String(b.created_at||'')<String(a.date)+String(a.created_at||'')?-1:1;})
+    .filter(function(l){const k=String(l.date).slice(0,10)+'|'+String(l.day_id||l.id);if(seen[k])return false;seen[k]=1;return true;});
+  if(!all.length)return '';
+  const today=todayISO(),mon=wdMonday(today),mo=today.slice(0,7),n=function(f){return all.filter(function(l){return f(String(l.date).slice(0,10));}).length;};
+  const st=function(k,v){return '<div class="wt-stat"><div class="k">'+k+'</div><div class="v">'+v+'</div></div>';};
+  return '<div class="card"><div class="card-head"><span class="step-no">'+svgIcon('training')+'</span><h2>Workouts done</h2></div><div class="card-body"><div class="wt-stats">'+
+    st('This week',n(function(d){return d>=mon;}))+st('This month',n(function(d){return d.slice(0,7)===mo;}))+st('All time',all.length)+'</div>'+
+    '<div class="tbl-scroll" style="margin-top:10px"><table class="itbl"><tbody>'+all.slice(0,8).map(function(l){const s=l.summary||{},sets=+s.totalSets||0;
+      return '<tr><td style="text-align:left;white-space:nowrap">'+esc(wkDowShort(String(l.date).slice(0,10))+' '+fmtDate(String(l.date).slice(0,10)))+'</td><td style="text-align:left">'+esc(l.day_name||'Workout')+'</td><td style="text-align:right">'+(sets>0?sets+(sets===1?' set':' sets'):(s.mode==='description'?'done, no weights':'done'))+'</td></tr>';}).join('')+
+    '</tbody></table></div></div></div>';}
 function perfSetEx(v){PERF_EX=v;renderTrainingPerf();}
 function perfSetMetric(v){PERF_METRIC=v;renderTrainingPerf();}
 async function renderTrainingPerf(force){
   const host=$('perf-host');if(!host)return;
-  if(force)PERF_LOGS=null;
-  if(!PERF_LOGS){host.innerHTML='<div class="empty" style="padding:30px">Loading your training history… '+eicon('dumbbell')+'</div>';try{PERF_LOGS=await DB.listWorkoutLogs(SESSION.id);}catch(e){PERF_LOGS=[];}}
+  if(force||PERF_FOR!==SESSION.id)PERF_LOGS=null;
+  if(PERF_LOGS&&Date.now()-PERF_AT>20000){const id=SESSION.id;PERF_AT=Date.now();   /* show what is loaded, then read again so a workout logged since then is included */
+    DB.listWorkoutLogs(id).then(function(r){if(Array.isArray(r)&&SESSION&&SESSION.id===id&&PERF_FOR===id){PERF_LOGS=r;renderTrainingPerf();}}).catch(function(){});}
+  if(!PERF_LOGS){PERF_FOR=SESSION.id;PERF_AT=Date.now();host.innerHTML='<div class="empty" style="padding:30px">Loading your training history… '+eicon('dumbbell')+'</div>';try{PERF_LOGS=await DB.listWorkoutLogs(SESSION.id);}catch(e){PERF_LOGS=[];}}
   const logs=PERF_LOGS||[];
   // byEx[name] = {aerobic, setups:{key:{equip,brand,rows}}, dates:{}}  — each setup (equipment·brand) kept separate
   const byEx={};
@@ -38528,7 +38587,8 @@ async function renderTrainingPerf(force){
     else{let best=0,bs=null,vol=0;(en.sets||[]).forEach(function(s){const w=+s.weight||0,r=+s.reps||0,rr=(s.rir===''||s.rir==null)?null:+s.rir;const e1=wkoE1RM(w,r,rr);if(e1>best){best=e1;bs={e1:Math.round(e1)};}if(r>0)vol+=(w>0?w*r:r);});if(!bs&&vol<=0)return;const g=a.setups[key]||(a.setups[key]={equip:en.equipment||'',brand:en.brand||'',rows:[]});g.rows.push({date,e:bs?bs.e1:0,e10:bs?Math.round(wkoE10RM(bs.e1)):0,vol:Math.round(vol)});a.dates[date]=1;}
   });});
   const exNames=Object.keys(byEx).sort(function(a,b){return Object.keys(byEx[b].dates).length-Object.keys(byEx[a].dates).length;});
-  if(!exNames.length){host.innerHTML='<div class="card"><div class="card-body" style="text-align:center;padding:42px 20px"><div style="font-size:42px">'+eicon('dumbbell')+'</div><h2 style="margin:10px 0 4px">No training data yet</h2><p class="small" style="max-width:420px;margin:0 auto">Log a few workouts in the Training section and your progress for each exercise — split by machine/brand — will show here over time.</p></div></div>';return;}
+  const sessH=perfSessHTML(logs);
+  if(!exNames.length){host.innerHTML=sessH+'<div class="card"><div class="card-body" style="text-align:center;padding:42px 20px"><div style="font-size:42px">'+eicon('dumbbell')+'</div><h2 style="margin:10px 0 4px">'+(sessH?'No weights logged yet':'No training data yet')+'</h2><p class="small" style="max-width:420px;margin:0 auto">Log a few workouts in the Training section and your progress for each exercise — split by machine/brand — will show here over time.</p></div></div>';return;}
   if(!PERF_EX||!byEx[PERF_EX])PERF_EX=exNames[0];
   const ex=byEx[PERF_EX];const aerobic=ex.aerobic;
   const strM=['e','t','v'],aerM=['dur','dist','pace','cal'];
@@ -38553,7 +38613,7 @@ async function renderTrainingPerf(force){
   const exSel='<select onchange="perfSetEx(this.value)">'+exNames.map(n=>'<option value="'+esc(n)+'"'+(n===PERF_EX?' selected':'')+'>'+esc(n)+(byEx[n].aerobic?' 🏃':'')+'</option>').join('')+'</select>';
   const metOpts=aerobic?[['dur',''+eicon('clock')+' Duration'],['dist',''+eicon('ruler')+' Distance'],['pace',''+eicon('run')+' Pace'],['cal',''+eicon('fire')+' Calories']]:[['e',''+eicon('muscle')+' 1RM'],['t','🔟 10RM'],['v',''+eicon('chartbar')+' Volume']];
   const metSel='<select onchange="perfSetMetric(this.value)">'+metOpts.map(o=>'<option value="'+o[0]+'"'+(metric===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select>';
-  let h='<div class="card"><div class="card-head"><span class="step-no">'+svgIcon('trend')+'</span><h2>Training performance</h2></div><div class="card-body">'+
+  let h=sessH+'<div class="card"><div class="card-head"><span class="step-no">'+svgIcon('trend')+'</span><h2>Training performance</h2></div><div class="card-body">'+
     '<p class="small" style="color:var(--muted);margin:0 0 10px">Progress per exercise from your logged workouts — <b>each machine / brand is its own line</b> so loads stay comparable.</p>'+
     '<div class="pg-grid"><div class="field"><label class="lab">Exercise</label>'+exSel+'</div>'+
       '<div class="field"><label class="lab">Metric</label>'+metSel+'</div></div>'+
@@ -46393,7 +46453,8 @@ async function edRenderPerfAdmin(force){
     else{let best=0,bs=null,vol=0,topW=0;(en.sets||[]).forEach(function(s){const w=+s.weight||0,r=+s.reps||0,rr=(s.rir===''||s.rir==null)?null:+s.rir;const e1=wkoE1RM(w,r,rr);if(e1>best){best=e1;bs={e1:Math.round(e1)};}if(r>0){vol+=(w>0?w*r:r);if(w>topW)topW=w;}});if(!bs&&vol<=0)return;const g=a.setups[key]||(a.setups[key]={equip:en.equipment||'',brand:en.brand||'',rows:[]});g.rows.push({date,e:bs?bs.e1:0,e10:bs?Math.round(wkoE10RM(bs.e1)):0,vol:Math.round(vol),topW:topW});a.dates[date]=1;}
   });});
   const exNames=Object.keys(byEx).sort(function(a,b){return Object.keys(byEx[b].dates).length-Object.keys(byEx[a].dates).length;});
-  if(!exNames.length){host.innerHTML='<div class="empty" style="padding:30px">No training data yet. Once this client logs workouts, their progress for each exercise, split by machine / brand, shows here.</div>';return;}
+  const sessH=perfSessHTML(logs);
+  if(!exNames.length){host.innerHTML=sessH+'<div class="empty" style="padding:30px">'+(sessH?'No weights logged yet.':'No training data yet.')+' Once this client logs workouts, their progress for each exercise, split by machine / brand, shows here.</div>';return;}
   if(!ED_PERF_EX||!byEx[ED_PERF_EX])ED_PERF_EX=exNames[0];
   const ex=byEx[ED_PERF_EX];const aerobic=ex.aerobic;
   const strM=['e','t','v'],aerM=['dur','dist','pace','cal'];
@@ -46428,7 +46489,7 @@ async function edRenderPerfAdmin(force){
     return '<div class="exh-su"'+(i?'':' style="border-top:0"')+'><i style="background:'+WKO_SETUP_COLORS[i%WKO_SETUP_COLORS.length]+'"></i>'+
       '<div class="exh-su-t"><b>'+esc(lab(g))+'</b><span>'+g.rows.length+' session'+(g.rows.length===1?'':'s')+' · last '+esc(fmtDate(last.date))+((!aerobic&&last.topW)?(' · top '+last.topW+' kg'):'')+'</span></div>'+
       '<div class="exh-su-v"><b>'+esc(fmtV(b))+'</b><span>best</span></div></div>';}).join('');
-  let h='<p class="small" style="color:var(--muted);margin:0 0 10px">This client’s progress per exercise, from their logged workouts. <b>Each machine / brand is its own line</b>, so loads stay comparable. It is the same view they see.</p>'+
+  let h=sessH+'<p class="small" style="color:var(--muted);margin:0 0 10px">This client’s progress per exercise, from their logged workouts. <b>Each machine / brand is its own line</b>, so loads stay comparable. It is the same view they see.</p>'+
     '<div class="pg-grid"><div class="field"><label class="lab">Exercise</label>'+exSel+'</div><div class="field"><label class="lab">Metric</label>'+metSel+'</div></div>'+
     '<div class="wt-stats" style="margin-top:10px">'+
       '<div class="wt-stat"><div class="k">Sessions</div><div class="v">'+odates.length+'</div></div>'+
@@ -52200,7 +52261,7 @@ function vxISO(s){s=String(s||'').trim();return /^\d{4}-\d{2}-\d{2}$/.test(s)?s:
 function vxAddDays(iso,n){var d=new Date(iso+'T12:00:00');d.setDate(d.getDate()+n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function vxDayLabel(iso){try{return new Date(iso+'T12:00:00').toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short'});}catch(e){return iso;}}
 function vxLike(a,b){a=String(a||'').toLowerCase().trim();b=String(b||'').toLowerCase().trim();return !!a&&!!b&&(a===b||a.indexOf(b)>=0||b.indexOf(a)>=0);}
-function vxPlanned(iso){var out=[];try{var c=t2c().calendar;(c[iso]||[]).forEach(function(id){var w=t2cWorkout(id);if(!w)return;var lg=null;try{lg=wd2LogForWorkout(iso,id);}catch(e){}var dn=!!(lg&&wkLogDone(lg));out.push({id:id,name:w.name||'Workout',cardio:!!cxIs(w),done:dn,part:!!(lg&&!dn)});});}catch(e){}return out;}
+function vxPlanned(iso){var out=[];try{var c=t2c().calendar;(c[iso]||[]).forEach(function(id){var w=t2cWorkout(id);if(!w)return;var lg=null;try{lg=wd2LogForSlot(iso,id);}catch(e){}var dn=!!(lg&&wkLogDone(lg));out.push({id:id,name:w.name||'Workout',cardio:!!cxIs(w),done:dn,part:!!(lg&&!dn)});});}catch(e){}return out;}
 function vxWeek(a,b){var td=today(),out=[];for(var i=a;i<=b;i++){var d=vxAddDays(td,i);vxPlanned(d).forEach(function(x){out.push(d+' '+vxDayLabel(d)+(i===0?' (today)':'')+': '+x.name+(x.cardio?' [cardio]':'')+' - '+(x.done?'done':x.part?'partly logged':(d<td?'not logged':'planned')));});}return out;}
 function vxCtx(){try{if(!vxReady()){vxLoad();return '';}var L=vxWeek(-7,7);return L.length?('WORKOUTS, LAST 7 DAYS TO NEXT 7 DAYS (their plan; read it, never judge it): '+L.join('; ')):'';}catch(e){return '';}}
 function vxPick(iso,name){var td=today();
@@ -52211,7 +52272,7 @@ function vxPick(iso,name){var td=today();
   if(!hit&&name){var w=(t2c().workouts||[]).filter(function(x){return !cxIs(x);}).find(function(x){return vxLike(x.name,name);});
     if(w){var lg=null;try{lg=wd2LogForWorkout(iso,w.id);}catch(e){}hit={id:w.id,name:w.name||'Workout',done:!!(lg&&wkLogDone(lg))};}}
   if(!hit)return {error:'no strength workout is planned on '+vxDayLabel(iso),workouts:vxWeek(-7,7),note:'Ask which workout they did, by its name in their plan.'};
-  if(hit.done)return {error:hit.name+' is already logged as done on '+vxDayLabel(iso),note:'To change a set in it use edit_entry.'};
+  if(hit.done)return {error:hit.name+' is already logged as done for '+vxDayLabel(iso),note:'To change a set in it use edit_entry.'};
   return {date:iso,id:hit.id,name:hit.name};}
 function vxEx(a){var ei=(+a.exercise||0)-1;if(!(ei>=0))ei=(typeof WKO_IDX!=='undefined'&&WKO_IDX)||0;return {ei:ei,en:WKO.entries[ei]||null};}
 /* the member has to tap in the exercise list: close any sheet, open the list, and (live voice) step aside after the one line so nothing sits on top of the list */
@@ -55492,7 +55553,7 @@ function ezTodayWorkout(){try{
   const c=t2c().calendar;const ids=c[today]||[];let cardio=false;
   for(let i=0;i<ids.length;i++){const id=ids[i];const w=t2cWorkout(id);if(!w)continue;if(cxIs(w)){cardio=true;continue;}
     let ex=0,sets=0;(w.sections||[]).forEach(s=>(s.exercises||[]).forEach(e=>{ex++;try{sets+=wdExSets(e).filter(x=>!x.tech).length;}catch(_){}}));
-    let log=null;try{log=wd2LogForWorkout(today,id);}catch(_){}const done=!!(log&&wkLogDone(log));
+    let log=null;try{log=wd2LogForSlot(today,id);}catch(_){}const done=!!(log&&wkLogDone(log));
     return {name:w.name||'Workout',ex:ex,mins:Math.max(10,Math.round(sets*2.6)),done:done,part:!!(log&&!done),pct:log?Math.round(log.completion||0):0,today:today,id:id};}
   return cardio?{cardio:true}:{rest:true};}catch(e){return null;}}
 function ezStartWorkout(){const t=ezTodayWorkout();

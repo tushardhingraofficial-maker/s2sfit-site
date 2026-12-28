@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light" data-version="2026-12-28d">
+<html lang="en" data-theme="light" data-version="2026-12-28e">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -1726,19 +1726,20 @@ function wkWeekHTML(){
   var p=CURPLAN||{},v2=(p.training&&p.training.v2)||{},ws=Array.isArray(v2.workouts)?v2.workouts:[];
   var cal=wkCalFor(p),today=todayISO();
   var d0=new Date(today+'T00:00:00'),mon=addDays(today,-((d0.getDay()+6)%7)),sun=addDays(mon,6);
-  var rows='',slots={},plan=0,done=0;
+  var rows='',slots={},plan=0,done=0,moved=wkOtherDay(mon,cal,ws),used={};
   for(var i=0;i<7;i++){
     var date=addDays(mon,i),ids=Array.isArray(cal[date])?cal[date]:[];
     ids.forEach(function(id){
       var w=ws.filter(function(x){return x.id===id;})[0];if(!w)return;
       if(wkIsCx(w)){slots[date+'|'+id]=1;rows+=wkCxRow(date,w,today);return;}
       plan++;slots[date+'|'+id]=1;
-      var l=wkLogOn(date,id);if(l&&!(l.summary&&l.summary.draft))done++;
+      var l=wkLogOn(date,id),mv=moved[date+'|'+id];if(mv&&(!l||(l.summary&&l.summary.draft))){l=mv;used[mv.id]=1;}
+      if(l&&!(l.summary&&l.summary.draft))done++;
       rows+=wkWeekRow(date,w.name||'Workout',l,today);
     });
   }
   /* saved this week but not in a planned slot (freestyle, or logged against another day): newest copy of each */
-  var seen={},extra=(cur().workouts||[]).filter(function(l){var d=String(l&&l.date||'').slice(0,10);return l&&d>=mon&&d<=sun&&!slots[d+'|'+String(l.day_id||'')];})
+  var seen={},extra=(cur().workouts||[]).filter(function(l){var d=String(l&&l.date||'').slice(0,10);return l&&d>=mon&&d<=sun&&!used[l.id]&&!slots[d+'|'+String(l.day_id||'')];})
     .sort(function(a,b){return String(a.created_at||'')<String(b.created_at||'')?1:-1;})
     .filter(function(l){var k=String(l.date||'').slice(0,10)+'|'+(l.day_id||l.id);if(seen[k])return false;seen[k]=1;return true;})
     .sort(function(a,b){return String(a.date||'')<String(b.date||'')?-1:1;});
@@ -1750,9 +1751,26 @@ function wkWeekHTML(){
   if(!recent.length)return '';
   return '<div class="uline">Recent workouts</div>'+recent.map(function(l){return wkLogRow(l,true);}).join('');
 }
+/* 28 Dec 2026: planned workouts of this week that were done on another day of the week ('date|workout' -> its session), an earlier day first.
+   Same rule as the portal's Training screen, so the two never disagree */
+function wkOtherDay(mon,cal,ws){
+  var out={},open=[],sun=addDays(mon,6),list=(cur().workouts||[]);
+  for(var i=0;i<7;i++){var d=addDays(mon,i);(Array.isArray(cal[d])?cal[d]:[]).forEach(function(id){
+    var w=ws.filter(function(x){return x.id===id;})[0];if(w&&!wkIsCx(w))open.push({d:d,w:String(id),full:!!wkSavedIn(list,d,id,'')});});}
+  var seen={};
+  list.filter(function(l){var d=String(l&&l.date||'').slice(0,10);return l&&l.day_id&&d>=mon&&d<=sun&&!(l.summary&&l.summary.draft)&&(l.done||(+l.completion||0)>0);})
+    .sort(function(a,b){return String(a.date)+String(b.created_at||'')<String(b.date)+String(a.created_at||'')?-1:1;})
+    .forEach(function(l){var d=String(l.date).slice(0,10),w=String(l.day_id),best=null,bs=99;
+      if(seen[d+'|'+w])return;seen[d+'|'+w]=1;
+      if(open.some(function(x){return x.d===d&&x.w===w;}))return;
+      open.forEach(function(x){if(x.w!==w||x.full)return;var n=Math.round((Date.parse(x.d)-Date.parse(d))/864e5),sc=n<0?-n:n+10;if(sc<bs){bs=sc;best=x;}});
+      if(best){best.full=true;out[best.d+'|'+w]=l;}});
+  return out;
+}
 function wkWeekRow(date,name,l,today){
   var d=new Date(date+'T00:00:00'),wd='';try{wd=d.toLocaleDateString(undefined,{weekday:'short'});}catch(e){}
   var st=l?wkLogPill(l):(date<today?'<span class="pill crit">Not logged</span>':date===today?'<span class="pill">Today</span>':'<span class="pill">Planned</span>');
+  var on=l?String(l.date||'').slice(0,10):date;if(on&&on!==date){var od='';try{od=new Date(on+'T00:00:00').toLocaleDateString(undefined,{weekday:'short'});}catch(e){}st+=' <span class="cm-cl-sub" style="display:inline">done '+esc(od+' '+fmtDate(on))+' ·</span>';}
   var go=l?('wkLogView(\''+esc(String(l.id))+'\')'):('wkOpenFor(\''+date+'\')');
   return '<button class="cm-cl" style="margin-bottom:8px;padding:9px 12px" onclick="'+go+'">'+
     '<div style="flex:none;width:38px;text-align:center"><div class="muted" style="font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.04em">'+esc(wd)+'</div><div style="font-family:var(--disp);font-weight:800;font-size:17px;line-height:1.1'+(date===today?';color:var(--red)':'')+'">'+d.getDate()+'</div></div>'+
