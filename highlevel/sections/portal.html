@@ -7099,6 +7099,7 @@ svg[data-ct]{cursor:crosshair;touch-action:pan-y}
 .mdnx-bar button.x{background:transparent;padding:8px 10px;font-size:20px;line-height:1}.mdnx-bar button:disabled{opacity:.5}.mdnx-bar button:focus-visible{outline:3px solid #F3A19B;outline-offset:2px}
 .mdnx-hi{box-shadow:inset 4px 0 0 #E8170D;background:#FFF6F5}
 @media(max-width:700px){.mdnx-bar{left:10px;bottom:calc(78px + env(safe-area-inset-bottom));max-width:calc(100vw - 20px)}}
+.wcf-l{max-height:46vh;overflow:auto;margin:6px 0}.wcf-r{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid #E2E6EB}.wcf-r label{flex:1;display:flex;gap:10px;align-items:flex-start;cursor:pointer;min-height:44px}.wcf-r input{width:22px;height:22px;flex:none;margin-top:2px;accent-color:#E8170D}.wcf-r small{display:block;color:#5C646E;font-size:13.5px;line-height:1.4;font-weight:500}
 </style>
 <style id="hx-css">
 /* exercise history under the sets (portal by · coach app 2026-12-09c) */
@@ -9119,7 +9120,7 @@ textarea.annb-in{min-height:58px;resize:vertical}
 
 
         <div class="card" data-edtab="nutrition"><div class="card-head"><span class="step-no">B</span><h2>Day types &amp; meals</h2>
-          <span class="sp"></span><button class="btn-sm solid" onclick="edAddDayType()">＋ Add day type</button></div>
+          <span class="sp"></span><button class="btn-sm" onclick="fplOpen()">Use a starting plan</button><button class="btn-sm" onclick="fplSaveSheet()">Save as starting plan</button><button class="btn-sm solid" onclick="edAddDayType()">＋ Add day type</button></div>
           <div class="card-body"><p class="small" style="margin-bottom:12px">One day type = one set of macros + meals (e.g. High carb, Low carb, Rest day). Add several for carb cycling, then map them to weekdays below.</p>
             <div id="ed-daytypes"></div></div></div>
 
@@ -10656,7 +10657,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-29n';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-29o';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -16816,7 +16817,7 @@ function md2Build(d){const I=md2Items(d);const pck=I.filter(function(i){return i
   const TD=G.filter(function(r){return !r.now;}).sort(function(a,b){return rk(a,true)-rk(b,true)||(b.first.hot?1:0)-(a.first.hot?1:0);});
   return {now:NOW,today:TD,agg:pck.length>=2?{id:'pckall',items:pck}:null,n:I.length};}
 function md2Acts(it){if(!it.acts)return it.main||'';const k=mdQ(it.key);
-  if(it.w5)return (it.main||'')+mdBtn('Client away',"mdW5Away('"+k+"')");
+  if(it.w5)return (it.main||'')+mdBtn('Carry last week forward',"wcfOpen('"+mdQ(it.cid||'')+"')")+mdBtn('Client away',"mdW5Away('"+k+"')");
   return (it.main||'')+mdBtn('Done ✓',"mdDone('"+k+"',this)",'done')+(it.noLater?'':mdBtn('Later ▾',"md2Later('"+k+"')"));}
 function md2Sub(items){return '<div class="mdx-sub">'+items.map(function(m){return '<div class="mdx-si"><div><b>'+esc((m.agg?m.name+' · ':'')+(m.what||''))+'</b><span>'+(m.sub||'')+'</span></div><div class="md-acts">'+md2Acts(m)+'</div></div>';}).join('')+'</div>';}
 function md2More(id,n,open){return '<button type="button" class="md-btn mdx-more" aria-expanded="'+(open?'true':'false')+'" onclick="md2Toggle(\''+mdQ(id)+'\')">'+n+' things '+(open?'▴':'▾')+'</button>';}
@@ -16835,7 +16836,7 @@ function md2Main(d){const B=md2Build(d);MD2.last=B;const own=mdOwnView();
   const cov=T.length?'<div class="md-cov">'+(own?"You're covering ":'Covering ')+T.length+' client'+(T.length>1?'s':'')+': '+T.map(function(s){return esc(s.name)+' for '+esc(mdFirst(s.from))+' (until '+(s.until&&s.until!==d.today?esc(mdDate(s.until)):'end of today')+')';}).join(', ')+'.</div>':'';
   const off=(d.offshift||[]).filter(function(o){return o.id!==((d.staff||{}).id);});
   const offNote=off.length?'<div class="md-cov">'+off.map(function(o){return esc(mdFirst(o.name));}).join(' and ')+(off.length>1?' are':' is')+' off shift, so their red items are here for whoever is on.</div>':'';
-  const now='<section class="mdx-z now" aria-label="Do now"><div class="mdx-zh"><h2>Do now</h2><span class="mdx-n">'+B.now.length+'</span><small>Cannot wait: urgent calls, messages waiting over 12 hours, training that is missing, medical concerns.</small></div>'+offNote+
+  const now='<section class="mdx-z now" aria-label="Do now"><div class="mdx-zh"><h2>Do now</h2><span class="mdx-n">'+B.now.length+'</span><small>Cannot wait: urgent calls, messages waiting over 12 hours, training that is missing, medical concerns.</small>'+(own&&wcfItems().length>1?'<button type="button" class="md-btn blk" onclick="wcfOpen()">Carry '+wcfItems().length+' clients forward</button>':'')+'</div>'+offNote+
     (B.now.map(md2Row).join('')||'<div class="md-empty">Nothing urgent. Nice work.</div>')+'</section>';
   const tdRows=(B.agg?[md2Agg(B.agg)]:[]).concat(B.today.map(md2Row));
   const today='<section class="mdx-z" aria-label="Today"><div class="mdx-zh"><h2>Today</h2><span class="mdx-n">'+tdRows.length+'</span><small>Due today. One row for each client.</small><button type="button" class="md-btn blk" onclick="mdAddTask()">＋ Add task</button></div>'+cov+
@@ -46308,15 +46309,111 @@ function wdRenderLibrary(host){
   if(!host)host=$('wd-host');if(!host)return;const L=WLIB||{workouts:[],programs:[]};
   let h=wdTopBar();
   h+='<p class="small" style="color:var(--muted);margin:0 0 12px">A shared library across all your clients. Save a workout or a whole program here, then import it into any client.</p>';
-  h+='<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:14px"><button class="btn-sm" onclick="wlibSaveProgram()">'+eicon('star')+' Save this client\'s workouts as a program</button></div>';
+  h+='<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:14px"><button class="btn-sm" onclick="ptlSaveSheet()">'+eicon('star')+' Save this client\'s program as a ready program</button></div>';
   h+='<div class="uline" style="margin:0 0 8px">'+eicon('clipboard')+' Program templates</div>';
   if(!L.programs.length)h+='<div class="empty" style="margin-bottom:16px">No program templates yet.</div>';
-  else h+='<div class="wd-tlist" style="margin-bottom:18px">'+L.programs.map(p=>'<div class="wd-tcard"><div style="flex:1;min-width:0"><div class="wd-tname">'+esc(p.name||'Program')+'</div><div class="funit">'+((p.workouts||[]).length)+' workouts</div></div><button class="btn-xxs solid" onclick="wlibImportProgram(\''+p.id+'\')">Import all</button><button class="icon-x" onclick="wlibDelProgram(\''+p.id+'\')">×</button></div>').join('')+'</div>';
+  else h+='<div class="wd-tlist" style="margin-bottom:18px">'+L.programs.map(p=>'<div class="wd-tcard"><div style="flex:1;min-width:0"><div class="wd-tname">'+esc(p.name||'Program')+'</div><div class="funit">'+((p.workouts||[]).length)+' workouts</div></div><button class="btn-xxs solid" onclick="ptlUse(\''+p.id+'\')" title="Puts it on the client\'s calendar in one step">Use</button><button class="btn-xxs" onclick="wlibImportProgram(\''+p.id+'\')" title="Adds the workouts without touching the calendar">Add workouts only</button><button class="icon-x" onclick="wlibDelProgram(\''+p.id+'\')">×</button></div>').join('')+'</div>';
   h+='<div class="uline" style="margin:0 0 8px">'+eicon('dumbbell')+' Workout templates</div>';
   if(!L.workouts.length)h+='<div class="empty">No workout templates yet — tap '+eicon('star')+' on a workout in the Workouts tab.</div>';
   else h+='<div class="wd-tlist">'+L.workouts.map(w=>{const nx=(w.sections||[]).reduce((a,s)=>a+((s.exercises||[]).length),0);return '<div class="wd-tcard"><div style="flex:1;min-width:0"><div class="wd-tname">'+esc(w.name||'Workout')+'</div><div class="funit">'+((w.sections||[]).length)+' sections · '+nx+' exercises'+(w.focus?(' · '+esc(w.focus)):'')+'</div></div><button class="btn-xxs solid" onclick="wlibImportWorkout(\''+w.id+'\')">Import</button><button class="icon-x" onclick="wlibDelWorkout(\''+w.id+'\')">×</button></div>';}).join('')+'</div>';
   host.innerHTML=h;
 }
+/* ===== Ready plans + carry a week forward (29 Dec 2026, his ask, coach time plan) =====
+   Programs: save a client's program as a template (no weights, nothing with the client's name), then "Use" fills the calendar in one step.
+   Weeks: copies each client's last filled week to the week that is missing; the coach ticks who and approves. Nothing is copied by itself.
+   Food: save day types + meals as a starting plan; "Use" scales the amounts to the client's calories INSIDE the editor, the coach saves.
+   Templates: KV workout_library.programs (adds .days, .goal to the old shape) and KV food_plan_library {plans:[]}. */
+const PTL_DOW=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+let PTL={food:null},WCF={rows:[],to:'',busy:false};
+function ptlWeekOf(v,ws){const c=(v&&v.calendar)||{},W=(v&&v.workouts)||[],o=[];for(let i=0;i<7;i++)(Array.isArray(c[addDaysISO(ws,i)])?c[addDaysISO(ws,i)]:[]).forEach(function(id){const w=W.find(function(x){return x&&x.id===id;});if(w)o.push({d:i,id:id,w:w});});return o;}
+function ptlStr(L){return L.filter(function(x){return !wdIsCx(x.w);});}
+function ptlLastWeek(v,before,n){for(let k=0;k<(n||8);k++){const ws=addDaysISO(before,-7*k),L=ptlWeekOf(v,ws);if(ptlStr(L).length)return {ws:ws,L:L};}return null;}
+function ptlStrip(t,name){const parts=String(name||'').toLowerCase().split(/\s+/).filter(function(x){return x.length>2;});if(!t||!parts.length)return t||'';
+  return parts.some(function(p){return new RegExp('(^|[^a-z])'+p.replace(/[^a-z0-9]/g,'\\$&')+'([^a-z]|$)','i').test(t);})?'':t;}
+function ptlClean(w,name,noW){const c=wlibClone(w);c.name=ptlStrip(c.name,name)||'Workout';c.notes=ptlStrip(c.notes,name);c.focus=ptlStrip(c.focus,name);
+  (c.sections||[]).forEach(function(s){s.name=ptlStrip(s.name,name)||'Section';if(s.notes)s.notes=ptlStrip(s.notes,name);(s.exercises||[]).forEach(function(e){e.notes=ptlStrip(e.notes,name);if(noW){if(e.scheme&&e.scheme.weight!=null)e.scheme.weight='';(Array.isArray(e.sets)?e.sets:[]).forEach(function(x){if(x&&x.weight!=null)x.weight='';});}});});return c;}
+function ptlPills(g,L,on){return '<div class="md-pills" data-mdpg="'+g+'">'+L.map(function(x){return '<button type="button" class="md-pill'+(String(x[0])===String(on)?' on':'')+'" data-v="'+esc(x[0])+'" onclick="ptlPg(this)">'+esc(x[1])+'</button>';}).join('')+'</div>';}
+function ptlPg(b){b.parentNode.querySelectorAll('.md-pill').forEach(function(p){p.classList.toggle('on',p===b);});}
+/* ---- programs ---- */
+function ptlSaveSheet(){const all=wdStrWorkouts();if(!all.length){toast('No workouts to save',true);return;}const lw=ptlLastWeek(t2(),addDaysISO(wdMonday(todayISO()),7),9),n=lw?new Set(ptlStr(lw.L).map(function(x){return x.id;})).size:0;
+  mdSheet('<h3>Save as a ready program</h3><p class="md-note">Any coach can then use it for any client. Notes with this client\'s name are left out.</p>'+
+    '<div class="md-f"><label for="ptl-n">Name</label><input id="ptl-n" maxlength="60" placeholder="e.g. Beginner, 3 days"></div>'+
+    (lw?'<div class="md-f"><label>Which workouts</label>'+ptlPills('ptlw',[['week','The latest week, '+n+' workout'+(n===1?'':'s')],['all','All '+all.length]],'week')+'</div>':'')+
+    '<div class="md-f"><label>Weights</label>'+ptlPills('ptlk',[['no','Leave out'],['yes','Keep']],'no')+'</div>'+
+    '<div class="md-foot"><button type="button" class="md-btn" onclick="mdSheetClose()">Cancel</button><button type="button" class="md-btn red" onclick="ptlSave(this)">Save program</button></div>');}
+async function ptlSave(b){const name=(($('ptl-n')||{}).value||'').trim();if(!name){toast('Give the program a name',true);return;}const wk=mdPv('ptlw')==='week',noW=mdPv('ptlk')!=='yes',cn=(edClient&&edClient.name)||'';if(b)b.disabled=true;
+  await wlibLoad(true);if(!kvGuard('workout_library')){if(b)b.disabled=false;return;}const lw=ptlLastWeek(t2(),addDaysISO(wdMonday(todayISO()),7),9);const ids=[],days=[];let ws;
+  if(wk&&lw){ptlStr(lw.L).forEach(function(x){let i=ids.indexOf(x.id);if(i<0){ids.push(x.id);i=ids.length-1;}days.push({d:x.d,w:i});});ws=ids.map(wdWorkout);}else ws=wdStrWorkouts();
+  WLIB.programs.push({id:uid(),name:name,workouts:ws.map(function(w){return ptlClean(w,cn,noW);}),days:days,at:new Date().toISOString(),by:mdCoachName()});
+  try{await DB.setKV('workout_library',WLIB);}catch(e){WLIB.programs.pop();if(b)b.disabled=false;toast('Could not save the program. '+((e&&e.message)||''),true);return;}
+  mdSheetClose();toast('Saved. Find it in Library.');if(WD_VIEW==='library')wdRenderLibrary($('wd-host'));}
+function ptlDays(p){if(Array.isArray(p.days)&&p.days.length)return p.days.map(function(x){return x.d;});return ({1:[0],2:[0,3],3:[0,2,4],4:[0,1,3,4],5:[0,1,2,3,4],6:[0,1,2,3,4,5]})[Math.min(6,(p.workouts||[]).length)]||[0,1,2,3,4,5,6];}
+function ptlUse(pid){const p=((WLIB||{}).programs||[]).find(function(x){return x.id===pid;});if(!p||!(p.workouts||[]).length)return;const D=ptlDays(p),m=wdMonday(todayISO());
+  mdSheet('<h3>'+esc(p.name||'Program')+'</h3><p class="md-note">'+p.workouts.map(function(w){return esc(w.name||'Workout');}).join(', ')+'</p>'+
+    '<div class="md-f"><label>Training days</label><div class="md-pills" id="ptl-d">'+PTL_DOW.map(function(x,i){return '<button type="button" class="md-pill'+(D.indexOf(i)>=0?' on':'')+'" data-v="'+i+'" aria-pressed="'+(D.indexOf(i)>=0)+'" onclick="this.classList.toggle(\'on\');this.setAttribute(\'aria-pressed\',this.classList.contains(\'on\'));ptlSum(\''+mdQ(pid)+'\')">'+x+'</button>';}).join('')+'</div></div>'+
+    '<div class="md-f"><label>Start</label>'+ptlPills('ptls',[[m,'This week'],[addDaysISO(m,7),'Next week, '+fmtDate(addDaysISO(m,7))]],addDaysISO(m,7))+'</div><div class="md-f"><label>For how long</label>'+ptlPills('ptll',[[1,'1 week'],[2,'2 weeks'],[4,'4 weeks'],[6,'6 weeks'],[8,'8 weeks']],4)+'</div>'+
+    '<div class="md-f"><label>Days that already have a workout</label>'+ptlPills('ptlr',[['keep','Keep them'],['swap','Swap for this program']],'keep')+'</div><p class="md-note" id="ptl-s"></p>'+
+    '<div class="md-foot"><button type="button" class="md-btn" onclick="mdSheetClose()">Cancel</button><button type="button" class="md-btn red" id="ptl-go" onclick="ptlFill(\''+mdQ(pid)+'\')">Fill the calendar</button></div>');ptlSum(pid);}
+function ptlPicked(){return [].slice.call(document.querySelectorAll('#ptl-d .md-pill.on')).map(function(b){return +b.dataset.v;}).sort(function(a,b){return a-b;});}
+function ptlMap(p,D){const S=(p.days||[]);const same=S.length&&S.map(function(x){return x.d;}).slice().sort().join()===D.slice().sort().join();return same?S.slice():D.map(function(d,i){return {d:d,w:i%p.workouts.length};});}
+function ptlSum(pid){const p=((WLIB||{}).programs||[]).find(function(x){return x.id===pid;}),s=$('ptl-s'),D=ptlPicked();if(!p||!s)return;$('ptl-go').disabled=!D.length;s.textContent=D.length?'Each week: '+ptlMap(p,D).slice().sort(function(a,b){return a.d-b.d;}).map(function(x){return PTL_DOW[x.d]+' '+((p.workouts[x.w]||{}).name||'Workout');}).join(', ')+'. Add the weights after.':'Pick at least one day.';}
+function ptlFill(pid){const p=((WLIB||{}).programs||[]).find(function(x){return x.id===pid;}),D=ptlPicked();if(!p||!D.length)return;const start=mdPv('ptls'),n=+mdPv('ptll')||4,swap=mdPv('ptlr')==='swap',M=ptlMap(p,D),v=t2(),c=v.calendar,T=todayISO();
+  const cl=p.workouts.map(wlibClone);let put=0,kept=0;
+  for(let k=0;k<n;k++){const ws=addDaysISO(start,7*k);if(swap)for(let i=0;i<7;i++){const d=addDaysISO(ws,i);if(d<T||!Array.isArray(c[d]))continue;c[d]=c[d].filter(function(id){return wdIsCx(wdWorkout(id));});if(!c[d].length)delete c[d];}
+    const had={};if(!swap)for(let i=0;i<7;i++){const d=addDaysISO(ws,i);had[d]=(c[d]||[]).some(function(id){const w=wdWorkout(id);return w&&!wdIsCx(w);});}
+    M.forEach(function(x){const d=addDaysISO(ws,x.d);if(d<T)return;if(had[d]){kept++;return;}c[d]=(Array.isArray(c[d])?c[d]:[]).concat([cl[x.w].id]);put++;});}
+  if(!put){toast('Every picked day already has a workout. Choose Swap to replace them.',true);return;}
+  cl.forEach(function(w){v.workouts.push(w);});wdSave(true);mdSheetClose();WD_VIEW='calendar';WD_CAL_START=start;WD_CAL_MONTH=false;WD_CAL_DAYS=n>1?28:7;wdRender();
+  toast(put+' workouts are on the calendar'+(kept?', '+kept+' day'+(kept===1?'':'s')+' kept as '+(kept===1?'it was':'they were'):'')+(v.active?'':'. Tap Go live when it is ready'));}
+/* ---- carry a week forward ---- */
+function wcfItems(){return ((MD.data&&MD.data.plan)||[]).filter(function(p){return p.src==='auto'&&p.code==='W5'&&p.client_id;});}
+function wcfTo(p){const m=wdMonday(todayISO());return /this week/i.test((p&&p.title)||'')?m:addDaysISO(m,7);}
+function wcfSame(v,ws){const sig=function(w){return ptlStr(ptlWeekOf(v,w)).map(function(x){return x.d+':'+x.id;}).join();};const s=sig(ws);let n=1;while(n<20&&sig(addDaysISO(ws,-7*n))===s)n++;return n;}
+async function wcfOpen(cid){const L=wcfItems().filter(function(p){return !cid||p.client_id===cid;});if(!L.length){toast('Nothing to carry forward',true);return;}if(WCF.busy)return;WCF.rows=[];
+  mdSheet('<h3>Carry training forward</h3><p class="md-note">Loading last week for '+L.length+' client'+(L.length===1?'':'s')+'…</p>');
+  const rows=[];for(let i=0;i<L.length;i+=6){const part=await Promise.all(L.slice(i,i+6).map(async function(p){let pl=null;try{pl=await DB.getPlan(p.client_id);}catch(e){}const v=pl&&pl.training&&pl.training.v2,to=wcfTo(p),lw=v?ptlLastWeek(v,addDaysISO(to,-7)):null;
+      return {cid:p.client_id,name:p.name||'Client',to:to,ws:lw&&lw.ws,L:lw?lw.L:[],same:lw?wcfSame(v,lw.ws):0,on:!!lw,err:!pl};}));part.forEach(function(x){rows.push(x);});}
+  if(!($('md-ov')&&$('md-ov').classList.contains('on')))return;WCF.rows=rows;wcfPaint();}
+function wcfPaint(){const R=WCF.rows,n=R.filter(function(r){return r.on;}).length,tos=R.map(function(r){return r.to;}).filter(function(x,i,a){return a.indexOf(x)===i;});
+  mdSheet('<h3>Carry training forward</h3><p class="md-note">Copies each client\'s last week to the week of '+tos.map(function(t){return esc(fmtDate(t));}).join(' and ')+'. Untick anyone whose plan should change. They see it as soon as you approve.</p>'+
+    '<div class="wcf-l">'+R.map(function(r,i){const same=r.same>=4?' <b>Same program for '+r.same+' weeks.</b>':'';
+      return '<div class="wcf-r"><label><input type="checkbox"'+(r.on?' checked':'')+(r.ws?'':' disabled')+' onchange="WCF.rows['+i+'].on=this.checked;wcfBtn()"><span><b>'+esc(r.name)+'</b><small>'+(r.err?'Could not load this client. Open the training instead.':r.ws?ptlStr(r.L).map(function(x){return PTL_DOW[x.d]+' '+esc(x.w.name||'Workout');}).join(', ')+'.'+same:'No earlier week to copy. Use a ready program.')+'</small></span></label><button type="button" class="md-btn" onclick="mdSheetClose();mdOpenClient(\''+mdQ(r.cid)+'\',\'training\')">Change</button></div>';}).join('')+'</div>'+
+    '<div class="md-foot"><button type="button" class="md-btn" onclick="mdSheetClose()">Cancel</button><button type="button" class="md-btn red" id="wcf-go" onclick="wcfSave()">Approve '+n+'</button></div>');wcfBtn();}
+function wcfBtn(){const n=WCF.rows.filter(function(r){return r.on;}).length,b=$('wcf-go');if(b){b.disabled=!n||WCF.busy;b.textContent='Approve '+n;}}
+async function wcfSave(){if(WCF.busy)return;WCF.busy=true;const T=todayISO(),b=$('wcf-go');if(b){b.disabled=true;b.textContent='Saving…';}let ok=0;const bad=[];
+  for(const r of WCF.rows.filter(function(x){return x.on;})){try{const raw=await DB.getPlan(r.cid);const v=raw&&raw.training&&raw.training.v2;if(!v)throw new Error('no plan');v.calendar=v.calendar||{};
+      const src=ptlWeekOf(v,r.ws),had={};for(let i=0;i<7;i++)had[i]=((v.calendar[addDaysISO(r.to,i)])||[]).length>0;let put=0;
+      src.forEach(function(x){const d=addDaysISO(r.to,x.d);if(d<T||had[x.d])return;v.calendar[d]=(v.calendar[d]||[]).concat([x.id]);put++;});
+      if(put)await DB.savePlanRow(raw);if(typeof edClient!=='undefined'&&edClient&&edClient.id===r.cid&&edPlan&&edPlan.training&&edPlan.training.v2)edPlan.training.v2.calendar=JSON.parse(JSON.stringify(v.calendar));ok++;}catch(e){bad.push(r.name);}}
+  WCF.busy=false;mdSheetClose();toast(bad.length?ok+' done. Not saved: '+bad.join(', '):ok+' client'+(ok===1?'':'s')+' ready for the week',!!bad.length);try{tkGenSoon();}catch(e){}setTimeout(function(){mdLoad(true);},2500);}
+/* ---- food starting plans ---- */
+async function fplLoad(force){if(PTL.food&&!force)return PTL.food;const d=await kvLoad('food_plan_library',null);PTL.food=(d&&typeof d==='object'&&Array.isArray(d.plans))?d:{plans:[]};return PTL.food;}
+function fplTot(dt){return sumItems((dt.meals||[]).filter(function(m){return !m.flex;}).flatMap(function(m){return m.items||[];}));}
+function fplCal(dt){const t=dt.target||{};return +t.cal||calOf(t)||fplTot(dt).cal||0;}
+function fplRound(q){q=Math.max(0,q);return q>=50?Math.round(q/5)*5:q>=10?Math.round(q):q>0?Math.max(0.25,Math.round(q*4)/4):0;}
+function fplScale(dt,cal){const base=fplTot(dt).cal||fplCal(dt),f=base>0&&cal>0?cal/base:1,c=JSON.parse(JSON.stringify(dt));c.id=uid();(c.meals||[]).forEach(function(m){m.id=uid();(m.items||[]).forEach(function(it){if(it.id)it.id=uid();it.qty=fplRound((+it.qty||0)*f);});});
+  const t=fplTot(c);c.target=t.cal?{p:round(t.p),c:round(t.c),f:round(t.f),cal:round(t.cal)}:c.target;c.calManual=false;return c;}
+function fplHas(){return (edPlan.dayTypes||[]).some(function(d){return (d.meals||[]).some(function(m){return (m.items||[]).length;});});}
+function fplSaveSheet(){if(!fplHas()){toast('Add meals first, then save them as a starting plan',true);return;}const c=Math.round(fplCal(edPlan.dayTypes[0]));
+  mdSheet('<h3>Save as a starting plan</h3><p class="md-note">Saves the day types, meals and amounts, about '+c.toLocaleString('en-AU')+' kcal. Nothing about the client goes with it.</p><div class="md-f"><label for="fpl-n">Name</label><input id="fpl-n" maxlength="60" placeholder="e.g. Vegetarian, high protein"></div><div class="md-foot"><button type="button" class="md-btn" onclick="mdSheetClose()">Cancel</button><button type="button" class="md-btn red" onclick="fplSave(this)">Save plan</button></div>');}
+async function fplSave(b){const name=(($('fpl-n')||{}).value||'').trim();if(!name){toast('Give the plan a name',true);return;}if(b)b.disabled=true;await fplLoad(true);if(!kvGuard('food_plan_library')){if(b)b.disabled=false;return;}const cn=(edClient&&edClient.name)||'';
+  const D=JSON.parse(JSON.stringify(edPlan.dayTypes||[]));D.forEach(function(d){d.name=ptlStrip(d.name,cn)||'Day';(d.meals||[]).forEach(function(m){m.name=ptlStrip(m.name,cn)||'Meal';if(m.flexNote)m.flexNote=ptlStrip(m.flexNote,cn);if(m.note)m.note=ptlStrip(m.note,cn);});});
+  PTL.food.plans.push({id:uid(),name:name,diet:((edPlan.profile||{}).diet)||'',cal:Math.round(fplCal(D[0]||{})),dayTypes:D,schedule:Object.assign({},edPlan.schedule||{}),at:new Date().toISOString(),by:mdCoachName()});
+  try{await DB.setKV('food_plan_library',PTL.food);}catch(e){PTL.food.plans.pop();if(b)b.disabled=false;toast('Could not save the plan. '+((e&&e.message)||''),true);return;}mdSheetClose();toast('Saved as a starting plan');}
+async function fplOpen(){await fplLoad(true);const L=PTL.food.plans;if(!L.length){mdSheet('<h3>Starting plans</h3><p class="md-note">None saved yet. Open a client whose food plan works well and tap Save as starting plan.</p><div class="md-foot"><button type="button" class="md-btn" onclick="mdSheetClose()">Close</button></div>');return;}
+  const cur=Math.round(fplCal((edPlan.dayTypes||[])[0]||{}))||'',diet=(edPlan.profile||{}).diet||'';
+  mdSheet('<h3>Use a starting plan</h3><p class="md-note">Amounts are scaled to the calories below. It fills the editor only. The client sees it after you save.</p>'+
+    '<div class="md-f"><label for="fpl-c">Calories a day</label><input id="fpl-c" type="number" inputmode="numeric" min="800" max="6000" step="10" value="'+cur+'" oninput="fplInfo()"></div>'+
+    '<div class="md-f"><label for="fpl-p">Plan</label><select id="fpl-p" onchange="fplInfo()">'+L.map(function(p){return '<option value="'+esc(p.id)+'">'+esc(p.name)+(p.diet?' · '+esc(p.diet):'')+' · '+(+p.cal||0).toLocaleString('en-AU')+' kcal</option>';}).join('')+'</select></div><p class="md-note" id="fpl-i"></p>'+
+    '<p class="md-note">'+(diet?'This client\'s diet type is '+esc(diet)+'. ':'')+'Check allergies and foods they avoid before you save.</p>'+
+    '<div class="md-foot"><button type="button" class="md-btn" onclick="fplDel()">Delete this plan</button><button type="button" class="md-btn" onclick="mdSheetClose()">Cancel</button><button type="button" class="md-btn red" id="fpl-go" onclick="fplUse()">Fill the editor</button></div>');fplInfo();}
+function fplPick(){return PTL.food.plans.find(function(p){return p.id===($('fpl-p')||{}).value;});}
+function fplInfo(){const p=fplPick(),c=+(($('fpl-c')||{}).value)||0,i=$('fpl-i'),b=$('fpl-go');if(!p||!i)return;const ok=c>=800&&c<=6000;if(b)b.disabled=!ok;if(!ok){i.textContent='Enter calories between 800 and 6,000.';return;}const D=fplAll(p,c),t=fplTot(D[0]);const off=p.cal?c/p.cal:1;i.textContent=(D.length>1?D.length+' day types. '+(D[0].name||'Day 1')+': ':'')+Math.round(t.cal).toLocaleString('en-AU')+' kcal, '+Math.round(t.p)+' g protein, '+Math.round(t.c)+' g carbs, '+Math.round(t.f)+' g fat.'+(off<0.7||off>1.4?' That is far from what this plan was made for, so check the portions.':'');}
+function fplAll(p,c){const b0=fplCal(p.dayTypes[0])||1;return p.dayTypes.map(function(d){return fplScale(d,c*(fplCal(d)||b0)/b0);});}
+async function fplUse(){const p=fplPick(),c=+(($('fpl-c')||{}).value)||0;if(!p||c<800||c>6000)return;if(fplHas()&&!(await uiConfirm('The meals in the editor now are replaced. The saved plan stays as it is until you save.',{title:'Replace these meals?',ok:'Replace',cancel:'Cancel'})))return;
+  const D=fplAll(p,c),S={};for(let i=0;i<7;i++){const k=p.dayTypes.findIndex(function(d){return d.id===(p.schedule||{})[i];});S[i]=D[k<0?0:k].id;}edPlan.dayTypes=D;edPlan.schedule=S;ED_DT_TAB=0;edRenderDayTypes();edRenderSchedule();mdSheetClose();toast('Plan is in the editor. Check it, then save.');}
+async function fplDel(){const p=fplPick();if(!p||!(await uiConfirm('“'+p.name+'” is removed for every coach.',{title:'Delete this starting plan?',ok:'Delete',cancel:'Keep it'})))return;PTL.food.plans=PTL.food.plans.filter(function(x){return x!==p;});try{await DB.setKV('food_plan_library',PTL.food);toast('Deleted');}catch(e){toast('Could not delete it',true);PTL.food=null;}fplOpen();}
+
 function wdNewWorkout(){const w={id:uid(),name:'New workout',focus:'',notes:'',sections:[{id:uid(),name:'Section 1',exercises:[]}]};t2().workouts.push(w);WD_CUR=w.id;WD_SEC=w.sections[0].id;wdSave(true);wdRender();}
 function wdDupWorkout(id){const w=wdWorkout(id);if(!w)return;const c=JSON.parse(JSON.stringify(w));c.id=uid();c.name=(w.name||'Workout')+' (copy)';(c.sections||[]).forEach(s=>{s.id=uid();(s.exercises||[]).forEach(e=>e.id=uid());});t2().workouts.push(c);wdSave(true);wdRender();toast('Duplicated');}
 function wdDelWorkout(id){if(!confirm('Delete this workout template?'))return;const v=t2();v.workouts=v.workouts.filter(w=>w.id!==id);wdSave(true);wdRender();}
