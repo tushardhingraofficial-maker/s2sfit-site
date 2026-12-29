@@ -10637,7 +10637,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-29j';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-29k';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -20915,7 +20915,10 @@ function gwcApprHTML(pend){const g=GWC.g;if(!pend.length)return '<div class="gw-
       '<div class="gw-sm" style="color:#4A5159">'+gwMoney(amt)+' credit'+(q.loyal?' (long-time member rate)':'')+', for their future coaching or the S2S Fit shop, whichever they choose. Nothing goes to Stripe until you approve.</div>'+
       '<div class="gw-row" style="flex-wrap:wrap;align-items:flex-end;gap:8px"><label class="gwc-f" style="width:140px">Amount ($)<input id="gwc-amt-'+q.id+'" type="number" min="0" value="'+amt+'" oninput="gwcAmtLbl(\''+q.id+'\')"></label>'+
       '<button class="gw-btn red" id="gwc-ok-'+q.id+'" onclick="gwcGrad(\''+r.id+'\',\''+q.id+'\',true)">Approve'+(g.stripe?' and add '+gwMoney(amt):' '+gwMoney(amt))+'</button><button class="gw-btn out" onclick="gwcGrad(\''+r.id+'\',\''+q.id+'\',false)">Decline</button></div>'+
-      (g.stripe?'':'<div class="gw-xs gw-muted">The automatic Stripe step is off. After approving, add the credit in Stripe yourself: Customers → the client → Adjust balance.</div>')+'</div>';}).join('');}
+      (g.stripe?'':'<div class="gw-xs gw-muted">The automatic Stripe step is off. After approving, add the credit in Stripe yourself: Customers → the client → Adjust balance.</div>')+gwcShopRule(amt)+'</div>';}).join('');}
+/* the same money used in the S2S Fit shop, at the app's own value per point (0.01 = $250 is 25,000 points) */
+function gwcShopPts(amt){const per=+((GWC.cfg||RW_CFG||{}).perPoint)||0;return per>0?Math.round((+amt||0)/per):0;}
+function gwcShopRule(amt){const p=gwcShopPts(amt);return p?'<div class="gw-xs gw-muted"><b>If they want it in the S2S Fit shop:</b> '+gwMoney(amt)+' = '+p.toLocaleString()+' points. Approve it, then add the points in Programme settings here, under Award S2S Fit Points to a client. Don’t add it in Stripe as well.</div>':'';}
 function gwcAmtLbl(qid){const b=$('gwc-ok-'+qid),i=$('gwc-amt-'+qid);if(b&&i)b.textContent=(GWC.g.stripe?'Approve and add ':'Approve ')+gwMoney(Math.max(0,+i.value||0));}
 async function gwcShop(cid,qid,ok){const r=GWC.rows.find(x=>x.id===cid);const q=r&&r.rw.reqs.find(x=>x.id===qid);if(!q)return;
   if(ok&&!(await uiConfirm('Approve the '+q.item+' for '+r.name+'? '+(+q.price||0).toLocaleString()+' points come off their balance.',{title:'Points shop',ok:'Approve',cancel:'Cancel'})))return;
@@ -20925,10 +20928,10 @@ async function gwcShop(cid,qid,ok){const r=GWC.rows.find(x=>x.id===cid);const q=
     try{rwDashInvalidate();}catch(e){}gwcPaint();toast(ok?'Approved ✓':'Declined');}catch(e){toast('Couldn’t save — '+((e&&e.message)||'error'),true);}}
 async function gwcGrad(cid,qid,ok){const r=GWC.rows.find(x=>x.id===cid);const q=r&&r.rw.reqs.find(x=>x.id===qid);if(!q)return;
   const amt=Math.max(0,Math.round(+((($('gwc-amt-'+qid)||{}).value)||q.amt||0)));
-  if(ok&&!(await uiConfirm('Approve '+gwMoney(amt)+' off '+r.name+'’s next payments?'+(GWC.g.stripe?'':'\n\nThe Stripe step is off, so you’ll add it in Stripe yourself.'),{title:'Graduation credit',ok:'Approve '+gwMoney(amt),cancel:'Cancel'})))return;
+  if(ok&&!(await uiConfirm('Approve '+gwMoney(amt)+' off '+r.name+'’s next payments?'+(GWC.g.stripe?'':'\n\nThe Stripe step is off, so you’ll add it in Stripe yourself'+(gwcShopPts(amt)?', or as '+gwcShopPts(amt).toLocaleString()+' points if they chose the S2S Fit shop.':'.')),{title:'Graduation credit',ok:'Approve '+gwMoney(amt),cancel:'Cancel'})))return;
   try{const row=await gwRpc('dp_rw_admin',{p_client:cid,p_req_id:qid,p_req_patch:{status:ok?'approved':'declined',amtApproved:ok?amt:0,stripe:'manual'}});r.rw.reqs=(row&&row.reqs)||r.rw.reqs;
     try{DB.addAudit&&DB.addAudit({client_id:cid,actor:'admin',action:ok?'Graduation credit approved':'Graduation credit declined',detail:gwMoney(amt)+' · '+(+q.good||0)+' good weeks · add in Stripe by hand'});}catch(e){}
-    gwcPaint();toast(ok?'Approved '+gwMoney(amt)+'. Now add it in Stripe.':'Declined');}catch(e){toast('Couldn’t save — '+((e&&e.message)||'error'),true);}}
+    gwcPaint();toast(ok?'Approved '+gwMoney(amt)+'. Now add it in Stripe, or as shop points.':'Declined');}catch(e){toast('Couldn’t save — '+((e&&e.message)||'error'),true);}}
 async function gwcPayPrizes(){const pz=gwcPrizeList();if(!pz||GWC.paid[pz.month])return;
   if(!(await uiConfirm('Award '+pz.length+' prize'+(pz.length===1?'':'s')+' ('+pz.reduce((a,p)=>a+p.pts,0).toLocaleString()+' points in all)?',{title:'Leaderboard prizes',ok:'Award',cancel:'Cancel'})))return;
   const mn=pz.label;let n=0;
