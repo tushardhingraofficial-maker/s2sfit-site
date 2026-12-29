@@ -10583,7 +10583,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-29f';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-29g';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -10998,7 +10998,7 @@ const DB={
       const res=await fetch(url,{method:'POST',headers,body:JSON.stringify({token:this.token})});
       let j={};try{j=await res.json();}catch(e){}
       if(!res.ok||j.error)throw new Error(j.error||('overview failed ('+res.status+')'));
-      const gst=x=>/^(g|rvw_)/.test(String((x&&(x.client_id||x.id))||''));const d=j.data||{};d.guests={clients:(d.clients||[]).filter(x=>/^g/.test(String(x&&x.id||''))),plans:(d.plans||[]).filter(x=>/^g/.test(String(x&&x.client_id||'')))};   // cs: challenge guests are not clients; dw: rvw_ = App Store reviewer account (open it with #coach-edit=rvw_appstore)
+      const gst=x=>/^(g|rvw_)/.test(String((x&&(x.client_id||x.id))||''));const d=j.data||{};d.guests={clients:(d.clients||[]).filter(gst),plans:(d.plans||[]).filter(x=>/^g/.test(String(x&&x.client_id||'')))};   // cs: challenge guests are not clients; dw: rvw_ = App Store reviewer account (open it with #coach-edit=rvw_appstore)
       if(Array.isArray(d.clients))d.clients=d.clients.filter(x=>!gst(x));if(Array.isArray(d.plans))d.plans=d.plans.filter(x=>!gst(x));
       return d;
     }
@@ -40816,6 +40816,7 @@ async function renderOverview(){
   try{
     const [ov,iss]=await Promise.all([DB.overview().catch(()=>null),DB.listIssues().catch(()=>[]),clgLoad()]);
     issues=iss||[];
+    if(ov&&ov.guests)CLG.guest=ov.guests.clients||[];
     if(ov&&ov.guests&&CLG.g){const pr=CLG.g.promoted||[];ov.clients=(ov.clients||[]).concat(ov.guests.clients.filter(c=>pr.indexOf(c.id)>=0));ov.plans=(ov.plans||[]).concat(ov.guests.plans.filter(p=>pr.indexOf(p.client_id)>=0));}   // challenge guests who moved to coaching belong in the list
     if(ov&&Array.isArray(ov.status))ov.status.forEach(s=>{if(s&&s.client_id)statusByC[s.client_id]=s;});   // centralised dp_client_status() rows — status/priority/next actions for the new dashboard columns
     if(ov&&Array.isArray(ov.clients)&&Array.isArray(ov.plans)){clients=ov.clients;plansByC={};ov.plans.forEach(p=>{if(p&&p.client_id)plansByC[p.client_id]=p;});}   // one bulk call for clients + plans
@@ -41337,7 +41338,7 @@ function renderOverviewTable(){
    Groups come from dp_client_groups (staff session only): access status, "coached free of charge" and "team" marks
    (table dp_client_marks, set by the owner), referral trials, primary coaches, and challenge guests who moved to coaching.
    Everything the old 20-column table showed is still here, inside each row. */
-var CLG={g:null,tab:'act',type:'all',coach:'',open:{},shut:{paused:1,team:1}};
+var CLG={g:null,tab:'act',type:'all',coach:'',open:{},shut:{paused:1},guest:[]};
 const CLG_V='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
 const CLG_N={unset:'Set account type',premium:'Premium',momentum:'Momentum',paused:'Paused'};
 const CLG_MORE=[['low','Low adherence'],['nofood','No food logged for 3 days'],['noplan','No plan'],['issues','Has issues'],['feedback','Pending feedback'],['leaving','Leaving'],['nocoach','No coach yet'],['pg:progressing','Progressing'],['pg:regressing','Regressing'],['pg:maintenance','Maintenance'],['pg:pending','Pending track']];
@@ -41384,7 +41385,7 @@ function clgFlags(r,g){const o=[];
   if(m.status==='notice'&&m.notice)o.push(clgTag('Leaving'+(m.notice.effectiveDate?' '+esc(fmtDate(String(m.notice.effectiveDate).slice(0,10))):''),'r','Has given notice'));
   if(g==='paused'){const p=clgAway(r);o.push(clgTag(p&&p.end?'Back '+esc(fmtDate(String(p.end).slice(0,10))):'Paused','a'));}
   const t=clgTrial(r.id);if(t&&new Date(t).getTime()<=Date.now())o.push(clgTag('Trial ended '+esc(fmtDate(String(t).slice(0,10))),'r'));
-  if(CLG.g&&!clgCid(r))o.push(clgTag('No coach yet','r'));
+  if(CLG.g&&g!=='team'&&!clgCid(r))o.push(clgTag('No coach yet','r'));
   if(r.redeemReq)o.push(clgTag('Wants to redeem','a','Asked to redeem points. Open Rewards & points to process it.'));
   if(r.pointReq)o.push(clgTag(r.pointReq+' point request'+(r.pointReq>1?'s':''),'a','Points to approve. Open Rewards & points.'));
   if(r.mcFlags&&r.mcFlags.length)o.push('<button type="button" class="clg-tag r" title="A metric is moving against this phase. Opens Metric watch." onclick="event.stopPropagation();mcWatchOpen()">Metric watch '+r.mcFlags.length+'</button>');
@@ -41400,7 +41401,7 @@ function clgRow(r){const g=clgOf(r),o=!!CLG.open[r.id],st=r.st||{},A=clgActs(r),
   return '<div class="clg-r'+(o?' open':'')+'" data-cid="'+r.id+'"><div class="clg-row" onclick="clgTog(event,\''+r.id+'\')">'+
     '<div class="clg-nm">'+clgDot(r)+'<div><button type="button" class="clg-open" title="Open this client" onclick="event.stopPropagation();editClient(\''+r.id+'\')">'+esc(r.name)+'</button><div class="clg-sub">'+sub+clgFlags(r,g)+'</div></div></div>'+
     '<div class="clg-act">'+act+'</div><div class="clg-pg">'+clgProg(r)+'</div>'+
-    '<div class="clg-lg'+(d>=3&&!pa?' clg-late':'')+'"><span class="clg-lab">Logged </span>'+clgAgo(d)+'</div>'+
+    '<div class="clg-lg'+(d>=3&&!pa&&g!=='team'?' clg-late':'')+'"><span class="clg-lab">Logged </span>'+clgAgo(d)+'</div>'+
     '<div class="clg-cl">'+(lc?esc(fmtDate(callDayOf(lc.call_at)))+(lc.answered==='no'?'<div class="clg-sub">No answer</div>':''):'<span class="clg-sub">None yet</span>')+'</div>'+
     '<button type="button" class="clg-tog" aria-expanded="'+o+'" aria-label="More about '+esc(r.name)+'" onclick="event.stopPropagation();clgTog(event,\''+r.id+'\')">'+CLG_V+'</button></div>'+(o?clgMore(r):'')+'</div>';}
 /* everything the old table's other columns showed */
@@ -41472,15 +41473,22 @@ function clgPastRow(r){const f=r.free||{},a=[];if(f.food7)a.push('Food on '+f.fo
   return '<div class="clg-w"><div><button type="button" class="clg-open" onclick="editClient(\''+r.id+'\')">'+esc(r.name)+'</button><div class="clg-sub">Was '+(r.membership==='momentum'?'Momentum':'Premium')+(r.archivedAt?' · left '+esc(fmtDate(String(r.archivedAt).slice(0,10))):'')+'</div></div>'+
     '<div>'+(f.signal==='warm'?clgTag('Warm','r')+' ':'')+'<span class="clg-sub">'+esc(a.join(' · '))+'</span></div>'+
     '<div class="clg-btns"><button type="button" class="clg-b" onclick="toggleArchive(\''+r.id+'\',false)" title="Switch this client back to full coaching">Bring back</button></div></div>';}
-function clgPastHTML(L){const T=(CLG.g&&CLG.g.team)||[],own=teamIsOwner();
+/* team and test accounts: the same row, panel and buttons as any other client */
+function clgTeamRows(T){let cols='';const h=T.map(function(t){const r=(OV_ROWS||[]).find(function(x){return x.id===t.id;}),id=esc(t.id);if(r){cols=CLG_COLS;return clgRow(r);}
+    return '<div class="clg-w"><div><button type="button" class="clg-open" onclick="clgOpenAcct(\''+id+'\')">'+esc(t.name||t.id)+'</button></div><div></div><div class="clg-btns"><button type="button" class="clg-b" onclick="clgOpenAcct(\''+id+'\')">Open</button></div></div>';});return cols+h.join('');}
+/* an account the dashboard leaves out (the app store review account): hand the editor its full record first */
+async function clgOpenAcct(id){const g=(CLG.guest||[]).find(function(x){return x.id===id;});
+  if(g&&!(ALL_CLIENTS||[]).some(function(c){return c.id===id;}))ALL_CLIENTS=(ALL_CLIENTS||[]).concat([g]);
+  try{await editClient(id);if(!edClient||edClient.id!==id)toast('Could not open this account. Refresh and try again.',true);}catch(e){toast('Could not open this account',true);}}
+function clgPastHTML(L){const T=(CLG.g&&CLG.g.team)||[];
   return (L.length?'<p class="clg-note">Former clients keep the free app. Warm means they logged food on 3 or more days this week or tapped Book a call, so they are worth ringing.</p>'+L.map(clgPastRow).join(''):'<div class="clg-none">No former clients.</div>')+
-    (T.length?clgGrp('team','Team and test accounts',T.length,'Not clients',T.map(function(t){const id=esc(t.id),inList=(OV_ROWS||[]).some(function(r){return r.id===t.id;});return '<div class="clg-w"><div><b>'+esc(t.name||t.id)+'</b></div><div></div><div class="clg-btns">'+(inList?'<button type="button" class="clg-b" onclick="editClient(\''+id+'\')">Open</button>':'')+(own&&inList?'<button type="button" class="clg-b" onclick="clgMark(\''+id+'\',\'\')">Show as a client</button>':'')+'</div></div>';}).join('')):'');}
+    (T.length?clgGrp('team','Team and test accounts',T.length,'Not clients',clgTeamRows(T)):'');}
 function clgFindHTML(q){const h=[],A=clgSort(clgActive().filter(function(r){return clgHit(r,q);})),W=clgWait().filter(function(r){return clgHit(r,q);}),F=clgFree().filter(function(r){return clgHit(r,q);}),P=clgPast().filter(function(r){return clgHit(r,q);}),T=((CLG.g&&CLG.g.team)||[]).filter(function(r){return clgHit(r,q);});
   ['unset','premium','momentum','paused'].forEach(function(g){const R=A.filter(function(r){return clgOf(r)===g;});if(R.length)h.push(clgGrp('',CLG_N[g],R.length,'Active',CLG_COLS+R.map(clgRow).join(''),1));});
   if(W.length)h.push(clgGrp('','Waiting for approval',W.length,'',clgWaitHTML(W),1));
   if(F.length)h.push(clgGrp('','Free',F.length,'',F.map(clgFreeRow).join(''),1));
   if(P.length)h.push(clgGrp('','Former',P.length,'',P.map(clgPastRow).join(''),1));
-  if(T.length)h.push(clgGrp('','Team and test accounts',T.length,'',T.map(function(t){return '<div class="clg-w"><b>'+esc(t.name||t.id)+'</b></div>';}).join(''),1));
+  if(T.length)h.push(clgGrp('','Team and test accounts',T.length,'',clgTeamRows(T),1));
   return h.join('')||'<div class="clg-none">Nobody matches “'+esc(q)+'” in any group.</div>';}
 function clgCoachSel(){const s=$('clg-coach');if(!s)return;const G=CLG.g;s.style.display=G&&!clgQ()&&CLG.tab==='act'?'':'none';if(!G)return;const me=clgMe(),v=clgWho();
   const o=[['all','All coaches']].concat(me?[[me,'My clients']]:[],(G.staff||[]).filter(function(x){return x.id!==me;}).map(function(x){return [x.id,me?String(x.name||'').split(/\s+/)[0]+'’s clients':(x.id==='owner'?'My clients':String(x.name||'').split(/\s+/)[0]+'’s clients')];}),[['none','No coach yet']]);
