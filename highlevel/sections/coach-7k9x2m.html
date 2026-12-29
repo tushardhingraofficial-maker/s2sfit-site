@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light" data-version="2026-12-29h">
+<html lang="en" data-theme="light" data-version="2026-12-29r">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -55,6 +55,13 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--red)}
 .muted{color:var(--muted)}
 .small{font-size:12.5px}
 .uline{font-family:var(--disp);font-weight:800;text-transform:uppercase;letter-spacing:.05em;font-size:12px;color:var(--muted);margin:14px 2px 8px}
+.cauc-ban{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid var(--border);border-left:4px solid var(--red);background:var(--card);color:var(--text);border-radius:12px;padding:10px 12px;margin-bottom:10px;min-height:52px;cursor:pointer}.cauc-ban span{flex:1}.cauc-ban b{display:block;font-size:15px}.cauc-ban small{font-size:13px;opacity:.75}.cauc-ban em{font-style:normal;font-weight:800;font-size:14px;background:var(--red);color:#fff;border-radius:9px;padding:9px 12px;white-space:nowrap}
+.cauc-h{display:flex;align-items:center;gap:10px;margin:16px 0 4px}.cauc-h b{flex:1;font-family:var(--disp);font-size:18px;text-transform:uppercase}
+.cauc-it{padding:11px 0;border-bottom:1px solid var(--border)}.cauc-nm{font-size:16px;overflow-wrap:anywhere}.cauc-sb{font-size:13.5px;opacity:.78}
+.cauc-ac{display:flex;gap:8px;margin-top:9px}.cauc-ac>*{flex:1;min-width:0}.cauc-b{min-height:44px;border:1.5px solid var(--text);background:var(--card);color:var(--text);border-radius:10px;font-weight:800;font-size:14px;padding:8px 12px;cursor:pointer}.cauc-b.red{background:var(--red);border-color:var(--red);color:#fff}.cauc-b:disabled{opacity:.4}
+.cauc-lb{font-weight:800;font-size:14px;margin:14px 0 6px}.cauc-lb small{font-weight:600;opacity:.7}.cauc-ps{display:flex;flex-wrap:wrap;gap:6px}.cauc-p{min-height:44px;border:1.5px solid var(--border);background:var(--card);color:var(--text);border-radius:99px;padding:7px 14px;font-weight:700;font-size:14px;cursor:pointer}.cauc-p.on{background:#161A1E;border-color:#161A1E;color:#fff}
+.cauc-nu{display:flex;gap:8px;margin-top:8px}.cauc-nu label{flex:1;min-width:0;font-size:13px;font-weight:700}.cauc-nu input{width:100%;margin-top:3px;font-size:16px}.cauc textarea,.cauc select{width:100%;font-size:16px}
+.cauc-un{display:flex;align-items:center;gap:10px;background:#161A1E;color:#fff;border-radius:12px;padding:10px 12px;font-weight:700}.cauc-un span{flex:1}
 .cmp-g{display:flex;flex-wrap:wrap;gap:6px}.cmp{border:1.5px solid var(--border);background:var(--card);color:var(--text);border-radius:999px;padding:8px 12px;cursor:pointer}.cmp.on{background:#161A1E;border-color:#161A1E;color:#fff}.cm-hb{background:var(--card2);border-radius:10px;padding:9px 11px;font-weight:700}
 .pill{display:inline-block;font-size:11px;font-weight:800;border-radius:20px;padding:2px 9px;border:1px solid var(--border);background:var(--card2);color:var(--muted)}
 .pill.good{color:var(--good);background:rgba(21,163,74,.1);border-color:rgba(21,163,74,.3)}
@@ -959,13 +966,14 @@ function cmlStart(){if(CML.poll)return;cmlWaitPoll();CML.poll=setInterval(cmlWai
 
 function renderClients(){
   var html='<div class="cm-top"><div class="cm-logo">S2S</div><div><div class="cm-title">Coach panel</div><div class="cm-sub">'+cgActive().length+' active clients</div></div><span class="sp"></span><button class="cm-back" onclick="cmlOpenBoard()" title="Leads: call every lead within 5 minutes">Leads <span id="cml-nav-n" class="cml-n" style="display:none"></span></button><button class="cm-back" onclick="ovlBoardOpen()" title="Progression: who is ready to add weight, who is stuck">'+eicon('trend')+' Progression</button><button class="cm-back" onclick="logout()">Sign out</button></div>'+
-    '<div class="cm-body"><div id="cml-banner"></div><input id="cm-search" placeholder="🔍 Search every group" value="'+esc(SEARCH)+'" autocomplete="off" oninput="cmSearchInput(this.value)">'+
+    '<div class="cm-body"><div id="cml-banner"></div><div id="cau-banner"></div><input id="cm-search" placeholder="🔍 Search every group" value="'+esc(SEARCH)+'" autocomplete="off" oninput="cmSearchInput(this.value)">'+
     '<div class="cg-tabs" id="cg-tabs" role="tablist">'+cgTabsHTML()+'</div>'+
     '<div id="cm-cl-list">'+cmClientListHTML()+'</div>'+
     '</div>';
   app(html);
   cmChatInit();cmFabShow(true);
   try{cmlStart();cmlBanner();}catch(e){}
+  try{cauBanner();if(Date.now()-CAU.at>60000)cauLoad();}catch(e){}
 }
 /* filter is a tap, not typing — update the chips + list in place (don't rebuild the search box) */
 function setFilter(f){FILTER=f;cmFillList();}
@@ -1242,6 +1250,82 @@ function callsHTML(){
 function cmPills(id,opts,val){return '<input type="hidden" id="'+id+'" value="'+esc(val)+'"><div class="cmp-g" role="group">'+opts.map(function(o){var on=o[0]===val;return '<button type="button" class="cmp'+(on?' on':'')+'" aria-pressed="'+on+'" data-for="'+id+'" data-v="'+esc(o[0])+'" onclick="cmPick(this)">'+esc(o[1])+'</button>';}).join('')+'</div>';}
 function cmPick(b){var id=b.getAttribute('data-for');var i=$(id);if(i)i.value=b.getAttribute('data-v');Array.prototype.forEach.call(b.parentNode.querySelectorAll('.cmp'),function(x){var o=x===b;x.classList.toggle('on',o);x.setAttribute('aria-pressed',o?'true':'false');});if(id==='cl-a')clAnsChange();}
 function clAnsChange(){var v=($('cl-a')&&$('cl-a').value);var c=$('cl-ac');if(c)c.style.display=(v==='custom')?'block':'none';}
+/* ===== Calls to approve (29 Dec 2026) · same list as Call logs → To approve in the portal =====
+   HighLevel calls arrive filled in; approving writes a normal call log. Server: edge s2s-call-auto. If it cannot be reached, nothing shows. */
+var CAU={items:[],f:{},open:'',busy:false,said:null,tm:null,at:0};
+var CAU_GO=[['positive','Positive'],['neutral','Neutral'],['concern','Negative']],CAU_TALK=['Training','Food','Steps','Weight','Recovery','Travel','Motivation'],CAU_NEXT=['Nothing needed','Change workouts','Change meals','Send a message','Book a call'];
+function cauApi(action,body){return fnFetch(API_URL.replace(/\/[^\/]+$/,'/s2s-call-auto'),{method:'POST',headers:{'Content-Type':'application/json','apikey':ANON,'Authorization':'Bearer '+ANON},body:JSON.stringify(Object.assign({action:action,token:TOKEN},body||{}))},action==='list')
+  .then(function(r){return r.json().then(function(j){if(!r.ok||!j||j.data===undefined)throw new Error((j&&j.error)||'Could not reach the server');return j.data;});});}
+function cauLoad(){if(!TOKEN)return Promise.resolve();return cauApi('list').then(function(d){CAU.items=d.items||[];CAU.at=Date.now();},function(){CAU.items=[];}).then(function(){cauBanner();if($('cau-list')&&!cauTyping())cauDraw();});}
+function cauTyping(){var a=document.activeElement;return !!(a&&a.closest&&a.closest('#cau-list')&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));}
+function cauBanner(){var h=$('cau-banner');if(!h)return;var n=CAU.items.length;h.innerHTML=n?'<button type="button" class="cauc-ban" onclick="cauSheet()"><span><b>'+n+' call'+(n===1?'':'s')+' to approve</b><small>Filled in from HighLevel</small></span><em>Check them</em></button>':'';}
+function cauSheet(){CAU.said=null;var a=CAU.items.filter(cauIsAns)[0];CAU.open=a?a.item_key:'';sheet('<h3>Calls to approve</h3><div id="cau-list" class="cauc"></div><button class="btn ghost" style="margin-top:12px" onclick="closeSheet()">Close</button>');cauDraw();cauLoad();}
+function cauF(k){return CAU.f[k]||(CAU.f[k]={go:'',talk:[],next:'',note:'',dur:'',wt:'',wk:'',fd:''});}
+function cauIsAns(i){return i.kind==='ans'||!!(CAU.f[i.item_key]||{}).yes;}
+function cauSecs(s){s=+s||0;return s<60?s+' second'+(s===1?'':'s'):Math.max(1,Math.round(s/60))+' min';}
+function cauQ(s){return String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/"/g,'&quot;');}
+function cauSub(i){var t;
+  if(i.kind==='miss')t=i.tries>1?i.tries+' tries'+(i.dur_sec?', longest '+cauSecs(i.dur_sec):''):(i.status==='busy'?'1 try, busy':i.dur_sec?'1 try, '+cauSecs(i.dur_sec):'1 try, no answer');
+  else if(i.kind==='ask')t=cauSecs(i.dur_sec)+(i.tries>1?', '+i.tries+' tries':'')+'. Too short to tell';
+  else if(i.kind==='meet')t='Booked check-in, no phone call found. Did it happen?';
+  else t=cauSecs(i.dur_sec)+', '+(i.direction==='inbound'?'they called':'you called');
+  return '<div class="cauc-sb">'+esc(callDT(i.at))+' · '+t+(ME&&ME.id&&i.staff_id!==ME.id&&i.staff_name?' · '+esc(String(i.staff_name).split(' ')[0]):'')+'</div>';}
+function cauNm(i){return '<b class="cauc-nm">'+esc(i.client_name||'Number not matched to a client')+'</b>';}
+function cauB(t,fn,red,off){return '<button type="button" class="cauc-b'+(red?' red':'')+'"'+(CAU.busy||off?' disabled':'')+' onclick="'+fn+'">'+esc(t)+'</button>';}
+function cauIt(i,b){return '<div class="cauc-it">'+cauNm(i)+cauSub(i)+'<div class="cauc-ac">'+b+'</div></div>';}
+function cauPills(k,f,L){var F=cauF(k);return '<div class="cauc-ps">'+L.map(function(x){var v=x instanceof Array?x[0]:x,t=x instanceof Array?x[1]:x,on=F[f] instanceof Array?F[f].indexOf(v)>=0:F[f]===v;
+  return '<button type="button" class="cauc-p'+(on?' on':'')+'" aria-pressed="'+on+'" onclick="cauPick(\''+cauQ(k)+'\',\''+f+'\',\''+cauQ(v)+'\')">'+esc(t)+'</button>';}).join('')+'</div>';}
+function cauCard(i){var k=i.item_key,q=cauQ(k),F=cauF(k);if(CAU.open!==k)return cauIt(i,cauB('Check and approve',"cauOpen('"+q+"')",1));
+  var meet=i.kind==='meet',c=F.client?CLIENTS.filter(function(x){return x.id===F.client;})[0]:null,W=cmCallWeek();
+  var inp=function(f,l,ph,max){return '<label>'+l+'<input type="number" inputmode="decimal" step="'+(f==='wt'?'0.1':'1')+'" min="0" max="'+max+'" placeholder="'+ph+'" value="'+esc(F[f])+'" oninput="cauF(\''+q+'\').'+f+'=this.value"></label>';};
+  return '<div class="cauc-it cauc-op">'+(c?'<b class="cauc-nm">'+esc(c.name||'Client')+'</b>':cauNm(i))+(meet?'<div class="cauc-sb">'+esc(callDT(i.at))+' · Google Meet</div>':cauSub(i))+
+    (meet?'<div class="cauc-nu">'+inp('dur','Length, min',String(Math.round((+i.dur_sec||0)/60)||20),240)+'</div>':'')+
+    '<div class="cauc-lb">How did the client respond?</div>'+cauPills(k,'go',CAU_GO)+'<div class="cauc-lb">What did you talk about? <small>tap any that fit</small></div>'+cauPills(k,'talk',CAU_TALK)+'<div class="cauc-lb">Next step</div>'+cauPills(k,'next',CAU_NEXT)+
+    '<div class="cauc-lb">Note <small>optional</small></div><textarea id="cau-note" rows="2" maxlength="1200" aria-label="Note" placeholder="Anything worth remembering" oninput="cauF(\''+q+'\').note=this.value">'+esc(F.note)+'</textarea>'+
+    '<div class="cauc-lb">Numbers for '+W.lab+' <small>optional</small></div><div class="cauc-nu">'+inp('wt','Weight, kg','82.4',400)+inp('wk','Sessions','4',7)+inp('fd','Days on plan','5',7)+'</div>'+
+    '<div class="cauc-ac">'+cauB(meet?'No show':"They didn't pick up","cauSave([{key:'"+q+"',answered:'no'"+(F.client?",client_id:'"+cauQ(F.client)+"'":'')+"}])")+cauB('Approve',"cauApprove('"+q+"')",1,!(F.go&&F.next))+'</div></div>';}
+function cauDraw(){var h=$('cau-list');if(!h)return;var G=function(k){return CAU.items.filter(function(i){return i.kind===k&&!cauIsAns(i);});},A=CAU.items.filter(cauIsAns),M=G('miss'),Q=G('ask'),B=G('meet'),W=G('who'),o='';
+  var sec=function(t,L,b,x){return L.length?'<div class="cauc-h"><b>'+t+' · '+L.length+'</b>'+(x||'')+'</div>'+b:'';};
+  if(CAU.said)o+='<div class="cauc-un" role="status"><span>'+esc(CAU.said.t)+'</span>'+'</div>';
+  if(!CAU.items.length)o+='<p class="small muted" style="padding:14px 2px">All calls approved. New ones appear a few minutes after you hang up. Calls from your own phone still go in with Log a call.</p>';
+  o+=sec('No answer',M,M.map(function(i){return cauIt(i,cauB('They picked up',"cauYes('"+cauQ(i.item_key)+"')"));}).join(''),cauB(M.length>1?'Approve all '+M.length:'Approve','cauAll()',1));
+  o+=sec('Did they pick up?',Q,Q.map(function(i){var q=cauQ(i.item_key);return cauIt(i,cauB('No',"cauSave([{key:'"+q+"',answered:'no'}])")+cauB('Yes',"cauYes('"+q+"')"));}).join(''));
+  o+=sec('Picked up',A,A.map(cauCard).join(''));
+  o+=sec('Booked check-in',B,B.map(function(i){var q=cauQ(i.item_key);return cauIt(i,cauB('No show',"cauSave([{key:'"+q+"',answered:'no'}])")+cauB('Yes',"cauYes('"+q+"')"));}).join(''));
+  var opt='<option value="">Choose client</option>'+CLIENTS.slice().sort(function(a,b){return String(a.name||'').localeCompare(String(b.name||''));}).map(function(c){return '<option value="'+esc(c.id)+'">'+esc(safeName(c.name)||'Client')+'</option>';}).join('');
+  o+=sec('Who was this?',W,W.map(function(i){var q=cauQ(i.item_key);return cauIt(i,'<select aria-label="Choose the client" onchange="cauClient(\''+q+'\',this.value)">'+opt+'</select>'+cauB("It's a lead","cauSave([{key:'"+q+"',op:'lead'}])"));}).join(''));
+  h.innerHTML=o;}
+function cauOpen(k){CAU.open=k;cauDraw();}
+function cauYes(k){cauF(k).yes=1;CAU.open=k;cauDraw();var e=document.querySelector('.cauc-op');if(e)try{e.scrollIntoView({block:'center',behavior:'smooth'});}catch(x){}}
+function cauClient(k,c){if(!c)return;cauF(k).client=c;cauYes(k);}
+function cauPick(k,f,v){var F=cauF(k);if(F[f] instanceof Array){var i=F[f].indexOf(v);if(i>=0)F[f].splice(i,1);else F[f].push(v);}else F[f]=v;cauDraw();}
+function cauAll(){var L=CAU.items.filter(function(i){return i.kind==='miss'&&!cauIsAns(i);}).map(function(i){return {key:i.item_key,answered:'no'};});if(L.length)cauSave(L);}
+function cauApprove(k){var i=CAU.items.filter(function(x){return x.item_key===k;})[0],F=cauF(k);if(!i||!F.go||!F.next)return;
+  var it={key:k,answered:'yes',status:F.go,outcome:[F.talk.length?'Talked about '+F.talk.join(', ').toLowerCase()+'.':'',String(F.note||'').trim()].filter(Boolean).join(' '),actions:F.next==='Nothing needed'?'':F.next};
+  if(F.client)it.client_id=F.client;if(i.kind==='meet')it.duration=String(Math.max(1,Math.min(240,Math.round(+F.dur||(+i.dur_sec||0)/60||20))));
+  cauSave([it],i.client_id||F.client,F);}
+/* numbers: same rules as the call sheet (weight log + that week's progress numbers), for the client on this call */
+function cauNums(cid,F){var w=parseFloat(F.wt),wk=F.wk,fd=F.fd,jobs=[];
+  if(String(F.wt).trim()&&!(w>20&&w<=400))return Promise.reject(new Error('enter the weight in kg'));
+  if(w>20&&w<=400)jobs.push(api('getPlan',{clientId:cid}).then(function(p){if(!p)throw new Error('client plan not found');var m=p.milestones||{};if(!Array.isArray(m.weightLog))m.weightLog=[];var d=todayISO(),at=new Date().toISOString(),ex=m.weightLog.filter(function(e){return e&&e.date===d;})[0];
+    if(ex){ex.value=w;ex.unit='kg';ex.by='coach';ex.at=at;}else m.weightLog.push({id:'w'+Date.now(),date:d,time:'07:00',value:w,unit:'kg',note:'From a call',by:'coach',at:at});return api('saveMilestones',{clientId:cid,milestones:m});}));
+  if(wk!==''||fd!==''){var W=cmCallWeek();jobs.push(api('listProgress',{clientId:cid}).then(function(rows){
+    var row=(rows||[]).filter(function(x){return String(x.week).slice(0,10)===W.wk&&(x.kind||'progress')==='progress';}).sort(function(a,b){return String(b.updated_at||'').localeCompare(String(a.updated_at||''));})[0];
+    var e=row?Object.assign({},row,{data:Object.assign({},row.data||{})}):{id:'auto-'+cid+'-'+W.wk,client_id:cid,week:W.wk,kind:'progress',title:'',note:'',data:{source:'auto'},published:false,acknowledged:false};
+    var man=Object.assign({},e.data.manual||{});if(wk!=='')man.workouts=Math.max(0,Math.min(7,Math.round(+wk)));if(fd!=='')man.foodDays=Math.max(0,Math.min(7,Math.round(+fd)));e.data.manual=man;e.updated_at=new Date().toISOString();e.created_at=e.created_at||e.updated_at;return api('saveProgress',{entry:e});}));}
+  return Promise.all(jobs).then(function(x){return x.length;});}
+function cauSave(items,cid,F){if(CAU.busy)return;CAU.busy=true;var bs=document.querySelectorAll('#cau-list button');for(var z=0;z<bs.length;z++)bs[z].disabled=true;
+  var keys=items.map(function(x){return x.key;}),one=items.length===1?CAU.items.filter(function(i){return i.item_key===keys[0];})[0]:null;
+  return cauApi('save',{items:items,device:'coach app'}).then(function(d){var done=d.keys||[],logs=d.logs||[];
+    var np=(cid&&F&&logs.length)?cauNums(cid,F).then(function(n){return n?' Numbers saved.':'';},function(e){toast('The call is logged, but the numbers are not saved: '+((e&&e.message)||'error'),true);return '';}):Promise.resolve('');
+    return np.then(function(nt){CAU.busy=false;CAU.items=CAU.items.filter(function(i){return keys.indexOf(i.item_key)<0;});
+      logs.forEach(function(l){if(CACHE[l.client_id]){var c=CACHE[l.client_id];c.calls=c.calls||[];c.calls.unshift(l);}});
+      var nm=(logs[0]&&logs[0].client_name)||(one&&one.client_name)||'this number';
+      CAU.said={t:!done.length?'Already approved or logged by hand, so it left the list.':items[0].op==='lead'?'Marked as a lead. No coaching log was made.':items.length>1?done.length+' logs approved.':items[0].answered==='no'?(one&&one.kind==='meet'?'Logged as no show: ':'Logged as no answer: ')+nm+'.':'Call with '+nm+' approved.'+nt};
+      clearTimeout(CAU.tm);CAU.tm=setTimeout(function(){CAU.said=null;var u=document.querySelector('.cauc-un');if(u)u.remove();},12000);
+      var nx=CAU.items.filter(cauIsAns)[0];CAU.open=nx?nx.item_key:'';cauDraw();cauBanner();});
+  }).catch(function(e){CAU.busy=false;toast((e&&e.message)||'Could not save',true);cauDraw();});}
+
 function openLogCall(){
   sheet('<h3>'+eicon('phone')+' Log a call / message — '+esc(CUR.name||'client')+'</h3>'+
     '<div class="row"><div class="field"><label>Date</label><input id="cl-d" type="date" value="'+todayISO()+'"></div>'+
