@@ -1252,14 +1252,14 @@ function cmPick(b){var id=b.getAttribute('data-for');var i=$(id);if(i)i.value=b.
 function clAnsChange(){var v=($('cl-a')&&$('cl-a').value);var c=$('cl-ac');if(c)c.style.display=(v==='custom')?'block':'none';}
 /* ===== Calls to approve (29 Dec 2026) · same list as Call logs → To approve in the portal =====
    HighLevel calls arrive filled in; approving writes a normal call log. Server: edge s2s-call-auto. If it cannot be reached, nothing shows. */
-var CAU={items:[],f:{},open:'',busy:false,undo:null,tm:null,at:0};
+var CAU={items:[],f:{},open:'',busy:false,said:null,tm:null,at:0};
 var CAU_GO=[['positive','Positive'],['neutral','Neutral'],['concern','Negative']],CAU_TALK=['Training','Food','Steps','Weight','Recovery','Travel','Motivation'],CAU_NEXT=['Nothing needed','Change workouts','Change meals','Send a message','Book a call'];
 function cauApi(action,body){return fnFetch(API_URL.replace(/\/[^\/]+$/,'/s2s-call-auto'),{method:'POST',headers:{'Content-Type':'application/json','apikey':ANON,'Authorization':'Bearer '+ANON},body:JSON.stringify(Object.assign({action:action,token:TOKEN},body||{}))},action==='list')
   .then(function(r){return r.json().then(function(j){if(!r.ok||!j||j.data===undefined)throw new Error((j&&j.error)||'Could not reach the server');return j.data;});});}
 function cauLoad(){if(!TOKEN)return Promise.resolve();return cauApi('list').then(function(d){CAU.items=d.items||[];CAU.at=Date.now();},function(){CAU.items=[];}).then(function(){cauBanner();if($('cau-list')&&!cauTyping())cauDraw();});}
 function cauTyping(){var a=document.activeElement;return !!(a&&a.closest&&a.closest('#cau-list')&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));}
 function cauBanner(){var h=$('cau-banner');if(!h)return;var n=CAU.items.length;h.innerHTML=n?'<button type="button" class="cauc-ban" onclick="cauSheet()"><span><b>'+n+' call'+(n===1?'':'s')+' to approve</b><small>Filled in from HighLevel</small></span><em>Check them</em></button>':'';}
-function cauSheet(){CAU.undo=null;var a=CAU.items.filter(cauIsAns)[0];CAU.open=a?a.item_key:'';sheet('<h3>Calls to approve</h3><div id="cau-list" class="cauc"></div><button class="btn ghost" style="margin-top:12px" onclick="closeSheet()">Close</button>');cauDraw();cauLoad();}
+function cauSheet(){CAU.said=null;var a=CAU.items.filter(cauIsAns)[0];CAU.open=a?a.item_key:'';sheet('<h3>Calls to approve</h3><div id="cau-list" class="cauc"></div><button class="btn ghost" style="margin-top:12px" onclick="closeSheet()">Close</button>');cauDraw();cauLoad();}
 function cauF(k){return CAU.f[k]||(CAU.f[k]={go:'',talk:[],next:'',note:'',dur:'',wt:'',wk:'',fd:''});}
 function cauIsAns(i){return i.kind==='ans'||!!(CAU.f[i.item_key]||{}).yes;}
 function cauSecs(s){s=+s||0;return s<60?s+' second'+(s===1?'':'s'):Math.max(1,Math.round(s/60))+' min';}
@@ -1286,7 +1286,7 @@ function cauCard(i){var k=i.item_key,q=cauQ(k),F=cauF(k);if(CAU.open!==k)return 
     '<div class="cauc-ac">'+cauB(meet?'No show':"They didn't pick up","cauSave([{key:'"+q+"',answered:'no'"+(F.client?",client_id:'"+cauQ(F.client)+"'":'')+"}])")+cauB('Approve',"cauApprove('"+q+"')",1,!(F.go&&F.next))+'</div></div>';}
 function cauDraw(){var h=$('cau-list');if(!h)return;var G=function(k){return CAU.items.filter(function(i){return i.kind===k&&!cauIsAns(i);});},A=CAU.items.filter(cauIsAns),M=G('miss'),Q=G('ask'),B=G('meet'),W=G('who'),o='';
   var sec=function(t,L,b,x){return L.length?'<div class="cauc-h"><b>'+t+' · '+L.length+'</b>'+(x||'')+'</div>'+b:'';};
-  if(CAU.undo)o+='<div class="cauc-un" role="status"><span>'+esc(CAU.undo.t)+'</span>'+(CAU.undo.keys.length?cauB('Undo','cauUndo()'):'')+'</div>';
+  if(CAU.said)o+='<div class="cauc-un" role="status"><span>'+esc(CAU.said.t)+'</span>'+'</div>';
   if(!CAU.items.length)o+='<p class="small muted" style="padding:14px 2px">All calls approved. New ones appear a few minutes after you hang up. Calls from your own phone still go in with Log a call.</p>';
   o+=sec('No answer',M,M.map(function(i){return cauIt(i,cauB('They picked up',"cauYes('"+cauQ(i.item_key)+"')"));}).join(''),cauB(M.length>1?'Approve all '+M.length:'Approve','cauAll()',1));
   o+=sec('Did they pick up?',Q,Q.map(function(i){var q=cauQ(i.item_key);return cauIt(i,cauB('No',"cauSave([{key:'"+q+"',answered:'no'}])")+cauB('Yes',"cauYes('"+q+"')"));}).join(''));
@@ -1321,12 +1321,10 @@ function cauSave(items,cid,F){if(CAU.busy)return;CAU.busy=true;var bs=document.q
     return np.then(function(nt){CAU.busy=false;CAU.items=CAU.items.filter(function(i){return keys.indexOf(i.item_key)<0;});
       logs.forEach(function(l){if(CACHE[l.client_id]){var c=CACHE[l.client_id];c.calls=c.calls||[];c.calls.unshift(l);}});
       var nm=(logs[0]&&logs[0].client_name)||(one&&one.client_name)||'this number';
-      CAU.undo={keys:done,t:!done.length?'Already approved or logged by hand, so it left the list.':items[0].op==='lead'?'Marked as a lead. No coaching log was made.':items.length>1?done.length+' logs approved.':items[0].answered==='no'?(one&&one.kind==='meet'?'Logged as no show: ':'Logged as no answer: ')+nm+'.':'Call with '+nm+' approved.'+nt};
-      clearTimeout(CAU.tm);CAU.tm=setTimeout(function(){CAU.undo=null;var u=document.querySelector('.cauc-un');if(u)u.remove();},12000);
+      CAU.said={t:!done.length?'Already approved or logged by hand, so it left the list.':items[0].op==='lead'?'Marked as a lead. No coaching log was made.':items.length>1?done.length+' logs approved.':items[0].answered==='no'?(one&&one.kind==='meet'?'Logged as no show: ':'Logged as no answer: ')+nm+'.':'Call with '+nm+' approved.'+nt};
+      clearTimeout(CAU.tm);CAU.tm=setTimeout(function(){CAU.said=null;var u=document.querySelector('.cauc-un');if(u)u.remove();},12000);
       var nx=CAU.items.filter(cauIsAns)[0];CAU.open=nx?nx.item_key:'';cauDraw();cauBanner();});
   }).catch(function(e){CAU.busy=false;toast((e&&e.message)||'Could not save',true);cauDraw();});}
-function cauUndo(){var u=CAU.undo;if(!u||CAU.busy||!u.keys.length)return;CAU.busy=true;
-  return cauApi('undo',{keys:u.keys}).then(function(d){var L=d.logs||[];Object.keys(CACHE).forEach(function(c){if(CACHE[c]&&CACHE[c].calls)CACHE[c].calls=CACHE[c].calls.filter(function(x){return L.indexOf(x.id)<0;});});CAU.busy=false;CAU.undo=null;return cauLoad();}).catch(function(e){CAU.busy=false;toast((e&&e.message)||'Could not undo',true);}).then(function(){cauDraw();});}
 
 function openLogCall(){
   sheet('<h3>'+eicon('phone')+' Log a call / message — '+esc(CUR.name||'client')+'</h3>'+
