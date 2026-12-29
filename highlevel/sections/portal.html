@@ -7906,6 +7906,8 @@ html.calm #portal #view-training div.tw-wkhint > span.tw-gripmini{font-size:13px
 .fcp-thread{margin-top:14px;border-top:1px solid var(--border,#e2e5ea);padding-top:12px}
 .fcp-th{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-family:var(--disp);font-weight:800;font-size:12.5px;text-transform:uppercase;letter-spacing:.04em}
 .fcp-sheet .fc-vid,.fcp-sheet .fc-img{max-width:100%}
+.fc-med{font-size:13px;color:#5f6772;min-height:24px}
+.fc-medb{display:block;width:100%;min-height:52px;padding:8px 12px;border:1.5px solid #111;border-radius:12px;background:#fff;color:#111;font:inherit;font-size:15px;font-weight:700;cursor:pointer}
 /* ===== announcement pop-up (client) ===== */
 .annpop-ov{position:fixed;inset:0;z-index:5200;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(14,16,20,.5);opacity:0;transition:opacity .25s}
 .annpop-ov.show{opacity:1}.annpop-ov.out{opacity:0}
@@ -20232,8 +20234,9 @@ function gwDailyHTML(rec){const n=gwN(rec),app=gwApp(rec),need=app-1,C=2*Math.PI
 function gwDailyClose(toRewards){gwPopClose();const m=document.getElementById('gw-pop');if(m)m.classList.remove('gwd-on');if(toRewards){try{navGo('rewards');}catch(e){try{setSection('rewards');}catch(_){}}}}
 function gwDailyGo(i){gwDailyClose(false);try{(new Function(GW_TICKS[i].go))();}catch(e){}}
 /* ca: a tapped notification can name a screen: ?go=<section> when the app opens, or a message from the service worker when it's already open */
-const PUSH_GO_OK={rewards:1,training:1,nutrition:1,cardio:1,checkins:1,goals:1,home:1,livechal:1,chat:1};
+const PUSH_GO_OK={formcheck:1,rewards:1,training:1,nutrition:1,cardio:1,checkins:1,goals:1,home:1,livechal:1,chat:1};
 function pushGo(go,th){if(!go||!PUSH_GO_OK[go]||!SESSION||(typeof ADMIN_OK!=='undefined'&&ADMIN_OK))return;if(go==='training'&&th==='resume'){wkoResumeAny();return;}try{navGo(go);}catch(e){try{setSection(go);}catch(_){}}
+  if(go==='formcheck'){fcGoReply();return;}
   /* go: a message notification opens that conversation (th = group id; empty = the coach chat) once the chat list has loaded */
   if(go==='chat'){th=String(th||'');if(th&&!/^[A-Za-z0-9_.:-]{1,80}$/.test(th))return;let n=0;(function w(){n++;const ok=!th||((typeof CLIENT_GROUPS!=='undefined')&&(CLIENT_GROUPS||[]).some(function(x){return x&&x.id===th;}));
     if(ok){try{clientOpenThread(th||null);}catch(e){}return;}if(n<30)setTimeout(w,200);})();}}
@@ -38853,10 +38856,54 @@ function fcPlanExercises(plan){const names=new Set();const tr=(plan&&plan.traini
   const v2=(tr.v2&&Array.isArray(tr.v2.workouts))?tr.v2.workouts:[];v2.forEach(function(w){(w.sections||[]).forEach(function(s){(s.exercises||[]).forEach(function(x){const n=(x.name||'').trim();if(n)names.add(n);});});});
   return [...names].sort(function(a,b){return a.localeCompare(b);});}
 function fcStatusMeta(s){return s==='approved'?{ic:'🟢',lbl:'Approved',cls:'good'}:s==='reupload'?{ic:'🟡',lbl:'Re-upload needed',cls:'warn'}:{ic:'⚪',lbl:'Awaiting coach review',cls:'muted'};}
+/* fc2 (29 Dec 2026): form check videos and photos are private. The file's address is no longer saved or shown: each time one is
+   opened, edge fn s2s-formcheck checks who is asking (the client, or a coach) and gives a link that lasts 2 hours.
+   A big video the phone can't shrink goes up in parts and is put back together when it is played. */
+function fcMeta(t){t=t||{};if((t.status||'open')==='open'&&(t.entries||[]).some(function(e){return e&&e.by==='coach';})&&!fcThreadNeeds(t))return {ic:'💬',lbl:'Coach replied',cls:'good'};return fcStatusMeta(t.status);}
+const FC_URL=API_URL?API_URL.replace(/\/[^\/]+$/,'/s2s-formcheck'):'',FC_PART=45*1024*1024,FC_PARTS_MAX=9;
+let FC_LINKS={},FC_HYD=0;
+async function fcApi(action,args){if(!FC_URL||!DB.token)throw new Error('Please sign in again.');
+  const h={'Content-Type':'application/json'};if(SUPABASE_ANON_KEY){h.apikey=SUPABASE_ANON_KEY;h.Authorization='Bearer '+SUPABASE_ANON_KEY;}
+  let r;try{r=await fetch(FC_URL,{method:'POST',headers:h,body:JSON.stringify(Object.assign({action:action,token:DB.token},args||{}))});}catch(e){throw new Error('Network error. Check your connection and try again.');}
+  let j={};try{j=await r.json();}catch(e){}if(!r.ok||j.error)throw new Error(j.error||'Something went wrong. Please try again.');return j.data||{};}
+function fcPath(en){return String((en&&(en.videoPath||en.imagePath))||'');}
+function fcMediaTag(kind,url,id){return kind==='image'?fcImageHTML(url):(url?'<video '+(id?'id="'+id+'" ':'')+'src="'+esc(url)+'" controls playsinline preload="metadata" class="fc-vid"></video>':'');}
+async function fcLinks(items){const now=Date.now(),need=items.filter(function(i){const c=FC_LINKS[i.path];return !c||now-c.at>100*60000;});
+  for(let k=0;k<need.length;k+=20){const d=await fcApi('view',{items:need.slice(k,k+20)});Object.keys(d.urls||{}).forEach(function(p){FC_LINKS[p]={u:d.urls[p],at:now};});}}
+/* fills every waiting video or photo on the screen */
+function fcHydSoon(){clearTimeout(FC_HYD);FC_HYD=setTimeout(fcHydrate,30);}
+async function fcHydrate(){const els=[].slice.call(document.querySelectorAll('.fc-med[data-p]:not([data-on])'));if(!els.length)return;
+  els.forEach(function(e){e.setAttribute('data-on','1');});
+  try{await fcLinks(els.map(function(e){return {path:e.getAttribute('data-p'),parts:+e.getAttribute('data-n')||1};}));}
+  catch(err){els.forEach(function(e){e.innerHTML='<button type="button" class="fc-medb" onclick="fcMedRetry(this)">That did not load. Tap to try again</button>';});return;}
+  els.forEach(function(e){const c=FC_LINKS[e.getAttribute('data-p')],k=e.getAttribute('data-k');
+    if(!c||!c.u||!c.u.length)e.innerHTML='<div class="small">This '+(k==='image'?'photo':'video')+' is not available.</div>';
+    else if(c.u.length===1)e.innerHTML=fcMediaTag(k,c.u[0]);
+    else e.innerHTML='<button type="button" class="fc-medb" onclick="fcMedJoin(this)">Play the video'+(+e.getAttribute('data-b')?' ('+Math.round(+e.getAttribute('data-b')/1048576)+' MB)':'')+'</button>';});}
+function fcMedRetry(b){const e=b.closest('.fc-med');e.removeAttribute('data-on');e.textContent='Loading…';fcHydSoon();}
+async function fcMedJoin(b){const e=b.closest('.fc-med'),c=FC_LINKS[e.getAttribute('data-p')];if(!c)return;b.disabled=true;
+  try{const parts=[];for(let i=0;i<c.u.length;i++){b.textContent='Loading… '+Math.round(i/c.u.length*100)+'%';const r=await fetch(c.u[i]);if(!r.ok)throw new Error('part');parts.push(await r.blob());}
+    e.innerHTML=fcMediaTag('video',URL.createObjectURL(new Blob(parts,{type:/webm$/.test(e.getAttribute('data-p'))?'video/webm':'video/mp4'})));const v=e.querySelector('video');if(v)v.play().catch(function(){});}
+  catch(x){b.disabled=false;b.textContent='That did not load. Tap to try again';}}
+/* sends one file, whole or in parts → {path, parts} */
+async function fcSend(f,ctype,ext,onp){const n=Math.max(1,Math.ceil(f.size/FC_PART));if(n>FC_PARTS_MAX)throw new Error('That video is too long. Trim it to one set (under a minute) and try again.');
+  const d=await fcApi('sign',{ext:ext,parts:n});
+  for(let i=0;i<n;i++){const piece=n>1?f.slice(i*FC_PART,(i+1)*FC_PART):f;let tries=0;
+    for(;;){try{await new Promise(function(res,rej){const x=new XMLHttpRequest();x.open('PUT',d.urls[i]);x.setRequestHeader('content-type',n>1?'application/octet-stream':(ctype||'application/octet-stream'));x.setRequestHeader('x-upsert','true');
+        if(x.upload)x.upload.onprogress=function(e){if(e.lengthComputable)onp(Math.min(99,Math.round((i*FC_PART+e.loaded)/f.size*100)));};
+        x.onload=function(){x.status<300?res():rej(new Error('Upload failed ('+x.status+')'));};x.onerror=function(){rej(new Error('Network error. Check your connection and try again.'));};x.send(piece);});break;}
+      catch(e){if(++tries>2)throw e;await new Promise(function(r){setTimeout(r,1500*tries);});}}}
+  onp(100);return {path:d.path,parts:n};}
+/* the newest copy of this client's form checks, so a reply the coach wrote a minute ago is never saved over */
+async function fcFresh(){try{const d=await fcApi('threads');if(d.formChecks){PLAN.milestones=PLAN.milestones||{goals:[]};PLAN.milestones.formChecks=fcMergeData(PLAN.milestones.formChecks,d.formChecks);}}catch(e){}}
+/* a tapped "Form check reviewed" notification: straight to what the coach wrote */
+async function fcGoReply(){await fcFresh();const t=fcData(PLAN).threads.filter(function(t){return (t.entries||[]).some(function(e){return e&&e.by==='coach';});}).sort(function(a,b){return (a.updatedAt||'')<(b.updatedAt||'')?1:-1;})[0];
+  if(t)FC_OPEN=t.id;renderFormCheck();if(t)setTimeout(function(){try{const el=document.querySelector('#formcheck-host .fc-body');if(el)el.scrollIntoView({block:'center'});}catch(e){}},250);}
 function fcWhen(at){try{return (typeof fmtDT==='function')?fmtDT(at):fmtDate((at||'').slice(0,10));}catch(e){return '';}}
 function fcVideoHTML(url){return url?'<video src="'+esc(url)+'" controls playsinline preload="metadata" class="fc-vid"></video>':'';}
 function fcImageHTML(url){return url?'<a href="'+esc(url)+'" target="_blank" rel="noopener"><img src="'+esc(url)+'" class="fc-img" alt="form-check photo"></a>':'';}
-function fcMediaHTML(en){return en.kind==='image'?fcImageHTML(en.imageUrl||en.videoUrl):fcVideoHTML(en.videoUrl);}
+function fcMediaHTML(en){const p=fcPath(en);if(p&&FC_URL){fcHydSoon();return '<div class="fc-med" data-p="'+esc(p)+'" data-n="'+(+en.parts||1)+'" data-b="'+(+en.size||0)+'" data-k="'+(en.kind==='image'?'image':'video')+'">Loading…</div>';}
+  return en.kind==='image'?fcImageHTML(en.imageUrl||en.videoUrl):fcVideoHTML(en.videoUrl);}
 function fcEntryHTML(en,viewer,clientName){
   const avatar=en.by==='coach'?'🧑‍🏫':'🏋️';
   const label=en.by==='coach'?(viewer==='coach'?'You (coach)':'Coach'):(viewer==='coach'?(clientName||'Client'):'You');
@@ -38968,15 +39015,14 @@ async function fcClientUpload(inp,threadId,exArg,src){
     if(!isImg&&f.size>FC_SEND_MAX){
       st.textContent='Getting your video ready… 0%';
       const small=await fcShrinkVideo(f,function(p){st.textContent='Getting your video ready… '+p+'%';});
-      if(small&&small.size<=FC_SEND_MAX){ctype=small.type||'video/mp4';ext=/webm/.test(ctype)?'webm':'mp4';f=small;}
-      else throw new Error('That video is too big to send. Trim it to one set (under a minute) and try again.');
+      if(small&&small.size<=FC_SEND_MAX){ctype=small.type||'video/mp4';ext=/webm/.test(ctype)?'webm':'mp4';f=small;}   // a phone that can't shrink it sends it as it is, in parts
     }
     st.textContent='Uploading… 0%';
-    const d=await DB._api('climbSignUpload',{clientId:SESSION.id,key:'fc-'+Date.now(),ext,contentType:ctype});
-    await new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open('PUT',d.signedUrl);x.setRequestHeader('content-type',ctype||'application/octet-stream');x.setRequestHeader('x-upsert','true');if(x.upload)x.upload.onprogress=function(e){if(e.lengthComputable&&st)st.textContent='Uploading… '+Math.round(e.loaded/e.total*100)+'%';};x.onload=()=>x.status<300?res():rej(new Error(x.status===413?'That video is too big to send. Trim it to one set (under a minute) and try again.':'Upload failed ('+x.status+')'));x.onerror=()=>rej(new Error('Network error. Check your connection and try again.'));x.send(f);});
+    const d=await fcSend(f,ctype,ext,function(p){st.textContent='Uploading… '+p+'%';});
+    await fcFresh();
     const fc=fcData(PLAN);let t=threadId?fc.threads.find(x=>x.id===threadId):fc.threads.find(x=>(x.exName||'').toLowerCase()===exName.toLowerCase()&&x.status!=='approved');
     if(!t){t={id:uid(),exName:exName,status:'open',entries:[],createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};fc.threads.push(t);}
-    t.entries.push(isImg?{id:uid(),by:'client',kind:'image',imageUrl:d.publicUrl,imagePath:d.path,at:new Date().toISOString()}:{id:uid(),by:'client',kind:'video',videoUrl:d.publicUrl,videoPath:d.path,at:new Date().toISOString()});
+    t.entries.push(isImg?{id:uid(),by:'client',kind:'image',imagePath:d.path,size:f.size,at:new Date().toISOString()}:{id:uid(),by:'client',kind:'video',videoPath:d.path,parts:d.parts,size:f.size,at:new Date().toISOString()});
     t.status='open';t.updatedAt=new Date().toISOString();
     try{await DB.saveMilestones(SESSION.id,PLAN.milestones);}catch(e){toast('Could not save',true);return;}
     try{await DB.addAudit({client_id:SESSION.id,actor:'client',action:'Uploaded a form-check '+(isImg?'photo':'video'),detail:exName});}catch(e){}
@@ -39008,14 +39054,14 @@ function fcPopThread(name){
 }
 function fcPopRender(){
   const ov=$('fcp-overlay');if(!ov||!FCP_EX)return;
-  const t=fcPopThread(FCP_EX);const m=t?fcStatusMeta(t.status):null;
+  const t=fcPopThread(FCP_EX);const m=t?fcMeta(t):null;
   const has=!!(t&&(t.entries||[]).length);
   const sent=has&&(t.entries||[]).some(function(e){return e.kind==='video'||e.kind==='image';});
   ov.innerHTML='<div class="fcp-sheet" role="dialog" aria-modal="true" aria-label="Form check">'+
     '<button type="button" class="fcp-x" aria-label="Close" onclick="fcPopClose()">×</button>'+
     '<div class="fcp-k">Form check</div><div class="fcp-n">'+esc(FCP_EX)+'</div>'+
     '<p class="fcp-p">Film one working set and upload it here. Your coach reviews your technique, sends you corrections and gives you a green flag when it is spot on.</p>'+
-    '<ul class="fcp-tips"><li>Side-on, with your whole body in the frame</li><li>One set is enough (under a minute)</li><li>Good light, phone held still</li></ul>'+
+    '<ul class="fcp-tips"><li>Send a video if you can. Your coach can’t see you move in a photo</li><li>Side-on, with your whole body in the frame</li><li>One set is enough (under a minute)</li><li>Good light, phone held still</li></ul>'+
     '<button type="button" class="fcp-up'+(FCP_BUSY?' busy':'')+'" id="fcp-up" onclick="fcPick(\'pop\',null,FCP_EX)">'+eicon('camera')+'<span>'+(sent?'Upload a new video or photo':'Upload a video or photo')+'</span></button>'+
     '<div class="fcp-st" id="fc-upst-pop">'+(FCP_BUSY?'Uploading…':'Record a new clip or choose one from your gallery')+'</div>'+
     (has?('<div class="fcp-thread"><div class="fcp-th"><span>Your uploads and coach feedback</span><span class="fc-badge '+m.cls+'">'+m.ic+' '+m.lbl+'</span></div>'+fcThreadBodyHTML(t,'client','')+'</div>'):'')+
@@ -39043,7 +39089,7 @@ function renderFormCheck(){
   '</div></div>';
   h+='<div class="card"><div class="card-head"><span class="step-no">'+svgIcon('history')+'</span><h2>Your movements</h2><span class="sp"></span><span class="pill muted">'+threads.length+'</span></div><div class="card-body">';
   if(!threads.length)h+='<div class="empty">No form checks yet — upload your first video or photo above.</div>';
-  else h+=threads.map(function(t){const m=fcStatusMeta(t.status);const open=FC_OPEN===t.id;const n=(t.entries||[]).filter(e=>e.kind==='video'||e.kind==='image').length;
+  else h+=threads.map(function(t){const m=fcMeta(t);const open=FC_OPEN===t.id;const n=(t.entries||[]).filter(e=>e.kind==='video'||e.kind==='image').length;
     return '<div class="fc-thread '+(t.status||'')+'"><div class="fc-thread-head" onclick="fcClientToggle(\''+t.id+'\')"><div class="fc-th-name">'+esc(t.exName)+'<div class="fc-th-sub">'+n+' upload'+(n===1?'':'s')+' · updated '+esc(fmtDate((t.updatedAt||'').slice(0,10)))+'</div></div><span class="fc-badge '+m.cls+'">'+m.ic+' '+m.lbl+'</span></div>'+
     (open?('<div class="fc-body">'+fcThreadBodyHTML(t,'client','')+(t.status==='reupload'?('<button type="button" class="btn btn-primary" style="cursor:pointer;display:block;width:100%;text-align:center;margin-top:10px" onclick="fcPick(\'thread\',\''+t.id+'\')">'+eicon('camera')+' Upload a new video or photo</button><div class="small" id="fc-upst-'+t.id+'" style="color:var(--muted);margin-top:6px"></div>'):'')+'</div>'):'')+
     '</div>';}).join('');
@@ -39079,7 +39125,7 @@ async function edFcTask(id){const fc=edFcData();const t=edFcFind(fc,id);if(!t)re
 }
 async function edFcDel(id){if(!confirm('Remove this movement and its whole thread?'))return;const t=edFcFind(edFcData(),id);
   await edFcSave(function(fc){fc.threads=(fc.threads||[]).filter(x=>x.id!==id);});
-  if(t)for(const e of (t.entries||[])){if(e.videoPath){try{await DB._api('climbDeleteMedia',{clientId:edClient.id,path:e.videoPath});}catch(_){}}}
+  if(t){const files=(t.entries||[]).filter(fcPath).map(function(e){return {path:fcPath(e),parts:+e.parts||1};});if(files.length)try{await fcApi('del',{items:files});}catch(_){}}
   ED_FC_OPEN=null;edRenderFormCheck();
 }
 function edFcComposerHTML(t){
@@ -39104,7 +39150,7 @@ function fcQueue(plan){
   const f=plan&&plan.milestones&&plan.milestones.formChecks;const th=(f&&Array.isArray(f.threads))?f.threads:[];const items=[];
   th.forEach(function(t){const med=fcMediaEntries(t);if(!med.length)return;const last=med.slice().sort((a,b)=>String(a.at||'').localeCompare(String(b.at||''))).pop();
     items.push({tid:t.id,ex:t.exName||'Exercise',status:t.status||'open',needs:fcThreadNeeds(t),at:last.at||t.updatedAt||'',
-      media:{kind:last.kind,videoUrl:last.videoUrl||'',imageUrl:last.imageUrl||''},uploads:med.length,text:last.text||''});});
+      media:{kind:last.kind,videoUrl:last.videoUrl||'',imageUrl:last.imageUrl||'',videoPath:last.videoPath||'',imagePath:last.imagePath||'',parts:last.parts||1,size:last.size||0},uploads:med.length,text:last.text||''});});
   items.sort((a,b)=>String(b.at).localeCompare(String(a.at)));
   return {items:items,needs:items.filter(i=>i.needs).length};
 }
@@ -39140,7 +39186,7 @@ function fcBoardRender(){
   if(!OV_ROWS||!OV_ROWS.length)h+='<div class="empty">Loading clients… open the dashboard once, then come back here.</div>';
   else if(!rows.length)h+='<div class="empty">'+(FC_BTAB==='needs'?'✓ Nothing waiting. Every form check has a reply.':'No client has sent a form check yet.')+'</div>';
   else h+=rows.map(function(x){const r=x.r,i=x.i,key=r.id+':'+i.tid,open=FC_BOPEN===key;
-    const m=i.needs?{ic:'🔴',lbl:'Needs review',cls:'new'}:fcStatusMeta(i.status);
+    const m=i.needs?{ic:'🔴',lbl:'Needs review',cls:'new'}:(i.status==='open'?{ic:'💬',lbl:'Coach replied',cls:'good'}:fcStatusMeta(i.status));
     return '<div class="fcb-row'+(i.needs?' needs':'')+'"><div class="fcb-top"><span class="ovl-av">'+esc(ovlInitials(r.name))+'</span>'+
       '<div class="fcb-m"><div class="fcb-n">'+esc(r.name)+' · '+esc(i.ex)+'</div><div class="fcb-s">'+(i.media.kind==='image'?'Photo':'Video')+' · '+esc(fcWhen(i.at))+(i.uploads>1?' · '+i.uploads+' uploads':'')+'</div></div>'+
       '<span class="fc-badge '+m.cls+'">'+m.ic+' '+m.lbl+'</span></div>'+
@@ -39166,7 +39212,7 @@ function edRenderFormCheck(){
   const needs=threads.filter(fcThreadNeeds),withUp=threads.filter(t=>!fcThreadNeeds(t)&&fcMediaEntries(t).length),empty=threads.filter(t=>!fcMediaEntries(t).length);
   const cname=(edClient&&(edClient.name||edClient.email))||'Client';
   const row=function(t){const nd=fcThreadNeeds(t),med=fcMediaEntries(t),n=med.length;
-    const m=nd?{ic:'🔴',lbl:'Needs review',cls:'new'}:(n?fcStatusMeta(t.status):{ic:'',lbl:'No upload yet',cls:'muted'});const open=ED_FC_OPEN===t.id;
+    const m=nd?{ic:'🔴',lbl:'Needs review',cls:'new'}:(n?fcMeta(t):{ic:'',lbl:'No upload yet',cls:'muted'});const open=ED_FC_OPEN===t.id;
     return '<div class="fc-thread '+(t.status||'')+(nd?' needs':'')+(open?' isopen':'')+'"><div class="fc-thread-head" onclick="edFcToggle(\''+t.id+'\')"><div class="fc-th-name">'+esc(t.exName)+'<div class="fc-th-sub">'+(n?(n+' upload'+(n===1?'':'s')+' · last '+esc(fcWhen(fcLastAt(med)))):'tracked · nothing sent yet')+'</div></div><span class="fc-badge '+m.cls+'">'+(m.ic?m.ic+' ':'')+m.lbl+'</span></div>'+
       (open?('<div class="fc-body">'+fcThreadBodyHTML(t,'coach',cname)+edFcComposerHTML(t)+'</div>'):'')+'</div>';};
   let h='<p class="small" style="color:var(--muted);margin:0 0 10px">'+esc(cname.split(' ')[0])+'’s exercise videos and photos. Open one to watch it, add instructions and a corrective action, create a task, ask for a re-upload, or give a '+eicon('dotgreen')+' <b>green flag</b>.</p>'+
@@ -47872,6 +47918,7 @@ function npushInit(){const PN=capP('PushNotifications');if(!PN||npushInit.done)r
       .catch(function(e){if(NPUSH_WAIT){NPUSH_WAIT.rej(e);NPUSH_WAIT=null;}});});
   PN.addListener('registrationError',function(){if(NPUSH_WAIT){NPUSH_WAIT.rej(new Error('register'));NPUSH_WAIT=null;}});
   PN.addListener('pushNotificationActionPerformed',function(a){try{const d=(a&&a.notification&&a.notification.data)||{};
+    if(!d.go&&d.tag==='s2s-formcheck_reviewed')d.go='formcheck';
     if(d.go&&PUSH_GO_OK[d.go])pushGo(d.go);else if(d.url&&/^https?:/i.test(d.url)&&!s2sSameHost(d.url))capBrowser(d.url);}catch(e){}});}catch(e){}}
 async function npushEnable(prefs){const PN=capP('PushNotifications');if(!PN)throw new Error('unsupported');npushInit();
   let p=await PN.checkPermissions();if(!p||p.receive!=='granted')p=await PN.requestPermissions();
