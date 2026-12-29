@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light" data-version="2026-12-29d">
+<html lang="en" data-theme="light" data-version="2026-12-29g">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -758,7 +758,7 @@ function loadClients(){
   Promise.all([api('listClients'), overview(), cgRpc('dp_client_groups'), cgRpc('dp_free_accounts'), cgRpc('dp_access_admin_list')]).then(function(r){
     if(CM_AUTH_LOST)return;
     CLIENTS=(r[0]||[]).filter(function(c){return c&&!/^(g|rvw_)/.test(String(c.id||''));});   // 12-11a: step-challenge guests (family/friends) are not clients
-    CG.raw=(r[0]||[]).filter(function(c){return c&&!/^rvw_/.test(String(c.id||''));});CG.g=r[2]||CG.g;CG.free=(r[3]&&r[3].rows)||CG.free;CG.acc=(r[4]&&r[4].rows)||CG.acc;
+    CG.raw=(r[0]||[]).filter(Boolean);CG.g=r[2]||CG.g;CG.free=(r[3]&&r[3].rows)||CG.free;CG.acc=(r[4]&&r[4].rows)||CG.acc;
     var pr=(CG.g&&CG.g.promoted)||[];if(pr.length)CLIENTS=CLIENTS.concat(CG.raw.filter(function(c){return pr.indexOf(c.id)>=0;}));   // challenge guests who moved to coaching
     var ov=r[1]||{};PLANS={};CG.st={};(ov.status||[]).forEach(function(s){if(s&&s.client_id)CG.st[s.client_id]=s;});
     (ov.plans||[]).forEach(function(p){if(p&&p.client_id)PLANS[p.client_id]=p;});
@@ -818,12 +818,12 @@ function cgApprove(id){var s=$('cg-s-'+id),t=s?s.value:'premium',r=CG.acc.filter
   cgRpc('dp_access_decide',{p_cid:id,p_tier:t}).then(function(j){if(!j){toast('Could not update. Try again.',true);return;}
     toast(t==='free'?'Moved to the free version':'Approved as '+n+'. Their app opens now.');loadClients();});}
 function cmClientListHTML(){
-  if(SEARCH.trim()){var o=cgActRows(cgActive().filter(cgQ).sort(cgName)),W=cgWait().filter(cgQ),F=cgFree().filter(function(x){return cgQ(x.c);}),P=CLIENTS.filter(function(c){return cgOf(c)==='past'&&cgQ(c);}).sort(cgName),T=CLIENTS.filter(function(c){return cgOf(c)==='team'&&cgQ(c);});
+  if(SEARCH.trim()){var o=cgActRows(cgActive().filter(cgQ).sort(cgName)),W=cgWait().filter(cgQ),F=cgFree().filter(function(x){return cgQ(x.c);}),P=CLIENTS.filter(function(c){return cgOf(c)==='past'&&cgQ(c);}).sort(cgName),T=cgTeam().filter(cgQ);
     o+=cgGrp('w','Waiting',W.map(cgWaitRow))+cgGrp('f','Free',F.map(cgFreeRow))+cgGrp('p','Former',P.map(function(c){return cgRow(c);}))+cgGrp('t','Team and test accounts',T.map(function(c){return cgRow(c);}));
     return o||'<div class="empty">Nobody matches in any group.</div>';}
   if(CG.tab==='wait')return cgWait().map(cgWaitRow).join('')||'<div class="empty">Nobody is waiting for approval.</div>';
   if(CG.tab==='free'){var L=cgFree();return [['comp','Coached free of charge'],['trial','On a free trial'],['member','Free members'],['guest','Challenge friends and family']].map(function(k){return cgGrp(k[0],k[1],L.filter(function(x){return x.k===k[0];}).map(cgFreeRow));}).join('')||'<div class="empty">Nobody is on a free account.</div>';}
-  if(CG.tab==='past')return CLIENTS.filter(function(c){return cgOf(c)==='past';}).sort(cgName).map(function(c){var p=PLANS[c.id]||{};return cgRow(c,'Was '+(p.membership==='momentum'?'Momentum':'Premium')+(p.archived_at?' · left '+esc(fmtDate(p.archived_at)):''));}).concat([cgGrp('team','Team and test accounts',CLIENTS.filter(function(c){return cgOf(c)==='team';}).map(function(c){return cgRow(c);}))]).join('')||'<div class="empty">No former clients.</div>';
+  if(CG.tab==='past')return CLIENTS.filter(function(c){return cgOf(c)==='past';}).sort(cgName).map(function(c){var p=PLANS[c.id]||{};return cgRow(c,'Was '+(p.membership==='momentum'?'Momentum':'Premium')+(p.archived_at?' · left '+esc(fmtDate(p.archived_at)):''));}).concat([cgGrp('team','Team and test accounts',cgTeam().map(function(c){return cgRow(c);}))]).join('')||'<div class="empty">No former clients.</div>';
   var w=cgWait().length,mine=cgMineOn(),A=cgActive(),nc=mine?A.filter(function(c){return !cgCoach(c);}).length:0;
   var R=A.filter(function(c){return (!mine||cgCoach(c)===ME.id)&&(FILTER!=='todo'||(cgOf(c)!=='paused'&&cgActs(c).length))&&(FILTER!=='premium'&&FILTER!=='momentum'||cgOf(c)===FILTER);}).sort(cgName);
   return (w?'<div class="cg-strip">'+(w===1?'1 person is':w+' people are')+' waiting for approval<button onclick="cgTab(\'wait\')">Review</button></div>':'')+
@@ -832,6 +832,8 @@ function cmClientListHTML(){
       [['todo','Needs action'],['premium','Premium'],['momentum','Momentum']].map(function(f){var on=FILTER===f[0];return '<button class="cm-chip'+(on?' on':'')+'" aria-pressed="'+on+'" onclick="setFilter(\''+(on?'all':f[0])+'\')">'+f[1]+'</button>';}).join('')+'</div>'+
     (cgActRows(R)||'<div class="empty">No clients match.</div>');
 }
+/* every account marked team or test, including the app store review one the list leaves out */
+function cgTeam(){return ((CG.g&&CG.g.team)||[]).map(function(t){var id=t.id||t;return CLIENTS.concat(CG.raw).filter(function(c){return c.id===id;})[0];}).filter(Boolean);}
 function cgTabsHTML(){var mine=cgMineOn();return [['act','Active',cgActive().filter(function(c){return !mine||cgCoach(c)===ME.id;}).length],['wait','Waiting',cgWait().length],['free','Free',cgFree().length],['past','Former',CLIENTS.filter(function(c){return cgOf(c)==='past';}).length]].map(function(t){var on=!SEARCH.trim()&&CG.tab===t[0];
   return '<button role="tab" class="cg-tab'+(on?' on':'')+'" aria-selected="'+on+'" onclick="cgTab(\''+t[0]+'\')">'+t[1]+'<span class="cg-n'+(t[0]==='wait'&&t[2]?' hot':'')+'">'+t[2]+'</span></button>';}).join('');}
 function cgTab(t){CG.tab=t;SEARCH='';var s=$('cm-search');if(s)s.value='';cmFillList();}
