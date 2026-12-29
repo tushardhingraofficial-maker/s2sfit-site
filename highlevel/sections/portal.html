@@ -10637,7 +10637,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-29h';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-29i';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -39078,7 +39078,7 @@ async function fcClientUpload(inp,threadId,exArg,src){
     t.status='open';t.updatedAt=new Date().toISOString();
     try{await DB.saveMilestones(SESSION.id,PLAN.milestones);}catch(e){toast('Could not save',true);return;}
     try{await DB.addAudit({client_id:SESSION.id,actor:'client',action:'Uploaded a form-check '+(isImg?'photo':'video'),detail:exName});}catch(e){}
-    toast(noun+' uploaded — your coach will review it ');FC_OPEN=t.id;if($('fc-ex'))$('fc-ex').value='';renderFormCheck();
+    if(!(pop&&FCX_VIEW==='sending'))toast(noun+' uploaded — your coach will review it ');FC_OPEN=t.id;if($('fc-ex'))$('fc-ex').value='';renderFormCheck();
     if(pop){FCP_BUSY=false;if(fcxOn())fcxSent(exName);else{fcPopRender();st.textContent=noun+' sent — your coach will review it';}}
   }catch(e){
     st.textContent=pop?'That did not upload. Please try again.':'';if(pop&&fcxOn())fcxFailed(exName,e&&e.message);
@@ -39155,7 +39155,7 @@ function renderFormCheck(){
    {mode:'test', test:[client ids]}. Off = the older small button and pop-up, unchanged. */
 function fcxOn(){try{const c=SECTION_LIVE&&SECTION_LIVE._formCheck;if(!c||!SESSION||!SESSION.id||(typeof ADMIN_OK!=='undefined'&&ADMIN_OK))return false;
   return c.mode==='on'||(c.mode==='test'&&Array.isArray(c.test)&&c.test.indexOf(SESSION.id)>=0);}catch(e){return false;}}
-const FCX_WHEN='usually within a day, Monday to Saturday';
+const FCX_WHEN='usually within a day, Monday to Saturday',FCX_BACK='You’ll usually hear back within a day, Monday to Saturday.';
 const FCX_FLAG='<svg class="wk2-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4h11l-2 4 2 4H6"/></svg>';
 let FCX_VIEW='',FCX_EX='',FCX_STOP=[],FCX_GO=null;
 function fcxGet(k){try{return localStorage.getItem('s2s_fcx_'+k)||'';}catch(e){return '';}}
@@ -39181,7 +39181,7 @@ function fcxBar(en,ei){
   if(!fcxCan(en))return '';const st=fcxState(en.name),q="'"+wk2Enc(en.name)+"'";
   const B=function(c,ic,b,s,go,act,how){return '<div class="fcx-bar '+c+'"><span class="d">'+ic+'</span><button type="button" class="t" onclick="'+how+'('+q+')"><b>'+b+'</b><span>'+s+'</span></button>'+(go?'<button type="button" class="fcx-go" onclick="'+act+'('+q+')">'+go+'</button>':'')+'</div>';};
   if(FCP_BUSY&&FCX_EX===en.name)return B('sent',wk2Ic('clock'),'Sending your video…','Keep the app open.','','','fcxOpenE');
-  if(st.s==='sent')return B('sent',wk2Ic('clock'),'Sent to your coach','You’ll hear back '+FCX_WHEN+'.','','','fcxOpenE');
+  if(st.s==='sent')return B('sent',wk2Ic('clock'),'Sent to your coach',FCX_BACK,'','','fcxOpenE');
   if(st.s==='fix')return st.seen&&st.fix?B('fix',wk2Ic('note'),esc(st.fix),'Your coach’s fix from last time.','Film it','fcxFilmE','fcxOpenE'):B('fix',wk2Ic('note'),'Your coach replied','Tap to see what they said about this lift.','See it','fcxOpenE','fcxOpenE');
   if(st.s==='green')return B('green',FCX_FLAG,'Green flag','Your coach is happy with this lift.','','','fcxOpenE');
   if(fcxHero()===ei)return B('',wk2Ic('cam'),'Get this lift checked','Your coach tells you what to fix. <u>How it works</u>','Film it','fcxFilmE','fcxHowE');
@@ -39227,7 +39227,7 @@ function fcxAnswer(name){name=String(name||'').trim();const st=fcxState(name);if
   const clip=last?'<div class="fcx-clip">'+fcMediaHTML(last)+'</div><p class="fcx-note l">Your '+(last.kind==='image'?'photo':'video')+', '+esc(fcWhen(last.at))+'</p>':'';
   const say=function(c,b,x){return x?'<div class="fcx-say '+c+'"><b>'+b+'</b>'+esc(x).replace(/\n/g,'<br>')+'</div>':'';};
   let h='',kick='Form check';
-  if(st.s==='sent')h='<p class="fcx-p">Your coach has this one. You’ll hear back '+FCX_WHEN+'.</p>'+clip;
+  if(st.s==='sent')h='<p class="fcx-p">Your coach has this one. '+FCX_BACK+'</p>'+clip;
   else if(st.s==='fix'){kick='Your coach replied';h=clip+say('f',st.again?'Film it again':'Fix this',st.fix)+say('n','Coach’s note',st.note);}
   else{const ap=(t.entries||[]).filter(function(e){return e&&e.kind==='approve';}).pop();h=clip+say('g','Green flag',(ap&&ap.text)||'Your form looks right. You’re good to build on this lift.');}
   const n=(t.entries||[]).length;
@@ -39251,7 +39251,7 @@ function fcxGuide(n,name,film){
   if(n===2){let on=false;gs.innerHTML=F.scene('fcx-g','-230 -300 460 360');F.play('fcx-g',.3,function(){return on;});$('fcx-gc').innerHTML='<button type="button" class="fcx-b o" id="fcx-gr">Record</button>';
     $('fcx-gr').onclick=function(){if(!on){on=true;this.textContent='Stop and send';say('Recording. One set is plenty, under a minute.');}else{on=false;$('fcx-gc').innerHTML='';ok('Sent. Keep the app open until it says Sent, then get on with your workout.');}};}
   if(n===3){gs.innerHTML=F.scene('fcx-g','-230 -300 460 360')+'<button type="button" class="fcx-nt" id="fcx-gm"><i>S2S</i><span><b>Your coach checked your squat</b><span>There’s 1 thing to fix. Tap to see it.</span></span></button>';F.play('fcx-g',.34,function(){return true;});
-    $('fcx-gm').onclick=function(){this.remove();gs.insertAdjacentHTML('beforeend','<div class="fcx-gsay"><div class="fcx-say f"><b>Fix this</b>Keep your chest up as you stand.</div></div>');ok('Your coach tells you what to fix, or gives you a green flag when it looks right. You’ll hear back '+FCX_WHEN+'.');};}}
+    $('fcx-gm').onclick=function(){this.remove();gs.insertAdjacentHTML('beforeend','<div class="fcx-gsay"><div class="fcx-say f"><b>Fix this</b>Keep your chest up as you stand.</div></div>');ok('Your coach tells you what to fix, or gives you a green flag when it looks right. '+FCX_BACK+'');};}}
 
 /* ---- Training › Form check: every lift in one list ---- */
 function fcxPageHTML(){
