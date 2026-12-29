@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light" data-version="2026-12-28z">
+<html lang="en" data-theme="light" data-version="2026-12-29d">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -85,6 +85,19 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--red)}
 .cm-b.msg{color:var(--prot);background:rgba(47,127,209,.1);border:1px solid rgba(47,127,209,.3)}
 .cm-b.ok{color:var(--good);background:rgba(21,163,74,.1);border:1px solid rgba(21,163,74,.3)}
 .cm-go{color:var(--muted);font-size:22px;flex:none}
+/* client groups (12-29d) */
+.cg-tabs{display:flex;border-bottom:2px solid var(--border);margin:12px 0 0;overflow-x:auto;scrollbar-width:none}.cg-tabs::-webkit-scrollbar{display:none}
+.cg-tab{flex:1 0 auto;border:0;background:none;color:var(--muted);font-family:var(--disp);font-weight:800;font-size:17px;min-height:46px;padding:0 6px;border-bottom:4px solid transparent;margin-bottom:-2px;cursor:pointer;white-space:nowrap}
+.cg-tab.on{color:var(--text);border-color:var(--red)}
+.cg-n{display:inline-block;min-width:20px;margin-left:4px;padding:2px 6px;border-radius:11px;background:var(--card2);color:var(--text);font:700 12.5px/1.3 var(--sans);text-align:center}.cg-n.hot{background:var(--red);color:#fff}
+.cg-h{display:flex;align-items:center;gap:6px;width:100%;min-height:44px;border:0;background:none;color:var(--text);font-family:var(--disp);font-weight:800;font-size:18px;margin-top:6px;text-align:left;padding:0 2px}
+.cg-h em{font:500 13px var(--sans);color:var(--muted);margin-left:auto}
+.cg-strip{display:flex;align-items:center;gap:10px;background:rgba(245,200,66,.2);border-radius:12px;padding:7px 8px 7px 13px;margin-top:12px;font-size:14px;font-weight:700}
+.cg-strip button,.cg-w button{border:0;border-radius:9px;background:var(--text);color:var(--card);font:700 14px var(--sans);min-height:44px;padding:0 14px;margin-left:auto;cursor:pointer;flex:none}
+.cg-w{border:1px solid var(--border);border-radius:14px;background:var(--surface);padding:12px;margin-bottom:9px}
+.cg-w>div:last-child{display:flex;gap:8px;margin-top:9px}.cg-w select{flex:1;min-width:0;width:auto}.cg-w button{background:var(--red);color:#fff}
+.cm-b.wn{color:#7F5500;background:rgba(245,200,66,.22);border:1px solid rgba(176,122,12,.35)}
+#cm-chips .cm-chip{min-height:40px;font-size:13.5px}
 /* detail */
 .cm-seg{display:flex;gap:6px;background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:4px;margin:12px 0}
 .cm-seg button{flex:1;border:0;background:transparent;color:var(--muted);font-family:var(--disp);font-weight:800;font-size:13px;padding:9px 4px;border-radius:9px;cursor:pointer}
@@ -636,6 +649,7 @@ function uid(){return 'wk'+Date.now().toString(36)+Math.random().toString(36).sl
 /* ========================= state ========================= */
 var ME={name:'Coach'};         // signed-in coach (best-effort)
 var CLIENTS=[], PLANS={}, FILTER='all', SEARCH='';
+var CG={g:null,free:[],acc:[],raw:[],st:{},tab:'act',mine:null,shut:{paused:1}};   // client groups: Active, Waiting, Free, Former
 var CUR=null;                  // {id,name,email}
 var CURPLAN=null, CTAB='overview';
 var CACHE={};                  // per-client loaded bundles
@@ -741,10 +755,12 @@ function cmWhoAmI(){
 function loadClients(){
   try{setTimeout(function(){try{cmtBoot();}catch(e){}},800);}catch(e){}
   app('<div class="cm-top"><div class="cm-logo">S2S</div><div><div class="cm-title">Coach panel</div><div class="cm-sub">loading…</div></div></div><div class="empty"><span class="spin"></span></div>');
-  Promise.all([api('listClients'), overview()]).then(function(r){
+  Promise.all([api('listClients'), overview(), cgRpc('dp_client_groups'), cgRpc('dp_free_accounts'), cgRpc('dp_access_admin_list')]).then(function(r){
     if(CM_AUTH_LOST)return;
     CLIENTS=(r[0]||[]).filter(function(c){return c&&!/^(g|rvw_)/.test(String(c.id||''));});   // 12-11a: step-challenge guests (family/friends) are not clients
-    var ov=r[1]||{};PLANS={};
+    CG.raw=(r[0]||[]).filter(function(c){return c&&!/^rvw_/.test(String(c.id||''));});CG.g=r[2]||CG.g;CG.free=(r[3]&&r[3].rows)||CG.free;CG.acc=(r[4]&&r[4].rows)||CG.acc;
+    var pr=(CG.g&&CG.g.promoted)||[];if(pr.length)CLIENTS=CLIENTS.concat(CG.raw.filter(function(c){return pr.indexOf(c.id)>=0;}));   // challenge guests who moved to coaching
+    var ov=r[1]||{};PLANS={};CG.st={};(ov.status||[]).forEach(function(s){if(s&&s.client_id)CG.st[s.client_id]=s;});
     (ov.plans||[]).forEach(function(p){if(p&&p.client_id)PLANS[p.client_id]=p;});
     renderClients();
   }).catch(function(e){
@@ -761,26 +777,67 @@ function clientStatus(c){
   try{var st=p.status||{};if(st.nutrition==='overdue'||st.training==='overdue')badges.push(['due',''+eicon('warn')+' plan due']);}catch(e){}
   return badges;
 }
-/* Build only the list rows (search filters this, NOT the shell, so the search box is never rebuilt) */
+/* ---- client groups: the same tabs as the coach dashboard (12-29d). One person, one group. ---- */
+function cgRpc(fn,args){return fetch(API_URL.replace(/\/functions\/.*$/,'/rest/v1/rpc/')+fn,{method:'POST',headers:{'Content-Type':'application/json','apikey':ANON,'Authorization':'Bearer '+ANON},body:JSON.stringify(Object.assign({p_token:TOKEN},args||{}))})
+  .then(function(r){return r.ok?r.json():null;}).then(function(j){return j&&!j.error?j:null;}).catch(function(){return null;});}
+function cgHas(k,id){return ((CG.g&&CG.g[k])||[]).some(function(x){return (x&&x.id?x.id:x)===id;});}
+function cgAway(p){var m=(p.milestones&&p.milestones.membership)||{},t=todayISO();return (Array.isArray(m.pauses)?m.pauses:[]).filter(function(x){return x&&!/^(pending|declined|cancelled)$/.test(x.status||'')&&x.start<=t&&t<x.end;})[0]||null;}
+function cgOf(c){var p=PLANS[c.id]||{},a=((CG.g&&CG.g.access)||{})[c.id]||'',t=((CG.g&&CG.g.trial)||{})[c.id];
+  if(cgHas('team',c.id))return 'team';if(a==='pending')return 'wait';if(p.archived)return a==='free'?'free':'past';
+  if(cgHas('comp',c.id))return 'comp';if(a==='free')return 'free';if(t&&new Date(t).getTime()>Date.now())return 'trial';
+  if(p.paused||cgAway(p))return 'paused';return p.membership==='momentum'?'momentum':'premium';}
+function cgIsAct(g){return g==='premium'||g==='momentum'||g==='paused';}
+function cgCoach(c){return ((CG.g&&CG.g.coach)||{})[c.id]||'';}
+function cgMineOn(){return !!(CG.g&&ME.id&&(CG.mine===null?ME.id!=='owner':CG.mine));}
+function cgActs(c){var t=todayISO();return ((CG.st[c.id]||{}).actions||[]).filter(function(x){return !(x.due&&x.due>t);});}
+function cgName(a,b){return String(a.name||'').toLowerCase()<String(b.name||'').toLowerCase()?-1:1;}
+function cgQ(c){var q=SEARCH.toLowerCase().trim();return !q||(String(c.name||'')+' '+String(c.email||'')).toLowerCase().indexOf(q)>=0;}
+function cgActive(){return CLIENTS.filter(function(c){return cgIsAct(cgOf(c));});}
+function cgWait(){return CG.acc.filter(function(r){return r.status==='pending';});}
+function cgFree(){var o=[],seen={};CLIENTS.forEach(function(c){var g=cgOf(c);if(g==='comp'||g==='trial'){o.push({k:g,c:c});seen[c.id]=1;}});
+  CG.free.forEach(function(f){if(seen[f.id]||f.kind==='former'||cgHas('team',f.id))return;seen[f.id]=1;o.push({k:f.kind==='guest'?'guest':'member',c:f});});
+  CLIENTS.forEach(function(c){if(cgOf(c)==='free'&&!seen[c.id])o.push({k:'member',c:c});});return o;}
+function cgRow(c,extra){var p=PLANS[c.id]||{},g=cgOf(c),A=!extra&&(cgIsAct(g)||g==='comp'||g==='trial')?cgActs(c):[],B=clientStatus(c).filter(function(b){return !/archived/.test(b[1]);}),m=(p.milestones&&p.milestones.membership)||{};
+  if(m.status==='notice'&&g!=='past')B.push(['due','Leaving'+(m.notice&&m.notice.effectiveDate?' '+esc(fmtDate(m.notice.effectiveDate)):'')]);
+  if(g==='paused'){var w=cgAway(p);B.push(['wn',w?'Back '+esc(fmtDate(w.end)):'Paused']);}
+  if(g==='trial')B.push(['wn','Trial ends '+esc(fmtDate(CG.g.trial[c.id]))]);
+  if(CG.g&&!extra&&cgIsAct(g)&&!cgCoach(c))B.push(['due','No coach yet']);
+  var pr=(CG.st[c.id]||{}).priority;if(A.length&&pr==='High')B.unshift(['due','High']);
+  var sub=extra||(A.length?esc(String(A[0].label||'').replace(/^[A-Z]\d\s+/,''))+(A.length>1?' · +'+(A.length-1)+' more':''):'')||esc((p.profile&&p.profile.goal)||p.title||'');
+  return '<button class="cm-cl" onclick="openClient(\''+esc(c.id)+'\')"><div class="cm-av">'+esc(initial(c.name||c.email))+'</div><div style="flex:1;min-width:0"><div class="cm-cl-nm">'+esc(c.name||c.email||'Client')+'</div><div class="cm-cl-sub">'+sub+'</div>'+
+    (B.length?'<div class="cm-badges">'+B.map(function(b){return '<span class="cm-b '+b[0]+'">'+b[1]+'</span>';}).join('')+'</div>':'')+'</div><span class="cm-go">›</span></button>';}
+function cgFreeRow(x){if(x.k==='comp'||x.k==='trial')return cgRow(x.c);var f=x.c;return cgRow(f,[f.food7?'Food on '+f.food7+' of the last 7 days':'',f.book?'tapped Book a call':'',f.invitedBy?'invited by '+esc(f.invitedBy):''].filter(Boolean).join(' · ')||'Free app');}
+function cgHead(k,t,n,note){var s=CG.shut[k]&&!SEARCH.trim();return '<button class="cg-h" aria-expanded="'+!s+'" onclick="CG.shut[\''+k+'\']=!CG.shut[\''+k+'\'];cmFillList()">'+(s?'▸':'▾')+' '+t+'<span class="cg-n">'+n+'</span>'+(note?'<em>'+note+'</em>':'')+'</button>';}
+function cgGrp(k,t,rows,note){return rows.length?cgHead(k,t,rows.length,note)+(CG.shut[k]&&!SEARCH.trim()?'':rows.join('')):'';}
+function cgActRows(L){var o='';[['premium','Premium'],['momentum','Momentum'],['paused','Paused']].forEach(function(g){var R=L.filter(function(c){return cgOf(c)===g[0];});o+=cgGrp(g[0],g[1],R.map(function(c){return cgRow(c);}));});return o;}
+function cgWaitRow(r){var id=esc(r.id),st=[r.video?'Video done':'Video to do',r.setup?'Set-up form done':'Set-up form to do'].concat(r.agrReq?[r.agr?'Agreement done':'Agreement to do']:[]);
+  return '<div class="cg-w"><div class="cm-cl-nm">'+esc(r.name||r.email||'(no name)')+'</div><div class="cm-cl-sub">Asked for '+(r.req_tier==='momentum'?'Momentum':r.req_tier==='free'?'the free version':'Premium')+(r.requested_at?' · '+esc(fmtDate(r.requested_at)):'')+'</div><div class="cm-badges">'+st.map(function(t){return '<span class="cm-b '+(/to do/.test(t)?'wn':'ok')+'">'+t+'</span>';}).join('')+'</div>'+
+    '<div><select id="cg-s-'+id+'" aria-label="Account type">'+[['premium','Premium'],['momentum','Momentum'],['free','Free version']].map(function(t){return '<option value="'+t[0]+'"'+((r.req_tier||'premium')===t[0]?' selected':'')+'>'+t[1]+'</option>';}).join('')+'</select><button onclick="cgApprove(\''+id+'\')">Approve</button></div></div>';}
+function cgApprove(id){var s=$('cg-s-'+id),t=s?s.value:'premium',r=CG.acc.filter(function(x){return x.id===id;})[0]||{},n={premium:'Premium',momentum:'Momentum',free:'the free version'}[t];
+  if(!confirm(t==='free'?'Move '+(r.name||'this client')+' to the free version?':'Approve '+(r.name||'this client')+' as '+n+'?'))return;
+  cgRpc('dp_access_decide',{p_cid:id,p_tier:t}).then(function(j){if(!j){toast('Could not update. Try again.',true);return;}
+    toast(t==='free'?'Moved to the free version':'Approved as '+n+'. Their app opens now.');loadClients();});}
 function cmClientListHTML(){
-  var q=SEARCH.toLowerCase();
-  var list=CLIENTS.filter(function(c){
-    if(q&&(String(c.name||'')+' '+String(c.email||'')).toLowerCase().indexOf(q)<0)return false;
-    var p=PLANS[c.id]||{};
-    if(FILTER==='active')return !p.archived;
-    if(FILTER==='archived')return !!p.archived;
-    if(FILTER==='due'){var st=p.status||{};return st.nutrition==='overdue'||st.training==='overdue';}
-    return true;
-  }).sort(function(a,b){return String(a.name||'').toLowerCase()<String(b.name||'').toLowerCase()?-1:1;});
-  return list.length?list.map(function(c){
-    var badges=clientStatus(c).map(function(b){return '<span class="cm-b '+b[0]+'">'+b[1]+'</span>';}).join('');
-    var p=PLANS[c.id]||{};var sub=(p.title||'Diet Plan')+((p.profile&&p.profile.goal)?(' · '+esc(p.profile.goal)):'');
-    return '<button class="cm-cl" onclick="openClient(\''+c.id+'\')"><div class="cm-av">'+esc(initial(c.name||c.email))+'</div>'+
-      '<div style="flex:1;min-width:0"><div class="cm-cl-nm">'+esc(c.name||c.email||'Client')+'</div><div class="cm-cl-sub">'+sub+'</div>'+(badges?'<div class="cm-badges">'+badges+'</div>':'')+'</div><span class="cm-go">›</span></button>';
-  }).join(''):'<div class="empty">No clients match.</div>';
+  if(SEARCH.trim()){var o=cgActRows(cgActive().filter(cgQ).sort(cgName)),W=cgWait().filter(cgQ),F=cgFree().filter(function(x){return cgQ(x.c);}),P=CLIENTS.filter(function(c){return cgOf(c)==='past'&&cgQ(c);}).sort(cgName),T=CLIENTS.filter(function(c){return cgOf(c)==='team'&&cgQ(c);});
+    o+=cgGrp('w','Waiting',W.map(cgWaitRow))+cgGrp('f','Free',F.map(cgFreeRow))+cgGrp('p','Former',P.map(function(c){return cgRow(c);}))+cgGrp('t','Team and test accounts',T.map(function(c){return cgRow(c);}));
+    return o||'<div class="empty">Nobody matches in any group.</div>';}
+  if(CG.tab==='wait')return cgWait().map(cgWaitRow).join('')||'<div class="empty">Nobody is waiting for approval.</div>';
+  if(CG.tab==='free'){var L=cgFree();return [['comp','Coached free of charge'],['trial','On a free trial'],['member','Free members'],['guest','Challenge friends and family']].map(function(k){return cgGrp(k[0],k[1],L.filter(function(x){return x.k===k[0];}).map(cgFreeRow));}).join('')||'<div class="empty">Nobody is on a free account.</div>';}
+  if(CG.tab==='past')return CLIENTS.filter(function(c){return cgOf(c)==='past';}).sort(cgName).map(function(c){var p=PLANS[c.id]||{};return cgRow(c,'Was '+(p.membership==='momentum'?'Momentum':'Premium')+(p.archived_at?' · left '+esc(fmtDate(p.archived_at)):''));}).concat([cgGrp('team','Team and test accounts',CLIENTS.filter(function(c){return cgOf(c)==='team';}).map(function(c){return cgRow(c);}))]).join('')||'<div class="empty">No former clients.</div>';
+  var w=cgWait().length,mine=cgMineOn(),A=cgActive(),nc=mine?A.filter(function(c){return !cgCoach(c);}).length:0;
+  var R=A.filter(function(c){return (!mine||cgCoach(c)===ME.id)&&(FILTER!=='todo'||(cgOf(c)!=='paused'&&cgActs(c).length))&&(FILTER!=='premium'&&FILTER!=='momentum'||cgOf(c)===FILTER);}).sort(cgName);
+  return (w?'<div class="cg-strip">'+(w===1?'1 person is':w+' people are')+' waiting for approval<button onclick="cgTab(\'wait\')">Review</button></div>':'')+
+    (nc?'<div class="cg-strip">'+nc+(nc===1?' client has':' clients have')+' no coach yet<button onclick="cgMine(false)">Show all</button></div>':'')+
+    '<div class="cm-chips" id="cm-chips">'+(CG.g&&ME.id?'<button class="cm-chip'+(mine?' on':'')+'" aria-pressed="'+mine+'" onclick="cgMine('+!mine+')">My clients</button>':'')+
+      [['todo','Needs action'],['premium','Premium'],['momentum','Momentum']].map(function(f){var on=FILTER===f[0];return '<button class="cm-chip'+(on?' on':'')+'" aria-pressed="'+on+'" onclick="setFilter(\''+(on?'all':f[0])+'\')">'+f[1]+'</button>';}).join('')+'</div>'+
+    (cgActRows(R)||'<div class="empty">No clients match.</div>');
 }
+function cgTabsHTML(){var mine=cgMineOn();return [['act','Active',cgActive().filter(function(c){return !mine||cgCoach(c)===ME.id;}).length],['wait','Waiting',cgWait().length],['free','Free',cgFree().length],['past','Former',CLIENTS.filter(function(c){return cgOf(c)==='past';}).length]].map(function(t){var on=!SEARCH.trim()&&CG.tab===t[0];
+  return '<button role="tab" class="cg-tab'+(on?' on':'')+'" aria-selected="'+on+'" onclick="cgTab(\''+t[0]+'\')">'+t[1]+'<span class="cg-n'+(t[0]==='wait'&&t[2]?' hot':'')+'">'+t[2]+'</span></button>';}).join('');}
+function cgTab(t){CG.tab=t;SEARCH='';var s=$('cm-search');if(s)s.value='';cmFillList();}
+function cgMine(v){CG.mine=v;cmFillList();}
 /* refresh just the list region — keeps the live search input (and the keyboard) intact while typing */
-function cmFillList(){var h=$('cm-cl-list');if(h)h.innerHTML=cmClientListHTML();}
+function cmFillList(){var t=$('cg-tabs');if(t)t.innerHTML=cgTabsHTML();var h=$('cm-cl-list');if(h)h.innerHTML=cmClientListHTML();}
 function cmSearchInput(v){SEARCH=v;clearTimeout(window._cs);window._cs=setTimeout(cmFillList,120);}
 /* ========================= LEADS (12-15a): 5-minute call clocks + BAMFAM call log, same server as the coach panel (s2s-lead) ========================= */
 var CML_URL=API_URL.replace(/\/[^\/]+$/,'/s2s-lead');
@@ -899,11 +956,9 @@ function cmlStart(){if(CML.poll)return;cmlWaitPoll();CML.poll=setInterval(cmlWai
   try{document.addEventListener('visibilitychange',function(){if(!document.hidden)setTimeout(cmlWaitPoll,500);});}catch(e){}}
 
 function renderClients(){
-  var html='<div class="cm-top"><div class="cm-logo">S2S</div><div><div class="cm-title">Coach panel</div><div class="cm-sub">'+CLIENTS.length+' clients</div></div><span class="sp"></span><button class="cm-back" onclick="cmlOpenBoard()" title="Leads: call every lead within 5 minutes">Leads <span id="cml-nav-n" class="cml-n" style="display:none"></span></button><button class="cm-back" onclick="ovlBoardOpen()" title="Progression: who is ready to add weight, who is stuck">'+eicon('trend')+' Progression</button><button class="cm-back" onclick="logout()">Sign out</button></div>'+
-    '<div class="cm-body"><div id="cml-banner"></div><input id="cm-search" placeholder="🔍 Search clients…" value="'+esc(SEARCH)+'" autocomplete="off" oninput="cmSearchInput(this.value)">'+
-    '<div class="cm-chips" id="cm-chips">'+
-      [['all','All'],['active','Active'],['due',''+eicon('warn')+' Plan due'],['archived','Archived']].map(function(f){return '<button class="cm-chip'+(FILTER===f[0]?' on':'')+'" onclick="setFilter(\''+f[0]+'\')">'+f[1]+'</button>';}).join('')+
-    '</div>'+
+  var html='<div class="cm-top"><div class="cm-logo">S2S</div><div><div class="cm-title">Coach panel</div><div class="cm-sub">'+cgActive().length+' active clients</div></div><span class="sp"></span><button class="cm-back" onclick="cmlOpenBoard()" title="Leads: call every lead within 5 minutes">Leads <span id="cml-nav-n" class="cml-n" style="display:none"></span></button><button class="cm-back" onclick="ovlBoardOpen()" title="Progression: who is ready to add weight, who is stuck">'+eicon('trend')+' Progression</button><button class="cm-back" onclick="logout()">Sign out</button></div>'+
+    '<div class="cm-body"><div id="cml-banner"></div><input id="cm-search" placeholder="🔍 Search every group" value="'+esc(SEARCH)+'" autocomplete="off" oninput="cmSearchInput(this.value)">'+
+    '<div class="cg-tabs" id="cg-tabs" role="tablist">'+cgTabsHTML()+'</div>'+
     '<div id="cm-cl-list">'+cmClientListHTML()+'</div>'+
     '</div>';
   app(html);
@@ -911,14 +966,11 @@ function renderClients(){
   try{cmlStart();cmlBanner();}catch(e){}
 }
 /* filter is a tap, not typing — update the chips + list in place (don't rebuild the search box) */
-function setFilter(f){FILTER=f;
-  try{var cs=$('cm-chips');if(cs){var order=['all','active','due','archived'];var btns=cs.querySelectorAll('.cm-chip');for(var i=0;i<btns.length;i++){btns[i].className='cm-chip'+(order[i]===f?' on':'');}}}catch(e){}
-  cmFillList();
-}
+function setFilter(f){FILTER=f;cmFillList();}
 
 /* ========================= CLIENT DETAIL ========================= */
 function openClient(id){
-  CUR=CLIENTS.find(function(c){return c.id===id;})||{id:id,name:'Client'};
+  CUR=CLIENTS.find(function(c){return c.id===id;})||CG.raw.find(function(c){return c.id===id;})||{id:id,name:'Client'};
   CTAB='overview';CX.more='';CURPLAN=PLANS[id]||null;
   app('<div class="cm-top"><button class="cm-back" onclick="renderClients()">‹</button><div class="cm-title">'+esc(CUR.name||'Client')+'</div></div><div class="empty"><span class="spin"></span></div>');
   loadClientBundle(id).then(function(){renderClient();}).catch(function(e){
