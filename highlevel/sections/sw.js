@@ -1,6 +1,6 @@
 /* S2S Transformation Portal — service worker
    Makes the portal installable and usable offline. Bump CACHE on each release. */
-const CACHE = 's2s-portal-2026-12-29g';
+const CACHE = 's2s-portal-2026-12-29i';
 /* hd (20 Dec 2026, speed): the app's code is published as its own file, portal.js?v=<build>, next to portal.html
    (tools/split.js). Both are saved here so the app opens from the phone's copy, and the phone keeps the compiled
    code with the saved file, which makes every open after the first much quicker. */
@@ -162,7 +162,8 @@ self.addEventListener('notificationclick', (e) => {
     }
   } catch (_) {}
   const target = want || home;
-  const go = (e.notification.data && e.notification.data.go) || '';   // ca: which screen to open (e.g. rewards)
+  let go = (e.notification.data && e.notification.data.go) || '';   // ca: which screen to open (e.g. rewards)
+  if (!go && e.notification.tag === 's2s-formcheck_reviewed') go = 'formcheck';   // fc2: a coach's form check reply opens the reply
   const th = (e.notification.data && e.notification.data.th) || '';   // go: which conversation (message notifications)
   const q = go ? ('?go=' + go + (th ? '&th=' + encodeURIComponent(th) : '')) : '';
   // go (16 Dec): an iPhone often refuses to bring a sleeping app forward with focus(). The tap then closed the

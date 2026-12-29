@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light" data-version="2026-12-29g">
+<html lang="en" data-theme="light" data-version="2026-12-29h">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -4250,13 +4250,27 @@ function cxSec_formcheck(){
   var th=cxFcList();if(!th.length)return '<div class="empty">No form checks yet. '+esc(cxFirst())+' uploads lift videos from Training.</div>';
   return th.map(function(t){var st=t.status==='approved'?['ok','Approved']:t.status==='reupload'?['warn','Re-upload asked']:cxFcPending(t)?['bad','Needs review']:['','Open'];
     var media=(t.entries||[]).filter(function(x){return x.kind==='video'||x.kind==='image';}),last=media[media.length-1];
-    var mh='';if(last){var u=String(last.videoUrl||last.imageUrl||'');if(/^https:\/\//.test(u))mh=last.kind==='video'?'<video class="cx-media" src="'+esc(u)+'" controls playsinline preload="metadata"></video>':'<img class="cx-media" src="'+esc(u)+'" alt="Form check photo" loading="lazy">';}
+    var mh='';if(last){var u=String(last.videoUrl||last.imageUrl||''),fp=String(last.videoPath||last.imagePath||'');if(fp){mh='<div class="cx-fcm" data-p="'+esc(fp)+'" data-n="'+(+last.parts||1)+'" data-k="'+(last.kind==='video'?'video':'image')+'">Loading…</div>';cxFcmSoon();}else if(/^https:\/\//.test(u))mh=last.kind==='video'?'<video class="cx-media" src="'+esc(u)+'" controls playsinline preload="metadata"></video>':'<img class="cx-media" src="'+esc(u)+'" alt="Form check photo" loading="lazy">';}
     var ent=(t.entries||[]).slice(-6).map(function(x){var who=x.by==='coach'?'Coach':cxFirst();var what=x.kind==='video'?'Sent a video':x.kind==='image'?'Sent a photo':x.kind==='request'?'Asked for a new video':x.kind==='approve'?'Approved':'Note';
       return '<div class="cx-fe'+(x.by==='coach'?' me':'')+'"><small>'+esc(who)+' · '+esc(what)+' · '+esc(cxShort(x.at))+'</small>'+(x.text?'<div>'+esc(x.text)+'</div>':'')+(x.corrective?'<div><b>Fix:</b> '+esc(x.corrective)+'</div>':'')+'</div>';}).join('');
     return '<div class="cx-card"><div class="cx-sp"><b style="font-size:15px">'+esc(t.exName||'Exercise')+'</b><span class="cx-chip '+st[0]+'">'+st[1]+'</span></div>'+mh+ent+
       (t.status==='approved'?'':'<textarea id="cx-fcn-'+esc(t.id)+'" rows="2" placeholder="Instruction for '+esc(cxFirst())+'"></textarea>'+
       '<div class="cx-btns"><button class="cx-btn red" onclick="cxFcAct(\''+esc(t.id)+'\',\'note\')">Send note</button><button class="cx-btn ol" onclick="cxFcAct(\''+esc(t.id)+'\',\'approve\')">Approve</button></div>'+
       '<button class="cx-btn ol" onclick="cxFcAct(\''+esc(t.id)+'\',\'request\')">Ask for a new video</button>')+'</div>';}).join('');}
+/* 29 Dec 2026: form check files are private; each one gets a 2-hour link after the sign-in is checked (edge fn s2s-formcheck) */
+var CX_FCM_T=0;
+function cxFcmSoon(){clearTimeout(CX_FCM_T);CX_FCM_T=setTimeout(cxFcmFill,30);}
+function cxFcmFill(){var els=[].slice.call(document.querySelectorAll('.cx-fcm[data-p]:not([data-on])')).slice(0,20);if(!els.length)return;
+  els.forEach(function(e){e.setAttribute('data-on','1');});
+  fetch(API_URL.replace(/\/[^\/]+$/,'/s2s-formcheck'),{method:'POST',headers:{'Content-Type':'application/json','apikey':ANON,'Authorization':'Bearer '+ANON},body:JSON.stringify({action:'view',token:TOKEN,items:els.map(function(e){return {path:e.getAttribute('data-p'),parts:+e.getAttribute('data-n')||1};})})})
+  .then(function(r){return r.json();}).then(function(j){if(!j||!j.data)throw 0;els.forEach(function(e){var u=(j.data.urls||{})[e.getAttribute('data-p')],k=e.getAttribute('data-k');
+    if(!u||!u.length){e.textContent='This file is not available.';return;}
+    var tag=function(s){return k==='video'?'<video class="cx-media" src="'+esc(s)+'" controls playsinline preload="metadata"></video>':'<img class="cx-media" src="'+esc(s)+'" alt="Form check photo">';};
+    if(u.length===1){e.innerHTML=tag(u[0]);return;}
+    e.innerHTML='<button type="button" class="cx-btn ol">Play the video</button>';var b=e.firstChild;
+    b.onclick=function(){b.disabled=true;b.textContent='Loading…';Promise.all(u.map(function(x){return fetch(x).then(function(r){if(!r.ok)throw 0;return r.blob();});})).then(function(p){e.innerHTML=tag(URL.createObjectURL(new Blob(p,{type:'video/mp4'})));}).catch(function(){b.disabled=false;b.textContent='That did not load. Tap to try again';});};});
+    cxFcmSoon();})
+  .catch(function(){els.forEach(function(e){e.innerHTML='<button type="button" class="cx-btn ol">That did not load. Tap to try again</button>';e.firstChild.onclick=function(){e.removeAttribute('data-on');e.textContent='Loading…';cxFcmSoon();};});});}
 function cxFcAct(id,kind){var note=(($('cx-fcn-'+id)||{}).value||'').trim();if(kind==='note'&&!note){toast('Write the instruction first',true);return;}
   var cid=CUR.id,nm=cxFirst();
   cxPlanWrite(function(raw){var fc=raw.milestones.formChecks=raw.milestones.formChecks||{threads:[]};if(!Array.isArray(fc.threads))fc.threads=[];
