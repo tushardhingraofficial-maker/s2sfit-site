@@ -7084,6 +7084,13 @@ svg[data-ct]{cursor:crosshair;touch-action:pan-y}
 .md-later[open]>summary::before{content:'▾ ';}
 .md-later>summary small{text-transform:none;letter-spacing:0;font-weight:600}
 .md-sheet input[type=text],.md-sheet input:not([type]){font:16px Barlow,system-ui,sans-serif;border:1.5px solid var(--md-line);border-radius:10px;padding:8px 10px;background:#fff;color:var(--md-ink);width:100%}
+.mdnx-bar{position:fixed;left:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:2147480000;display:flex;align-items:center;gap:10px;max-width:min(430px,calc(100vw - 32px));background:#161A1E;color:#fff;border-radius:14px;padding:8px 8px 8px 14px;box-shadow:0 10px 30px rgba(0,0,0,.28);font-family:Barlow,system-ui,sans-serif}
+.mdnx-bar *{box-sizing:border-box;min-width:0}.mdnx-bar[hidden]{display:none}
+.mdnx-t{flex:1;font-size:13px;line-height:1.3;color:#D5DADF}.mdnx-t b{display:block;color:#fff;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mdnx-t span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mdnx-bar button{flex:none;min-height:44px;border:0;border-radius:10px;font:800 14px Barlow,system-ui,sans-serif;cursor:pointer;color:#fff;background:#E8170D;padding:8px 14px;white-space:nowrap}
+.mdnx-bar button.x{background:transparent;padding:8px 10px;font-size:20px;line-height:1}.mdnx-bar button:disabled{opacity:.5}.mdnx-bar button:focus-visible{outline:3px solid #F3A19B;outline-offset:2px}
+.mdnx-hi{box-shadow:inset 4px 0 0 #E8170D;background:#FFF6F5}
+@media(max-width:700px){.mdnx-bar{left:10px;bottom:calc(78px + env(safe-area-inset-bottom));max-width:calc(100vw - 20px)}}
 </style>
 <style id="hx-css">
 /* exercise history under the sets (portal by · coach app 2026-12-09c) */
@@ -10637,7 +10644,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-29k';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-29l';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -17147,10 +17154,11 @@ function mdRender(){
   const ho=d.handover&&own?'<div class="md-ho-in"><b>Handover from '+esc(mdFirst(d.handover.from))+'</b> · '+esc(mdT(d.handover.at))+'<ul>'+(d.handover.items||[]).map(i=>'<li><b>'+esc(i.client||'')+'</b> '+esc(i.title||'')+' <span>· '+esc(i.reason||'')+'</span></li>').join('')+'</ul><button type="button" class="md-btn" onclick="mdHandoverSeen(\''+mdQ(d.handover.id)+'\')">Got it</button></div>':'';
   const endOffer=own&&me&&me.role!=='owner'&&mdShiftEnded()&&!mdHandedOver()?'<div class="md-cov">Your shift has ended. Hand over what is still open before you go. <button type="button" class="md-btn blk" onclick="mdHandover()">Hand over</button></div>':'';
   const md2=md2Main(d);
-  const body0='<div class="md-wrap"><div class="md-top">'+mdRing()+'<div class="md-who"><h1>My Day'+(st.name?' · '+esc(mdFirst(st.name)):'')+'</h1><p>'+esc(mdShiftLine(d))+' · '+esc(md2Line())+'</p></div><div class="md-sp"></div>'+picker+hoBtn+'</div>';
+  const body0='<div class="md-wrap"><div class="md-top">'+mdRing()+'<div class="md-who"><h1>My Day'+(st.name?' · '+esc(mdFirst(st.name)):'')+'</h1><p>'+esc(mdShiftLine(d))+' · '+esc(md2Line())+'</p></div><div class="md-sp"></div>'+picker+(own&&md2RowsN()?'<button type="button" class="md-btn red" onclick="mdNext()" title="Opens the most urgent thing in your My Day. Tap Next when you are done.">Next client</button>':'')+hoBtn+'</div>';
   const rest=viewing+ho+endOffer+mdW5TeamCard(d)+mdRoute(d)+'<div class="md-grid"><div>'+md2+'</div><div class="md-right"></div></div></div>';
   hosts.forEach(h=>{h.innerHTML=body0+(h.id==='md-tab-host'?mdOverviewHTML():'')+rest;});
   mdRenderRight();
+  try{if(MDN.on)mdnBar();}catch(e){}
   try{onxRender();}catch(e){}
 }
 function mdOverviewHTML(){if(!mdIsBoss()||!MD.ov)return '';const v=mdViewId();
@@ -17172,6 +17180,47 @@ function mdHowRender(){const h=$('md-how-host');if(!h)return;
     P(4,'Handover','<p>At the end of a shift, tap <b>End shift &amp; hand over</b>. Anything not finished goes to the next coach on the roster with a one-line note, so cover is handed over rather than assumed.</p>')+
     '</div></div>';}
 function mdSetView(v){MD.view=v;try{localStorage.setItem('s2s_md_view',v);}catch(e){}MD.data=Object.assign({},MD.data||{});MD.score=null;mdLoad();}
+
+/* 29 Dec 2026 (his ask, coach time plan): Next client. Opens the most urgent open item in My Day on the right screen, one after another:
+   Do now first, then progress checks, then Today. A call opens its call brief. Items another coach has claimed are left out.
+   It opens the same screens as the buttons on each row and marks nothing done by itself. */
+let MDN={on:false,seen:{},cur:null,busy:false,ed:false};
+function mdnRows(d){const B=md2Build(d);MD2.last=B;const meId=(mdMe()||{}).id;
+  const free=function(r){const s=(d.shared||[]).find(function(x){return x.key===r.first.key;});return !(s&&s.claim&&s.claim.staff_id!==meId);};
+  const row=function(r){return {id:r.first.key,it:r.first};};
+  return B.now.filter(free).map(row).concat(B.agg?[{id:'pckall',it:{key:'pckall',name:'Progress checks',what:B.agg.items.length+' open in one list',kind:'pckall'}}]:[],B.today.filter(free).map(row));}
+function mdnBar(){let b=$('mdnx-bar');if(!b){b=document.createElement('div');b.id='mdnx-bar';b.className='mdnx-bar';b.setAttribute('role','region');b.setAttribute('aria-label','Next client');document.body.appendChild(b);}
+  b.hidden=!MDN.on;if(!MDN.on)return;const c=MDN.cur||{};let left=0;try{left=mdnRows(MD.data||{}).filter(function(r){return !MDN.seen[r.id];}).length;}catch(e){}
+  b.innerHTML='<div class="mdnx-t"><b>'+esc(c.name||'My Day')+'</b><span>'+esc(c.what||'')+'</span></div><button type="button" id="mdnx-go" onclick="mdNext()">'+(left?'Next client · '+left:'Finish')+'</button><button type="button" class="x" aria-label="Stop and hide this bar" onclick="mdnStop()">×</button>';}
+function mdnStop(){MDN.on=false;MDN.cur=null;mdnBar();}
+function mdnUnsaved(){const L=[],v=function(id){return (($(id)||{}).value||'').trim();};
+  try{const d=$('chat-dock');if(d&&!d.classList.contains('hidden')&&v('chat-adm-text'))L.push('a message you have not sent');}catch(e){}
+  try{const m=$('calls-modal'),f=$('call-form');if(m&&m.classList.contains('open')&&f&&!f.classList.contains('hidden')&&(v('cl-purpose')||v('cl-outcome')||v('cl-actions')))L.push('a call log you have not saved');}catch(e){}
+  try{const e=$('admin-editor');if(MDN.ed&&e&&!e.classList.contains('hidden'))L.push('changes on this client that may not be saved');}catch(e){}
+  return L;}
+function mdnClear(keepEd){try{brfClose();}catch(e){}try{mdSheetClose();}catch(e){}try{closeCalls();}catch(e){}try{closeCheckinsAdmin();}catch(e){}try{closeRmTracker();}catch(e){}mdLeaveTeam();
+  try{const d=$('chat-dock');if(d&&!d.classList.contains('hidden'))closeDock('chat');}catch(e){}
+  try{const e=$('admin-editor');if(!keepEd&&e&&!e.classList.contains('hidden'))backToList();}catch(e){}}
+async function mdNext(){if(MDN.busy)return;MDN.busy=true;const g=$('mdnx-go');if(g)g.disabled=true;
+  try{
+    const U=mdnUnsaved();if(U.length&&!(await uiConfirm('You have '+U.join(' and ')+'. Going to the next client leaves it behind.',{title:'Leave this one?',ok:'Go to next',cancel:'Stay here'})))return;
+    const me=mdMe();if(!me)return;if(!mdOwnView())MD.view=me.id;
+    await mdLoad(true);const d=MD.data;if(!d||(d.staff&&d.staff.id!==me.id)){toast('My Day is still loading. Try again in a moment.',true);return;}
+    const R=mdnRows(d);const n=R.find(function(r){return !MDN.seen[r.id];});
+    if(!n){mdnClear(false);mdnStop();if(!R.length){toast('All clear. Nothing left in My Day.');return;}
+      mdSheet('<h3>You have been through everything once</h3><p class="md-note">'+R.length+' still open. They stay in My Day until the work is done.</p><div class="md-foot"><button type="button" class="md-btn" onclick="mdSheetClose()">Back to My Day</button><button type="button" class="md-btn red" onclick="MDN.seen={};mdSheetClose();mdNext()">Go through them again</button></div>');return;}
+    mdnOpen(n);
+  }finally{MDN.busy=false;const h=$('mdnx-go');if(h)h.disabled=false;}}
+function mdnOpen(n){const it=n.it;MDN.on=true;MDN.seen[n.id]=1;MDN.cur={name:it.name||'Task',what:it.what||''};
+  const t=document.createElement('div');t.innerHTML=it.main||'';const L=[].slice.call(t.querySelectorAll('.md-btn'));
+  const b=it.kind==='task'?L[0]:L[L.length-1];const on=b?String(b.getAttribute('onclick')||''):'';
+  mdnClear(/^mdOpenClient\(/.test(on));MDN.ed=false;mdnBar();
+  if(n.id==='pckall'){md2OpenPckList();return;}
+  if(b){b.click();return;}
+  setTimeout(function(){const r=[].slice.call(document.querySelectorAll('[data-mdkey]')).find(function(x){return x.getAttribute('data-mdkey')===it.key;});if(r){r.classList.add('mdnx-hi');try{r.scrollIntoView({block:'center',behavior:'smooth'});}catch(e){}}},300);}
+/* typed something on the client screen since it opened, and not pressed a Save button after: ask before leaving it */
+document.addEventListener('input',function(e){try{if(MDN.on&&e.isTrusted!==false&&e.target.closest&&e.target.closest('#admin-editor')&&!/search|filter/i.test((e.target.id||'')+(e.target.placeholder||'')))MDN.ed=true;}catch(x){}},true);
+document.addEventListener('click',function(e){try{const b=MDN.ed&&e.target.closest&&e.target.closest('button');if(b&&/save|publish|sign off/i.test(b.textContent||''))MDN.ed=false;}catch(x){}},true);
 
 /* ── actions: every row opens the existing screen ── */
 async function mdClaim(key){const r=await mdApi('claim',{key});if(!r.ok){toast(r.error||'Could not claim',true);mdLoad(true);return;}
