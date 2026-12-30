@@ -10784,7 +10784,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-30r';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-30s';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -12205,7 +12205,8 @@ async function doRegister(){
     try{history.replaceState(null,'',location.pathname+location.search);}catch(e){}   // back to the clean URL
     try{await accRequest(tier);}catch(e){}   // dc: Premium/Momentum wait for a coach's approval; Free goes straight to the free version
     const _rf=await rfxStart(_rn);   // sent by a friend: the onboarding call comes next, then the app opens (only while switched on)
-    await enterPortal();saveSession();
+    REG_SETUP_FIRST=(tier!=='free'&&!_rf)?SESSION.id:'';   // 30 Dec: a new paid sign-up does the set-up questions before the waiting screen
+    try{await enterPortal();}finally{REG_SETUP_FIRST='';}saveSession();
     // brand-new client → flag the first-login profile wizard + auto-mark the strategy call (already done with Tushar)
     try{
       PLAN.milestones=PLAN.milestones||{goals:[]};
@@ -14864,6 +14865,7 @@ async function enterPortal(restore){
   let __pre=null;try{const pp=window.__PLAN_PRE;window.__PLAN_PRE=null;if(pp&&pp.id===SESSION.id&&!ADMIN_OK)__pre=await pp.p;}catch(e){__pre=null;}
   PLAN=migratePlan(__pre?__pre.v:await DB.getPlan(SESSION.id))||migratePlan({client_id:SESSION.id,title:'Your Diet Plan',dayTypes:[],schedule:{},meals:[],target:{}});
   await __accP;try{accRedoCheck();}catch(e){}try{pwClaimMaybe();}catch(e){}   // dc: account approval status + "change of account type → redo set-up"
+  try{if(REG_SETUP_FIRST&&!ADMIN_OK&&SESSION&&REG_SETUP_FIRST===SESSION.id&&PLAN){PLAN.milestones=PLAN.milestones||{goals:[]};PLAN.milestones.onboardPending=true;}}catch(e){}   // 30 Dec: just signed up for a paid plan: the set-up questions open first; the waiting screen comes after them and the agreement
   FREE_MODE=!!(PLAN&&(PLAN.archived||PLAN.paused||(ACC&&ACC.status==='free'))&&(!ADMIN_OK||PREVIEW));   // ch: archived clients get the free version (food log + progress, Book a call); co: paused clients too; dc: free sign-ups
   CLIENT_SECTIONS=Object.assign({nutrition:true,training:false,cardio:false,time:true,availability:true,goals:false,checkins:false,habits:false,mytasks:false,reports:false,rewards:false,chat:true,livechal:false,buddy:false,knowledge:false,suspension:false,sleep:false,formcheck:true},SECTION_LIVE||{},(PLAN&&PLAN.sections)||{});
   if(FREE_MODE)CLIENT_SECTIONS=freeSections();
@@ -15019,7 +15021,7 @@ function chatJumpBadge(){const b=$('chat-body'),bd=$('csd-badge'),sd=$('chat-scr
    welcome video again (milestones.onboardRedoAt). Server: table dp_account_access + rpc dp_access_get / _request /
    _admin_list / _decide; a trigger on dp_clients makes self sign-ups (ids starting "c") pending. Existing and
    coach-made accounts have no row and are never gated. */
-let ACC={status:'approved'},REG_TIER='',ACC_POLL=null,ACC_ADM={rows:null,at:0,busy:false,open:true};
+let ACC={status:'approved'},REG_TIER='',REG_SETUP_FIRST='',ACC_POLL=null,ACC_ADM={rows:null,at:0,busy:false,open:true};
 function regTier(t){REG_TIER=t;try{const e=document.getElementById('reg-err');if(e&&e.textContent==='Please choose your account type.')e.textContent='';}catch(_){}document.querySelectorAll('#reg-tier .acc-type').forEach(function(b){const on=b.dataset.t===t;b.classList.toggle('on',on);b.setAttribute('aria-checked',on?'true':'false');});try{rfxForm();}catch(_){}}
 async function accRpc(fn,args){
   if(DB.mode!=='api')return accDemo(fn,args||{});
