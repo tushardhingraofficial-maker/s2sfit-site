@@ -180,6 +180,58 @@ async function walk(browser, port, label, shotRoot) {
       await page.evaluate(() => { try { admGoDash(); } catch (e) {} }).catch(() => {});
     }
 
+    // New foods to check: the owner's "Try it" on made-up foods, then the live path with a pretend server (nothing leaves the page)
+    await step(run, page, 'coach - new foods list', async () => {
+      const bad = await page.evaluate(async () => {
+        if (typeof nfcOpen !== 'function') return '';
+        const wait = ms => new Promise(k => setTimeout(k, ms)), $$ = q => [...document.querySelectorAll('#nfc-ov ' + q)], no = [];
+        const ok = (c, m) => { if (!c) no.push(m); };
+        ok(nfcMdLine() === '' || NFC_LIVE, 'My Day line shows while off');
+        INGREDIENTS.push({ name: 'Paneer', units: 'grams', qty: 1, p: .19, carb: .02, f: .26, cal: 3.28, cat: 'Dairy' });
+        await nfcOpen(true); await wait(200);
+        ok($$('.nfc-row').length === 3, 'rows ' + $$('.nfc-row').length);
+        nfcPick('d2'); ok(/about 6|about 7/.test($$('#nfc-warn')[0].textContent), 'no macro warning'); ok($$('#nfc-ok')[0].disabled, 'approve open with no source');
+        nfcSrc('b'); ok($$('#nfc-ok')[0].disabled, 'approve open with no label'); $$('#nfc-src')[0].value = 'Test pack'; $$('#nfc-link')[0].value = 'http://x'; nfcSync(); ok($$('#nfc-ok')[0].disabled, 'bad link allowed');
+        $$('#nfc-link')[0].value = ''; nfcSync(); ok(!$$('#nfc-ok')[0].disabled, 'approve shut'); await nfcDo('approve'); ok($$('.nfc-row').length === 2, 'approve kept the row');
+        nfcPick('d3'); ok($$('.nfc-near button').length > 0, 'no similar food'); $$('#nfc-name')[0].value = 'paneer'; nfcSync(); ok(/already have/.test($$('#nfc-err')[0].textContent) && $$('#nfc-ok')[0].disabled, 'same name allowed');
+        await nfcDo('use', 'Paneer|grams'); nfcPick('d1'); await nfcDo('decline'); ok(/All checked/.test($$('.nfc')[0].textContent), 'not empty at the end');
+        nfcClose(); ok(!document.getElementById('nfc-ov') && NFC.list === null, 'did not close');
+        // live path, pretend server
+        const S = { wait: [], calls: [] }, keep = [nfcApi, nfcClientOn, DB.ingredientLibrary, NFC_LIVE, INGREDIENTS, mdDemo];
+        try {
+          NFC_LIVE = true; nfcClientOn = () => true; mdDemo = () => false;
+          nfcApi = async (a, b) => { S.calls.push(a); if (a === 'submit') { S.wait.push({ id: 'x' + S.wait.length, at: new Date().toISOString(), client: 'Test <b>One</b>', coach_id: null, food: b.food }); return { ok: true, data: { ok: true } }; }
+            if (a === 'mine') return { ok: true, data: S.wait.map(w => Object.assign({ wait: 1 }, w.food)) }; if (a === 'list') return { ok: true, data: S.wait.slice() };
+            if (a === 'decide') { S.last = b; const w = S.wait.find(x => x.id === b.id); S.wait = S.wait.filter(x => x !== w); return { ok: true, data: { food: b.do === 'approve' ? Object.assign({}, b.food, { chk: b.id, src: Object.assign({ cal: b.food.cal, at: 'January 2027' }, b.src) }) : null } }; } };
+          const r = await gateFetch('gate:ing', { body: JSON.stringify({ mode: 'add', ingredient: { name: 'Test "food" <i>', units: '100 g', p: 10, carb: 10, f: 0, cal: 80 } }) });
+          ok(r.ok && S.calls[0] === 'submit', 'add did not go to the check');
+          INGREDIENTS = await nfcJoin([{ name: 'Paneer', units: 'grams', cal: 3.28 }]); ok(INGREDIENTS.length === 2 && foodSrcOf(INGREDIENTS[0]).k === 'W', 'waiting food not in the list'); ok(/coach check/.test(foodSrcLine(INGREDIENTS[0])), 'no waiting mark');
+          await nfcLoad(); ok(/1 new food to check/.test(nfcMdLine()), 'no My Day line'); await nfcOpen(); await wait(100); ok(!$$('.nfc-row b b, .nfc-row i, .nfc-row small b').length, 'text ran as HTML');
+          nfcPick('x0'); nfcSrc('x'); $$('#nfc-src')[0].value = 'Test table, food'; $$('#nfc-link')[0].value = 'https://example.com/a'; nfcSync(); await nfcDo('approve');
+          const f = INGREDIENTS[INGREDIENTS.length - 1]; FOOD_SRC = FOOD_SRC || { foods: {}, checked: 'x' };
+          ok(foodSrcOf(f).k === 'A' && /Official food table/.test(foodSrcBox(f)) && /January 2027/.test(foodSrcBox(f)) && /example\.com/.test(foodSrcBox(f)), 'source of the approved food'); ok(foodSrcOf(Object.assign({}, f, { cal: 200 })).k === 'E', 'edited food keeps its source');
+          ok(ilNorm(f).src && ilNorm(f).chk === 'x0', 'library save drops the source');
+          nfcClose();
+        } finally { [nfcApi, nfcClientOn, DB.ingredientLibrary, NFC_LIVE, INGREDIENTS, mdDemo] = keep; NFC.list = null; }
+        ok(nfcMdLine() === '', 'My Day line after switching off');
+        // fits a phone and a desktop
+        await nfcOpen(true); await wait(100); return no.join('; ');
+      });
+      if (bad) throw new Error('TypeError: new foods: ' + bad);
+    });
+    for (const [w, h] of [[390, 844], [1280, 800]]) {
+      await step(run, page, 'coach - new food card ' + w, async () => {
+        const old = page.viewportSize(); await page.setViewportSize({ width: w, height: h });
+        const bad = await page.evaluate(() => { if (typeof nfcOpen !== 'function') return ''; nfcPick('d3'); nfcSrc('b'); const s = document.querySelector('#nfc-ov .md-sheet'), r = s.getBoundingClientRect(), out = [];
+          if (s.scrollWidth > s.clientWidth + 1) out.push('scrolls sideways ' + s.scrollWidth + '/' + s.clientWidth); if (r.left < 0 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) out.push('off screen');
+          s.querySelectorAll('button,input,b,small,span').forEach(e => { const q = e.getBoundingClientRect(); if (q.width && (q.right > r.right + 1 || q.left < r.left - 1)) out.push('cut: ' + (e.textContent || e.id).slice(0, 30)); if (e.tagName === 'BUTTON' && q.width && q.height < 36) out.push('small button: ' + e.textContent); });
+          console.log('NFC layout ' + innerWidth + ' sheet ' + Math.round(r.width) + 'x' + Math.round(r.height) + ' of ' + s.scrollHeight); return out.join('; '); });
+        if (bad) throw new Error('TypeError: new food card at ' + w + ': ' + bad);
+        await page.setViewportSize(old || { width: 1280, height: 800 });
+      });
+    }
+    await page.evaluate(() => { if (typeof nfcClose === 'function') nfcClose(); }).catch(() => {});
+
     const cid = await page.evaluate(async () => { const c = await DB.listClients(); return c[0] && c[0].id; });
     await step(run, page, 'client profile - open', async () => { await page.evaluate(id => editClient(id), cid); }, { wait: 1200 });
     const tabs = await page.evaluate(() => [...document.querySelectorAll('[data-edtabbtn]')].map(b => b.getAttribute('data-edtabbtn')));
