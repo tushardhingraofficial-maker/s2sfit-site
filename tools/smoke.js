@@ -317,7 +317,7 @@ async function walk(browser, port, label, shotRoot) {
     await closeOverlays(page);
     // The call times pop-up: holds the app, real taps, fits this screen and a small phone. Then the notice on Home. Made-up times, switched on only in this demo copy.
     if (await page.evaluate(() => typeof cnwGateOpen === 'function')) {
-      const vp = page.viewportSize();
+      const vp = page.viewportSize(); page.setDefaultTimeout(6000);
       const fits = (sel) => page.evaluate(q => { const g = document.querySelector(q), out = []; if (!g) return 'not there'; const lum = c => { const m = (c.match(/[\d.]+/g) || []).map(Number), f = x => { x /= 255; return x <= .03928 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4); }; return .2126 * f(m[0]) + .7152 * f(m[1]) + .0722 * f(m[2]); };
         const bg = e => { for (; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (!/, 0\)|transparent/.test(c)) return c; } return 'rgb(255,255,255)'; }, R = g.getBoundingClientRect();
         if (R.left < -1 || R.right > innerWidth + 1) out.push('off screen'); if (g.scrollWidth > g.clientWidth + 1) out.push('scrolls sideways');
@@ -326,7 +326,7 @@ async function walk(browser, port, label, shotRoot) {
         return out.join('; '); }, sel);
       const must = (ok, what) => { if (!ok) throw new Error('TypeError: call times pop-up: ' + what); };
       await step(run, page, 'client - call times pop-up 1', async () => {
-        await page.evaluate(async () => { navGo('home'); await wfxApi('mine', {}); await cnwApi('mine', {}); WFX_DEMO.on = true; WFX_DEMO.mine.fixed = null; Object.assign(CNW_DEMO, { on: true }); CNW_DEMO.mine = { times: { days: [], b: [] }, given: false, talk_until: null, ask: false, gate: 1, today: null }; if (document.activeElement) document.activeElement.blur(); const o = document.createElement('div'); o.className = 'uip-ov'; o.id = 'smoke-pop'; o.textContent = 'x'; document.body.appendChild(o); await cnwPull(true); await new Promise(k => setTimeout(k, 900)); window.__held = !document.getElementById('cnw-gate'); o.remove(); });
+        await page.evaluate(async () => { navGo('home'); await new Promise(k => setTimeout(k, 1500)); if (typeof flClose === 'function') flClose('fl-launch'); await wfxApi('mine', {}); await cnwApi('mine', {}); WFX_DEMO.on = true; WFX_DEMO.mine.fixed = null; Object.assign(CNW_DEMO, { on: true }); CNW_DEMO.mine = { times: { days: [], b: [] }, given: false, talk_until: null, ask: false, gate: 1, today: null }; if (document.activeElement) document.activeElement.blur(); const o = document.createElement('div'); o.className = 'uip-ov'; o.id = 'smoke-pop'; o.textContent = 'x'; document.body.appendChild(o); await cnwPull(true); await new Promise(k => setTimeout(k, 900)); window.__held = !document.getElementById('cnw-gate'); o.remove(); });
         must(await page.evaluate(() => window.__held), 'it opens over another pop-up');
         await page.waitForSelector('#cnw-gate', { timeout: 15000 }).catch(async () => { throw new Error('TypeError: pop-up did not open: ' + await page.evaluate(() => [cnwPops().map(e => e.id || e.className).join('+'), document.body.className, (document.activeElement || {}).id, cnwWorking()].join(' | '))); });
         const top = await page.evaluate(() => { const e = document.elementFromPoint(innerWidth / 2, 6), n = document.querySelector('#bottom-nav button'), r = n && n.getBoundingClientRect(), b = r && r.width ? document.elementFromPoint(r.left + 5, r.top + 5) : null; return !!(e && e.closest('#cnw-gate')) && (!b || !!b.closest('#cnw-gate')); }); must(top, 'the app behind can be tapped');
@@ -346,7 +346,7 @@ async function walk(browser, port, label, shotRoot) {
         for (const missed of [true, false]) { await page.evaluate(async m => { CNW_DEMO.mine.gate = 0; CNW_DEMO.mine.today = { start: new Date(Date.now() + 2e7).toISOString(), missed: m }; await cnwPull(true); scrollTo(0, 0); }, missed); must(await page.isVisible('#cnw-home .cnw-hm'), 'no notice on Home'); const bad = await fits('#cnw-home'); must(!bad, 'notice: ' + bad); }
       }, { mobile });
       await page.evaluate(async () => { CNW_DEMO.on = false; WFX_DEMO.on = false; WFX_DEMO.mine.fixed = null; await cnwPull(true); });
-      await page.setViewportSize(vp);
+      await page.setViewportSize(vp); page.setDefaultTimeout(30000);
     }
     await step(run, page, 'client - More menu', async () => { await page.evaluate(() => { const b = document.getElementById('more-btn'); if (b) b.click(); }); }, { mobile });
     await closeOverlays(page);
