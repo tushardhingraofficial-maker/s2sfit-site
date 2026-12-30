@@ -10957,7 +10957,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-31h';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-31i';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -15260,7 +15260,7 @@ function accLockOpen(){if(RFX.need&&rfxOn()){rfxCallOpen();return;}accCssOnce();
   const ok=function(t){return '<li class="ok"><i>✓</i>'+t+'</li>';};
   el.innerHTML='<div class="acc-box"><div class="brand-logo login-logo" role="img" aria-label="S2S Fit"></div><span class="acc-chip">Waiting for approval</span>'+
     '<h1>You’re all set, '+esc(first)+'</h1><p>Your coach checks every new account before it opens. The app opens here by itself as soon as yours is approved.</p>'+
-    '<ul class="acc-steps">'+ok('Account created')+ok('Welcome video watched')+ok('Set-up form done')+((m.agreementRequired&&m.agreement&&m.agreement.signedAt)?ok('Agreement signed'):'')+
+    '<ul class="acc-steps">'+ok('Account created')+(typeof stcWaitLine==='function'?stcWaitLine(m,ok):ok('Welcome video watched'))+ok('Set-up form done')+((m.agreementRequired&&m.agreement&&m.agreement.signedAt)?ok('Agreement signed'):'')+
       '<li class="wait"><i>…</i>Approval by your coach · '+esc(accTierName(ACC.req_tier))+'</li></ul>'+
     '<button type="button" class="acc-btn-blk" onclick="accCheckNow()">Check again</button><button type="button" class="acc-btn-ol" onclick="accSignOut()">Sign out</button>'+
     '<p class="acc-small" id="acc-last" role="status">Usually approved within a day.</p></div>';
@@ -15281,7 +15281,8 @@ async function accDecide(cid){const s=$('acc-sel-'+cid);const t=s?s.value:'premi
   if(!confirm((t==='free'?'Move ':'Approve ')+(r.name||'this client')+(t==='free'?' to the free version?':' as '+accTierName(t)+'?')))return;
   try{const j=await accRpc('dp_access_decide',{p_cid:cid,p_tier:t});
     try{DB.addAudit({client_id:cid,actor:'admin',action:t==='free'?'Account: moved to free version':'Account approved',detail:accTierName(t)});}catch(e){}
-    toast(t==='free'?'Moved to the free version':(j&&j.redo)?'Switched to '+accTierName(t)+'. They redo the set-up form and welcome video.':'Approved as '+accTierName(t)+'. Their app opens now.');}
+    try{if(j&&j.redo&&typeof stcDueMark==='function')await stcDueMark(cid);}catch(e){}   // a free account moved to a paid plan: the start course comes before its set-up
+    toast(t==='free'?'Moved to the free version':(j&&j.redo)?'Switched to '+accTierName(t)+(typeof stcSay==='function'?stcSay('. They redo the set-up form and welcome video.','. They do the start course and the set-up form.'):'. They redo the set-up form and welcome video.'):'Approved as '+accTierName(t)+'. Their app opens now.');}
   catch(e){toast('Could not update: '+((e&&e.message)||'error'),true);return;}
   ACC_ADM.at=0;await accAdminLoad();try{renderOverview();}catch(e){}}   // the approved person moves to their new group
 
@@ -15873,12 +15874,13 @@ async function faOpenAcct(id){const r=(FA.rows||[]).find(function(x){return x.id
   faClose();try{await editClient(id);}catch(e){toast('Could not open this account',true);}}
 async function faActivate(id){const r=(FA.rows||[]).find(function(x){return x.id===id;})||{};const s=$('fa-sel-'+id);const t=s?s.value:'premium';
   if(t==='free'){FA.busy=id;faRenderRows();await faMakeMember(id,r.name,function(){r.kind='signup';});FA.busy='';faRenderRows();try{faRender();}catch(e){}return;}
-  if(!confirm('Switch '+(r.name||'this person')+' to '+accTierName(t)+'?\n\nTheir full app opens. They do the set-up form and welcome video first. Make sure they have paid or signed up.'))return;
+  if(!confirm('Switch '+(r.name||'this person')+' to '+accTierName(t)+'?\n\nTheir full app opens. '+(typeof stcSay==='function'?stcSay('They do the set-up form and welcome video first.','They do the 4-minute start course and the set-up form first.',r.kind):'They do the set-up form and welcome video first.')+' Make sure they have paid or signed up.'))return;
   FA.busy=id;faRenderRows();
   try{await accRpc('dp_free_activate',{p_cid:id,p_tier:t});
+    try{if(r.kind!=='former'&&typeof stcDueMark==='function')await stcDueMark(id);}catch(e){}   // a free account moved to a paid plan does the start course first; a returning client does not
     try{DB.addAudit({client_id:id,actor:'admin',action:'Account: switched from free to coaching',detail:accTierName(t)});}catch(e){}
     if(r.kind==='guest')FA_PROM.ids=(FA_PROM.ids||[]).concat([id]);
-    toast((r.name||'Client')+' is now on '+accTierName(t)+'. They do the set-up form and welcome video next.');
+    toast((r.name||'Client')+' is now on '+accTierName(t)+(typeof stcSay==='function'?stcSay('. They do the set-up form and welcome video next.','. They do the start course and the set-up form next.',r.kind):'. They do the set-up form and welcome video next.'));
     try{DB._clientsCacheAt=0;}catch(e){}FA.rows=(FA.rows||[]).filter(function(x){return x.id!==id;});
     try{if($('admin-list')&&!$('admin-list').classList.contains('hidden'))renderOverview();}catch(e){}}
   catch(e){toast('Could not activate: '+((e&&e.message)||'error'),true);}
@@ -16902,7 +16904,7 @@ function tutProgToggle(){const c=document.querySelector('#tut-prog-host .tut-car
   if(shut){const v=$('tut-prog-v');try{if(v&&!v.paused)v.pause();}catch(e){}}
   try{localStorage.setItem(tutLocalKey('progress')+'_shut',shut?'1':'0');}catch(e){}}
 /* ── Settings → How to use: both videos at the top ── */
-function tutHelpHTML(){return '<div class="help-grp">Video guides</div>'+['welcome','progress'].map(k=>{const V=TUT_VIDS[k];const st=tutState(k);
+function tutHelpHTML(){return (typeof stcHelpGrp==='function'?stcHelpGrp():'')+'<div class="help-grp">Video guides</div>'+['welcome','progress'].map(k=>{const V=TUT_VIDS[k];const st=tutState(k);
   return '<details class="help-item" ontoggle="tutHelpToggle(this,\''+k+'\')"><summary><span class="help-ic">'+eicon('play')+'</span> <b>'+esc(V.t)+'</b>'+(st.done?' <span class="small" style="color:var(--good)">✓ watched</span>':'')+'</summary><div class="tut-help-body" data-k="'+k+'"></div></details>';}).join('');}
 function tutHelpToggle(d,k){const b=d.querySelector('.tut-help-body');if(!b)return;
   if(!d.open){const v=b.querySelector('video');if(v&&!v.paused)v.pause();return;}
@@ -18355,7 +18357,7 @@ async function onbWizSkip(){try{PLAN.milestones=PLAN.milestones||{goals:[]};PLAN
 async function onbWizFinish(){
   onbWizCapture();
   PLAN.milestones=PLAN.milestones||{goals:[]};
-  PLAN.milestones.tracking={level:(ONB_WIZ.trk&&TRK_LV[ONB_WIZ.trk])?ONB_WIZ.trk:'photo',asked:true,at:new Date().toISOString(),by:'client'};   // 16 Dec: chosen in set-up
+  PLAN.milestones.tracking={level:(ONB_WIZ.trk&&TRK_LV[ONB_WIZ.trk])?ONB_WIZ.trk:((typeof stcLive==='function'&&stcLive())?'full':'photo'),asked:true,at:new Date().toISOString(),by:'client'};   // 16 Dec: chosen in set-up
   const w=parseFloat(ONB_WIZ.weight),gw=parseFloat(ONB_WIZ.goalWeight),ht=parseFloat(ONB_WIZ.height),today=todayISO();
   if(!isNaN(w)&&w>0){PLAN.milestones.weightLog=Array.isArray(PLAN.milestones.weightLog)?PLAN.milestones.weightLog:[];
     if(!PLAN.milestones.weightLog.some(e=>e&&e.date===today))PLAN.milestones.weightLog.push({id:uid(),date:today,time:new Date().toTimeString().slice(0,5),value:w,unit:'kg'});}
@@ -19267,7 +19269,7 @@ async function renderDashboard(){
   const dstr=new Date(today+'T00:00:00').toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
   let _fz=false;try{_fz=(JSON.parse(localStorage.getItem('s2s_hmem')||'{}')||{})['dm-focus']===0;}catch(e){}DASH_FOOD=null;   /* 23a: no empty focus box when nothing was waiting last time */
   host.innerHTML='<div class="dash-hero2"><div style="flex:1;min-width:0"><div class="dh2-kick">'+greet+'</div><div class="dh2-name">'+esc(first)+'</div><div class="dh2-date">'+esc(dstr)+'</div></div><div id="dash-streak"></div></div>'+
-    '<div id="dash-resume"></div>'+
+    '<div id="dash-resume"></div><div id="dash-fw"></div>'+
     '<div id="dash-trk"></div>'+
     '<div id="dash-ps"></div>'+
     '<div id="dash-lc2"></div><div id="dash-sf"></div>'+
@@ -43207,7 +43209,7 @@ function clgWaitHTML(L){if(!L.length)return '<div class="clg-none">Nobody is wai
   return '<p class="clg-note">Longest wait first. Check they have joined, pick the account type and approve. Their app opens straight away.</p>'+L.map(function(r){const id=esc(r.id),n=r.requested_at?Math.max(0,Math.floor((Date.now()-new Date(r.requested_at).getTime())/864e5)):null;
     const s=function(ok,t){return clgTag(t+(ok?' done':' to do'),ok?'g':'');};
     return '<div class="clg-w"><div><button type="button" class="clg-open" onclick="accOpenAcct(\''+id+'\')">'+esc(r.name||'(no name)')+'</button><div class="clg-sub">Asked for '+esc(accTierName(r.req_tier))+(n==null?'':' · signed up '+clgAgo(n).toLowerCase())+'</div><div class="clg-sub">'+esc(r.email||'')+'</div></div>'+
-      '<div class="clg-steps">'+s(r.video,'Video')+s(r.setup,'Set-up form')+(r.agrReq?s(r.agr,'Agreement'):'')+'</div>'+
+      '<div class="clg-steps">'+(typeof stcChipFor==='function'?stcChipFor(r,s):s(r.video,'Video'))+s(r.setup,'Set-up form')+(r.agrReq?s(r.agr,'Agreement'):'')+'</div>'+
       '<div class="clg-btns"><select id="acc-sel-'+id+'" aria-label="Account type for '+esc(r.name||r.email||'')+'">'+clgOpts([['premium','Premium'],['momentum','Momentum'],['free','Free version']],r.req_tier||'premium')+'</select><button type="button" class="clg-b red" onclick="accDecide(\''+id+'\')">Approve</button></div></div>';}).join('');}
 /* Free: anyone using the app without paying */
 function clgFree(){const o=[],seen={};
@@ -48663,12 +48665,12 @@ function mbrFreeHTML(raw,m){const nm=String((edClient&&edClient.name)||'They').t
   return h;}
 async function mbrFreeActivate(){if(!edClient||!MBR.raw||MBR.busy)return;const cid=edClient.id,t=(($('mbr-fa-t')||{}).value)||'premium',nm=edClient.name||'this person';
   if(t==='free'){if(mbrFreeKind(MBR.raw)!=='guest')return;MBR.busy=true;await faMakeMember(cid,nm);MBR.busy=false;await mbrRender(true);return;}
-  if(!confirm('Switch '+nm+' to '+accTierName(t)+'?\n\nTheir full app opens. They do the set-up form and welcome video first. Make sure they have paid or signed up.'))return;
+  if(!confirm('Switch '+nm+' to '+accTierName(t)+'?\n\nTheir full app opens. '+(typeof stcSay==='function'?stcSay('They do the set-up form and welcome video first.','They do the 4-minute start course and the set-up form first.',mbrFreeKind(MBR.raw)):'They do the set-up form and welcome video first.')+' Make sure they have paid or signed up.'))return;
   MBR.busy=true;
   try{if(mbrFreeKind(MBR.raw)==='former'&&t===(MBR.raw.membership==='momentum'?'momentum':'premium'))await toggleArchive(cid,false);
-    else await accRpc('dp_free_activate',{p_cid:cid,p_tier:t});
+    else{await accRpc('dp_free_activate',{p_cid:cid,p_tier:t});try{if(mbrFreeKind(MBR.raw)!=='former'&&typeof stcDueMark==='function')await stcDueMark(cid);}catch(e){}}
     try{DB.addAudit({client_id:cid,actor:'admin',action:'Account: switched from free to coaching',detail:accTierName(t)});}catch(e){}try{edFreePill(false);}catch(e){}
-    toast(nm+' is now on '+accTierName(t)+'. They do the set-up form and welcome video next.');try{DB._clientsCacheAt=0;}catch(e){}}
+    toast(nm+' is now on '+accTierName(t)+(typeof stcSay==='function'?stcSay('. They do the set-up form and welcome video next.','. They do the start course and the set-up form next.',mbrFreeKind(MBR.raw)):'. They do the set-up form and welcome video next.'));try{DB._clientsCacheAt=0;}catch(e){}}
   catch(e){toast('Could not activate: '+((e&&e.message)||'error'),true);}
   MBR.busy=false;await mbrRender(true);}
 function mbrWaiting(m){const out=[];const cid=MBR.cid;
@@ -58836,13 +58838,13 @@ const _ezOWR=onbWizRender;
 onbWizRender=function(){const r=_ezOWR.apply(this,arguments);try{if(ezAskOn())$('onb-wiz-body').innerHTML=ezAskHTML();}catch(e){}return r;};
 const _ezOWN=onbWizNext;
 onbWizNext=function(){try{if(ezAskOn()){if(!ONB_WIZ.ezPick){toast('Pick one to carry on',true);return;}ONB_WIZ.ezDone=true;
-    if(ONB_WIZ.ezPick==='simple'){ONB_WIZ.trk='photo';try{TRK_SEL='photo';}catch(e){}ONB_WIZ_STEP=5;}
+    if(ONB_WIZ.ezPick==='simple'&&!(typeof stcLive==='function'&&stcLive())){ONB_WIZ.trk='photo';try{TRK_SEL='photo';}catch(e){}ONB_WIZ_STEP=5;}   // start course on: everyone sees the food tracking screen
     onbWizRender();return;}}catch(e){}
   return _ezOWN.apply(this,arguments);};
 const _ezOWB=onbWizBack;
 onbWizBack=function(){try{if(!ONB_WIZ_VID){
     if(ONB_WIZ_STEP===4&&ONB_WIZ.ezDone){ONB_WIZ.ezDone=false;onbWizRender();return;}
-    if(ONB_WIZ_STEP===5&&ONB_WIZ.ezPick==='simple'){try{onbWizCapture();}catch(e){}ONB_WIZ_STEP=4;ONB_WIZ.ezDone=false;onbWizRender();return;}}}catch(e){}
+    if(ONB_WIZ_STEP===5&&ONB_WIZ.ezPick==='simple'&&!(typeof stcLive==='function'&&stcLive())){try{onbWizCapture();}catch(e){}ONB_WIZ_STEP=4;ONB_WIZ.ezDone=false;onbWizRender();return;}}}catch(e){}
   return _ezOWB.apply(this,arguments);};
 const _ezOWF=onbWizFinish;
 onbWizFinish=async function(){try{if(ONB_WIZ.ezPick){PLAN.milestones=PLAN.milestones||{goals:[]};PLAN.milestones.appMode=ONB_WIZ.ezPick;PLAN.milestones.appModeAt=todayISO();PLAN.milestones.appModeBy='setup';}}catch(e){}
@@ -60377,6 +60379,402 @@ async function quit(){if(S.busy)return;const n=S.v?dirty().reduce((a,w)=>a+chg(w
 return {open,shut,S,A,paceOf,minsAt,mins,flat,bad,cur,dr,chg,dirty,draw,get RU(){return RU;},get root(){return root;},conv,get DRAFTS(){return DRAFTS;},set DRAFTS(v){DRAFTS=v;}};
 })();
 async function wxOpen(){if(!edClient||!edClient.id){toast('Open a client first',true);return;}if(!edClient.created_at&&!(ALL_CLIENTS||[]).some(function(c){return c.id===edClient.id;})){toast('Save this client first',true);return;}try{if(!(ALL_CLIENTS||[]).length)ALL_CLIENTS=await DB.listClients();}catch(e){}WX.open(edClient.id);}
+</script>
+<style id="stc-gd-css">#stc-gd{position:fixed;inset:0;z-index:9990;pointer-events:none;opacity:0;overflow:hidden}#stc-gd.on{opacity:1;transition:opacity .25s}#stc-gd>*{position:absolute;left:0;top:0}#stc-gd .gd-h{overflow:visible;width:52px;height:65px;transform-origin:17px 3px;filter:drop-shadow(0 3px 5px rgba(0,0,0,.5))}#stc-gd .gd-p{width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(245,200,66,.55);border:2px solid #f5c842;transition:opacity .12s}#stc-gd .gd-r{border:3px solid #f5c842;box-shadow:0 0 0 2px rgba(20,20,22,.55);animation:stcgdr 1.5s infinite}#stc-gd .gd-l{display:none;background:#f5c842;color:#141416;font:600 17px/1.25 Barlow,system-ui,sans-serif;padding:8px 14px;border-radius:10px;max-width:min(270px,80vw);text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.4)}#stc-gd.say .gd-l{display:block}@keyframes stcgdr{50%{opacity:.35}}@media (prefers-reduced-motion:reduce){#stc-gd .gd-r{animation:none}}</style>
+<script id="s2s-start-course">
+const stcGuide=aim=>{
+ const D=document,g=D.createElement('div'),still=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;g.id='stc-gd';g.setAttribute('aria-hidden','true');
+ g.innerHTML='<i class="gd-r"></i><i class="gd-p"></i><b class="gd-l"></b><svg class="gd-h" viewBox="0 0 48 60"><path d="M17 2.500c-3 0-5 2-5 5V31l-3.600-3.800c-2-2-4.800-2.100-6.500-.400s-1.600 4.200-.200 6.200L13 49.500c2.600 4.800 7 8 13 8h4.500C39 57.500 45 51.500 45 43V30.500c0-2.800-1.800-4.500-4.200-4.500s-3.800 1.500-3.800 3.500c0-3.500-1.800-5.500-4.500-5.500S28 25.500 28 28c0-3.500-2-5-6-5V7.500c0-3-2-5-5-5z" fill="#fff" stroke="#141416" stroke-width="2.500" stroke-linejoin="round"/></svg>';D.body.append(g);
+ const[ring,dot,lab,hand]=g.children,cl=(v,a,b)=>Math.max(a,Math.min(b,v)),ez=k=>k*k*(3-2*k),mid=r=>[r.left+r.width/2,r.top+r.height/2];let key='',t0=0,down=false,last=0,fr=0,on=false,px=0,py=0;
+ const hide=()=>{if(on){on=false;g.className=''}};
+ const now=()=>performance.now();
+ addEventListener('pointerdown',()=>{down=true;last=now();hide()},true);for(const v of['pointerup','pointercancel','blur'])addEventListener(v,()=>{down=false;last=now()},true);for(const v of['input','keydown','wheel'])addEventListener(v,()=>{last=now();hide()},{capture:true,passive:true});
+ const tick=t=>{requestAnimationFrame(tick);if(t-fr<30)return;fr=t;const a=down||D.hidden?null:aim();if(!a||!a.el||!a.el.isConnected)return hide();
+  if(a.key!==key){key=a.key;t0=t+(a.wait||700);last=0;hide()}
+  const from=Math.max(t0,last?last+2400:0);if(t<from)return hide();
+  const r=a.el.getBoundingClientRect();if(!r.width||!r.height)return hide();
+  const T=(t-from)/1000,s=still(),K=a.k||'tap';let x,y,p=0,o=1,rr=r;
+  if(K==='drag'){const b=a.to.getBoundingClientRect(),[ax,ay]=mid(r),[bx,by]=mid(b),c=s?0:T%2.8,m=ez(cl((c-.5)/1.2,0,1));x=ax+(bx-ax)*m;y=ay+(by-ay)*m;p=c>.3&&c<2?1:0;o=c<.25&&T>1?c/.25:c>2.300?cl((2.6-c)/.3,0,1):1;rr=null}
+  else if(K==='rub'){const[mx,my]=mid(r);x=mx+(s?0:Math.sin(T*4.200)*r.width*.32);y=my+(s?0:Math.sin(T*1.700)*r.height*.18);p=1;rr=null}
+  else if(K==='pick'){const n=a.els.length,i=s?0:Math.floor(T/1.400)%n,c=T%1.400;rr=a.els[i].getBoundingClientRect();[x,y]=mid(rr);y+=rr.height*.2;p=!s&&c>.7&&c<1?1:0;if(on&&!s){x=px+(x-px)*.22;y=py+(y-py)*.22}}
+  else{x=r.left+r.width*(r.width>150?.74:.6);y=r.top+r.height*(K==='hold'?.62:.6);const c=s?0:T%(K==='hold'?2.600:1.500);p=K==='hold'?(c>.35&&c<2.200?1:0):c>.55&&c<.85?1:0}
+  px=x;py=y;hand.style.transform=`translate(${(x-17).toFixed(1)}px,${(y-3).toFixed(1)}px) scale(${p?.88:1})`;hand.style.opacity=o;dot.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${p?1:.4})`;dot.style.opacity=p*o;
+  ring.style.display=rr?'':'none';if(rr){const q=getComputedStyle(K==='pick'?a.els[0]:a.el).borderTopLeftRadius;ring.style.cssText=`transform:translate(${rr.left-5}px,${rr.top-5}px);width:${rr.width+10}px;height:${rr.height+10}px;border-radius:${/%/.test(q)?q:(parseFloat(q)||8)+5+'px'}`}
+  if(a.say){if(lab.textContent!==a.say)lab.textContent=a.say;const w=lab.offsetWidth,h=lab.offsetHeight,B=(a.els||[a.el]).map(e=>e.getBoundingClientRect()),L=Math.min(...B.map(b=>b.left)),R=Math.max(...B.map(b=>b.right)),U=Math.min(...B.map(b=>b.top)),W=Math.max(...B.map(b=>b.bottom)),up=a.at!=='below'&&U-h-14>4;lab.style.transform=`translate(${cl((L+R)/2-w/2,10,innerWidth-w-10).toFixed(1)}px,${cl(up?U-h-14:W+14,6,innerHeight-h-6).toFixed(1)}px)`}
+  if(!on){on=true;g.className='on'+(a.say?' say':'')}};
+ requestAnimationFrame(tick);return g};
+/* ═══════════ S2S FIT START COURSE (live 30 Dec 2026) ═══════════
+   The 4-minute course (Alex, three lessons) takes the place of the welcome video at sign-up.
+   Order: create account (3 steps) → course → set-up questions → agreement → waiting for approval.
+   - The course is its own page (course/mobile.html), opened full-screen in a frame. The app hands it the saved progress
+     before it opens and reads the progress back while it runs. Progress is saved on the client's record (milestones.course).
+   - New paid sign-ups get it before set-up. Clients already in the app are never sent into it: they find it in Settings, How to use.
+     Free accounts do not get it until they move to a paid plan. The form check screen and line are for coached Premium clients only.
+   - Locked screens get a Menu: Messages (private chat only), PT session details, Sign out.
+   - Home gets one "Your first week" card that ticks itself. Coaches see Course chips and a card in the client profile.
+   - OFF SWITCH: settings key _startCourseOff = true (dp_config, key sections) turns all of this off at the next app open:
+     sign-up goes back to the welcome video and the one-page form. stcLive() is the one place that reads it.
+   - This block is its own script on purpose: if it ever failed to load, the app itself would carry on without it.
+   Nothing in here sends a text, an email or a push. */
+/* the app must never run inside the course frame (an old saved copy could hand it over when the course page cannot be fetched) */
+if((function(){try{return window.self!==window.top&&/\/course\//.test(location.pathname);}catch(e){return false;}})()){try{location.replace('about:blank');}catch(e){}throw new Error('S2S Fit: the app does not run inside the course frame');}
+const STC={url:'course/mobile.html',ver:5,seen:"Updated 30 December: Talk to us now has a form check screen, and the first week list has a form check line. Premium only.",key:'s2s-course-v5-phone',own:'s2s_sc_owner',lessons:['data','talk','real'],
+  names:{data:'Update your data',talk:'Talk to us',real:'Be realistic'},last:'',n:-1,gate:false,review:false,ready:false,t:null,mt:null,saveAt:0,fail:0,skip:false,lv:null,lvAt:0,lvV:true,cfg:false};
+/* the off switch. On unless the settings say off; if the settings could not be read, the last known answer is used. */
+function stcLive(){try{const now=Date.now();if(now-STC.lvAt<1500)return STC.lvV;STC.lvAt=now;
+    /* the course page sits beside the app's own file, so it only runs where the app is opened from its own address (not when a HighLevel page pulls the app in through the loader) */
+      if(STC.emb===undefined)STC.emb=!!document.getElementById('s2s-portal');if(STC.emb){STC.lvV=false;return false;}
+      const c=(typeof SECTION_LIVE==='object'&&SECTION_LIVE)||{};let v;
+    if(c._startCourseOff===true){v=false;try{localStorage.setItem('s2s_sc_off','1');}catch(e){}}
+    else if(STC.cfg||Object.keys(c).some(function(k){return k.charAt(0)==='_';})){STC.cfg=true;v=true;try{localStorage.removeItem('s2s_sc_off');}catch(e){}}
+    else{let o=null;try{o=localStorage.getItem('s2s_sc_off');}catch(e){}v=o!=='1';}
+    STC.lvV=v;return v;}catch(e){return true;}}
+/* switched off while the app is open: take the course's changes off the screens again */
+function stcOffClean(){try{const g=$('stc-gate');if(g){stcSync(true);g.remove();document.body.classList.remove('stc-open');}if(STC.t){clearInterval(STC.t);STC.t=null;}
+    ['stc-menu','stc-menu-btn','stc-css','ed-stc-card','fw-card'].forEach(function(id){const e=$(id);if(e)e.remove();});
+    try{stcChatClose(true);}catch(e){}stcRegUndo();
+    document.body.classList.remove('stc-su','stc-auth');document.documentElement.classList.remove('stc-noscroll');
+    const w=$('onb-wizard');if(w)w.classList.remove('stc-t1','stc-t2');}catch(e){}}
+function stcLvWatch(){try{STC.lvAt=0;const lv=stcLive();if(lv===STC.lv)return;const was=STC.lv;STC.lv=lv;
+    if(!lv){if(was!==null||$('stc-css'))stcOffClean();return;}
+    stcCss();stcGuideOn();const R=$('register');if(R&&!R.classList.contains('hidden'))stcRegInit();}catch(e){}}
+function stcRec(ms){ms=ms||((typeof PLAN!=='undefined'&&PLAN&&PLAN.milestones)||{});return (ms&&ms.course&&typeof ms.course==='object')?ms.course:null;}
+function stcLesN(c){const L=(c&&c.s&&c.s.les)||{};return STC.lessons.filter(function(k){return L[k]&&L[k].done;}).length;}
+function stcDone(ms){const c=stcRec(ms);return !!(c&&c.doneAt);}
+function stcFirst(c,k){const r=((c&&c.s&&c.s.les)||{})[k];if(!r||!r.done)return null;const f=r.first||{},ks=Object.keys(f);return ks.length?ks.every(function(q){return f[q]===true;}):null;}
+function stcStaff(){try{return !!(ADMIN_OK||(typeof PREVIEW!=='undefined'&&PREVIEW));}catch(e){return false;}}
+function stcLocal(){try{const o=JSON.parse(localStorage.getItem(STC.key)||'null');return (o&&o.les)?o:null;}catch(e){return null;}}
+/* ── form check: coached Premium clients only ── */
+/* can this client send a form check? The app's own rule: not Momentum, not a free account, Form check switched on for them. */
+function stcFcOk(){try{if(freeOn()||isMomentumMember())return false;if(stcStaff())return sectionLive('formcheck');return wk2FcOk('form check');}catch(e){return false;}}
+/* same question from the coach's side, for the client whose profile is open */
+function stcFcOkPlan(p){try{return !!(p&&p.membership!=='momentum'&&!p.archived&&!p.paused&&!(p.sections&&p.sections.formcheck===false));}catch(e){return false;}}
+/* sent = a thread holds a video or photo that is not the coach's. Nothing else ticks the line. */
+function stcFcSent(ms){try{const th=ms&&ms.formChecks&&ms.formChecks.threads;return Array.isArray(th)&&th.some(function(t){return !!t&&Array.isArray(t.entries)&&t.entries.some(function(e){return !!e&&e.by!=='coach'&&(e.kind==='video'||e.kind==='image'||!!e.videoPath||!!e.imagePath);});});}catch(e){return false;}}
+/* the course page shows its form check screen and to-do line only when its plan is 'premium' */
+function stcPlanKey(){try{if(isMomentumMember())return 'momentum';return stcFcOk()?'premium':'premium-nofc';}catch(e){return 'premium';}}
+/* hand the saved progress to the course page before it opens (and never show one person another person's progress) */
+function stcSeed(){try{const c=stcRec(),rec=c&&c.s,loc=stcLocal(),mine=localStorage.getItem(STC.own)===String(SESSION.id);
+    let s=rec||null;if(mine&&loc&&(!rec||stcLesN({s:loc})>stcLesN({s:rec})))s=loc;   // this phone is ahead of the record (a save was missed)
+    const plan=stcPlanKey(),sent=plan==='premium'&&stcFcSent(PLAN&&PLAN.milestones);
+    if(!s&&(plan!=='premium'||sent))s={open:false,snd:true,les:{},fin:{tries:0,best:0,ok:false,at:null},todo:{},got:{},look:{},view:'story'};
+    if(s){s=JSON.parse(JSON.stringify(s));
+      if(s.plan&&s.plan!==plan)Object.keys(s.les||{}).forEach(function(k){if(s.les[k]&&!s.les[k].done)s.les[k].step=0;});   // the plan changed mid-lesson: that lesson has a different number of screens, so it starts again
+      if(STC.seen&&STC.seen.indexOf('__')!==0)s.seen=STC.seen;   // the page restarts its opening story when its own "updated" note is new to the saved progress; a client part-way through carries on where they stopped
+      s.plan=plan;s.todo=s.todo||{};if(sent)s.todo.fck=true;else delete s.todo.fck;}   // the client cannot tick the form check line by hand: the app ticks it here
+    if(s)localStorage.setItem(STC.key,JSON.stringify(s));else localStorage.removeItem(STC.key);
+    localStorage.setItem(STC.own,String(SESSION.id));STC.last=s?JSON.stringify(s):'';STC.n=s?stcLesN({s:s}):0;}catch(e){}}
+async function stcSave(){try{STC.saveAt=Date.now();await DB.saveMilestones(SESSION.id,PLAN.milestones);}catch(e){STC.saveAt=0;}}
+/* read the course's progress back; save after every lesson and when the course is finished */
+function stcSync(force){try{if(!SESSION||!PLAN)return;const raw=localStorage.getItem(STC.key)||'';if(!raw||(raw===STC.last&&!force))return;
+    let s=null;try{s=JSON.parse(raw);}catch(e){}if(!s||!s.les)return;STC.last=raw;
+    PLAN.milestones=PLAN.milestones||{goals:[]};const c=PLAN.milestones.course=stcRec()||{v:STC.ver,startedAt:new Date().toISOString()};
+    c.v=STC.ver;c.s=s;const n=stcLesN(c);let save=!!force||n!==STC.n;STC.n=n;
+    if(n>=STC.lessons.length&&!c.doneAt){c.doneAt=new Date().toISOString();save=true;
+      try{const t=PLAN.milestones.tracking;if(!stcStaff()&&!(t&&t.level)&&!PLAN.milestones.onboardDone)PLAN.milestones.tracking={level:'full',at:c.doneAt,by:'start'};}catch(e){}   // new clients start on Full
+      try{DB.addAudit({client_id:SESSION.id,actor:'client',action:'Finished the start course',detail:''});}catch(e){}}
+    if(save)stcSave();}catch(e){}}
+function stcOnMsg(e){try{const f=$('stc-frame');if(!f||e.source!==f.contentWindow)return;const m=e.data&&e.data.s2s;if(m==='ready'){STC.ready=true;STC.fail=0;const er=$('stc-err');if(er)er.remove();}else if(m==='su-next')stcFinish();}catch(_){}}
+function stcCss(){if($('stc-css')||!stcLive())return;const st=document.createElement('style');st.id='stc-css';st.textContent=
+  '#stc-gate{position:fixed;inset:0;z-index:9940;background:#0e0f12}#stc-frame{position:absolute;inset:0;width:100%;height:100%;border:0;background:#0e0f12}'+
+  '#stc-gate .stc-x{position:absolute;right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));z-index:2;min-height:40px;padding:0 16px;border-radius:999px;border:2px solid #fff;background:#121317;color:#fff;font:inherit;font-weight:800;cursor:pointer}'+
+  '#stc-err{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;padding:24px;text-align:center;color:#fff;background:#0e0f12;font-size:16px}'+
+  '#stc-err button{min-height:48px;padding:0 22px;border-radius:12px;border:0;background:#E8170D;color:#fff;font:inherit;font-weight:800;text-transform:uppercase;cursor:pointer}#stc-err button.stc-skip{background:#fff;color:#121317;border:2px solid #121317}'+
+  'body.stc-open{overflow:hidden}'+'html.stc-noscroll,html.stc-noscroll body{overflow:hidden!important;height:100%}'+'body.stc-su #fl-launch,body.stc-su #wb-modal,body.stc-su #annpop-ov,body.stc-su #ign-ov,body.stc-su #ptchg-ov,body.stc-su #msgpop,body.stc-su #ios-install-tip,body.stc-su .ig-nudge,body.stc-su .gw-daily,body.stc-su #gw-pop{display:none!important}'+
+  '#stc-menu-btn{position:fixed;left:max(10px,env(safe-area-inset-left));top:calc(8px + env(safe-area-inset-top));z-index:9960;min-height:36px;padding:0 14px;border-radius:999px;border:2px solid #121317;background:#fff;color:#121317;font:inherit;font-size:14px;font-weight:800;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25)}'+
+  '#stc-menu-btn.mid{left:50%;transform:translateX(-50%)}'+   /* on the course home the logo sits top left, so the Menu goes in the middle */
+  '#stc-menu{position:fixed;inset:0;z-index:9970;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}'+
+  '#stc-menu .stc-sheet{width:100%;max-width:460px;background:#fff;color:#121317;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:6px;max-height:86vh;overflow:auto}'+
+  '#stc-menu h3{margin:0 0 4px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#5C6068}'+
+  '#stc-menu .stc-row{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:52px;padding:0 6px;border:0;border-top:1px solid #ECEEF1;background:none;color:#121317;font:inherit;font-size:16px;font-weight:700;text-align:left;cursor:pointer}'+
+  '#stc-menu .stc-row:first-of-type{border-top:0}#stc-menu .stc-back{min-height:48px;border-radius:12px;border:2px solid #121317;background:#fff;color:#121317;font:inherit;font-weight:800;cursor:pointer;margin-top:8px}'+
+  '#stc-menu .stc-pt{border:1px solid #E2E6EB;border-radius:12px;padding:10px 12px;font-size:14.5px;line-height:1.45}#stc-menu .stc-pt b{display:block;font-size:16px}#stc-menu .stc-none{color:#5C6068;font-size:14.5px;padding:8px 2px}'+
+  'body.stc-chat #stc-gate,body.stc-chat #onb-wizard,body.stc-chat #agr-gate,body.stc-chat #acc-lock,body.stc-chat #stc-menu-btn,body.stc-chat #stc-gd{display:none!important}'+
+  'body.stc-chat #bottom-nav,body.stc-chat #topbar,body.stc-chat #chat-list-view,body.stc-chat .chat-thread-head .cb-pill,body.stc-chat #va-fab,body.stc-chat .va-fab{display:none!important}'+
+  '#stc-chatbar{position:fixed;left:0;right:0;top:0;z-index:9930;display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;background:#fff;border-bottom:1px solid #E2E6EB}'+
+  '#stc-chatbar button{min-height:40px;padding:0 14px;border-radius:999px;border:2px solid #121317;background:#fff;color:#121317;font:inherit;font-weight:800;cursor:pointer}#stc-chatbar span{font-weight:800}'+
+  'body.stc-chat #view-chat{padding-top:calc(58px + env(safe-area-inset-top))}'+
+  /* create account in 3 steps */
+  '#register [data-rs]{display:none}#register[data-step="1"] [data-rs~="1"],#register[data-step="2"] [data-rs~="2"],#register[data-step="3"] [data-rs~="3"]{display:block}'+
+  '#register[data-about] [data-rs]{display:none!important}#register[data-about] .reg-more{display:block!important}'+
+  '#register:not([data-about]) .reg-more [data-ap],#register[data-about="1"] .reg-more [data-ap]:not([data-ap="1"]),#register[data-about="2"] .reg-more [data-ap]:not([data-ap="2"]),#register[data-about="3"] .reg-more [data-ap]:not([data-ap="3"]){display:none}#register[data-about] .reg-more>summary{pointer-events:none}'+
+  '#stc-reg-step{font-size:13px;font-weight:800;color:#5C6068;margin:0 0 10px}#stc-reg-foot{display:flex;gap:8px;margin-top:6px}#stc-reg-foot button{min-height:48px}#stc-reg-foot .stc-rb{flex:0 0 auto;padding:0 16px;border-radius:12px;border:2px solid #121317;background:#fff;color:#121317;font:inherit;font-weight:800;cursor:pointer}#stc-reg-foot .btn-primary{flex:1}'+
+  /* phone: one screen, nothing scrolls */
+  '@media (max-width:640px){'+
+   'body.stc-auth{overflow:hidden}#register,#login{height:100dvh;overflow:hidden;display:flex;flex-direction:column;justify-content:center}#register.hidden,#login.hidden{display:none}'+
+   '#register .box,#login .box{max-height:100dvh;padding-top:8px;padding-bottom:8px}#register .login-logo{height:54px;margin-bottom:6px}#register h1{font-size:20px!important}#register .box>p.small{margin-bottom:10px!important}'+
+   '#register .acc-type span{font-size:12px;line-height:1.3}#register .field{margin-bottom:10px}'+
+   '#register[data-about] .login-logo,#register[data-about] h1,#register[data-about] .box>p.small,#register[data-about] .card-body>p:last-child{display:none!important}#register[data-about] .field{margin-bottom:7px}#register[data-about] .reg-more textarea{min-height:0;height:64px}'+   /* the optional pages get the whole screen */
+   '#onb-wizard.open{padding:0!important;overflow:hidden!important;align-items:stretch}#onb-wizard .onb-wiz-modal{width:100%;max-width:none;height:100dvh;max-height:100dvh;margin:0;border-radius:0;display:flex;flex-direction:column;overflow:hidden}'+
+   '#onb-wizard .onb-wiz-head{padding-top:calc(50px + env(safe-area-inset-top))}#onb-wizard .onb-wiz-body{flex:1;min-height:0;overflow:hidden}#onb-wizard.stc-vid .onb-wiz-body{overflow:auto}#onb-wizard .onb-wiz-foot{margin-top:0}'+
+   '#onb-wizard.stc-t1 .onb-wiz-body{padding-top:8px}#onb-wizard.stc-t1 .onb-wiz-body .field{margin-bottom:7px}#onb-wizard.stc-t1 .onb-wiz-h{margin-bottom:6px}#onb-wizard.stc-t1 .onb-wiz-sub{display:none}#onb-wizard.stc-t1 .onb-wiz-body p.small{margin-bottom:6px!important;font-size:12.5px}'+
+   '#onb-wizard.stc-t2 .onb-wiz-body{font-size:13px}#onb-wizard.stc-t2 .onb-wiz-body input,#onb-wizard.stc-t2 .onb-wiz-body select{min-height:38px;padding-top:6px;padding-bottom:6px}#onb-wizard.stc-t2 .onb-wiz-body textarea{min-height:0;height:52px}#onb-wizard.stc-t2 .trk-opt{padding-top:7px;padding-bottom:7px}#onb-wizard.stc-t2 .trk-oc{display:none}#onb-wizard.stc-t2 .ez-ask-o span{display:none}'+
+   '#agr-gate.open{padding-top:calc(46px + env(safe-area-inset-top))}'+
+  '}'+
+  /* short phones (360x640): step 3 of create account still fits one screen, sign-in line included */
+  '@media (max-width:640px) and (max-height:660px){#register[data-step="3"]:not([data-about]) .login-logo{height:40px;margin-bottom:2px}#register[data-step="3"]:not([data-about]) .box>p.small{display:none!important}}'+
+  '.stc-parq-n{font-size:13px;font-weight:800;color:#5C6068;margin:0 0 8px}.stc-parq-q{font-size:17px;line-height:1.4;font-weight:700;margin:0 0 14px}.stc-parq-yn{display:flex;gap:10px}.stc-parq-yn .parq-btn{flex:1;min-height:52px;font-size:16px}'+
+  /* Home: your first week */
+  '.fw-card{background:#fff;border:1px solid #E2E6EB;border-radius:16px;padding:14px 14px 8px;margin:0 0 12px}.fw-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.fw-top b{font-size:16px}.fw-top span{font-size:13px;color:#5C6068;white-space:nowrap}'+
+  '.fw-bar{height:5px;border-radius:9px;background:#ECEEF1;margin:8px 0 6px;overflow:hidden}.fw-bar i{display:block;height:100%;background:#E8170D;border-radius:9px}'+
+  '.fw-cap{font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#5C6068;margin:8px 0 2px}'+
+  '.fw-row{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:4px 0;border:0;border-top:1px solid #F0F1F4;background:none;color:#121317;font:inherit;font-size:14.5px;text-align:left;cursor:pointer}.fw-cap+.fw-row{border-top:0}'+
+  '.fw-tk{width:22px;height:22px;border-radius:50%;border:2px solid #B9BCC4;flex:none;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:#fff}.fw-row.on .fw-tk{background:#121317;border-color:#121317}'+
+  '.fw-row span.t{flex:1;min-width:0}.fw-row.on span.t{color:#5C6068}.fw-row:not(.on) span.t{font-weight:700}.fw-row em{font-style:normal;font-size:13px;color:#5C6068;white-space:nowrap}'+
+  /* coach */
+  '.ed-stc-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--border,#E2E6EB);font-size:14px}.ed-stc-row:first-child{border-top:0}.ed-stc-row b{flex:1;min-width:140px}'+
+  '.ed-stc-tag{font-size:12px;font-weight:800;border-radius:999px;padding:2px 10px;border:1.5px solid #121317;white-space:nowrap}.ed-stc-tag.no{border-color:#E8170D;color:#E8170D}.ed-stc-tag.q{border-color:#C9CDD4;color:#5C6068}'+
+  '.stc-help-row{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:10px 12px;border:1px solid var(--border,#E2E6EB);border-radius:12px;background:#fff;color:#121317;font:inherit;font-size:15px;text-align:left;cursor:pointer;margin:0 0 8px}.stc-help-row b{flex:1}';
+  document.head.appendChild(st);}
+/* ── the course screen ── */
+function stcOpen(o){o=o||{};if(!SESSION||$('stc-gate')||!stcLive())return;stcCss();stcSeed();STC.gate=!!o.gate;STC.review=!o.gate;STC.ready=false;
+  const el=document.createElement('div');el.id='stc-gate';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','S2S Fit start course');
+  el.innerHTML='<iframe id="stc-frame" title="S2S Fit start course" src="'+STC.url+'" allow="autoplay"></iframe>'+(STC.review?'<button type="button" class="stc-x" onclick="stcClose()">Close</button>':'');
+  document.body.appendChild(el);document.body.classList.add('stc-open');
+  if(!STC.t)STC.t=setInterval(stcSync,1200);
+  setTimeout(function(){if($('stc-gate')&&!STC.ready)stcErr();},9000);stcMenuWatch();}
+function stcErr(){const g=$('stc-gate');if(!g||$('stc-err'))return;const d=document.createElement('div');d.id='stc-err';d.setAttribute('role','alert');
+  STC.fail=(STC.fail||0)+1;   // a new client must never be stuck here: after a second failed load, set-up opens without the course (it stays in Settings, How to use)
+  d.innerHTML='<div>The course didn’t load. Check your internet, then try again.</div><button type="button" onclick="stcRetry()">Try again</button>'+
+    (STC.fail>=2?(STC.gate?'<button type="button" class="stc-skip" onclick="stcSkip()">Carry on to set-up</button><div style="font-size:14px;color:#C9CDD4">You can do the 4-minute start course later, in Settings, under How to use.</div>':'<button type="button" class="stc-skip" onclick="stcClose()">Close</button>'):'');g.appendChild(d);}
+function stcRetry(){const o={gate:STC.gate};stcClose(true);stcOpen(o);}
+function stcSkip(){try{if(!STC.gate)return stcClose();STC.skip=true;
+    try{PLAN.milestones=PLAN.milestones||{goals:[]};const c=PLAN.milestones.course=stcRec()||{v:STC.ver,startedAt:new Date().toISOString()};c.loadFail=new Date().toISOString();stcSave();}catch(e){}
+    stcClose(true);onbWizStart();}catch(e){try{stcClose(true);}catch(_){}}}
+function stcClose(quiet){stcSync(true);const g=$('stc-gate');if(g)g.remove();document.body.classList.remove('stc-open');if(STC.t){clearInterval(STC.t);STC.t=null;}
+  if(!quiet){try{fwRender();}catch(e){}try{const h=$('stc-help-row');if(h)h.outerHTML=stcHelpRow();}catch(e){}}}
+/* the last to-do screen was passed: open the set-up questions (sign-up) or just close (How to use) */
+function stcFinish(){stcSync(true);const gate=STC.gate;if(gate&&!stcDone())return;if(gate&&!stcNeeded2())return stcClose();stcClose();if(gate){try{onbWizStart();}catch(e){}}}
+function stcNeeded2(){try{const ms=(PLAN&&PLAN.milestones)||{};return !!(ms.onboardPending&&!ms.onboardDone);}catch(e){return false;}}
+/* ── sign-up: the course comes first, the video is gone, Full is the starting food tracking level ── */
+/* who gets the course before set-up: only an account marked for it (milestones.courseDue). The mark is put on a paid sign-up while the account
+   is being created, and by the coach's screen when a free account moves to a paid plan. Nobody else is ever sent into it: a client already in
+   the app, or someone asked to redo set-up, keeps the app's own set-up exactly as it was (welcome video included). */
+function stcNeeded(){try{if(!stcLive()||STC.skip||!SESSION||!PLAN||stcStaff()||freeOn())return false;const ms=PLAN.milestones||{};if(stcDone(ms))return false;return !!ms.courseDue;}catch(e){return false;}}
+/* true when the course stands in for the welcome video for this person */
+function stcInPlace(){try{return stcLive()&&!stcStaff()&&(stcDone()||STC.skip);}catch(e){return false;}}
+// coach side: a free account moved to a paid plan gets the course before its set-up. The redo marking itself is the server's.
+async function stcDueMark(cid){try{if(!stcLive())return;const raw=await DB.getPlan(cid);const ms=(raw&&raw.milestones)||{};if(stcDone(ms))return;ms.courseDue=new Date().toISOString().replace(/\.\d+Z$/,'Z');await DB.saveMilestones(cid,ms);}catch(e){}}
+/* coach-facing wording that names the welcome video: the new wording while the course is on, the old one when it is off */
+function stcSay(old,now,kind){return (stcLive()&&kind!=='former')?now:old;}
+/* the waiting screen's second line */
+function stcWaitLine(m,ok){try{if(stcDone(m))return ok('Course finished');if(!stcLive()||(m&&m.videos&&m.videos.welcome&&m.videos.welcome.done))return ok('Welcome video watched');return '';}catch(e){return ok('Welcome video watched');}}
+/* while the account is being created the pop-ups wait (STC.reg). The order of set-up and the waiting screen is the app's own. */
+const _stcDR=doRegister;
+/* a paid account that is being created right now is marked for the course. Called when its set-up is about to open and again when the account
+   is fully created (a friend-referral sign-up opens set-up later, after its call booking), then saved once more so the mark is on the record. */
+function stcRegMark(){try{const ms=PLAN&&PLAN.milestones;if(!STC.reg||!stcLive()||!SESSION||!ms||stcStaff()||freeOn())return;
+    if(ms.onboardPending&&!ms.onboardDone&&!ms.courseDue&&!stcDone(ms)){ms.courseDue=new Date().toISOString().replace(/\.\d+Z$/,'Z');STC.regMark=true;}}catch(e){}}
+doRegister=async function(){STC.reg=true;try{return await _stcDR.apply(this,arguments);}finally{try{stcRegMark();}catch(e){}STC.reg=false;try{if(STC.regMark){STC.regMark=false;if(SESSION&&PLAN)stcSave();}}catch(e){}}};
+const _stcOWS=onbWizStart;
+onbWizStart=function(){
+  if(!stcLive())return _stcOWS.apply(this,arguments);
+  stcRegMark();
+  try{const ms0=(PLAN&&PLAN.milestones)||{};if(ms0.onboardPending&&!ms0.onboardDone&&$('acc-lock'))accLockClose();}catch(e){}
+  try{if(stcNeeded()){stcOpen({gate:true});return;}}catch(e){}
+  const r=_stcOWS.apply(this,arguments);
+  try{const o=$('onb-wizard');if(o&&o.classList.contains('open')){STC.pq=0;
+    if(stcInPlace()){ONB_WIZ_VID=false;   // the course took the video's place for this person; for everyone else the app's own video step stays
+      const t=((PLAN&&PLAN.milestones)||{}).tracking;if(!ONB_WIZ.trk&&(!t||!t.asked))ONB_WIZ.trk='full';onbWizRender();}
+    else{stcSuSync();stcFit();}
+    stcMenuWatch();}}catch(e){}
+  return r;};
+/* ── set-up: the health check one question at a time, every step fits one phone screen ── */
+function stcParqOn(){try{return stcLive()&&ONB_WIZ_STEP===6&&!ONB_WIZ_VID;}catch(e){return false;}}
+function stcParqHTML(){const pa=ONB_WIZ.parq||[],n=PARQ_QS.length;let i=Math.max(0,Math.min(n-1,STC.pq||0));STC.pq=i;const v=pa[i]||'';
+  return '<div class="onb-wiz-h">'+eicon('heart')+' Health check (PAR-Q)</div><p class="stc-parq-n">Question '+(i+1)+' of '+n+'</p><p class="stc-parq-q">'+esc(PARQ_QS[i])+'</p>'+
+    '<div class="stc-parq-yn"><button type="button" class="parq-btn yes'+(v==='yes'?' on':'')+'" onclick="stcParqSet(\'yes\')">Yes</button><button type="button" class="parq-btn no'+(v==='no'?' on':'')+'" onclick="stcParqSet(\'no\')">No</button></div>'+
+    '<div class="parq-warn" style="margin-top:12px;display:'+(v==='yes'?'':'none')+'">Please check with your doctor before starting or increasing exercise. Your coach will see this and guide you.</div>';}
+function stcParqSet(v){ONB_WIZ.parq=ONB_WIZ.parq||[];ONB_WIZ.parq[STC.pq]=v;onbWizRender();if(v==='no'){const i=STC.pq;setTimeout(function(){if(stcParqOn()&&STC.pq===i&&ONB_WIZ.parq[i]==='no')onbWizNext();},350);}}
+function stcFit(){try{const o=$('onb-wizard'),b=$('onb-wiz-body');if(!o||!b)return;o.classList.remove('stc-t1','stc-t2');o.classList.toggle('stc-vid',!!ONB_WIZ_VID);if(window.innerWidth>640||!stcLive()||ONB_WIZ_VID)return;
+    if(b.scrollHeight>b.clientHeight+1)o.classList.add('stc-t1');if(b.scrollHeight>b.clientHeight+1)o.classList.add('stc-t2');}catch(e){}}
+const _stcOWR=onbWizRender;
+onbWizRender=function(){const r=_stcOWR.apply(this,arguments);
+  try{if(stcParqOn()){$('onb-wiz-body').innerHTML=stcParqHTML();const nx=$('onb-wiz-next'),n=PARQ_QS.length;if(nx)nx.textContent=(STC.pq>=n-1)?'Finish setup':'Next →';}}catch(e){}
+  stcSuSync();stcFit();return r;};
+const _stcOWN=onbWizNext;
+onbWizNext=function(){try{if(stcParqOn()){const pa=ONB_WIZ.parq||[];if(!pa[STC.pq]){toast('Tap Yes or No to carry on',true);return;}
+    if(STC.pq<PARQ_QS.length-1){STC.pq++;onbWizRender();return;}}}catch(e){}
+  return _stcOWN.apply(this,arguments);};
+const _stcOWB=onbWizBack;
+onbWizBack=function(){try{if(stcParqOn()&&STC.pq>0){STC.pq--;onbWizRender();return;}}catch(e){}return _stcOWB.apply(this,arguments);};
+window.addEventListener('resize',function(){try{if($('onb-wizard')&&$('onb-wizard').classList.contains('open'))stcFit();}catch(e){}});
+/* ── create an account in 3 steps ── */
+function stcRegInit(){const R=$('register');if(!R||R.dataset.sc||!stcLive())return;const cb=R.querySelector('.card-body');if(!cb)return;R.dataset.sc='1';stcCss();
+  const f=function(id){const e=$(id);return e?e.closest('.field'):null;};
+  const tag=function(e,v){if(e)e.setAttribute('data-rs',v);};
+  tag(f('reg-name'),'1');tag(f('reg-email'),'1');tag(f('reg-pass'),'2');tag(f('reg-pass2'),'2');
+  const tier=$('reg-tier');tag(tier?tier.closest('.field'):null,'3');tag($('reg-ref-host'),'3');
+  const more=cb.querySelector('.reg-more');tag(more,'3');tag(cb.querySelector('.legal-links'),'3');
+  const go=cb.querySelector('button[onclick="doRegister()"]');
+  const lab=document.createElement('p');lab.id='stc-reg-step';cb.insertBefore(lab,cb.firstChild);
+  const foot=document.createElement('div');foot.id='stc-reg-foot';
+  foot.innerHTML='<button type="button" class="stc-rb" id="stc-reg-back" onclick="stcRegBack()">Back</button><button type="button" class="btn btn-primary" id="stc-reg-next" onclick="stcRegNext()">Next</button>';
+  if(go){STC.goW=go.style.width;go.parentNode.insertBefore(foot,go);foot.appendChild(go);go.style.width='auto';go.id='stc-reg-go';}
+  if(more){const kids=[].filter.call(more.children,function(x){return x.tagName!=='SUMMARY';});const pg=[1,1,2,2,3,3,3];kids.forEach(function(k,i){k.setAttribute('data-ap',String(pg[i]||3));});
+    if(!more.dataset.scT){more.dataset.scT='1';more.addEventListener('toggle',function(){if(R.dataset.sc&&more.open&&!R.hasAttribute('data-about')){R.setAttribute('data-about','1');stcRegPaint();}});}}
+  if(!R.dataset.scK){R.dataset.scK='1';R.addEventListener('keydown',function(e){if(R.dataset.sc&&e.key==='Enter'&&e.target&&e.target.tagName==='INPUT'){e.preventDefault();stcRegNext();}});}
+  stcRegGo(1);}
+/* off switch: the create-account form goes back to its one page */
+function stcRegUndo(){try{const R=$('register');if(!R||!R.dataset.sc)return;delete R.dataset.sc;R.removeAttribute('data-step');R.removeAttribute('data-about');
+    [].forEach.call(R.querySelectorAll('[data-rs]'),function(e){e.removeAttribute('data-rs');});[].forEach.call(R.querySelectorAll('[data-ap]'),function(e){e.removeAttribute('data-ap');});
+    const go=$('stc-reg-go'),foot=$('stc-reg-foot'),lab=$('stc-reg-step');
+    if(go&&foot){foot.parentNode.insertBefore(go,foot);go.style.width=STC.goW||'';go.style.display='';go.removeAttribute('id');}
+    if(foot)foot.remove();if(lab)lab.remove();}catch(e){}}
+function stcRegStep(){const R=$('register');return R?(+R.getAttribute('data-step')||1):1;}
+function stcRegGo(n){const R=$('register');if(!R)return;R.setAttribute('data-step',String(n));R.removeAttribute('data-about');const m=R.querySelector('.reg-more');if(m)m.open=false;stcRegPaint();}
+function stcRegPaint(){const R=$('register');if(!R)return;const n=stcRegStep(),ab=+R.getAttribute('data-about')||0;
+  const lab=$('stc-reg-step');if(lab)lab.textContent=ab?('A little about you · page '+ab+' of 3 · optional'):('Step '+n+' of 3');
+  const bk=$('stc-reg-back'),nx=$('stc-reg-next'),go=$('stc-reg-go');
+  if(bk)bk.style.display=(n>1||ab)?'':'none';if(nx){nx.style.display=(n<3||ab)?'':'none';nx.textContent=ab===3?'Done':'Next';}if(go)go.style.display=(n===3&&!ab)?'':'none';}
+function stcRegNext(){const R=$('register');if(!R)return;const err=$('reg-err'),n=stcRegStep(),ab=+R.getAttribute('data-about')||0;if(err)err.textContent='';
+  if(ab){if(ab<3){R.setAttribute('data-about',String(ab+1));stcRegPaint();}else stcRegGo(3);return;}
+  if(n===1){const name=($('reg-name').value||'').trim(),email=($('reg-email').value||'').trim();
+    if(!name){err.textContent='Please enter your name.';return;}if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){err.textContent='Please enter a valid email.';return;}stcRegGo(2);return;}
+  if(n===2){const p=$('reg-pass').value,p2=$('reg-pass2').value;if(!p||p.length<4){err.textContent='Password must be at least 4 characters.';return;}if(p!==p2){err.textContent='Passwords don’t match.';return;}stcRegGo(3);return;}
+  try{doRegister();}catch(e){}}
+function stcRegBack(){const R=$('register');if(!R)return;const n=stcRegStep(),ab=+R.getAttribute('data-about')||0;const err=$('reg-err');if(err)err.textContent='';
+  if(ab){if(ab>1){R.setAttribute('data-about',String(ab-1));stcRegPaint();}else stcRegGo(3);return;}if(n>1)stcRegGo(n-1);}
+const _stcSR=showRegister;
+showRegister=function(){const r=_stcSR.apply(this,arguments);try{stcLvWatch();if(stcLive()){stcRegInit();stcRegGo(1);stcGuideOn();}else stcRegUndo();}catch(e){}return r;};
+/* ── the hand: points at the next thing to do on the sign-in, create-account, set-up and agreement screens ── */
+function stcVis(e){return !!(e&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden');}
+function stcAim(){try{
+  if(!stcLive()||document.body.classList.contains('stc-chat')||$('stc-menu')||$('stc-gate'))return null;
+  const A=document.activeElement;if(A&&/^(INPUT|TEXTAREA|SELECT)$/.test(A.tagName)&&!A.value)return null;
+  const need=function(ids,say){for(let i=0;i<ids.length;i++){const e=$(ids[i]);if(stcVis(e)&&!String(e.value||'').trim())return {key:'f:'+ids[i],el:e,say:say||(e.tagName==='SELECT'?'Tap to choose':'Tap and type')};}return null;};
+  const R=$('register');
+  if(R&&!R.classList.contains('hidden')&&stcVis(R)){const n=stcRegStep(),ab=+R.getAttribute('data-about')||0;if(ab)return {key:'r:ab'+ab,el:$('stc-reg-next')};
+    if(n===1)return need(['reg-name','reg-email'])||{key:'r:n1',el:$('stc-reg-next')};
+    if(n===2)return need(['reg-pass','reg-pass2'])||{key:'r:n2',el:$('stc-reg-next')};
+    if(!REG_TIER){const L=[].filter.call(R.querySelectorAll('#reg-tier .acc-type'),stcVis);if(L.length)return {key:'r:tier',k:'pick',el:L[0],els:L,say:'Pick your account type'};}
+    return {key:'r:go',el:$('stc-reg-go')};}
+  const Lg=$('login');
+  if(Lg&&!Lg.classList.contains('hidden')&&stcVis(Lg)&&!SESSION){const em=$('login-email');if(em&&em.value)return null;
+    const a=[].find.call(Lg.querySelectorAll('a'),function(x){return /Create your account/.test(x.textContent);});return a&&stcVis(a)?{key:'l:new',el:a,say:'New here? Tap this'}:null;}
+  const W=$('onb-wizard');
+  if(W&&W.classList.contains('open')){if(ONB_WIZ_VID)return null;const nx=$('onb-wiz-next'),st=ONB_WIZ_STEP,go={key:'w:n'+st+':'+(STC.pq||0)+(ONB_WIZ.ezDone?'b':'a'),el:nx};
+    if(st===0)return need(['onbw-goal'],'Tap to pick your goal')||go;
+    if(st===1)return need(['onbw-weight','onbw-height','onbw-sex','onbw-age'])||go;
+    if(st===2)return need(['onbw-diet','onbw-level','onbw-activity'])||go;
+    if(st===4){const ez=[].filter.call(W.querySelectorAll('.ez-ask-o'),stcVis);if(ez.length)return ONB_WIZ.ezPick?go:{key:'w:ez',k:'pick',el:ez[0],els:ez,say:'Tap the one that suits you'};
+      const full=W.querySelector('#trk-opts .trk-opt');if(full&&stcVis(full)&&TRK_SEL!=='full')return {key:'w:full',el:full,say:'Tap Full, so your coach can see everything'};return go;}
+    if(st===5){const b=W.querySelector('.trk-go');return stcVis(b)?{key:'w:push',el:b,say:'Tap to switch these on'}:go;}
+    if(st===6){const yn=[].filter.call(W.querySelectorAll('.stc-parq-yn .parq-btn'),stcVis);if(yn.length&&!(ONB_WIZ.parq||[])[STC.pq||0])return {key:'w:pq'+(STC.pq||0),k:'pick',el:yn[0],els:yn,say:'Tap Yes or No'};return go;}
+    return go;}
+  const G=$('agr-gate');
+  if(G&&G.classList.contains('open')){const b=[].find.call(G.querySelectorAll('button,a'),function(x){return /open\s*&\s*sign/i.test(x.textContent)&&stcVis(x);});return b?{key:'a:sign',el:b}:null;}   // no label here: it would cover the three steps written above the button
+  return null;}catch(e){return null;}}
+function stcGuideOn(){try{if(STC.g||typeof stcGuide!=='function')return;stcCss();STC.g=stcGuide(stcAim);if(STC.g&&!STC.g.isConnected)document.body.appendChild(STC.g);}catch(e){}}
+/* ── Menu on the locked screens: Messages, PT session details, Sign out ── */
+function stcLockedNow(){try{if(!stcLive()||!SESSION||stcStaff()||document.body.classList.contains('stc-chat'))return false;
+    if($('stc-gate')&&STC.gate){const s=stcLocal();return !STC.ready||!s||s.view==='home';}
+    const w=$('onb-wizard');if(w&&w.classList.contains('open'))return true;const a=$('agr-gate');if(a&&a.classList.contains('open'))return true;return !!$('acc-lock');}catch(e){return false;}}
+/* signing up = from creating the account until a coach approves it. While that lasts the page behind cannot scroll on a phone and the app's start-up pop-ups wait. */
+function stcSigning(){try{if(!stcLive()||!SESSION||stcStaff())return false;if(STC.reg||($('stc-gate')&&STC.gate))return true;const ms=(PLAN&&PLAN.milestones)||{};if(ms.onboardPending&&!ms.onboardDone)return true;const a=$('agr-gate');if(a&&a.classList.contains('open'))return true;return !!(typeof ACC!=='undefined'&&ACC&&ACC.status==='pending');}catch(e){return false;}}
+function stcSuSync(){try{const su=stcSigning();document.body.classList.toggle('stc-su',su);const w=$('onb-wizard'),a=$('agr-gate');
+  const cov=!!($('stc-gate')||$('acc-lock')||(w&&w.classList.contains('open'))||(a&&a.classList.contains('open')));
+  document.documentElement.classList.toggle('stc-noscroll',cov&&window.innerWidth<=640&&!document.body.classList.contains('stc-chat'));}catch(e){}}
+['wbPopupCheck','pushMaybePrompt','igNudgeMaybe','maybeShowIosInstallTip','igMovedMaybe','maybeShowAnnounce','gwDailyMaybe','lc2PopShow','gwMaybePop','flLaunchCheck'].forEach(function(nm){try{const f=window[nm];if(typeof f!=='function')return;const g=function(){if(stcSigning())return false;return f.apply(this,arguments);};if(f.__calm)g.__calm=1;window[nm]=g;}catch(e){}});
+function stcMenuSync(){stcSuSync();const on=stcLockedNow();let b=$('stc-menu-btn');
+  if(on&&!b){stcCss();b=document.createElement('button');b.type='button';b.id='stc-menu-btn';b.textContent='Menu';b.setAttribute('aria-haspopup','dialog');b.onclick=stcMenuOpen;document.body.appendChild(b);}
+  else if(!on&&b)b.remove();
+  if(on&&b)b.classList.toggle('mid',!!$('stc-gate'));
+  if(!SESSION&&STC.mt){clearInterval(STC.mt);STC.mt=null;}}
+function stcMenuWatch(){stcGuideOn();if(!STC.mt)STC.mt=setInterval(stcMenuSync,500);stcMenuSync();}
+function stcMenuOpen(){stcCss();stcMenuClose();const m=document.createElement('div');m.id='stc-menu';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-label','Menu');
+  m.onclick=function(e){if(e.target===m)stcMenuClose();};
+  m.innerHTML='<div class="stc-sheet"><h3>Always open</h3><button type="button" class="stc-row" onclick="stcChatOpen()"><span>Messages</span><span aria-hidden="true">›</span></button>'+
+    '<button type="button" class="stc-row" onclick="stcPtOpen()"><span>PT session details</span><span aria-hidden="true">›</span></button>'+
+    '<button type="button" class="stc-row" onclick="stcSignOut()"><span>Sign out</span><span aria-hidden="true">›</span></button>'+
+    '<button type="button" class="stc-back" onclick="stcMenuClose()">Back</button></div>';
+  document.body.appendChild(m);}
+function stcMenuClose(){const m=$('stc-menu');if(m)m.remove();}
+function stcSignOut(){stcMenuClose();stcChatClose(true);stcSync(true);const g=$('stc-gate');if(g){g.remove();document.body.classList.remove('stc-open');}if(STC.t){clearInterval(STC.t);STC.t=null;}
+  try{onbWizClose2();}catch(e){}try{const b=$('stc-menu-btn');if(b)b.remove();}catch(e){}
+  try{if(typeof accSignOut==='function')accSignOut();else logout();}catch(e){try{logout();}catch(_){}}}
+function onbWizClose2(){const o=$('onb-wizard');if(o)o.classList.remove('open');document.body.classList.remove('onb-wiz-open');}
+/* Messages: the private chat with the coaching team, nothing else */
+function stcChatOpen(){stcMenuClose();stcCss();document.body.classList.add('stc-chat');try{document.body.style.overflow='';}catch(e){}
+  if(!$('stc-chatbar')){const b=document.createElement('div');b.id='stc-chatbar';b.innerHTML='<button type="button" onclick="stcChatClose()">‹ Back</button><span>Messages</span>';document.body.appendChild(b);}
+  try{setSection('chat');}catch(e){}try{clientOpenThread(null);}catch(e){}}
+function stcChatClose(quiet){if(!document.body.classList.contains('stc-chat'))return;document.body.classList.remove('stc-chat');const b=$('stc-chatbar');if(b)b.remove();
+  try{chatCloseThread();}catch(e){}if(!quiet){try{setSection('home');}catch(e){}}try{if($('acc-lock')||$('stc-gate'))document.body.style.overflow='hidden';}catch(e){}}
+/* PT session details: read-only */
+async function stcPtOpen(){const m=$('stc-menu');if(!m)return;const sh=m.querySelector('.stc-sheet');sh.innerHTML='<h3>PT session details</h3><div class="stc-none">Loading…</div><button type="button" class="stc-back" onclick="stcMenuOpen()">Back</button>';
+  let rows=[];try{rows=(typeof PT_SESS_CLIENT!=='undefined'&&PT_SESS_CLIENT&&PT_SESS_CLIENT.length)?PT_SESS_CLIENT:await DB.ptList({clientId:SESSION.id});}catch(e){rows=[];}
+  const now=Date.now();rows=(Array.isArray(rows)?rows:[]).filter(function(r){return r&&r.starts_at&&new Date(r.starts_at).getTime()>=now&&(r.status==='published'||r.status==='confirmed');}).sort(function(a,b){return String(a.starts_at).localeCompare(String(b.starts_at));});
+  if(!$('stc-menu'))return;
+  sh.innerHTML='<h3>PT session details</h3>'+(rows.length?rows.slice(0,6).map(function(r,i){let d='',t='',du='';try{d=ptcRelDay(r.starts_at);t=ptcFmtTime(r.starts_at)+(r.ends_at?' – '+ptcFmtTime(r.ends_at):'');du=String(ptcDur(r)).replace(/^ · /,'');}catch(e){d=String(r.starts_at).slice(0,16).replace('T',' ');}
+      return '<div class="stc-pt"><b>'+esc(d)+(t?' · '+esc(t):'')+'</b>'+esc([du,r.location_text||''].filter(Boolean).join(' · '))+(i===0?'<br><span style="color:#5C6068">Your next session</span>':'')+'</div>';}).join(''):
+      '<div class="stc-none">No session booked yet. Your coach books PT sessions with you. Message them if you were expecting one.</div>')+
+    '<button type="button" class="stc-back" onclick="stcMenuOpen()">Back</button>';}
+/* ── Settings → How to use: the course, for anyone who wants it (not for free accounts) ── */
+function stcHelpRow(){try{if(!stcLive()||freeOn())return '';}catch(e){}const c=stcRec(),n=stcLesN(c);
+  return '<button type="button" class="stc-help-row" id="stc-help-row" onclick="stcOpen({})"><span class="help-ic">'+eicon('play')+'</span><b>4-minute start course</b><span class="small" style="color:'+(stcDone()?'var(--good)':'var(--muted)')+'">'+(stcDone()?'✓ finished':n?n+' of 3 lessons':'3 short lessons')+'</span></button>';}
+function stcHelpGrp(){try{const r=stcHelpRow();return r?'<div class="help-grp">Start course</div>'+r:'';}catch(e){return '';}}
+/* ── Home: Your first week ── */
+const FW={items:[['set','Today','Choose Full food tracking'],['ins','Today','Install the app, notifications on'],['msg','Today','Say hello to your coach'],['chk','Today','Book your first check-in call'],
+  ['wko','This week','Log your first workout'],['fck','This week','Send your first form check'],['fud','This week','Log your food on 5 days'],['wgh','This week','Weigh in on 3 mornings'],['pho','This week','Starting photos and waist']],A:null,at:0,busy:false};
+/* the form check line is for coached Premium clients only; everyone else has 8 lines */
+function fwItems(fc){return FW.items.filter(function(i){return i[0]!=='fck'||fc;});}
+function fwStart(ms){const c=stcRec(ms);return c&&c.doneAt?String(c.doneAt).slice(0,10):'';}
+function fwOn(){try{if(!stcLive()||!SESSION||!PLAN||stcStaff()||freeOn())return false;const ms=PLAN.milestones||{};if(!stcDone(ms)||!ms.onboardDone)return false;const c=stcRec(ms);if(c.fwGone)return false;
+    return (Date.now()-new Date(c.doneAt).getTime())<14*864e5;}catch(e){return false;}}
+function fwState(ms,A){ms=ms||{};A=A||{};const from=fwStart(ms),c=stcRec(ms)||{},on=function(d){return String(d||'').slice(0,10)>=from;};const o={};
+  o.set={ok:(function(){try{return trkLevel(ms)==='full';}catch(e){return false;}})()};
+  o.ins={ok:(function(){try{const g=igAgg(ms.appInstall);if(g.inst&&g.push)return true;return !!((IS_APP||pushIsStandalone())&&typeof Notification!=='undefined'&&Notification.permission==='granted');}catch(e){return false;}})()};
+  o.msg={ok:!!(c.fw&&c.fw.msg)};
+  o.chk={ok:!!((A.calls||[]).length||(A.ci||[]).some(function(x){return x&&on(x.date||x.created_at||x.at);}))};
+  o.fck={ok:stcFcSent(ms)};   // ticks itself; there is no way to tick it by hand
+  let w=0;(A.wl||[]).forEach(function(l){if(!l||!on(l.date))return;let ok=false;try{ok=wkLogDone(l);}catch(e){ok=!!l.done;}if(ok)w++;});o.wko={ok:w>=1,n:Math.min(w,1),of:1};
+  const fd={};(A.logs||[]).forEach(function(l){if(l&&on(l.log_date)&&(l.items||[]).length)fd[String(l.log_date).slice(0,10)]=1;});(A.jr||[]).forEach(function(e){if(e&&on(e.date))fd[String(e.date).slice(0,10)]=1;});
+  const f=Object.keys(fd).length;o.fud={ok:f>=5,n:Math.min(f,5),of:5};
+  const wd={};(Array.isArray(ms.weightLog)?ms.weightLog:[]).forEach(function(e){if(e&&on(e.date))wd[e.date]=1;});const g=Object.keys(wd).length;o.wgh={ok:g>=3,n:Math.min(g,3),of:3};
+  const ph=((ms.progressPhotos&&ms.progressPhotos.sets)||[]).length>0,wa=!!((ms.measLatest&&ms.measLatest.waist)||((ms.measurements&&ms.measurements.logs)||[]).some(function(x){return x&&x.values&&x.values.waist;}));
+  o.pho={ok:ph&&wa,note:ph&&!wa?'Add waist':(!ph&&wa?'Add photos':'')};return o;}
+function fwGo(k){try{if(k==='set')trkOpen('home');else if(k==='ins')igOpen();else if(k==='msg')mmMsgCoach();else if(k==='chk')navGo('checkins');else if(k==='wko')navGo('training');else if(k==='fck')navGo('formcheck');else if(k==='fud')navGo('nutrition');else navGo('goals');}catch(e){}}
+function fwHTML(ms,A,fc){const S=fwState(ms,A),L=fwItems(fc),n=L.filter(function(i){return S[i[0]].ok;}).length;let h='<div class="fw-card" id="fw-card"><div class="fw-top"><b>Your first week</b><span>'+n+' of '+L.length+' done</span></div><div class="fw-bar"><i style="width:'+Math.round(n/L.length*100)+'%"></i></div>',cap='';
+  L.forEach(function(i){const s=S[i[0]];if(i[1]!==cap){cap=i[1];h+='<div class="fw-cap">'+cap+'</div>';}
+    h+='<button type="button" class="fw-row'+(s.ok?' on':'')+'" data-fw="'+i[0]+'" onclick="fwGo(\''+i[0]+'\')"><span class="fw-tk" aria-hidden="true">'+(s.ok?'✓':'')+'</span><span class="t">'+esc(i[2])+'</span><em>'+(s.ok?'Done':(s.of>1?s.n+' of '+s.of:(s.note||'Open ›')))+'</em></button>';});
+  return {html:h+'</div>',n:n,of:L.length};}
+async function fwRender(){let host=$('dash-fw');if(!host){const ez=document.querySelector('#dash-host .ez-home .ez-top');if(!ez)return;host=document.createElement('div');host.id='dash-fw';ez.parentNode.insertBefore(host,ez.nextSibling);}if(!fwOn()){host.innerHTML='';return;}stcCss();
+  const draw=function(){const r=fwHTML(PLAN.milestones,FW.A||{},stcFcOk());host.innerHTML=r.html;
+    if(r.n>=r.of){const c=stcRec();if(c&&!c.fwGone&&FW.A){c.fwGone=new Date().toISOString();stcSave();try{toast('First week list done. Well done!');}catch(e){}}}};
+  draw();if(FW.busy||(FW.A&&Date.now()-FW.at<20000))return;FW.busy=true;
+  try{const from=fwStart(PLAN.milestones),to=addDaysISO(todayISO(),1);FW.A=await gwLoadActivity(from,to);FW.at=Date.now();}catch(e){}FW.busy=false;if($('dash-fw'))draw();}
+const _stcRD=renderDashboard;
+renderDashboard=async function(){const r=await _stcRD.apply(this,arguments);try{fwRender();}catch(e){}return r;};
+const _stcCS=chatSend;
+chatSend=async function(){let had=false;try{const i=$('chat-text');had=!!(i&&String(i.value||'').trim())||!!(typeof PEND!=='undefined'&&PEND&&PEND.client);}catch(e){}
+  const r=await _stcCS.apply(this,arguments);
+  try{if(had&&SESSION&&!stcStaff()&&!CHAT_CLIENT_GROUP){const c=stcRec();if(c&&!(c.fw&&c.fw.msg)){c.fw=c.fw||{};c.fw.msg=new Date().toISOString();stcSave();}}}catch(e){}return r;};
+/* ── coach: Course chip in the waiting list (the server sends how many lessons are done), and a card in the client profile ── */
+function stcChip(r){const n=+r.course||0;return clgTag('Course '+(n>=3?'done':(n?n+' of 3':'to do')),n>=3?'g':'');}
+/* someone who signed up before the course and watched the video keeps their Video chip */
+function stcChipFor(r,s){try{if(stcLive()&&(r.courseDue||(+r.course>0)))return stcChip(r);}catch(e){}return s(r.video,'Video');}
+function edScRender(){try{if(!stcLive()){const x=$('ed-stc-card');if(x)x.remove();return;}const a=$('ed-tut-card')||(($('ed-onb-stages')||{}).closest?$('ed-onb-stages').closest('.card'):null);if(!a||typeof edPlan==='undefined'||!edPlan)return;stcCss();
+  let c=$('ed-stc-card');if(!c){c=document.createElement('div');c.id='ed-stc-card';c.className='card';c.setAttribute('data-edtab','client');a.parentNode.insertBefore(c,a.nextSibling);}
+  c.style.display=a.style.display;const ms=edPlan.milestones||{},rec=stcRec(ms),n=stcLesN(rec),done=stcDone(ms);
+  const rf=STC.lessons.filter(function(k){return stcFirst(rec,k)===true;}).length;
+  let h='<div class="ed-stc-row"><b>Start course</b><span class="ed-stc-tag'+(done?'':(n?' no':' q'))+'">'+(done?'Finished':(rec?n+' of 3 lessons':'Not started'))+'</span><span class="small">'+(done?fmtDate(String(rec.doneAt).slice(0,10))+' · right first time '+rf+' of 3':(rec&&rec.startedAt?'started '+fmtDate(String(rec.startedAt).slice(0,10)):'Offered in Settings, under How to use'))+'</span></div>';
+  if(rec)STC.lessons.forEach(function(k,i){const r=((rec.s&&rec.s.les)||{})[k],f=stcFirst(rec,k);
+    h+='<div class="ed-stc-row"><span style="flex:1;min-width:140px">'+(i+1)+'. '+esc(STC.names[k])+'</span><span class="ed-stc-tag'+(r&&r.done?(f===false?' no':''):' q')+'">'+(r&&r.done?(f===false?'Second try':'Right first time'):'Not done')+'</span></div>';});
+  if(done&&ms.onboardDone){let fw='';try{const S=fwState(ms,{}),L=fwItems(stcFcOkPlan(edPlan));const k=L.filter(function(i){return S[i[0]].ok;}).length;fw=k+' of '+L.length+' seen here';}catch(e){}
+    h+='<div class="ed-stc-row"><span style="flex:1;min-width:140px">First week list</span><span class="ed-stc-tag q">'+(rec.fwGone?'All done':fw)+'</span></div>';}
+  c.innerHTML='<div class="card-head"><span class="step-no">'+eicon('play')+'</span><h2>Start course</h2><span class="sp"></span><span class="small">coaches only</span></div><div class="card-body" style="padding-top:4px">'+h+
+    (rec&&rec.s&&STC.lessons.some(function(k){return stcFirst(rec,k)===false;})?'<p class="small" style="color:var(--muted);margin:8px 0 0">“Second try” means the lesson’s question was missed first time. Worth saying again on the first call.</p>':'')+'</div>';}catch(e){}}
+const _stcETR=edTutRender;
+edTutRender=function(){const r=_stcETR.apply(this,arguments);edScRender();return r;};
+/* start-up: the create-account steps and the hand are ready on the sign-in screens; the Menu follows a signed-in sign-up */
+(function(){const go=function(){try{stcLvWatch();}catch(e){}};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',go);else go();
+  window.addEventListener('message',stcOnMsg);
+  setInterval(function(){try{stcLvWatch();if(!STC.lv)return;if(SESSION&&!stcStaff()&&!STC.mt){const ms=(PLAN&&PLAN.milestones)||{};if((ms.onboardPending&&!ms.onboardDone)||(typeof ACC!=='undefined'&&ACC&&ACC.status==='pending'))stcMenuWatch();}
+    document.body.classList.toggle('stc-auth',!SESSION&&window.innerWidth<=640);if(!STC.mt)stcSuSync();
+    if(SESSION&&!$('fw-card')&&$('dash-host')&&fwOn())fwRender();   // Home can be drawn before this module loads (app reopen) or restored from the saved copy: draw the card then
+    }catch(e){}},1500);
+  setTimeout(function(){try{if(SESSION&&PLAN)fwRender();}catch(e){}},0);})();
+
 </script>
 <script>/* hd: the app code lives in portal.js when published; if it did not load here (e.g. the old copy embedded in the website), open the app itself */
 try{if(typeof APP_VERSION==='undefined'){var __h=location.hostname||'';if(__h&&!/^(app\.s2sfit\.com|s2sfit-sections\.netlify\.app|localhost|127\.0\.0\.1)$/.test(__h))location.replace('https://app.s2sfit.com/sections/portal.html'+(location.hash||''));else document.body.insertAdjacentHTML('beforeend','<div style="position:fixed;inset:0;background:#fff;display:flex;align-items:center;justify-content:center;font-family:sans-serif;padding:24px;text-align:center;z-index:99999"><div>The app did not finish loading.<br><button onclick="location.reload()" style="margin-top:14px;padding:12px 22px;border:0;border-radius:10px;background:#E8170D;color:#fff;font-weight:700">Try again</button></div></div>');}}catch(e){}</script>
