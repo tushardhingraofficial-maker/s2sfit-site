@@ -10784,7 +10784,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-30h';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-30q';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -27070,7 +27070,8 @@ const XAL_PAIN='<div class="xal-pain">'+'Does something hurt? Stop and message y
 async function xalPeek(id,name){await exAltsLoad();XAL_CTX={id:id,name:name,ei:null};XAL_FILTER='all';
   wk2Sheet('Instead of '+name,'<div class="wk2-p">You can swap to any of these once the workout is open.</div><div id="xal-list" class="xal-list">'+xalListHTML(id,name,null)+'</div>'+XAL_PAIN);const o=$('wk2-sheet'),c=$('wko-confirm');if(o&&c)o.style.zIndex=(+getComputedStyle(c).zIndex||1450)+1;}
 /* swap to a linked alternative (today only), or back to the plan's own exercise */
-function wkoSwapTo(ei,id,name){const en=WKO&&WKO.entries[ei];if(!en)return;
+/* the swap itself, on the entry only (also played on a copy by the voice assistant): the old kilos never come along */
+function wkoSwapData(en,id,name){
   if(en.origExId===undefined){en.origExId=en.exId||'';en.origGear=[en.brand||'',en.equipment||''];en.origCfg=en.ovCfg?JSON.parse(JSON.stringify(en.ovCfg)):null;en.origPlan=(en.sets||[]).map(function(s){const t=(s&&s.target)||{};return t.sg?t.cw:t.weight;});en.origTarget=en.target||'';}
   const back=(name===en.origName);
   en.exId=back?en.origExId:id;en.name=name;en.brand=back?en.origGear[0]:'';en.equipment=back?en.origGear[1]:'';en._ovGear=0;en.target=back?en.origTarget:'';
@@ -27080,6 +27081,8 @@ function wkoSwapTo(ei,id,name){const en=WKO&&WKO.entries[ei];if(!en)return;
   if(en.origCfg)en.ovCfg=back?JSON.parse(JSON.stringify(en.origCfg)):Object.assign({},en.origCfg,{cw:''});
   try{ovlAdoptGear(en);}catch(e){}
   en._ovSig='';   /* own history on the new exercise fills the weight, or it stays empty */
+  return back;}
+function wkoSwapTo(ei,id,name){const en=WKO&&WKO.entries[ei];if(!en)return;const back=wkoSwapData(en,id,name);
   toast(back?('Back to '+name):('Swapped to '+name+' for today'));renderWorkout();}
 function wkoUseLibAlt(ei,id){const l=exById(id);if(l)wkoSwapTo(ei,id,(l.name||'').trim());}
 /* ═══════════ GYM OR HOME ═══════════
@@ -53892,7 +53895,7 @@ function scrub(t){t=String(t==null?'':t);
 function scrubMsgs(ms){return ms.map(function(m){var o=Object.assign({},m);if(o.content!=null)o.content=scrub(o.content);return o;});}
 /* ---------- server ---------- */
 async function api(body,ms){
-  body.lang=VA.lang;body.ab=1;if(langOn())body.lp=1;body.mt=1;body.ml=1;body.pd=1;body.mm=1;body.ln=1;if(vfOn())body.vf=1;if(brOn())body.br=1;if(body.packs==null)body.packs=(VA.packs||[]).slice();var ctl=ms&&window.AbortController?new AbortController():null,tm=ctl?setTimeout(function(){ctl.abort();},ms):0;
+  body.lang=VA.lang;body.ab=1;if(langOn())body.lp=1;body.mt=1;body.ml=1;body.pd=1;body.mm=1;body.ln=1;body.wm=1;if(vfOn())body.vf=1;if(brOn())body.br=1;if(body.packs==null)body.packs=(VA.packs||[]).slice();var ctl=ms&&window.AbortController?new AbortController():null,tm=ctl?setTimeout(function(){ctl.abort();},ms):0;
   if(!VA_DEMO){body.token=vlToken();body.sid=VA.sid||'';}
   var h={'content-type':'application/json'};if(VA_DEMO)h['x-demo-token']=VA_TOKEN;
   var r,j={};try{r=await fetch(VA_URL,{method:'POST',headers:h,body:JSON.stringify(body),signal:ctl?ctl.signal:undefined});try{j=await r.json();}catch(e){}}finally{clearTimeout(tm);}
@@ -54086,7 +54089,7 @@ function workoutCtx(){
         var box=(s.reps||s.weight)?(' | app boxes show '+(s.weight?s.weight+'kg':'bw')+'x'+(s.reps||'?')):'';return (j+1)+':open, coach target '+(t.weight?t.weight+'kg':'')+'x'+(t.reps||'?')+box;}).join(' ; ');
       var plan='';try{if(e.ovl&&!e.ovlOff&&e.ovCfg&&typeof ovlText==='function'){var tx=ovlText(e.ovl,e.ovCfg);if(tx&&tx.today)plan=' || APP PLAN TODAY (from their program, read it out as is): '+tx.today+(tx.aim?(', '+tx.aim):'');}}catch(_){}
       var allDone=(e.sets||[]).every(function(s){return s.done;});var mark=(!nextDone&&!allDone&&!e.skipped)?' <= NEXT UP':'';if(mark)nextDone=true;
-      var lt=lastTime(e.name);out.push('Exercise '+(i+1)+' '+e.name+(e.prep?' (WARM-UP / COOL-DOWN: just ask if done, no numbers)':'')+(e.skipped?' (skipped)':'')+mark+': '+sets+plan+(lt?(' || last time '+lt):''));});return out.join('\n');}}catch(e){}
+      var lt=lastTime(e.name);out.push('Exercise '+(i+1)+' '+e.name+(e.origName&&e.origName!==e.name?' (swapped, was '+e.origName+')':'')+(e.prep?' (WARM-UP / COOL-DOWN: just ask if done, no numbers)':'')+(e.skipped?' (skipped)':'')+mark+': '+sets+plan+(lt?(' || last time '+lt):''));});return out.join('\n');}}catch(e){}
   try{var t=ezTodayWorkout();if(!t)return 'No workout planned today.';if(t.rest)return 'Rest day today.';if(t.cardio)return 'Cardio session planned today.';
     var w=t2cWorkout(t.id);var ex=[];((w&&w.sections)||[]).forEach(function(s){(s.exercises||[]).forEach(function(e){ex.push(e.name);});});
     return 'Today\'s workout: '+t.name+(t.done?' (DONE)':' (not done, not opened yet; use start_workout)')+'. Exercises: '+ex.join(', ');}catch(e){return 'Workout: unknown';}
@@ -54165,7 +54168,7 @@ function pendTake(test){var its=pendItems(VA.pending),keep=its.filter(function(x
   its.forEach(function(x){if(test(x))x.gone=true;});
   if(!keep.length){VA.pending=null;litHide();cardHide();return;}
   VA.pending=keep.length===1?keep[0]:pendGroup(keep);}
-function pendOthers(key){var r=pendItems(VA.pending).filter(function(x){return x.o.key!==key;});return !!key&&r.length>0&&r.length<6&&r.every(function(x){return !!x.o.key;});}
+function pendOthers(key){var r=pendItems(VA.pending).filter(function(x){return x.o.key!==key;});return !!key&&r.length>0&&r.length<12&&r.every(function(x){return !!x.o.key;});}
 function pendGroup(its){var n=its.length,send=its.some(function(x){return /send/i.test(x.okText||'');}),word=n===2?'both':('all '+n),rows='',body='';
   function flush(){if(rows){body+='<table>'+rows+'</table>';rows='';}}
   its.forEach(function(x){if(x.o.row)rows+=x.o.row;else{flush();body+='<div class="va-gi">'+x.html+'</div>';}});flush();
@@ -54297,6 +54300,169 @@ function vxPick(iso,name){var td=today();
   if(hit.done)return {error:hit.name+' is already logged as done for '+vxDayLabel(iso),note:'To change a set in it use edit_entry.'};
   return {date:iso,id:hit.id,name:hit.name};}
 function vxEx(a){var ei=(+a.exercise||0)-1;if(!(ei>=0))ei=(typeof WKO_IDX!=='undefined'&&WKO_IDX)||0;return {ei:ei,en:WKO.entries[ei]||null};}
+/* ---------- 2026-12-29 (Tushar: "swapping and logging at the same time and performing multiple tasks"): several things in the open
+   workout in one go. The steps are played on a copy first, shown on ONE card and read back; one yes plays them on the real workout, in
+   the order said. More steps join what is waiting. What can't go in is named, never dropped without a word. ---------- */
+var WS={items:[],undo:null,hold:null,fin:false,base:null,noW:[]};
+function wsNorm(x){return String(x||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').replace(/\b(db|dumbell|dumbells|dumbbells)\b/g,'dumbbell').replace(/\b(bb|barbells)\b/g,'barbell').replace(/\brdls?\b/g,'romanian deadlift').replace(/\b(pull|push|chin|sit) (up|down)s?\b/g,'$1$2').replace(/(\w{3,})s\b/g,'$1').trim();}
+/* the exercise of the plan behind an entry, and the alternatives linked to it (the same list as the Swap sheet, closest first) */
+function wsLinkOf(en){return [en.origExId!==undefined?en.origExId:(en.exId||''),en.origName||en.name];}
+function wsLinked(en){try{var k=wsLinkOf(en),cur=wsNorm(en.name);return exAltsFor(k[0],k[1]).filter(function(a){return wsNorm(a.name)!==cur;});}catch(e){return [];}}
+function wsInList(en){try{var k=wsLinkOf(en);return !!exAltsKey(k[0],k[1]);}catch(e){return false;}}
+/* the names to offer when they named none: the coach's own first, then the closest of the list */
+function wsOffer(en){var o=[],s={};s[wsNorm(en.name)]=1;(en.alts||[]).concat(wsLinked(en).map(function(a){return a.name;})).forEach(function(n){var k=wsNorm(n);if(k&&!s[k]&&o.length<3){s[k]=1;o.push(String(n).trim());}});return o;}
+function wsForWhat(en){var o=wsOffer(en);return o.length?('Swap '+en.name+' for what? The closest '+(o.length>1?'are '+o.slice(0,-1).join(', ')+' or '+o[o.length-1]:'is '+o[0])+'.'):wsInList(en)?('The app has no close match for '+en.name+'. Is there one you want instead? If not, message your coach and they will help you pick.'):('Swap '+en.name+' for what?');}
+/* done without a weight as a rule: then no weight is ever asked for */
+function wsBw(en){if(en.prep||(en.repType&&en.repType!=='reps'))return true;try{if(wkoIsAerobic(en))return true;}catch(e){}var l=null;try{l=(en.exId&&exById(en.exId))||exLibByName(en.name);}catch(e){}
+  if(l)return /^\s*(none|no equipment)?\s*$|body ?weight|band/i.test(l.equipment||'')||/^body ?weight/i.test(l.name||'');return /body ?weight|push ?-?ups?|pull ?-?ups?|chin ?-?ups?|sit ?-?ups?|plank|crunch|burpee|stretch/i.test(en.name);}
+/* swapped today: the kilos of the plan belonged to the old exercise */
+function wsSwapped(en){return !!(en&&en.origName&&en.name!==en.origName);}
+function wsNoKilos(en,si){if(!wsSwapped(en)||wsBw(en))return false;var s=(en.sets||[])[si]||{};if(+wsNum(s.weight)||+wsNum((s.target||{}).weight))return false;return !(en.sets||[]).some(function(x,i){return i<si&&x.done&&+wsNum(x.weight);});}
+/* {name,id,ai} of the exercise meant: the coach's own options first, then the app's list. near = what comes close when it is not clear */
+function wsFind(said,en){var q=wsNorm(said).replace(/^the /,'').replace(/ (one|version|variation|option|instead)$/,''),out={hit:null,near:[]};if(!q)return out;
+  if(en){if(en.origName&&wsNorm(en.origName)===q&&en.name!==en.origName){out.hit={name:en.origName,back:true};return out;}
+    var al=(en.alts||[]).map(function(n){return {name:n,k:wsNorm(n)};}),ex=al.filter(function(a){return a.k===q;}),lk=al.filter(function(a){return vxLike(a.k,q);});
+    if(ex.length||lk.length===1){out.hit={name:(ex[0]||lk[0]).name};return out;}if(lk.length>1){out.near=lk.slice(0,3).map(function(a){return a.name;});return out;}
+    var qa=q.split(' '),pt=qa.length>1?al.filter(function(a){var w=a.k.split(' ');return qa.every(function(x){return w.indexOf(x)>=0;});}):[];if(pt.length===1){out.hit={name:pt[0].name};return out;}if(pt.length>1){out.near=pt.slice(0,3).map(function(a){return a.name;});return out;}}
+  /* the exact name, then the linked alternatives: "dumbbells" for a bench press is the dumbbell press, not a curl */
+  if(en){var LB=(typeof EX_LIB!=='undefined'&&EX_LIB)||[],xl=LB.filter(function(e){return e&&e.name&&wsNorm(e.name)===q;})[0];if(xl){out.hit={name:String(xl.name).trim(),id:xl.id};return out;}
+    var qw=q.split(' '),ln=wsLinked(en).filter(function(a){var w=wsNorm(a.name).split(' ');return qw.every(function(x){return w.indexOf(x)>=0;});});
+    if(ln.length===1){out.hit={name:ln[0].name,id:ln[0].id};return out;}if(ln.length>1){out.near=ln.slice(0,3).map(function(a){return a.name;});return out;}}
+  var qs=q.split(' '),seen={},c=[];((typeof EX_LIB!=='undefined'&&EX_LIB)||[]).forEach(function(e){if(!e||!e.name)return;var k=wsNorm(e.name);if(seen[k])return;seen[k]=1;
+    var ns=k.split(' '),n=qs.filter(function(w){return ns.indexOf(w)>=0;}).length,s=k===q?2:2*n/(qs.length+ns.length);if(s>=0.6)c.push({name:e.name,id:e.id,eq:e.equipment||'',s:s});});
+  c.sort(function(a,b){return b.s-a.s;});if(c.length&&c[0].s>=0.79&&(c.length<2||c[1].s<c[0].s)){out.hit=c[0];return out;}
+  /* "smith machine bench press" for the barbell bench press: what is new in the name is "smith machine", and one linked exercise has it */
+  var ow=en?wsNorm(en.name).split(' '):[],qn=en?qs.filter(function(x){return ow.indexOf(x)<0;}):[],l3=qn.length?wsLinked(en).filter(function(a){var w=wsNorm(a.name).split(' ');return qn.every(function(x){return w.indexOf(x)>=0;});}):[];
+  if(l3.length===1)out.hit={name:l3[0].name,id:l3[0].id};else if(l3.length>1)out.near=l3.slice(0,3).map(function(a){return a.name;});
+  else{var lk2=en?wsLinked(en).map(function(a){return wsNorm(a.name);}):[],inl=function(x){return lk2.indexOf(wsNorm(x.name))>=0?1:0;};c=c.slice(0,6).sort(function(a,b){return inl(b)-inl(a)||b.s-a.s;});out.near=c.slice(0,3).map(function(x){return x.name;});}return out;}
+function wsNum(v){var m=String(v==null?'':v).match(/\d+(\.\d+)?/);return m?m[0]:'';}
+function wsSay(s){return (s.reps||'?')+(s.weight&&+s.weight?' at '+s.weight:' reps');}
+/* play the steps on E (the copy or the real list). at(live) gives the entry in E. */
+function H1(s){return E(s);}
+function wsRun(E,items,at){
+  var R={say:[],rows:[],ask:'',odd:[],bad:[],sets:[],hold:null,fin:false,last:null,touched:[],noW:[]},cur=null,moved=[],off=[],by=[],H=null,fresh=[];
+  function now(en){for(var g=0;g<9;g++){var m=moved.filter(function(x){return x[0]===en;})[0];if(!m)return en;en=m[1];}return en;}
+  function open1(en){for(var i=0;i<en.sets.length;i++)if(!en.sets[i].done)return i;return -1;}
+  function nextEn(){var n=E.length,st=Math.max(0,Math.min(n-1,(typeof WKO_IDX!=='undefined'&&WKO_IDX)||0));if(R.last){var li=E.indexOf(R.last.en);if(li>=0)st=li;}for(var k=0;k<n;k++){var e=E[(st+k)%n];if(e&&!e.skipped&&!e.prep&&open1(e)>=0)return e;}return E[st];}
+  function blank(en){var l=en.sets[en.sets.length-1]||{};return {reps:'',weight:'',rir:'',rest:l.rest||'',done:false,tech:l.tech,target:Object.assign({},l.target||{})};}
+  function line(en){var b=by.filter(function(x){return x.en===en;})[0];if(!b){b={en:en,head:'',sets:[]};by.push(b);}return b;}
+  function put(en,si,v,plan,it){while(en.sets.length<=si)en.sets.push(blank(en));var s=en.sets[si],fix=!!s.done&&fresh.indexOf(s)<0;if(!fix&&fresh.indexOf(s)<0)fresh.push(s);
+    if(v.reps!=null&&v.reps!=='')s.reps=String(v.reps);if(v.weight!=null&&v.weight!=='')s.weight=String(v.weight);if(v.rir!=null)s.rir=String(v.rir);
+    if(!fix&&(v.weight==null||v.weight==='')){var pw='';for(var j=si-1;j>=0&&!pw;j--)if(en.sets[j].done)pw=wsNum(en.sets[j].weight);pw=pw||wsNum(s.weight)||wsNum((s.target||{}).weight);if(pw&&+pw)s.weight=pw;else if(wsSwapped(en)&&!wsBw(en))R.noW.push({it:it,en:en});}
+    var u=0;try{u=wkoUsualW(en,si)||0;}catch(e){}var w=+wsNum(s.weight);if((u>0&&w>=3*u&&w-u>=20)||w>500||+wsNum(s.reps)>=100)R.odd.push(wsSay(s)+' on '+en.name);
+    s.done=true;var b=line(en);b.sets=b.sets.filter(function(x){return x.i!==si;});b.sets.push({i:si,s:s,fix:fix,plan:!!plan});R.last={en:en,si:si};if(R.touched.indexOf(en)<0)R.touched.push(en);}
+  /* the same swap as the Swap sheet makes: the old kilos go, the member's own history on the new exercise may fill them */
+  function rename(en,hit,said,rest){var nm=hit?hit.name:cap1(said),l=null;try{l=hit&&!hit.back&&!hit.id?exLibByName(nm):null;}catch(e){}
+    wkoSwapData(en,(hit&&hit.id)||(l&&l.id)||'',nm);en.sets.forEach(function(s){if(!s.done){s.weight='';if(s.target)delete s.target.pw;}});
+    if(rest){en.ovCfg=null;en.origCfg=null;en.ovl=null;}else if(en.ovCfg&&en.ovCfg.type){try{ovlFill(en);en._ovSig=(en.brand||'')+'|'+(en.equipment||'');}catch(e){}}}
+  items.forEach(function(it){var a=it.a,d=a.do,en=null;
+    if(H&&H.of(it)){H.items.push(it);return;}
+    if(d==='finish'){R.fin=true;return;}
+    if(d==='unclear'){if(!R.ask)R.ask=String(a.text||'').slice(0,140);return;}
+    if(d==='cannot'){R.bad.push(String(a.text||'that').slice(0,100)+' (not possible by voice)');return;}
+    if(it.en){en=at(it.en);if(!en||E.indexOf(en)<0){R.bad.push((it.en.name||'an exercise')+' is not in the workout any more');return;}en=now(en);}
+    else if(it.zero||cur){en=cur;}
+    if(d==='add'){var f=wsFind(a.to,null);if(!String(a.to||'').trim()){H={name:'',near:[],items:[it],of:function(x){return x.zero&&/^(set|as_planned|clear)$/.test(x.a.do);}};R.hold=R.hold||H;R.ask=R.ask||'Which exercise shall I add?';return;}
+      if(!f.hit&&f.near.length&&!a.as_new){H={name:a.to,near:f.near,items:[it],of:function(x){return x.zero&&/^(set|as_planned|clear)$/.test(x.a.do);}};R.hold=R.hold||H;R.ask=R.ask||('Did you mean '+f.near.join(' or ')+'?');return;}
+      H=null;var ne={exId:f.hit&&f.hit.id||'',name:f.hit?f.hit.name:cap1(a.to),origName:f.hit?f.hit.name:cap1(a.to),brand:'',alts:[],group:'',repType:'reps',effort:'rir',target:'',restTarget:90,note:'',comment:'',skipped:false,sets:[]};
+      E.push(ne);cur=ne;line(ne).head='add '+ne.name;R.touched.push(ne);return;}
+    if(!en){en=(d==='set'||d==='as_planned')?nextEn():(R.last&&R.last.en)||nextEn();}
+    if(!en){R.bad.push('no exercise to put that on');return;}
+    if(d==='swap'){var to=String(a.to||'').trim();if(!to){var h2=it.en||null;H={name:'',near:[],items:[it],of:function(x){return /^(set|as_planned|clear)$/.test(x.a.do)&&!x.zero&&(!x.en||x.en===h2);}};R.hold=R.hold||H;H.near=wsOffer(en);R.ask=R.ask||wsForWhat(en);return;}var g=it.hit&&it.ht===to?{hit:it.hit,near:[]}:wsFind(to,en);if(g.hit){it.hit=g.hit;it.ht=to;}
+      if(!g.hit&&g.near.length&&!a.as_new){var hen=it.en||null;H={name:to,near:g.near,items:[it],of:function(x){return /^(set|as_planned|clear)$/.test(x.a.do)&&!x.zero&&(!x.en||x.en===hen);}};R.hold=R.hold||H;R.ask=R.ask||('Did you mean '+g.near.join(' or ')+'?');return;}
+      H=null;var was=en.name,n=en.sets.filter(function(s){return s.done;}).length;
+      if(n&&a.whole!==true){var x=JSON.parse(JSON.stringify(en)),i=E.indexOf(en);x.sets=x.sets.filter(function(s){return !s.done;});if(!x.sets.length)x.sets.push(blank(en));x.comment='';x.commentBy='';x.group='';delete x.ovl;['origPlan','origReps','origTech'].forEach(function(z){if(x[z])x[z]=x[z].filter(function(p,k){return !(en.sets[k]&&en.sets[k].done);});});en.sets=en.sets.filter(function(s){return s.done;});
+        rename(x,g.hit,to,true);E.splice(i+1,0,x);moved.push([en,x]);off.push([x,n]);cur=x;line(x).head=was+' keeps '+n+' set'+(n>1?'s':'')+', the rest is '+x.name;R.touched.push(x);R.last=R.last&&R.last.en===en?null:R.last;}
+      else{rename(en,g.hit,to);cur=en;line(en).head='swap '+was+' to '+en.name;R.touched.push(en);if(!n)R.last=null;}
+      if(en.skipped)en.skipped=false;R.last=R.last||{en:cur,si:-1};return;}
+    if(!it.zero&&it.en&&en!==cur)cur=null;
+    if(d==='skip'){if(en.skipped)return;en.skipped=true;if(a.text)en.comment=(en.comment?en.comment+' · ':'')+'Skipped: '+String(a.text).slice(0,200);line(en).head='skip '+en.name;return;}
+    if(d==='unskip'){if(!en.skipped){R.bad.push(en.name+' was not skipped');return;}en.skipped=false;line(en).head='bring back '+en.name;return;}
+    if(d==='note'){var t=String(a.text||'').trim().slice(0,400);if(!t)return;if(en.comment&&en.commentBy==='coach'){R.bad.push('the note on '+en.name+', because that box holds a note from the coach');return;}
+      en.comment=((en.comment?en.comment+' · ':'')+t).slice(0,600);en.commentBy='client';R.notes=(R.notes||[]).concat([{n:en.name,t:t}]);line(en).note=t;return;}
+    var si=a.set>0?Math.round(a.set)-1:-1,o=off.filter(function(z){return z[0]===en;})[0];if(o&&si>=o[1])si-=o[1];
+    if(d==='clear'){if(si<0)for(var k=en.sets.length-1;k>=0&&si<0;k--)if(en.sets[k].done)si=k;var cs=en.sets[si];if(!cs||!cs.done){R.bad.push('there is no logged set '+(si>=0?(si+1)+' ':'')+'on '+en.name);return;}
+      cs.done=false;cs.reps='';cs.weight='';var lb=line(en);if(lb.sets.some(function(z){return z.i===si;}))lb.sets=lb.sets.filter(function(z){return z.i!==si;});else lb.head=(lb.head?lb.head+', ':'')+'take out set '+(si+1)+' of '+en.name;return;}
+    if(en.skipped&&(d==='set'||d==='as_planned')){en.skipped=false;var sk=line(en);if(/^skip /.test(sk.head))sk.head='';}
+    if(en.prep){var ps=si>=0?[en.sets[si]]:en.sets;ps.forEach(function(s){if(s)s.done=true;});line(en).head=en.name+' done';return;}
+    if(d==='as_planned'){var L=[];if(si>=0)L=[si];else if(a.all_sets===false){si=open1(en);if(si>=0)L=[si];}else en.sets.forEach(function(s,i){if(!s.done)L.push(i);});
+      if(!L.length){R.bad.push(en.name+' is already logged');return;}var no=0;L.forEach(function(i){var s=en.sets[i]||{},t2=s.target||{},r=wsNum(t2.reps)||wsNum(s.reps);if(!r){no++;return;}put(en,i,{reps:r,weight:a.weight_kg!=null?a.weight_kg:(wsNum(s.weight)||wsNum(t2.weight))},true,it);});
+      if(no&&!R.ask)R.ask='How many reps on '+en.name+'? The plan has no number there.';return;}
+    if(d==='set'){var v={reps:a.reps,weight:a.weight_kg,rir:a.rir};if(si<0){si=open1(en);if(si<0)si=en.sets.length;}if(si>19){R.bad.push('set '+(si+1)+' on '+en.name+', which is more than the app holds');return;}
+      if(a.same_as_last){var f2=null;for(var q=si-1;q>=0&&!f2;q--)if(en.sets[q]&&en.sets[q].done)f2=en.sets[q];if(!f2&&!it.en&&!wsSwapped(en)){if(R.last&&R.last.si>=0)f2=R.last.en.sets[R.last.si];else E.forEach(function(e){e.sets.forEach(function(z){if(z.done&&z.reps)f2=z;});});}if(!f2){R.ask=R.ask||('What were the reps and weight on '+en.name+'?');return;}if(v.reps==null)v.reps=f2.reps;if(v.weight==null)v.weight=f2.weight;}
+      var had=en.sets[si]&&en.sets[si].done;if(v.reps==null&&!had){R.ask=R.ask||('How many reps on '+en.name+', set '+(si+1)+'?');return;}if(v.reps==null&&v.weight==null&&v.rir==null)return;
+      it.si=si;put(en,si,v,false,it);return;}
+    R.bad.push('"'+String(d).slice(0,20)+'"');});
+  R.noW=R.noW.filter(function(x){return x.it;});if(R.noW.length&&!R.ask){var wn=[];R.noW.forEach(function(x){if(wn.indexOf(x.en.name)<0)wn.push(x.en.name);});R.ask='What weight did you use on '+wn.join(' and ')+'?';R.askW=true;}
+  E.forEach(function(e){if(e.sets.length)return;for(var i=0;i<3;i++)e.sets.push({reps:'',weight:'',done:false});});
+  by.forEach(function(b){var g=[];b.sets.sort(function(x,y){return x.i-y.i;}).forEach(function(x){var t=wsSay(x.s),l=g[g.length-1];if(l&&l.t===t)l.n++;else g.push({t:t,n:1});});
+    var fix=b.sets.length&&b.sets.every(function(x){return x.fix;}),sets=g.map(function(x){return x.n>1?(x.n+' sets of '+x.t):x.t;}).join(', ');if(b.sets.length===1&&!b.head)sets='set '+(b.sets[0].i+1)+', '+sets;
+    var t=(b.head?b.head+(sets?': '+sets:''):sets?(b.en.name+(fix?' changed to ':': ')+sets):'')+(b.note?((b.head||sets?', with a note: ':'note on '+b.en.name+': ')+b.note):'');if(!t)return;R.say.push(cap1(t));
+    R.rows.push('<tr><td><b>'+H1(b.en.name)+'</b>'+(b.head?'<br><span style="color:#5B6470">'+H1(cap1(b.head))+'</span>':'')+(b.note?'<br><span style="color:#5B6470">Note: '+H1(b.note)+'</span>':'')+'</td><td class="r">'+H1(b.sets.map(function(x){return (x.s.weight&&+x.s.weight?x.s.weight+' kg':'bw')+' × '+(x.s.reps||'?');}).join(', '))+'</td></tr>');
+    if(b.sets.length)R.sets.push({set:b.en.name,n:b.sets.length});else R.sets.push(cap1(b.head||('Note on '+b.en.name)));});
+  return R;}
+/* "what can I do instead of the leg press?" sent as a question for the coach: with that exercise open it is the Swap list they want */
+function wsInstead(topic){if(!wkoOpen())return -1;var q=wsNorm(topic);if(!/\b(instead|alternative|alternatives|swap|replace|other option)\b/i.test(String(topic||''))||/pain|hurt|sore|injur|ache/i.test(topic))return -1;
+  var w=q.split(' '),best=-1,bs=0;WKO.entries.forEach(function(e,i){if(e.skipped)return;var n=wsNorm(e.name).split(' ').filter(function(x){return x.length>3&&!/^(barbell|dumbbell|machine|cable|seated|standing)$/.test(x)&&w.indexOf(x)>=0;}).length;if(n>bs){bs=n;best=i;}});return best;}
+function wsWaiting(){return pendItems(VA.pending).some(function(x){return x.o.key==='steps';});}
+async function wsSteps(steps){
+  if(!wkoOpen())return {error:'no workout open; call start_workout first'};
+  try{if(typeof EX_LIB!=='undefined'&&!EX_LIB.length&&typeof loadExLib==='function')await loadExLib();}catch(e){}
+  if((steps||[]).some(function(s){return s&&s.do==='swap';})||WS.hold){try{await exAltsLoad();}catch(e){}if(!wkoOpen())return {error:'no workout open; call start_workout first'};}
+  if(WS.hold&&WS.hold.items[0].en&&WKO.entries.indexOf(WS.hold.items[0].en)<0){WS.hold=null;WS.keep=null;}
+  if(!wsWaiting()){WS.items=(WS.hold&&WS.keep)||[];WS.base=null;}WS.keep=null;   /* a second name that was not clear waits for its turn */
+  /* a set that already waits by itself joins, as the first step */
+  pendItems(VA.pending).forEach(function(x){if(x.o.step&&wkoOpen()){try{x.o.restore&&x.o.restore();}catch(e){}WS.items.push(x.o.step);}});pendTake(function(x){return !!x.o.step;});
+  var L=WKO.entries.slice(),add=[],addN=0,adds=0;
+  (steps||[]).slice(0,60).forEach(function(a){if(!a||!a.do)return;a=Object.assign({},a);['set','reps','weight_kg','rir','exercise'].forEach(function(k){if(a[k]!=null){a[k]=+a[k];if(!isFinite(a[k])||a[k]<0)delete a[k];}});
+    var n=a.exercise,it={a:a,zero:n===0,en:null};if(a.do==='add'){addN=n;adds++;n=0;it.zero=false;}else if(n>0&&adds&&(n===addN||n>L.length)){n=0;it.zero=true;}
+    if(n>0){it.en=L[n-1]||null;if(!it.en){add.push({a:{do:'unclear',text:'Which exercise was that?'}});return;}}add.push(it);});
+  /* "everything else as planned" (a step without an exercise, beside other steps): every exercise that is not done, skipped or in another step, the ones on the card included */
+  add=add.reduce(function(o,x){if(x.a.do!=='as_planned'||!(x.a.everything||(!x.en&&!x.zero&&x.a.set==null&&add.length>1)))return o.concat([x]);
+    return o.concat(L.filter(function(e){return !e.skipped&&(e.sets||[]).some(function(s){return !s.done;})&&!add.concat(WS.items).some(function(y){return y!==x&&y.en===e;});}).map(function(e){return {a:{do:'as_planned'},zero:false,en:e};}));},[]);
+  /* undo: with a card waiting it is that card; else back to how the workout was before the last yes, and what they say next goes on top of that */
+  if(add.some(function(x){return x.a.do==='undo';})){var uw=wsWaiting();if(uw)add=add.map(function(x){return x.a.do==='undo'?{a:{do:'cancel',what:'all'},zero:false,en:null}:x;});
+    else if(!WS.undo)return {error:'there is nothing to undo by voice in this workout'};
+    else{var un=WS.undo;add=add.filter(function(x){return x.a.do!=='undo';});if(add.length)WS.base=un;
+    else{confirmCard('undo: '+un.t,'<b>Undo this?</b><div style="font-size:14px;line-height:1.5">'+E(un.t)+'</div>','Undo it',async function(){if(!wkoOpen())return {saved:false,error:'workout closed'};WKO.entries=JSON.parse(un.e);WS.undo=null;WKO._finishPrompted=false;try{wkoClampIdx();wkoPersist();renderWorkout();}catch(e){}return {saved:true,undone:un.t};},{key:'undo',summary:'Undid: '+un.t,pill:'Say yes to undo'});
+    return {shown_for_confirmation:true,not_saved_yet:true,read_back:'undo '+un.t,note:'Read it back in a few words and ask "Undo that?"'};}}}
+  /* the answer to "did you mean": what waited for the name goes in with it */
+  var H=WS.hold;WS.hold=null;if(H){var hi=-1;add.forEach(function(x,i){if(hi<0&&x.a.do===H.items[0].a.do&&(x.a.do==='add'||!x.en||x.en===H.items[0].en))hi=i;});
+    if(hi>=0){var h0=add[hi],rest=H.items.slice(1);h0.a=Object.assign({},H.items[0].a,{to:h0.a.to,as_new:h0.a.as_new||wsNorm(h0.a.to)===wsNorm(H.name)});h0.en=H.items[0].en;h0.zero=H.items[0].zero;var own=add.slice(hi+1).some(function(x){return /^(set|as_planned)$/.test(x.a.do);});add.splice.apply(add,[hi,1,h0].concat(own?[]:rest));}}
+  /* the weight that was asked for goes into the sets that wait for it, not into new ones */
+  var NW=wsWaiting()?WS.noW.filter(function(y){return WS.items.indexOf(y)>=0;}):[];
+  if(NW.length)add=add.filter(function(x){var a=x.a;if(a.do!=='set'||a.weight_kg==null)return true;
+    var m=NW.filter(function(y){return ((x.en===y.en&&x.zero===y.zero)||(!x.en&&!x.zero))&&(a.set==null||y.a.do==='as_planned'||a.set===y.a.set||a.set-1===y.si)&&(a.reps==null||y.a.do==='as_planned'||a.reps===y.a.reps)&&(!y.wd||y.a.do==='as_planned');});
+    if(!m.length)return true;(a.reps==null?m:m.slice(0,1)).forEach(function(y){y.a.weight_kg=a.weight_kg;if(a.rir!=null)y.a.rir=a.rir;y.wd=1;});return false;});
+  /* take something off the card again */
+  add=add.filter(function(x){if(x.a.do!=='cancel')return true;var w=String(x.a.what||'all');WS.items=WS.items.filter(function(y){if(w==='all'&&!x.en&&!x.zero)return false;if(x.en&&y.en!==x.en)return true;if(x.a.set>0)return !(y.a.do==='set'&&(y.a.set===x.a.set||y.si===x.a.set-1));return !(w==='all'||y.a.do===w);});return false;});
+  /* the same set said again is a correction of what waits, not one more set */
+  add.forEach(function(x){if(x.a.do==='set'&&x.a.set>0)WS.items.forEach(function(y){if(y.a.do==='set'&&y.en===x.en&&y.zero===x.zero&&y.a.set===x.a.set){x.a=Object.assign({},y.a,x.a);y.gone=1;}});if(x.a.do==='swap')WS.items.forEach(function(y){if(y.a.do==='swap'&&y.en===x.en)y.gone=1;});});
+  WS.items=WS.items.filter(function(y){return !y.gone;}).concat(add.filter(function(x){return !/^(unclear|cannot)$/.test(x.a.do);}));
+  var live=WKO.entries.slice(),bs=WS.base,LC=bs?JSON.parse(bs.e):JSON.parse(JSON.stringify(live)),find=function(X){return function(l){var i=live.indexOf(l);if(i<0)return null;if(!bs)return X[i];if(X[i]&&X[i].name===l.name)return X[i];return X.filter(function(z){return z.name===l.name;})[0]||X.filter(function(z){return (z.origName||z.name)===(l.origName||l.name);})[0]||null;};},R=wsRun(LC.slice(),WS.items.concat(add.filter(function(x){return /^(unclear|cannot)$/.test(x.a.do);})),find(LC));
+  if(bs){R.say.unshift('undo '+bs.t);R.rows.unshift('<tr><td colspan="2"><span style="color:#5B6470">First undo: '+E(bs.t)+'</span></td></tr>');}
+  if(R.hold){WS.hold={name:R.hold.name,near:R.hold.near,items:R.hold.items.slice()};WS.items=WS.items.filter(function(y){return R.hold.items.indexOf(y)<0;});}
+  WS.noW=R.noW.map(function(x){return x.it;});
+  pendTake(function(x){return x.o.key==='steps';});
+  var out={};if(R.bad.length)out.not_possible=R.bad;if(R.ask)out.ask_first=R.ask;
+  if(!(R.say.length-(bs?1:0))){if(R.hold&&WS.items.length)WS.keep=WS.items;WS.items=[];WS.base=null;if(R.fin)WS.fin=true;
+    out.nothing_on_card=true;out.note=R.ask?('Ask only this now: "'+R.ask+'"'+(R.hold?' (these names are in the app\'s own list; read them as written). When they answer, call workout_steps again with only that one step and the name they chose (as_new true if they want their own name); the sets they gave for it are kept.':'')):R.fin?(R.bad.length?'':'Nothing is waiting: ask "How hard was it, 1 to 10?", then call finish_workout.'):'Nothing changed. Tell them what is in not_possible in one short line.';return out;}
+  var said=R.say.join('. '),items=WS.items.slice(),spoken=said+(R.bad.length?'. Not on the card: '+R.bad.join('; '):'');
+  confirmCard(said,'<b style="font-size:15px">Save '+(R.rows.length>1||R.say.length>1?'all of this':'this')+'?</b><table>'+R.rows.join('')+'</table>','Save',
+    async function(){if(!wkoOpen())return {saved:false,error:'workout closed'};var before=JSON.stringify(WKO.entries);if(bs)WKO.entries=JSON.parse(bs.e);var r2=wsRun(WKO.entries,items,bs?find(WKO.entries.slice()):function(l){return l;});WS.base=null;
+      WS.undo={e:before,t:said.slice(0,160)};WS.items=[];WS.fin=r2.fin;
+      try{if(r2.last&&r2.last.en){var ix=WKO.entries.indexOf(r2.last.en);if(ix>=0)WKO_IDX=ix;}wkoClampIdx();wkoPersist();}catch(e){}
+      try{if(VA.mode!=='end'&&r2.last&&r2.last.si>=0&&r2.sets.length&&!r2.fin)wkoStartRest(WKO.entries.indexOf(r2.last.en),r2.last.si);}catch(e){}
+      try{renderWorkout();}catch(e){}
+      (r2.notes||[]).forEach(function(n){try{Promise.resolve(DB.addAudit({client_id:SESSION.id,actor:(SESSION&&SESSION.email)||'client',action:'Exercise comment',detail:n.n+': '+n.t.slice(0,160)})).catch(function(){});}catch(e){}});
+      var o={saved:true,done:r2.say};if(r2.bad.length)o.not_possible=r2.bad;if(r2.fin)o.then='They also asked to finish: ask "How hard was it, 1 to 10?", then call finish_workout.';return o;},
+    {key:'steps',row:R.rows.join(''),summary:R.sets,pill:'Say yes to save'});
+  out.shown_for_confirmation=true;out.not_saved_yet=true;out.read_back=spoken;
+  if(Date.now()-(WS.med||0)<9000){delete out.read_back;if(R.ask)delete out.ask_first;out.note='This waits on the card on their screen. Do not read it back now: say only the line about their coach and medical help, the whole of it.';return out;}
+  if(R.odd.length)out.double_check='Far from the usual numbers, so say it clearly and ask if it is right: '+R.odd.join('; ');
+  if(R.fin&&!R.ask)out.then='After their yes ask "How hard was it, 1 to 10?", then call finish_workout.';
+  if(R.ask)out.note='Say in a few words what is on the card, then ask only this: "'+R.ask+'". Do not ask to save yet.'+(R.hold?' The names are in the app\'s own list; read them as written. When they answer, call workout_steps again with only that one step and the name they chose (as_new true if they want their own name); the sets they gave for it are kept, and everything on the card stays.':R.askW?' When they answer, call workout_steps with one set step: that exercise and only the weight (weight_kg 0 if they used none); the reps stay.':' When they answer, call workout_steps again with only the missing part; everything on the card stays.');
+  return out;}
 /* the member has to tap in the exercise list: close any sheet, open the list, and (live voice) step aside after the one line so nothing sits on top of the list */
 function vxLibrary(ei){try{wk2SheetClose();}catch(e){}try{wkoReplace(ei);}catch(e){}try{if(RT&&RT.on){RT.endAfter=true;setTimeout(function(){if(RT.endAfter){RT.endAfter=false;closeVA('bye');}},9000);}}catch(e){}}
 /* ---------- member memory by voice (cost build, Tushar 25 Dec 2026): saved meals by name, usual amounts, notes the member asked to keep ---------- */
@@ -54412,7 +54578,7 @@ var TOOLS={
     return {ok:true,saved_language:n,reply_in:n,note:'Saved as their language: from now on every reply is in '+n+' only, whatever language they speak. Now say in a few words, in '+n+', that you will speak '+n+' from now on. Then '+
       (VA.pending?('read back what the outlined box shows ('+VA.pending.label+') in '+n+' and ask to save.'):(hq?('ask this, in '+n+': "'+hq+'"'):(first?'ask what they would like to do.':('carry on where you were: ask your last question again in '+n+'.'))))};},
   open_screen:async function(a){if(a.screen==='fit_power'){try{pwOpen();return {opened:'fit_power'};}catch(e){return {error:String(e.message)};}}var s=SCREENS[a.screen];if(!s)return {error:'unknown screen'};try{navGo(s);if(a.screen==='food_log'&&typeof setNutri==='function')setNutri('log');if(a.screen==='nutrition'&&typeof setNutri==='function')setNutri('plan');}catch(e){return {error:String(e.message)};}return {opened:a.screen};},
-  start_workout:async function(a){VA.mode=a.mode||VA.mode;if(wkoOpen())return {already_open:true,mode:VA.mode,workout:WKO.day_name,date:WKO.date};
+  start_workout:async function(a){VA.mode=a.mode||VA.mode;if(wkoOpen())return {already_open:true,mode:VA.mode,workout:WKO.day_name,date:WKO.date,now:'If they have already said what they did, send all of it now with workout_steps (or log_set for one single set). "Done" or "as planned" means they did the set: log it, do not announce it.'};
     var t=null,vd=vxISO(a.date);await vxLoad();
     if((vd&&vd!==today())||a.workout){var pk=vxPick(vd||today(),a.workout);if(pk.error)return pk;t={today:pk.date,id:pk.id};if(!a.mode&&pk.date<today())VA.mode='end';}
     else{try{t=ezTodayWorkout();}catch(e){}if(!t||t.rest||t.cardio)return {error:'no strength workout planned today',workouts:vxWeek(-7,7)};}
@@ -54420,35 +54586,31 @@ var TOOLS={
     for(var i=0;i<30&&!wkoOpen();i++){if(typeof WKC_PENDING!=='undefined'&&WKC_PENDING&&$('wko-confirm')){try{wkoConfirmGo();}catch(e){}}if($('ui-prompt'))return {waiting:'a question is on screen (resume or start fresh); ask the member to tap their answer'};await sleep(150);}
     if(!wkoOpen())return {error:'workout did not open'};
     return {opened:WKO.day_name,date:WKO.date,logging_for:(WKO.date===today()?'today':vxDayLabel(WKO.date)),mode:VA.mode,exercises:WKO.entries.map(function(e,i){return (i+1)+' '+e.name+' ('+e.sets.length+' sets)';})};},
-  log_set:async function(a){if(!wkoOpen())return {error:'no workout open; call start_workout first'};var ei=findEx(a.exercise),si=(+a.set||1)-1;if(ei<0)return {error:'exercise not found'};
-    var en=WKO.entries[ei];
+  log_set:async function(a){if(!wkoOpen())return {error:'no workout open; call start_workout first'};var ei=findEx(a.exercise),si=(+a.set||0)-1;if(ei<0)return {error:'exercise not found'};
+    var en=WKO.entries[ei];if(si<0){en.sets.some(function(s,i){if(!s.done){si=i;return true;}return false;});if(si<0)si=en.sets.length;}
+    var tg=(en.sets[si]||{}).target||{};if(a.reps==null&&!en.prep){var pr=wsNum(tg.reps);if(!pr)return {error:'no reps given and the plan has none: ask how many reps'};a.reps=+pr;if(a.weight_kg==null&&+wsNum(tg.weight))a.weight_kg=+wsNum(tg.weight);}   /* "done, as planned" */
+    if(wsWaiting()||(a.weight_kg==null&&wsNoKilos(en,si)))return wsSteps([{do:'set',exercise:ei+1,set:si+1,reps:a.reps,weight_kg:a.weight_kg}]);
     if(en.prep){var ps=en.sets[si]||en.sets[0];var pj=en.sets.indexOf(ps);if(ps&&!ps.done){try{await wkoToggleDone(ei,pj);}catch(e){}}try{renderWorkout();}catch(e){}if(ps&&ps.done)savedAdd(en.name+' done');return {saved:!!(ps&&ps.done),exercise:en.name,note:'warm-up or cool-down ticked, no numbers'};}   /* warm-up / cool-down: no numbers, so no read-back */var was=en.sets[si]?{has:true,reps:en.sets[si].reps,weight:en.sets[si].weight,n:en.sets.length}:{has:false,n:en.sets.length};
     try{if(typeof wkoGoto==='function'&&WKO_IDX!==ei)wkoGoto(ei);}catch(e){}
     setVals(ei,si,a.reps,a.weight_kg);try{renderWorkout();}catch(e){}await sleep(80);
     var s=en.sets[si];var txt=(s.weight?s.weight+' kg':'bodyweight')+' × '+(s.reps||'?');var row=function(){return setRowEl(ei,si);};
     confirmCard(en.name+' set '+(si+1)+': '+txt,'<b style="font-size:15px">Save '+E(en.name)+', set '+(si+1)+'?</b><table><tr><td>Set '+(si+1)+'</td><td class="r"><b>'+E(txt)+'</b></td></tr></table>','Save',
-      async function(){if(!wkoOpen())return {saved:false,error:'workout closed'};var s2=WKO.entries[ei].sets[si];if(!s2)return {saved:false,error:'set not found'};
+      async function(){if(!wkoOpen())return {saved:false,error:'workout closed'};var s2=WKO.entries[ei].sets[si];if(!s2)return {saved:false,error:'set not found'};var ub=JSON.parse(JSON.stringify(WKO.entries));if(ub[ei]&&ub[ei].sets[si]&&!s2.done){ub[ei].sets[si].reps='';ub[ei].sets[si].weight='';}WS.undo={e:JSON.stringify(ub),t:en.name+' set '+(si+1)+': '+txt};
         if(!s2.done){try{await wkoToggleDone(ei,si);}catch(e){}}else{try{wkoPersist();}catch(e){}}try{renderWorkout();}catch(e){}
         return {saved:!!WKO.entries[ei].sets[si].done,exercise:WKO.entries[ei].name,set:si+1,reps:s2.reps,weight_kg:s2.weight||null};},
-      {key:'set:'+ei+':'+si,row:'<tr><td>'+E(en.name)+' · set '+(si+1)+'</td><td class="r"><b>'+E(txt)+'</b></td></tr>',target:row,after:row,summary:{set:en.name,n:1},restore:function(){if(!wkoOpen())return;var e2=WKO.entries[ei];if(!e2)return;
+      {key:'set:'+ei+':'+si,step:{a:{do:'set',exercise:ei+1,set:si+1,reps:+a.reps,weight_kg:a.weight_kg==null?undefined:+a.weight_kg},en:en,zero:false},row:'<tr><td>'+E(en.name)+' · set '+(si+1)+'</td><td class="r"><b>'+E(txt)+'</b></td></tr>',target:row,after:row,summary:{set:en.name,n:1},restore:function(){if(!wkoOpen())return;var e2=WKO.entries[ei];if(!e2)return;
         if(!was.has){if(e2.sets.length>was.n)e2.sets.length=was.n;}else if(e2.sets[si]){wkoSet(ei,si,'reps',String(was.reps==null?'':was.reps));wkoSet(ei,si,'weight',String(was.weight==null?'':was.weight));}
         try{wkoPersist();}catch(e){}try{renderWorkout();}catch(e){}}});
     return {shown_for_confirmation:true,not_saved_yet:true,read_back:en.name+', set '+(si+1)+': '+(s.weight?s.weight+' kg':'bodyweight')+' for '+(s.reps||'?')+' reps'};},
-  log_sets_bulk:async function(a){if(!wkoOpen())return {error:'no workout open; call start_workout first'};var plan=[];
-    (a.entries||[]).forEach(function(x){var ei=findEx(x.exercise);if(ei<0)return;var en=WKO.entries[ei];var st=x.status||(x.skipped?'skipped':(x.sets&&x.sets.length?'custom_sets':(x.as_planned?'as_planned':'')));
-      if(st==='skipped'){plan.push({ei:ei,skip:true,why:x.skip_reason||'',txt:'skipped'+(x.skip_reason?(' ('+x.skip_reason+')'):'')});return;}
-      var sets=st==='custom_sets'?(x.sets||[]):en.sets.map(function(s){var t=s.target||{};return {reps:t.reps,weight_kg:t.weight};});
-      if(!sets.length)return;plan.push({ei:ei,sets:sets,txt:sets.map(function(s){return (s.weight_kg?s.weight_kg+' kg':'bw')+' × '+(s.reps||'?');}).join(', ')+(st==='as_planned'?' (as planned)':'')});});
-    if(!plan.length)return {error:'nothing to save'};
-    confirmCard('save '+plan.length+' exercise(s) in the workout','<b>Save these sets?</b><table>'+plan.map(function(p){return '<tr><td><b>'+E(WKO.entries[p.ei].name)+'</b></td><td class="r">'+E(p.txt)+'</td></tr>';}).join('')+'</table>','Save sets',
-      async function(){if(!wkoOpen())return {saved:false,error:'workout closed'};plan.forEach(function(p){var en=WKO.entries[p.ei];
-        if(p.skip){en.skipped=true;if(p.why)en.comment=(en.comment?en.comment+' · ':'')+'Skipped: '+p.why;return;}
-        p.sets.forEach(function(s,j){setVals(p.ei,j,s.reps,s.weight_kg);en.sets[j].done=true;});});
-        try{wkoPersist();renderWorkout();}catch(e){}return {saved:true,exercises:plan.map(function(p){return WKO.entries[p.ei].name+': '+p.txt;})};},{key:'bulk',row:plan.map(function(p){return '<tr><td><b>'+E(WKO.entries[p.ei].name)+'</b></td><td class="r">'+E(p.txt)+'</td></tr>';}).join(''),summary:plan.filter(function(p){return !p.skip;}).map(function(p){return {set:WKO.entries[p.ei].name,n:p.sets.length};})});
-    return {shown_for_confirmation:true,not_saved_yet:true,card:plan.map(function(p){return WKO.entries[p.ei].name+': '+p.txt;})};},
+  log_sets_bulk:async function(a){if(!wkoOpen())return {error:'no workout open; call start_workout first'};var st=[];
+    (a.entries||[]).forEach(function(x){var ei=findEx(x.exercise);if(ei<0){st.push({do:'unclear',text:'Which exercise was that?'});return;}var en=WKO.entries[ei],k=x.status||(x.skipped?'skipped':(x.sets&&x.sets.length?'custom_sets':(x.as_planned?'as_planned':'')));
+      WS.items=wsWaiting()?WS.items.filter(function(y){return y.en!==en||!/^(set|as_planned|skip)$/.test(y.a.do);}):[];
+      if(k==='skipped')st.push({do:'skip',exercise:ei+1,text:x.skip_reason||''});else if(k==='custom_sets')(x.sets||[]).forEach(function(s){st.push({do:'set',exercise:ei+1,reps:s.reps,weight_kg:s.weight_kg});});else st.push({do:'as_planned',exercise:ei+1});});
+    if(!st.length)return {error:'nothing to save'};return wsSteps(st);},
+  workout_steps:async function(a){return wsSteps((a&&a.steps)||[]);},
   finish_workout:async function(a){if(!wkoOpen())return {error:'no workout open'};if(VA.pending)return {error:'a confirm card is still waiting; the member must confirm or cancel it first'};
     if(a.effort_1_10||a.note){var en=WKO.entries[0];en.comment=(en.comment?en.comment+' · ':'')+(a.effort_1_10?('Effort '+a.effort_1_10+'/10'):'')+(a.note?(' '+a.note):'');}
-    var name=WKO.day_name;try{await wkoFinishConfirm();}catch(e){return {error:String(e.message)};}
+    WS.fin=false;WS.undo=null;var name=WKO.day_name;try{await wkoFinishConfirm();}catch(e){return {error:String(e.message)};}
     await sleep(600);var fin=!wkoOpen()||!!$('wko-summary');if(fin)savedAdd(name+' finished');return {saved:fin,workout:name};},
   log_weight:async function(a){var v=+a.kg;if(!(v>=20&&v<=400))return {error:'weight out of range'};var d=a.date&&a.date<=today()?a.date:today();var kg=r1(v);
     var old=null,hero=null,wkey='weight:'+d,later=pendOthers(wkey)?Promise.resolve():weightBox(kg,d).then(function(v){old=v;});if(!RT.on)await later;
@@ -54677,7 +54839,7 @@ var TOOLS={
     if(a.what==='workouts')return {workouts:logs.slice(0,20).map(function(l){return l.date+' '+(l.day_name||'')+(l.done?' done':' partial');})};
     var n=String(a.name||'').toLowerCase();var hits=[];logs.forEach(function(l){(l.entries||[]).forEach(function(e){if(n&&String(e.name||'').toLowerCase().indexOf(n)>=0){var s=(e.sets||[]).filter(function(x){return x.done||x.reps;}).map(function(x){return (x.weight||'bw')+'kg x'+(x.reps||'?');});if(s.length)hits.push(l.date+' '+e.name+': '+s.join(', '));}});});
     return {exercise:a.name,sessions:hits.slice(0,8)};},
-  edit_entry:async function(a){var d=a.date;if(!/^\d{4}-\d{2}-\d{2}$/.test(String(d)))return {error:'date must be YYYY-MM-DD'};
+  edit_entry:async function(a){var d=a.date;if(a.what==='workout_set'&&wkoOpen()&&(!d||d===WKO.date||d===today())){var ox=findEx(a.exercise);if(ox>=0)return wsSteps([{do:a.delete?'clear':'set',exercise:ox+1,set:a.set,reps:a.reps,weight_kg:a.weight_kg}]);}if(!/^\d{4}-\d{2}-\d{2}$/.test(String(d)))return {error:'date must be YYYY-MM-DD'};
     if(a.what==='weight'){if(a.kg==null&&a.weight_kg!=null)a.kg=a.weight_kg;var arr=wlog();var idx=-1;arr.forEach(function(x,i){if(x.date===d)idx=i;});if(idx<0)return {error:'no weigh-in on '+d};var cur=arr[idx];
       if(!a.delete&&!(+a.kg>=20))return {error:'new kg missing'};
       confirmCard((a.delete?'delete':'change')+' weigh-in '+d,'<b>'+(a.delete?'Delete':'Change')+' weigh-in · '+E(d)+'</b><table><tr><td>Now</td><td class="r">'+E(cur.value)+' kg</td></tr><tr><td>Will be</td><td class="r"><b>'+(a.delete?'deleted':(r1(a.kg)+' kg'))+'</b></td></tr></table><span style="font-size:12px;color:#5B5B5B">The old number stays in the change history.</span>',a.delete?'Yes, delete':'Yes, change it',
@@ -54712,7 +54874,7 @@ var TOOLS={
     var md=(PLAN.milestones&&PLAN.milestones.mealDone)||{};var ticks=0;Object.keys(md).forEach(function(d){if(d>=from)ticks+=Object.keys(md[d]||{}).length;});
     var txt='My week (by voice assistant): '+(w.length?('weight '+w[0].value+' → '+w[w.length-1].value+' kg'):'no weigh-ins')+' · '+wk+' workouts done · steps avg '+(avg?avg.toLocaleString():'—')+' · '+ticks+' meals ticked'+(a.question?('\nQuestion: '+a.question):'');
     confirmCard('send the weekly report','<b>Your week, ready to send</b><div style="font-size:14px;line-height:1.5;white-space:pre-wrap">'+E(txt)+'</div>','Send to coach',async function(){await DB.sendMessage(SESSION.id,txt);VA.reports=(VA.reports||0)+1;return {saved:true,sent:true};},{summary:'Your week sent to your coach'});return {shown_for_confirmation:true,not_saved_yet:true,report:txt};},
-  offer_coach:async function(a){var adv={t:String(a.topic||(a.pain?'pain or injury':'a question')).slice(0,160),o:''};try{VA.advice=VA.advice||[];if(VA.advice.length<20)VA.advice.push(adv);}catch(e){}var el=addCard('<b>'+(a.pain?'Pain or injury is one for your coach':'That’s one for your coach')+'</b><span style="font-size:14px;color:#3A3A3A">I only help you log, so I can’t give advice.'+'</span><div class="va-row"><button class="va-btn va-red" type="button" data-k="c">Book a check-in call</button><button class="va-btn va-wht" type="button" data-k="m">Message my coach</button></div>');
+  offer_coach:async function(a){var si=a.pain?-1:wsInstead(a.topic);if(si>=0){var sr=await TOOLS.swap_exercise({exercise:si+1});if(sr&&!sr.error)return Object.assign({is_a_swap:'They want another exercise, not advice: say nothing about their coach unless this result does.'},sr);}var adv={t:String(a.topic||(a.pain?'pain or injury':'a question')).slice(0,160),o:''};try{VA.advice=VA.advice||[];if(VA.advice.length<20)VA.advice.push(adv);}catch(e){}var el=addCard('<b>'+(a.pain?'Pain or injury is one for your coach':'That’s one for your coach')+'</b><span style="font-size:14px;color:#3A3A3A">I only help you log, so I can’t give advice.'+'</span><div class="va-row"><button class="va-btn va-red" type="button" data-k="c">Book a check-in call</button><button class="va-btn va-wht" type="button" data-k="m">Message my coach</button></div>');
     el.querySelector('[data-k=c]').onclick=function(){adv.o='opened check-in booking';try{navGo('checkins');}catch(e){}closeVA();};
     el.querySelector('[data-k=m]').onclick=function(){adv.o='message to coach';userSays('Message my coach about: '+(a.topic||'my question'));};
     return {shown:true,topic:a.topic};},
@@ -54732,42 +54894,35 @@ var TOOLS={
     return {shown_for_confirmation:true,not_saved_yet:true,read_back:hit.name+' from '+vxDayLabel(f)+' to '+vxDayLabel(to),also_planned_that_day:also};},
   swap_exercise:async function(a){if(!wkoOpen())return {error:'no workout is open, so nothing was opened or swapped',say:'Say in one short line that no workout is open right now, and ask if they want you to start today\'s workout first. Do not say anything was opened.'};
     var x=vxEx(a),ei=x.ei,en=x.en;if(!en)return {error:'no such exercise'};
-    if((en.sets||[]).some(function(s){return s.done;}))return {error:en.name+' already has sets ticked, so it cannot be swapped now'};
     var alts=(en.alts||[]).slice(),back=!!(en.origName&&en.name!==en.origName),to=String(a.to||'').trim();
-    function ask(newName,apply){confirmCard('swap '+en.name+' to '+newName+' for today','<b>Swap for today?</b><div style="font-size:14px;line-height:1.5">'+E(en.name)+' → <b>'+E(newName)+'</b><br><span style="color:#5B6470">This session only. Your plan stays as it is.</span></div>','Swap it',
-      async function(){apply();return {saved:true,now:WKO.entries[ei].name};},{key:'swap:'+ei,summary:'Swapped to '+newName+' for today',pill:'Say yes to swap'});
-      return {shown_for_confirmation:true,not_saved_yet:true,read_back:en.name+' to '+newName};}
-    if(a.back===true||(back&&to&&vxLike(en.origName,to))){if(!back)return {error:'it is already the exercise in the plan'};return ask(en.origName,function(){wkoUseAlt(ei,-1);});}
+    if(a.back===true){if(!back)return {error:'it is already the exercise in the plan'};to=en.origName;}
+    if(to)return wsSteps([{do:'swap',exercise:ei+1,to:to,as_new:a.as_new}]);
+    try{if(typeof EX_LIB!=='undefined'&&!EX_LIB.length&&typeof loadExLib==='function')await loadExLib();}catch(e){}try{await exAltsLoad();}catch(e){}if(!wkoOpen())return {error:'no workout is open'};
+    var lk=wsLinked(en).filter(function(l){return !alts.some(function(n){return wsNorm(n)===wsNorm(l.name);});}),pain=' If pain or an injury is why they want to swap, offer nothing and do rule F instead.';alts=alts.filter(function(n){return wsNorm(n)!==wsNorm(en.name);});
+    if(!alts.length&&!lk.length&&wsInList(en))return {for_exercise:en.name,no_close_match:true,can_go_back_to:back?en.origName:'',say:'Say this in their language, in one or two short lines, then stop: the app has no close match for '+en.name+'; if they have one in mind they can say its name, or their coach can help them pick. Never suggest an exercise yourself.'+pain};
+    if(lk.length)return {for_exercise:en.name,coach_options:alts,app_options:lk.slice(0,8).map(function(l){return {name:l.name,needs:l.needs,level:l.level==='e'?'easier':l.level==='h'?'harder':'',other_move:l.other||undefined};}),can_go_back_to:back?en.origName:'',note:'Read out at most three names in one short line, exactly as written: coach_options first, then app_options from the top (closest first). If they said what they have or what is taken, skip the ones whose needs do not fit. Then ask which one. Say needs or level only if it helps them choose or they ask. Never add one of your own and never say which is better. If they asked about another exercise than for_exercise, call swap_exercise again with its number.'+pain};
     if(!to){if(!alts.length&&!back){vxLibrary(ei);return {opened_library:true,stepping_aside:true,say:'Say ONLY this one line, in the member\'s language, then stop: "Your coach hasn\'t listed other options for this one, so I\'ve opened the exercise list for you to pick from. Tap the microphone when you want me back." Do not name or suggest any exercise.'};}
-      return {coach_options:alts,can_go_back_to:back?en.origName:'',note:'Read these options exactly as written, then ask which one. Never add an option of your own and never say which is better.'};}
-    var ai=-1;alts.forEach(function(n,i){if(ai<0&&vxLike(n,to))ai=i;});
-    if(ai>=0)return ask(alts[ai],function(){wkoUseAlt(ei,ai);});
-    var lib=(typeof EX_LIB!=='undefined'&&EX_LIB)||[],ex=lib.find(function(e){return String(e.name||'').toLowerCase()===to.toLowerCase();});
-    if(ex)return ask(ex.name,function(){var e2=WKO.entries[ei];if(e2)wkoSwapTo(ei,ex.id,ex.name);});
-    vxLibrary(ei);
-    return {opened_library:true,stepping_aside:true,coach_options:alts,say:'Say ONLY this one line, in the member\'s language, then stop: "I couldn\'t find that exact name, so I\'ve opened the exercise list for you to pick from. Tap the microphone when you want me back." Do not suggest any exercise.'};},
+      return {coach_options:alts,can_go_back_to:back?en.origName:'',note:'Read these options exactly as written, then ask which one. Never add an option of your own and never say which is better.'};}},
   skip_exercise:async function(a){if(!wkoOpen())return {error:'no workout is open'};var x=vxEx(a),ei=x.ei,en=x.en;if(!en)return {error:'no such exercise'};
     var un=!!en.skipped;if(un&&a.undo!==true)return {already_skipped:en.name,note:'To bring it back call skip_exercise with undo true.'};if(!un&&a.undo===true)return {error:en.name+' is not skipped'};
-    confirmCard((un?'bring back ':'skip ')+en.name,'<b>'+(un?'Bring it back?':'Skip this exercise today?')+'</b><div style="font-size:14px;line-height:1.5">'+E(en.name)+(un?'':'<br><span style="color:#5B6470">Your coach sees it was skipped.</span>')+'</div>',un?'Bring it back':'Skip it',
-      async function(){wkoSkip(ei);return {saved:true,exercise:en.name,skipped:!!WKO.entries[ei].skipped};},{key:'skip:'+ei,summary:en.name+(un?' is back in':' skipped today'),pill:un?'Say yes':'Say yes to skip'});
-    return {shown_for_confirmation:true,not_saved_yet:true};},
+    return wsSteps([{do:un?'unskip':'skip',exercise:ei+1}]);},
   add_comment:async function(a){var t=String(a.text||'').trim().slice(0,400);if(!t)return {error:'empty'};
     if(!wkoOpen())return {error:'no workout is open',note:'A note on an exercise is added inside the open workout. Outside a workout, offer to send their words to the coach with message_coach.'};
     var x=vxEx(a),ei=x.ei,en=x.en;if(!en)return {error:'no such exercise'};
     if(en.comment&&en.commentBy==='coach')return {error:'that box holds a note from their coach',note:'Offer to send their words to the coach with message_coach instead.'};
-    var nt=((en.comment?en.comment+' · ':'')+t).slice(0,600);
+    if(wsWaiting())return wsSteps([{do:'note',exercise:ei+1,text:t}]);var nt=((en.comment?en.comment+' · ':'')+t).slice(0,600);
     confirmCard('add a note for the coach on '+en.name,'<b>Note for your coach</b><div style="font-size:14px;line-height:1.45;white-space:pre-wrap"><span style="color:#5B6470">'+E(en.name)+'</span><br>'+E(t)+'</div>','Save note',
-      async function(){var e2=WKO.entries[ei];e2.comment=nt;e2.commentBy='client';try{renderWorkout();}catch(e){}try{await DB.addAudit({client_id:SESSION.id,actor:(SESSION&&SESSION.email)||'client',action:'Exercise comment',detail:e2.name+': '+t.slice(0,160)});}catch(e){}return {saved:true,exercise:e2.name};},{key:'note:'+ei,summary:'Note for your coach on '+en.name,pill:'Say yes to save'});
+      async function(){var e2=WKO.entries.indexOf(en)>=0?en:WKO.entries[ei];e2.comment=nt;e2.commentBy='client';try{renderWorkout();}catch(e){}try{await DB.addAudit({client_id:SESSION.id,actor:(SESSION&&SESSION.email)||'client',action:'Exercise comment',detail:e2.name+': '+t.slice(0,160)});}catch(e){}return {saved:true,exercise:e2.name};},{key:'note:'+ei,summary:'Note for your coach on '+en.name,pill:'Say yes to save'});
     return {shown_for_confirmation:true,not_saved_yet:true,read_back:t};},
   flag_medical:async function(a){var c=String(a.concern||'').trim().slice(0,300);if(!c)return {error:'empty'};var kind=String(a.kind||'other').slice(0,24);
     VA.med=VA.med||[];var rec=VA.med.find(function(m){return m.t===c;});
     if(!rec&&VA.med.length<5){rec={t:c,k:kind,at:new Date().toISOString(),sent:false};VA.med.push(rec);
       try{var r=await api({action:'med_flag',concern:c,kind:kind,workout:wkoOpen()?String(WKO.day_name||''):''},8000);rec.sent=!!(r&&r.ok);}catch(e){}}
-    var sent=!!(rec&&rec.sent);
+    var sent=!!(rec&&rec.sent);WS.med=Date.now();
     var el=addCard('<b>'+(sent?'Your coach has been told':'This is one for your coach')+'</b><span style="font-size:14px;color:#3A3A3A">I only help you log, so I can’t advise on this.'+(sent?' I’ve flagged it for your coach as urgent.':'')+' If it feels serious or sudden, stop and get medical help.</span><div class="va-row"><button class="va-btn va-red" type="button" data-k="m">Message my coach</button><button class="va-btn va-wht" type="button" data-k="c">Book a check-in call</button></div>');
     el.querySelector('[data-k=c]').onclick=function(){try{navGo('checkins');}catch(e){}closeVA();};
     el.querySelector('[data-k=m]').onclick=function(){userSays('Message my coach about: '+c);};
-    return {flagged:true,coach_told:sent,say:(brOn()?'Start with a short "I am sorry to hear that." Then: ':'')+(sent?'Say in one short line that you have told their coach':'Say in one short line that this is one for their coach and offer to message the coach now')+', and that if it feels serious or sudden they should stop and get medical help. Nothing else: no advice, no cause, no questions about the symptom. Do not ask for any number in this reply.'};},
+    return {flagged:true,coach_told:sent,also:wkoOpen()?'If they gave sets or changes in the same breath and you have not sent them yet, call workout_steps with those now, then say only the line below. If not, leave this out.':undefined,say:(brOn()?'Start with a short "I am sorry to hear that." Then: ':'')+(sent?'Say in one short line that you have told their coach':'Say in one short line that this is one for their coach and offer to message the coach now')+', and that if it feels serious or sudden they should stop and get medical help. Nothing else: no advice, no cause, no questions about the symptom. Do not ask for any number in this reply.'};},
   book_call:async function(){try{navGo('checkins');}catch(e){return {error:String(e.message)};}return {opened:'check-in booking calendar',note:'The booking calendar is open on their screen. Say in one short line that it is open and they tap a time that suits them. You cannot pick the time for them. Then stay quiet until they speak.'};}
 };
 function resum(lg){var t={totalSets:0,totalReps:0,volume:0};(lg.entries||[]).forEach(function(e){(e.sets||[]).forEach(function(s){if(s.done||s.reps){t.totalSets++;t.totalReps+=(+s.reps||0);t.volume+=(+s.reps||0)*(+s.weight||0);}});});lg.summary=Object.assign({},lg.summary||{},t);}
@@ -54930,7 +55085,7 @@ function rtStop(msg){var was=RT.on;RT.seq++;RT.on=false;RT.starting=false;RT.spe
    While the member talks or the assistant thinks: the voice service answers straight away, and stops thinking if the member carries on.
    While the assistant talks: it takes clear speech to stop it (the service then falls silent by itself), and the app waits for the words.
    Real words = answer them. Its own echo, music or someone else = say the line again, and from then on it always finishes its sentence. */
-function rtMode(m){if(!RT.on)return;var sil=VA.pending?300:420,off=m==='talk'&&RT.hold,k=off?'off':m+sil;if(RT.mode===k)return;var was=RT.mode;RT.mode=k;
+function rtMode(m){if(!RT.on)return;var sil=wkoOpen()?(VA.pending?480:750):(VA.pending?300:420),off=m==='talk'&&RT.hold,k=off?'off':m+sil;if(RT.mode===k)return;var was=RT.mode;RT.mode=k;
   if(was==='off')rtSend({type:'input_audio_buffer.clear'});
   rtSend({type:'session.update',session:{type:'realtime',audio:{input:{noise_reduction:{type:'far_field'},transcription:{model:'gpt-4o-mini-transcribe'},turn_detection:off?null:{type:'server_vad',threshold:m==='talk'?0.8:0.6,prefix_padding_ms:300,silence_duration_ms:sil,create_response:m!=='talk',interrupt_response:m!=='talk'}}}}});}
 function rtAnswer(){setOrb('wait');rtSend({type:'response.create'});rtNeed(900);}
@@ -54969,7 +55124,9 @@ async function rtEvent(ev){if(window.__VA_EVLOG)window.__VA_EVLOG.push([Date.now
     if(u){var id=u.input_token_details||{},od=u.output_token_details||{};var cached=id.cached_tokens||0;
       VA.cost.chat+=(((id.audio_tokens||0))*RT_PRICE.ain+Math.max(0,(id.text_tokens||0)-cached)*RT_PRICE.tin+cached*RT_PRICE.cin+(od.audio_tokens||0)*RT_PRICE.aout+(od.text_tokens||0)*RT_PRICE.tout)/1e6;costPaint();}
     RT.abub=null;
-    if(rsp.status!=='completed')return;
+    if(rsp.status==='incomplete'||rsp.status==='failed'){if(RT.on&&(RT.redo||0)<1){RT.redo=(RT.redo||0)+1;vlCount('n_redo');rtNote('(App note: your last reply broke off, so nothing in it was done. Do what the member asked now, all of it, with no words before the action.)');}else if(RT.on){RT.redo=0;rtNote('(App note: that did not go through and nothing was saved. Say only that, in one short line, and ask them to say it again.)');}return;}
+    if(rsp.status==='cancelled'&&RT.on&&wkoOpen()){(rsp.output||[]).forEach(function(x){if(x&&x.type==='function_call'&&x.id)rtSend({type:'conversation.item.delete',item_id:x.id});});rtSend({type:'conversation.item.create',item:{type:'message',role:'system',content:[{type:'input_text',text:'(App note: they kept talking, so your last reply was dropped and nothing in it was done. If what they said before holds a set or a change that is not done yet, do it together with what they say next, in the order said.)'}]}});}
+    if(rsp.status!=='completed')return;RT.redo=0;
     var calls=(rsp.output||[]).filter(function(o){return o&&o.type==='function_call';});
     if(!calls.length){rtLangFix();return;}
     if(calls.length===1&&calls[0].name==='keep_listening'){   /* the member stopped in the middle of a sentence: say nothing, keep listening */
@@ -54980,7 +55137,7 @@ async function rtEvent(ev){if(window.__VA_EVLOG)window.__VA_EVLOG.push([Date.now
     var quick=!!spoke&&calls.every(function(c,ci){if(c.name==='confirm_pending')return brOn()&&ci===0&&calls.length>1;return (vfOn()?/^(log_(weight|steps|set|sets_bulk)|tick_meal|add_food|add_saved_meal)$/:/^(log_(weight|steps|set|sets_bulk)|tick_meal)$/).test(c.name);}),outs=[];
     RT.solo=!spoke&&calls.length===1;if(!spoke){st('Saving…');setOrb('wait');}RT.tool++;var mySeq=RT.seq;
     for(var k=0;k<calls.length;k++){var c=calls[k];var args={};try{args=JSON.parse(c.arguments||'{}');}catch(e){}
-      var res=await rtTool(c.name,args);outs.push(res);if(RT.seq!==mySeq)return;if(quick&&!(res&&(res.not_saved_yet||(c.name==='tick_meal'&&res.saved)||(c.name==='confirm_pending'&&(res.saved||res.saving_in_background)))))quick=false;
+      var res=await rtTool(c.name,args);outs.push(res);if(RT.seq!==mySeq)return;if(calls.length===1&&c.name==='confirm_pending'&&String(args.answer).toLowerCase()==='yes'&&res&&(res.saved||res.saving_in_background)&&wkoOpen())res.also='If their last words held more than the yes (another set, a swap, a skip), do that now with its tool, before you say anything. If it was only a yes, leave this out.';if(quick&&!(res&&(res.not_saved_yet||(c.name==='tick_meal'&&res.saved)||(c.name==='confirm_pending'&&(res.saved||res.saving_in_background)))))quick=false;
       rtSend({type:'conversation.item.create',item:{type:'function_call_output',call_id:c.call_id,output:scrub(JSON.stringify(res)).slice(0,7000)}});}
     RT.tool=Math.max(0,RT.tool-1);
     if(quick&&rtSaidIt(spoke)&&vfSaidIt(spoke,calls,outs)){vlCount('n_quick');rtLangFix();return;}   /* already read back, word for word */
@@ -54989,7 +55146,7 @@ async function rtEvent(ev){if(window.__VA_EVLOG)window.__VA_EVLOG.push([Date.now
     return;}
 }
 /* after each step: only what can have changed (less to read = a quicker answer) */
-function nextLine(){if(!wkoOpen())return '';for(var i=0;i<WKO.entries.length;i++){var e=WKO.entries[i];if(e.skipped)continue;var ss=e.sets||[];for(var j=0;j<ss.length;j++){var x=ss[j];if(x.done)continue;
+function nextLine(){if(!wkoOpen())return '';if(WS.fin)return brOn()?'How hard was it, 1 to 10?':'How hard did it feel, 1 to 10?';for(var i=0;i<WKO.entries.length;i++){var e=WKO.entries[i];if(e.skipped)continue;var ss=e.sets||[];for(var j=0;j<ss.length;j++){var x=ss[j];if(x.done)continue;
     if(e.prep)return e.name+': done?';
     var t=x.target||{},r=x.reps||t.reps,w=x.weight||t.weight,l=String((lastTime(e.name).split(': ')[1]||'').split(', ')[j]||'').match(/^(?:([\d.]+)kg|bw)x([\d.]+)$/);
     if(brOn())return (j===0?(e.name+', set 1'):('Set '+(j+1)))+(r?(': '+r+(w?(' at '+w):'')):(l?('. Last time '+l[2]+(l[1]?(' at '+l[1]):'')):''))+'.';
@@ -55012,12 +55169,13 @@ async function rtTool(name,args){
       else if(res&&res.saved&&(brOn()?(/\bsave( (it|both|them|all[^?]{0,16}))?\?/i.test(RT.lastSay)&&RT.solo&&!RT.speaking):/save (it|both|them|all[^?]{0,16})\?/i.test(RT.lastSay))&&vcPlay('saved')){res.said_saved=true;res.note=brOn()?'You have just said Saved out loud. Do not say saved again: only the next set in a workout, or food_totals when rule T3 calls for it, otherwise just a thank-you of two to four words and stop.':'You have just said Saved out loud. Do not say saved again: carry on as rule 20 says.';say('Saved.');}}
     else if(name==='end_call'){RT.endAfter=true;setTimeout(function(){if(RT.endAfter){RT.endAfter=false;closeVA('bye');}},9000);res={ok:true};}
     else{
-      if(name==='log_set'&&args.same_as_last&&wkoOpen()){var last=null;WKO.entries.forEach(function(e,ei){(e.sets||[]).forEach(function(x){if(x.done)last={r:x.reps,w:x.weight};});});
+      if(name==='log_set'&&args.same_as_last&&wkoOpen()&&pendItems(VA.pending).some(function(x){return x.o.step||x.o.key==='steps';})){name='workout_steps';args={steps:[{do:'set',exercise:args.exercise,set:args.set,reps:args.reps,weight_kg:args.weight_kg,same_as_last:true}]};}
+      if(name==='log_set'&&args.same_as_last&&wkoOpen()){var last=null;WKO.entries.forEach(function(e,ei){(e.sets||[]).forEach(function(x){if(x.done)last={r:x.reps,w:x.weight};});});var le=WKO.entries[findEx(args.exercise)];((le&&le.sets)||[]).forEach(function(x){if(x.done&&x.reps)last={r:x.reps,w:x.weight};});if(le&&wsSwapped(le)&&!(le.sets||[]).some(function(x){return x.done;}))last=null;
         if(last){args.reps=last.r;args.weight_kg=last.w;}else return {error:'no earlier set to copy: ask for the reps and weight',app_now:context()};}
       var fn=TOOLS[name];args=vaRomanDeep(args);res=fn?await fn(args):{error:'unknown tool'};
       if(res&&(res.not_saved_yet||res.card)){var wt=pendItems(VA.pending);
         if(wt.length>1){res.waiting_together=wt.map(function(x){return x.label;});res.card_waiting='Nothing is saved yet. '+wt.length+' things are waiting together on one card. Read ALL of them back in one go and ask once to save them all. ONE yes (one confirm_pending) saves all of them; a no cancels all of them.';}
-        else res.card_waiting='Nothing is saved yet. Read the numbers back and ask to save; when the member answers yes or no, call confirm_pending.';}
+        else res.card_waiting=res.ask_first?'Nothing is saved yet. Ask what ask_first says before you ask to save.':'Nothing is saved yet. Read the numbers back and ask to save; when the member answers yes or no, call confirm_pending.';}
     }
   }catch(e){res={error:String(e.message||e)};}
   if(res&&typeof res==='object'){if(langOn()&&langSet())res.reply_in=LNAME[VA.lang];else if(RT.ulang&&RT.other)res.reply_in=LNAME[RT.ulang];}
@@ -55048,8 +55206,10 @@ async function turn(text,hidden){
   VA.busy=false;if(!LIVE.on)st('Tap the mic and talk');
 }
 async function userSays(text){text=String(text||'').trim();if(!text||VA.busy)return;stopSpeaking();addB('u',text);
-  if(RT.on){if(VA.pending&&(YES.test(text)||NO.test(text))){await resolvePending(YES.test(text));return;}rtNote(text);return;}
-  if(VA.pending){if(YES.test(text)){await resolvePending(true);return;}if(NO.test(text)){await resolvePending(false);return;}}
+  var mr='';if(VA.pending){var ym=text.match(YES)||text.match(NO);if(ym)mr=text.slice(ym[0].length).replace(/^[\s,.!;:]+/,'').replace(/^(and|then|also|aur|phir|please|thanks?( you)?|it|that|them|all|both)\b[\s,.!]*/gi,'');if(!/\d/.test(mr)&&mr.split(/\s+/).length<3)mr='';}
+  if(RT.on){if(VA.pending&&!mr&&(YES.test(text)||NO.test(text))){await resolvePending(YES.test(text));return;}rtNote(text);return;}
+  if(VA.pending&&mr&&YES.test(text)){var pr=await applyPending(true);if(!(pr&&pr.saved)){await turn('(App note: "'+((pr&&pr.label)||'the first thing')+'" did NOT save. Tell the member.) '+mr);return;}text=mr;}
+  else if(VA.pending&&!mr){if(YES.test(text)){await resolvePending(true);return;}if(NO.test(text)){await resolvePending(false);return;}}
   if(!VA.pending)quick([]);
   /* "same again" = exactly the member's last done set (worked out here, not by the AI) */
   if(wkoOpen()&&/^\s*(same( again| as (before|last( set| time)?))?|repeat( that)?|wahi|vahi|same same)\s*[.!]?\s*$/i.test(text)){var last=null;WKO.entries.forEach(function(e,ei){(e.sets||[]).forEach(function(x,si){if(x.done)last={ei:ei,si:si,r:x.reps,w:x.weight,n:e.name};});});
