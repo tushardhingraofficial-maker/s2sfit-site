@@ -227,6 +227,29 @@ async function walk(browser, port, label, shotRoot) {
       await step(run, page, 'client section - ' + s, async () => { await page.evaluate(x => navGo(x), s); await page.waitForTimeout(STEP_WAIT); await closeOverlays(page); }, { mobile });
       await closeOverlays(page);
     }
+    // Add food: the mark under each food and, once one is picked, where its numbers come from (sample foods, the real source file from this folder)
+    await step(run, page, 'client - Add food sources', async () => {
+      const bad = await page.evaluate(async p => {
+        if (typeof foodSrcOf !== 'function') return '';
+        const j = await (await fetch('http://127.0.0.1:' + p + '/sections/food-sources.json')).json(); FOOD_SRC = j;
+        const pick = t => Object.keys(j.foods).find(k => j.foods[k][0] === t);
+        window.__fsKeep = INGREDIENTS;
+        INGREDIENTS = ['au', 'us', 'b', 'o', 'r', 'x'].map(t => { const k = pick(t), i = k.lastIndexOf('|'), c = j.foods[k][3]; return { name: 'Test ' + t + ' ' + k.slice(0, i), units: k.slice(i + 1), qty: 1, p: 1, carb: 1, f: 1, cal: c, cat: 'Vegetarian', _k: k }; });
+        INGREDIENTS.forEach(f => { j.foods[(f.name + '|' + f.units).toLowerCase()] = j.foods[f._k]; });
+        INGREDIENTS.push({ name: 'Test new food', units: '100 g', qty: 1, p: 1, carb: 1, f: 1, cal: 100, cat: 'Vegetarian' });
+        INGREDIENTS.push(Object.assign({}, INGREDIENTS[0], { cal: INGREDIENTS[0].cal * 2 + 50 }));
+        const got = INGREDIENTS.map(f => foodSrcOf(f).k).join('');
+        mealAddOpen('m0', 'Breakfast'); document.getElementById('logadd-as').value = 'test'; logAcInput('as');
+        const marks = document.querySelectorAll('#logac-as .fsr-line').length;
+        return got === 'AABORAEE' && marks === 8 ? '' : 'food sources: ' + got + ', ' + marks + ' marks';
+      }, port);
+      if (bad) throw new Error('TypeError: ' + bad);
+    }, { mobile });
+    for (const [i, t] of [[0, 'official'], [2, 'label'], [3, 'outlet'], [4, 'recipe'], [6, 'none']]) {
+      await step(run, page, 'client - Add food source ' + t, async () => { await page.evaluate(n => { if (typeof foodSrcOf === 'function') { logPick('as', n); if (!document.querySelector('#as-fsrc .fsr-h')) throw new TypeError('no source shown'); } }, i); }, { mobile });
+    }
+    await page.evaluate(() => { if (window.__fsKeep) INGREDIENTS = window.__fsKeep; addSheetClose(); }).catch(() => {});
+    await closeOverlays(page);
     await step(run, page, 'client - More menu', async () => { await page.evaluate(() => { const b = document.getElementById('more-btn'); if (b) b.click(); }); }, { mobile });
     await closeOverlays(page);
     results.push(run);
