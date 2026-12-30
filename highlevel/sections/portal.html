@@ -6351,7 +6351,7 @@ select.wk2-in.ovl-sg.empty{color:var(--text)}
 .wk2-instr{font-size:13.5px;line-height:1.45}
 .wk2-vid .wko-media{margin-bottom:0}
 .wk2-pick{display:flex;flex-direction:column;gap:6px}
-.xal-chips{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 4px}
+.ex-auto{color:var(--muted);margin-top:3px}.ex-auto.warn{color:var(--gold)}.xal-chips{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 4px}
 .xal-chip{height:36px;padding:0 13px;border-radius:18px;border:1.5px solid var(--border);background:var(--card);color:var(--text);font-family:var(--sans);font-weight:700;font-size:13.5px;cursor:pointer}
 .xal-chip.on{background:#111;border-color:#111;color:#fff}
 .xal-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)}
@@ -10797,7 +10797,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-30u';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-30v';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -24993,8 +24993,19 @@ function exFileVideoHTML(e,style){const f=exFileOf(e);if(!f)return '';const t=St
 function exMergeVideoFields(out,fresh){if(!Array.isArray(out)||!Array.isArray(fresh))return out;const byId={};fresh.forEach(function(f){if(f&&f.id)byId[f.id]=f;});
   out.forEach(function(e){const f=e&&e.id&&byId[e.id];if(!f)return;const ff=exFileOf(f),ef=exFileOf(e);
     if(!ef&&ff){e.videoFile=f.videoFile;if(f.videoThumb)e.videoThumb=f.videoThumb;else delete e.videoThumb;}
-    else if(ef&&ef===ff&&!e.videoThumb&&f.videoThumb)e.videoThumb=f.videoThumb;});
+    else if(ef&&ef===ff&&!e.videoThumb&&f.videoThumb)e.videoThumb=f.videoThumb;
+    /* filled in by itself since this copy was opened: keep that work, a coach's own text still wins */
+    if(f.auto&&!e.auto){['howto','mistakes','cues','breathing','breathType'].concat(exFileOf(e)?[]:['video']).forEach(function(k){if(!String(e[k]||'').trim()&&f[k])e[k]=f[k];});
+      if(e.bodyPart===EX_BODYPARTS[0]&&e.category===EX_CATEGORIES[0]&&e.equipment===EX_EQUIPMENT[0])['bodyPart','category','equipment'].forEach(function(k){if(f[k])e[k]=f[k];});   /* nobody picked: the form's first choices */
+      e.auto=f.auto;}});
   return out;}
+/* one line for the coach on a new exercise: what was filled in and linked */
+function exAutoLine(e){const u=e.auto;
+  if(!u)return (EX_ALTS&&!exAltsKey(e.id,e.name)&&DB.mode==='api')?'<div class="small ex-auto">Details and alternatives fill in by themselves in a few minutes.</div>':'';
+  if(u.state==='unsure')return '<div class="small ex-auto warn">Not sure which exercise this is, so nothing was filled in. Change the name and it will try again.</div>';
+  if(u.state!=='ok')return '<div class="small ex-auto warn">Could not fill this in by itself. Press Edit to add the details.</div>';
+  const s=u.same&&exById(u.same);const l=exAltsFor(e.id,e.name).map(function(a){return a.name;});
+  return '<div class="small ex-auto">'+(s?'Looks the same as '+esc(s.name)+'. ':'')+(l.length?'Alternatives: '+esc(l.join(', ')):'No close alternative in the library')+'</div>';}
 /* Exercise demos should be SHORT tutorials (under ~1 min). Search links bias to Shorts + the
    "under 4 minutes" filter (YouTube has no native <1-min filter; Shorts are ≤60s). */
 function exSearchUrl(name){return 'https://www.youtube.com/results?search_query='+encodeURIComponent(((name||'')+' proper form technique #shorts'))+'&sp=EgIYAQ%3D%3D';}
@@ -25019,7 +25030,7 @@ function est1RM(weight,reps){weight=+weight||0;reps=+reps||0;if(weight<=0||reps<
 
 /* ---- ADMIN: exercise library CRUD ---- */
 let EX_PICK_TARGET=null;   // when set {di}, list items add to a training day instead of edit
-async function openExLib(){EX_PICK_TARGET=null;$('exlib-modal').classList.add('open');const af=$('exlib-adminform');if(af)af.style.display='';await loadExLib(true);fillExSelects();resetExForm();renderExList();$('ex-pick-banner').style.display='none';exGenLoadCfg();}
+async function openExLib(){EX_PICK_TARGET=null;$('exlib-modal').classList.add('open');const af=$('exlib-adminform');if(af)af.style.display='';await loadExLib(true);await exAltsLoad();fillExSelects();resetExForm();renderExList();$('ex-pick-banner').style.display='none';exGenLoadCfg();}
 /* ---- AI exercise generation via configurable n8n webhook ---- */
 let EXGEN_URL=null;
 let EXGEN_BT='';   // last AI-returned breathType (movement breathing class), applied on save
@@ -25155,6 +25166,7 @@ async function saveExForm(){
   if(vid&&!ytId(vid)){toast('That video isn’t a real YouTube video link (looks like a search/other URL) — not saved. Paste a youtube.com/watch or youtu.be link.',true);vid='';try{if($('ex-video')){$('ex-video').value='';renderExVideoPreview();}}catch(e){}}
   const _prevEx=EX_LIB.find(x=>x.id===id)||{};const _prevBT=_prevEx.breathType||'';
   const ex={id,name,bodyPart:$('ex-body').value,category:$('ex-cat').value,equipment:$('ex-equip').value,video:vid,videoFile:(($('ex-videofile')&&$('ex-videofile').value)||'').trim(),images:images,howto:($('ex-howto').value||'').trim(),mistakes:($('ex-mistakes').value||'').trim(),cues:($('ex-cues').value||'').trim(),breathing:(($('ex-breathing')&&$('ex-breathing').value)||'').trim(),breathType:(EXGEN_BT||_prevBT||'')};
+  if(_prevEx.auto)ex.auto=_prevEx.auto;
   if(_prevEx.videoThumb&&ex.videoFile&&ex.videoFile===exFileOf(_prevEx))ex.videoThumb=_prevEx.videoThumb;
   EXGEN_BT='';
   const i=EX_LIB.findIndex(x=>x.id===id);if(i>=0)EX_LIB[i]=ex;else EX_LIB.push(ex);
@@ -25180,7 +25192,7 @@ function renderExList(){
   host.innerHTML=list.map(e=>{const thumb=exThumbOf(e);
     const actions=EX_PICK_TARGET?'<button class="btn-sm solid" onclick="exPick(\''+e.id+'\')">Add</button>':'<button class="btn-sm" onclick="editEx(\''+e.id+'\')">Edit</button> <button class="icon-x" style="font-size:17px" onclick="deleteEx(\''+e.id+'\')">×</button>';
     return '<div class="ex-row"><div class="ex-thumb">'+(thumb?'<img src="'+thumb+'" alt="">':exFileOf(e)?exFrameHTML(e):'<span>'+eicon('dumbbell')+'</span>')+((e.video||exFileOf(e))?'<span class="ex-play">'+eicon('play')+'</span>':'')+'</div>'+
-      '<div style="flex:1;min-width:0"><div style="font-weight:800">'+esc(e.name)+'</div><div class="small">'+[e.bodyPart,e.equipment,e.category].filter(Boolean).map(esc).join(' · ')+'</div>'+((e.howto||e.instructions)?'<div class="small" style="color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:340px">'+esc(e.howto||e.instructions)+'</div>':'')+'</div>'+
+      '<div style="flex:1;min-width:0"><div style="font-weight:800">'+esc(e.name)+'</div><div class="small">'+[e.bodyPart,e.equipment,e.category].filter(Boolean).map(esc).join(' · ')+'</div>'+((e.howto||e.instructions)?'<div class="small" style="color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:340px">'+esc(e.howto||e.instructions)+'</div>':'')+exAutoLine(e)+'</div>'+
       '<div style="white-space:nowrap;flex:none">'+actions+'</div></div>';
   }).join('');
 }
@@ -27060,8 +27072,18 @@ let EX_ALTS=null,EX_ALTS_P=null,XAL_FILTER='all';
 function exAltsLoad(){if(EX_ALTS)return Promise.resolve(EX_ALTS);if(EX_ALTS_P)return EX_ALTS_P;
   const get=fetch(EX_ALTS_URL+'?v='+APP_VERSION).then(function(r){return r.ok?r.json():null;}).then(function(j){if(j&&j.alts)EX_ALTS=j;return EX_ALTS;}).catch(function(){return null;});
   EX_ALTS_P=Promise.race([get,new Promise(function(k){setTimeout(function(){k(null);},4000);})]).then(function(j){EX_ALTS_P=null;return j||EX_ALTS;});return EX_ALTS_P;}
+/* New exercises are filled in and linked on the server (edge s2s-ex-auto), which leaves the links on the exercise itself:
+   auto {alts, place, same, state}. They join the hand-made list here, both ways round; the hand-made list always wins. */
+let EX_ALTS_SEEN=null;
+function exAltsJoin(){const A=EX_ALTS,L=EX_LIB||[];if(!A||!A.alts)return;if(EX_ALTS_SEEN&&EX_ALTS_SEEN[0]===A&&EX_ALTS_SEEN[1]===L&&EX_ALTS_SEEN[2]===L.length)return;EX_ALTS_SEEN=[A,L,L.length];
+  A.place=A.place||{};A.alias=A.alias||{};const nm=function(e){return (e.name||'').trim().toLowerCase();};const byName={};L.forEach(function(e){if(e&&e.id)(byName[nm(e)]=byName[nm(e)]||[]).push(e.id);});
+  L.forEach(function(e){const u=e&&e.auto;if(!u||u.state!=='ok'||u.hand||(A.alts[e.id]&&!(A.mine&&A.mine[e.id])))return;
+    if(u.same&&A.alts[u.same]){A.alias[e.id]=u.same;return;}
+    (A.mine=A.mine||{})[e.id]=1;A.alts[e.id]=(A.alts[e.id]||[]).filter(function(a){return a[3];});A.place[e.id]=u.place||['gym',e.equipment||''];
+    (u.alts||[]).forEach(function(a){if(!Array.isArray(a)||a[0]===e.id)return;A.alts[e.id].push([a[0],a[1]||'',a[2]?1:0]);const o=exById(a[0]);
+      (o?byName[nm(o)]:[a[0]]).forEach(function(k){const l=A.alts[k];if(l&&k!==e.id&&!l.some(function(x){return x[0]===e.id;}))l.push([e.id,a[1]==='e'?'h':a[1]==='h'?'e':'',a[2]?1:0,1]);});});});}
 /* the library exercise behind a plan row: by id, by a known old id, then by name */
-function exAltsKey(id,name){const A=EX_ALTS;if(!A)return '';if(id&&A.alts[id])return id;const al=id&&A.alias&&A.alias[id];if(al)return al;const l=name&&exLibByName(name);return (l&&A.alts[l.id])?l.id:'';}
+function exAltsKey(id,name){const A=EX_ALTS;if(!A)return '';exAltsJoin();if(id&&A.alts[id])return id;const al=id&&A.alias&&A.alias[id];if(al)return al;const l=name&&exLibByName(name);return (l&&A.alts[l.id])?l.id:'';}
 function exAltsFor(id,name){const k=exAltsKey(id,name);if(!k)return [];return (EX_ALTS.alts[k]||[]).map(function(a){const l=exById(a[0]);if(!l)return null;const p=(EX_ALTS.place||{})[a[0]]||['gym',l.equipment||''];return {id:l.id,name:(l.name||'').trim(),lib:l,level:a[1]||'',other:!!a[2],place:p[0],needs:p[1]};}).filter(Boolean);}
 function exAltsPick(list,f){return list.filter(function(a){return f==='home'?a.place!=='gym':f==='none'?a.place==='none':true;});}
 function xalRow(a,i,ei){
