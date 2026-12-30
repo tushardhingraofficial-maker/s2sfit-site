@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light" data-version="2026-12-30n">
+<html lang="en" data-theme="light" data-version="2026-12-30p">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -1641,6 +1641,7 @@ function wkDayExCount(dy){return (dy&&(dy.sections||[dy])||[]).reduce(function(a
 /* ---- shared exercise library (same dp_config 'exercise_library' the portal/client use) ---- */
 function wkIndexLib(){WK_EXBYID={};WK_EXBYNAME={};(WK_LIB||[]).forEach(function(e){if(!e)return;if(e.id)WK_EXBYID[e.id]=e;if(e.name)WK_EXBYNAME[String(e.name).toLowerCase()]=e;});}
 function wkEnsureLib(){
+  wkAltsLoad();
   if(WK_LIB)return Promise.resolve(WK_LIB);
   return api('getExercises').then(function(arr){WK_LIB=Array.isArray(arr)?arr:[];wkIndexLib();return WK_LIB;}).catch(function(){WK_LIB=[];wkIndexLib();return WK_LIB;});
 }
@@ -3287,6 +3288,27 @@ function uiPrompt(o){o=o||{};return new Promise(function(resolve){
   setTimeout(function(){try{inp.focus();}catch(e){}},50);
 });}
 function wkSwapAlt(ei){var en=WK&&WK.entries[ei];if(!en)return;var opts=[en.origName||en.name].concat(en.alts||[]);if(opts.length<2)return;var i=opts.indexOf(en.name);en.name=opts[(i+1)%opts.length];wkRender();}
+/* ── linked alternatives: what to do instead of each library exercise, closest first. The same file as the client app's Swap sheet
+   (sections/exercise-alts.json): {alts:{exId:[[altId,'e'|'h'|'',other]]}, place:{exId:[where,what it needs]}, alias:{oldId:exId}} ── */
+var WK_ALTS=null,WK_ALTS_P=null;
+/* never throws: with no list, Swap works from the library as before */
+function wkAltsLoad(){if(WK_ALTS)return Promise.resolve(WK_ALTS);if(WK_ALTS_P)return WK_ALTS_P;
+  WK_ALTS_P=Promise.resolve().then(function(){return fetch('https://s2sfit-sections.netlify.app/sections/exercise-alts.json?v='+encodeURIComponent(document.documentElement.getAttribute('data-version')||''));}).then(function(r){return r&&r.ok?r.json():null;}).then(function(j){if(j&&j.alts)WK_ALTS=j;WK_ALTS_P=null;return WK_ALTS;}).catch(function(){WK_ALTS_P=null;return null;});
+  return WK_ALTS_P;}
+/* the exercise the plan has: a swapped one still offers what goes with the original */
+function wkAltsKey(en){var A=WK_ALTS;if(!A||!en)return '';var id=en.swPlan?en.swPlan.id:en.exId,nm=en.swPlan?en.swPlan.name:en.name;if(id&&A.alts[id])return id;if(id&&A.alias&&A.alias[id])return A.alias[id];var l=WK_EXBYNAME[String(nm||'').toLowerCase()];return l&&A.alts[l.id]?l.id:'';}
+function wkAltsKnown(en){return !!wkAltsKey(en);}
+function wkAltsFor(en){var k=wkAltsKey(en);if(!k)return [];var now=String(en.name||'').trim().toLowerCase();return (WK_ALTS.alts[k]||[]).map(function(a){var l=WK_EXBYID[a[0]];if(!l||String(l.name||'').trim().toLowerCase()===now)return null;var p=(WK_ALTS.place||{})[a[0]]||['gym',l.equipment||''];return {id:l.id,name:String(l.name||'').trim(),lib:l,level:a[1]||'',other:!!a[2],needs:p[1]||''};}).filter(Boolean);}
+function wkAltsHTML(en){if(!wkAltsKnown(en))return '';var L=wkAltsFor(en);if(!L.length)return '<div class="small muted" style="margin:0 0 12px">There is no close match for this one in the alternatives list. Pick one below.</div>';
+  return '<div class="small muted" style="margin:0 0 6px">Alternatives, closest first</div><div class="wk-chips" style="margin-bottom:14px">'+L.map(function(a){return '<button class="wk-chip" style="white-space:normal;text-align:left" onclick="wkSwapTo(\''+esc(a.id)+'\')">⇄ '+esc(a.name)+' · '+esc(a.needs)+(a.other?' · different move':a.level==='e'?' · easier':a.level==='h'?' · harder':'')+'</button>';}).join('')+'</div>';}
+/* the target kilos belonged to the old exercise: they go with it (and come back with it), so they can never be logged on the new one.
+   Sets, reps, rest and everything logged stay. Call it after the name has changed. */
+function wkSwapKilos(en,was,wasId){if(!en)return;var tr=(en.track&&en.track.length)?en.track:['reps','weight'];
+  if(!en.swPlan)en.swPlan={name:was||'',id:wasId||'',w:(en.sets||[]).map(function(s){var t=(s&&s.t)||{};return t.sg?t.cw:t.weight;}),cw:en.ovCfg?en.ovCfg.cw:undefined};
+  var P=en.swPlan,back=String(en.name||'').trim().toLowerCase()===String(P.name||'').trim().toLowerCase();
+  (en.sets||[]).forEach(function(s,i){if(!s||!s.t||s.done||wkSetAny(tr,s))return;var t=s.t=Object.assign({},s.t);if(t.sg){t.reps=t.cr;delete t.sg;delete t.cw;delete t.cr;}if(back&&P.w[i]!=null)t.weight=P.w[i];else delete t.weight;});
+  if(en.ovCfg)en.ovCfg=Object.assign({},en.ovCfg,{cw:back?P.cw:''});
+  if(back)delete en.swPlan;en._ovSig='';}
 /* ── Swap an exercise: pick any exercise from the library (keeps the logged sets); programmed alternatives show as quick-picks ── */
 var WK_SWAP_EI=-1;
 function wkSwapOpen(ei){
@@ -3297,11 +3319,12 @@ function wkSwapOpen(ei){
   var quickHTML=quick.length?('<div class="small muted" style="margin:0 0 6px">Programmed alternatives</div><div class="wk-chips" style="margin-bottom:14px">'+quick.map(function(n){return '<button class="wk-chip" onclick="wkSwapToName(\''+encodeURIComponent(n)+'\')">⇄ '+esc(n)+'</button>';}).join('')+'</div>'):'';
   var head='<div class="cm-top"><button class="cm-back" onclick="wkRender()">‹</button><div style="flex:1;min-width:0"><div class="cm-title" style="font-size:16px">Swap exercise</div><div class="cm-sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Replacing: '+esc(en.name||'—')+'</div></div></div>';
   var body='<div class="cm-body"><div class="small muted" style="margin:0 0 10px">Pick a replacement — the sets you’ve logged stay, and its demo, cues &amp; equipment come along.</div>'+
-    quickHTML+
+    quickHTML+'<div id="wk-swap-alts">'+wkAltsHTML(en)+'</div>'+
     '<input id="wk-swap-q" class="wk-ex-nm" style="width:100%;margin-bottom:10px" placeholder="🔍 Search the exercise library…" oninput="wkSwapFilter()" autocomplete="off">'+
     '<div id="wk-swap-list"></div>'+
     '<button class="btn ghost" style="margin-top:12px" onclick="wkRender()">Cancel</button></div>';
   app(head+body);wkSwapFilter();
+  if(!WK_ALTS)wkAltsLoad().then(function(a){var h=document.getElementById('wk-swap-alts');if(a&&h&&WK&&WK.entries[WK_SWAP_EI]===en)h.innerHTML=wkAltsHTML(en);});
   try{setTimeout(function(){var q=document.getElementById('wk-swap-q');if(q)q.focus();},60);}catch(e){}
 }
 function wkSwapFilter(){
@@ -3319,16 +3342,22 @@ function wkSwapFilter(){
 function wkSwapTo(exId){
   var en=WK&&WK.entries[WK_SWAP_EI];if(!en)return;
   var e=WK_EXBYID[exId];if(!e){toast('Could not load that exercise',true);return;}
+  if(window.CV&&CV.swapPick&&CV.swapPick(WK_SWAP_EI,e.name))return;   /* the voice asked "for what?": its sets go along */
+  var was=en.name,wasId=en.exId||'';
   en.name=e.name||en.name;en.origName=e.name||en.name;en.exId=e.id||'';
   en.alts=Array.isArray(e.alts)?e.alts.filter(Boolean):[];
   en.brand='';en.equipment=e.equipment||'';en.showInfo=false;
   en.lib={video:e.video||'',howto:e.howto||'',mistakes:e.mistakes||'',cues:e.cues||'',breathing:e.breathing||''};
+  wkSwapKilos(en,was,wasId);
   wkRender();toast('Swapped to '+(e.name||'exercise'));
 }
 function wkSwapToName(name){
   name=decodeURIComponent(name);var en=WK&&WK.entries[WK_SWAP_EI];if(!en)return;
   var lib=WK_EXBYNAME[String(name).toLowerCase()];if(lib){wkSwapTo(lib.id);return;}
+  if(window.CV&&CV.swapPick&&CV.swapPick(WK_SWAP_EI,name))return;
+  var was=en.name,wasId=en.exId||'';
   en.name=name;en.origName=name;en.exId='';en.brand='';en.equipment='';en.showInfo=false;en.lib={video:'',howto:'',mistakes:'',cues:'',breathing:''};
+  wkSwapKilos(en,was,wasId);
   wkRender();toast('Swapped to '+name);
 }
 function wkSwapCustom(){var q=((document.getElementById('wk-swap-q')||{}).value||'').trim();if(!q)return;wkSwapToName(encodeURIComponent(q));}
@@ -4530,13 +4559,19 @@ function snap(){C.undo.push(JSON.stringify({e:WK.entries,n:WK.note||'',at:C.at,l
 function undo(){var u=C.undo.pop();if(!u)return false;u=JSON.parse(u);WK.entries=u.e;WK.note=u.n;C.at=u.at;C.last=u.last;C.pend=u.p||null;C.pq=u.pq||[];C.flash=[];return true;}
 function norm(x){return S(x).toLowerCase().replace(/[^a-z0-9]+/g,' ').replace(/\b(db|dumbell|dumbells|dumbbells)\b/g,'dumbbell').replace(/\b(bb|barbells)\b/g,'barbell').replace(/\brdls?\b/g,'romanian deadlift').replace(/\b(pull|push|chin|sit) (up|down)s?\b/g,'$1$2').replace(/(\w{3,})s\b/g,'$1').trim();}
 function findEx(name,en,out){
-  var q=norm(name);if(!q)return null;var qs=q.split(' '),best=null,bs=0,tie=false,near=[];
+  var q=norm(name).replace(/^the /,'').replace(/ (one|version|variation|option|instead)$/,'');if(!q)return null;var qs=q.split(' '),best=null,bs=0,tie=false,near=[];
   var list=(en?[en.origName].concat(en.alts||[]):[]).filter(Boolean).map(function(n){return {name:n};}).concat(WK_LIB||[]);
   list.forEach(function(e){if(!e||!e.name)return;var n=norm(e.name);if(n===q){if(bs<2||!best.id){best=WK_EXBYNAME[S(e.name).toLowerCase()]||e;}bs=2;tie=false;return;}
     var ns=n.split(' '),hit=qs.filter(function(w){return ns.indexOf(w)>=0;}).length,sc=2*hit/(qs.length+ns.length);
     if(sc>=0.6)near.push({n:e.name,sc:sc,k:n});
     if(sc>bs){bs=sc;best=e;tie=false;}else if(sc===bs&&best&&norm(best.name)!==n)tie=true;});
+  if(en&&bs<2){var hits=function(a){return a.filter(function(m){var w=norm(m).split(' '),k=norm(m);return k!==norm(en.name)&&qs.every(function(x){return w.indexOf(x)>=0;});});},one=function(m){return WK_EXBYNAME[S(m).toLowerCase()]||{name:m};},ha=hits((en.alts||[]).map(S).filter(Boolean)),hl=hits(wkAltsFor(en).map(function(a){return a.name;}));
+    if(ha.length===1)return one(ha[0]);if(!ha.length&&hl.length===1)return one(hl[0]);var hm=ha.length?ha:hl;if(hm.length>1){if(out)hm.slice(0,3).forEach(function(m){out.push(m);});return null;}}
   if(bs>=0.79&&!tie)return best;
+  /* "smith machine bench press" for the barbell bench press: what is new in the name is "smith machine", and one linked exercise has it */
+  if(en){var nw=norm(en.name).split(' '),qn=qs.filter(function(x){return nw.indexOf(x)<0;}),lk=qn.length?wkAltsFor(en).map(function(a){return a.name;}).filter(function(m){var w=norm(m).split(' ');return qn.every(function(x){return w.indexOf(x)>=0;});}):[];
+    if(lk.length===1)return one(lk[0]);if(lk.length>1){if(out)lk.slice(0,3).forEach(function(m){out.push(m);});return null;}
+    var ln=wkAltsFor(en).map(function(a){return norm(a.name);});near.forEach(function(x){if(ln.indexOf(x.k)>=0)x.sc+=0.1;});}
   if(out){var seen={};near.sort(function(a,b){return b.sc-a.sc;}).forEach(function(x){if(out.length<3&&!seen[x.k]&&x.sc>=bs-0.15){seen[x.k]=1;out.push(x.n);}});}
   return null;
 }
@@ -4557,6 +4592,9 @@ function odd(en,si,c){
   var hi=Math.max.apply(null,ref),lo=Math.min.apply(null,ref);
   return (w>hi*1.5&&w-hi>=7.5)||(w<lo*0.4&&lo-w>=7.5)?f(w)+' kg':'';
 }
+/* the exercises to offer when the coach named none: the programmed ones, then the closest of the linked list */
+function offer(en){var o=[],s={};s[norm(en.name)]=1;(en.alts||[]).concat(wkAltsFor(en).map(function(a){return a.name;})).forEach(function(n){var k=norm(n);if(k&&!s[k]&&o.length<3){s[k]=1;o.push(S(n));}});return o;}
+function forWhat(en,o){return o.length?'Swap '+en.name+' for what? The closest '+(o.length>1?'are '+o.slice(0,-1).join(', ')+' or '+o[o.length-1]:'is '+o[0])+'.':(wkAltsKnown(en)?'There is no close match for '+en.name+' in the list. What should it be?':'Swap '+en.name+' for what?');}
 /* returns what happened, for the bubble and the read-back. One instruction can hold many changes: they are done in the order said, and
    anything that can't go in yet becomes a question that keeps what was said, so nothing is lost without the coach being told. */
 function sayOne(c){var a=[];if(c.op==='same_again')a.push('same again');if(c.weight_kg!=null&&c.reps!=null)a.push(f(c.weight_kg)+' kg × '+f(c.reps));else if(c.reps!=null)a.push(f(c.reps)+' reps');else if(c.weight_kg!=null)a.push(f(c.weight_kg)+' kg');if(c.seconds!=null)a.push(f(c.seconds)+' seconds');if(c.rir!=null)a.push('RIR '+f(c.rir));return a.join(' ');}
@@ -4584,11 +4622,12 @@ function apply(list,sure){
       return WK.entries[Math.min(C.at,WK.entries.length-1)];}
     return ref[c.exercise-1];}
   /* the sets already done stay with the old exercise; the ones still to do go to the new one, right after it */
-  function split(en){var i=idx(en),ne=JSON.parse(JSON.stringify(en)),n=0,ks=[];
+  function split(en){var i=idx(en),ne=JSON.parse(JSON.stringify(en)),n=0,ks=[],was0=en.sets.map(function(s){return !open1(en,s);});
     en.sets.forEach(function(s,j){if(!open1(en,s))n++;});
     ne.sets=ne.sets.filter(function(s,j){return open1(en,en.sets[j]);});ne.comment='';delete ne.src;delete ne.srcSets;
     if(en.srcSets)ks=en.srcSets.filter(function(s,j){return en.sets[j]&&!open1(en,en.sets[j]);});
     en.sets=en.sets.filter(function(s){return !open1(en,s);});if(en.srcSets)en.srcSets=ks;
+    if(ne.swPlan)ne.swPlan.w=ne.swPlan.w.filter(function(x,j){return !was0[j];});
     if(!ne.sets.length){var b={done:false,t:{}};tr(ne).forEach(function(v){b[v]='';});ne.sets.push(b);}
     WK.entries.splice(i+1,0,ne);[p0,chk].concat(old,qs).forEach(function(q){shiftQ(q,i+1);});R.ch.forEach(function(x){if(x.ei>i)x.ei++;});if(C.last&&C.last.ei>i)C.last.ei++;
     ref=ref.map(function(x){return x===en?ne:x;});off.push([ne,n]);return ne;}
@@ -4603,8 +4642,9 @@ function apply(list,sure){
     if(c.op==='unclear'){ask('free',S(c.text)||'What was the last part?');return;}
     if(c.op==='cannot'){R.say.push('Not done, voice can’t do that: '+(S(c.text)||'the last part'));return;}
     if(c.op==='history'){var hn=nextEn(),he=known(c)?ref[c.exercise-1]:(hn||WK.entries[C.at]);if(he)R.hist=idx(he);return;}
-    if(c.op==='reject'){if(p0){if(p0.yes&&p0.yes.length){if(p0.k==='check')rej=p0.yes.slice();var lo=p0.yes.map(function(y){return y.op==='swap'||y.op==='add_exercise'?cap(y.name):sayOne(y);}).filter(Boolean);R.say.push('Okay, left out'+(p0.k==='skip'?'':': '+lo.join(', ')));}else R.say.push('Okay');}p0=null;C.pend=null;return;}
-    if(c.op==='confirm'){if(p0&&p0.yes){keep();var y=p0.yes,yk=p0.k,cq=C.pq;p0=null;C.pend=null;C.pq=[];var r2=apply(y,true);R.ch=R.ch.concat(r2.ch);R.say=R.say.concat(r2.say);R.did=R.did.concat(r2.did);qs=qs.concat(asks());C.pend=null;C.pq=cq;nw=nw.concat(r2.nw||[]);
+    if(c.op==='reject'){if(p0){if(p0.yes&&p0.yes.length){if(p0.k==='check')rej=p0.yes.slice();var lo=p0.yes.map(function(y){return y.op==='swap'||y.op==='add_exercise'?cap(y.name):sayOne(y);}).filter(Boolean);R.say.push('Okay, left out'+(p0.k==='skip'||!lo.length?'':': '+lo.join(', ')));}else R.say.push('Okay');}p0=null;C.pend=null;return;}
+    if(c.op==='confirm'){if(p0&&p0.yes&&p0.noname)return;   /* "yes" does not say which one: the question stays */
+      if(p0&&p0.yes){keep();var y=p0.yes,yk=p0.k,cq=C.pq;p0=null;C.pend=null;C.pq=[];var r2=apply(y,true);R.ch=R.ch.concat(r2.ch);R.say=R.say.concat(r2.say);R.did=R.did.concat(r2.did);qs=qs.concat(asks());C.pend=null;C.pq=cq;nw=nw.concat(r2.nw||[]);
         WK.entries.forEach(function(e){if(ref.indexOf(e)<0&&yk==='new')ref.push(e);});}return;}
     /* the answer to "which exercise did you mean" */
     if(p0&&p0.k==='new'&&!p0.used&&(c.op==='swap'||c.op==='add_exercise')&&c.op===p0.yes[0].op&&S(c.name)&&(!known(c)||c.exercise===p0.ei+1||c.op==='add_exercise')){
@@ -4626,10 +4666,10 @@ function apply(list,sure){
     if(c.op==='skip'){if(en.sets.some(function(s){return !open1(en,s);})&&!sure){keep();ask('skip',en.name+' has sets logged. Leave the rest of it out?',{ei:idx(en),yes:[{op:'skip',exercise:idx(en)+1}]});return;}
       keep();en.src=Object.assign({},en.src||{},{skipped:true});R.ch.push({ei:idx(en),si:-1});R.say.push(en.name+' skipped');R.did.push('skipped '+en.name);return;}
     if(c.op==='unskip'){keep();unskip(en);C.at=idx(en);swapped=en;R.ch.push({ei:idx(en),si:-1});R.say.push(en.name+' is back in');R.did.push('brought back '+en.name);return;}
-    if(c.op==='swap'){W=null;if(!S(c.name)){ask('free','Swap '+en.name+' for what?');return;}var back=S(en.cvWas)&&norm(en.cvWas)===norm(c.name),lib=findEx(c.name,en,near);
+    if(c.op==='swap'){W=null;if(!S(c.name)){keep();var of=offer(en);W=ask('new',forWhat(en,of),{ei:idx(en),yes:[Object.assign({},c,{exercise:idx(en)+1})],near:of,noname:true});return;}var back=S(en.cvWas)&&norm(en.cvWas)===norm(c.name),lib=findEx(c.name,en,near);
       if(!lib&&!back&&!sure){keep();W=ask('new',near.length?'I don’t have “'+cap(c.name)+'”. Did you mean '+near.join(' or ')+'?':'“'+cap(c.name)+'” is not in your library. Use it as a new name?',{ei:idx(en),yes:[Object.assign({},c,{exercise:idx(en)+1})],near:near});return;}
-      keep();unskip(en);var was=S(en.name),part=c.whole!==true&&en.sets.some(function(s){return !open1(en,s);}),ne=part?split(en):en,nm=back&&!lib?en.cvWas:cap(c.name),on=S(en.origName);
-      setEx(ne,nm,lib);if(back)delete ne.cvWas;else ne.cvWas=S(ne.cvWas)||on||was;ne.sets.forEach(function(s){if(open1(ne,s)&&s.t){delete s.t.weight;delete s.t.sg;}});C.at=idx(ne);swapped=ne;added=null;
+      keep();unskip(en);var was=S(en.name),part=c.whole!==true&&en.sets.some(function(s){return !open1(en,s);}),ne=part?split(en):en,nm=back&&!lib?en.cvWas:cap(c.name),on=S(en.origName),wid=S(ne.exId);if(part){ne.ovCfg=null;ne.ovl=null;}
+      setEx(ne,nm,lib);if(back)delete ne.cvWas;else ne.cvWas=S(ne.cvWas)||on||was;wkSwapKilos(ne,was,wid);C.at=idx(ne);swapped=ne;added=null;
       R.ch.push({ei:idx(ne),si:-1});R.say.push(part?was+' keeps its logged sets, the rest is '+ne.name:'Swapped to '+ne.name);R.did.push('swapped '+was+' to '+ne.name);return;}
     if(c.op==='clear'){var ci=c.set?c.set-1:(C.last&&C.last.ei===idx(en)&&C.last.si>=0?C.last.si:-1);if(ci<0)en.sets.forEach(function(s,i){if(!open1(en,s))ci=i;});var cs=en.sets[ci];
       if(!cs||open1(en,cs)){R.say.push('No logged set to clear on '+en.name);return;}keep();tr(en).forEach(function(v){cs[v]='';});cs.done=false;C.at=idx(en);R.ch.push({ei:idx(en),si:ci});R.say.push('Set '+(ci+1)+' on '+en.name+' cleared');R.did.push('cleared '+en.name+' set '+(ci+1));return;}
@@ -4861,6 +4901,7 @@ dock.addEventListener('click',function(e){var b=e.target.closest&&e.target.close
   if(a==='undo'){var ok=undo();C.msg={t:ok?'Undone.':'Nothing to undo.',k:ok?'u':'n'};wkRender();}
   else if(a==='yes'||a==='no'){calm();C.heard='';C.byText=true;done({list:[{op:a==='yes'?'confirm':'reject'}]});}
   else if(a==='pick'){var pq=C.pend,pn=pq&&pq.near&&pq.near[+b.getAttribute('data-i')];if(!pn)return;calm();C.heard='';C.byText=true;done({list:[{op:pq.yes[0].op,exercise:pq.ei+1,name:pn}]});}
+  else if(a==='list'){var lq=C.pend;if(!lq||lq.ei==null)return;calm();wkSwapOpen(lq.ei);}
   else if(a==='set')settings(false);
   else if(a==='hist'){var nn=next();wkHistoryOpen(nn?nn.ei:C.at);}});
 function heardPaint(){var h=$i('cv-hd');if(h)h.textContent=C.heard?'Heard: '+C.heard:'';}
@@ -4884,7 +4925,7 @@ function paint(){
   else if(C.st==='listen')h='<p>'+(L.items.length?'Listening… carry on, or tap when you’re done':'Listening… say as much as you like')+'</p>'+(C.heard?'<p class="h" id="cv-hd">Heard: '+esc(C.heard)+'</p>':'')+(C.pend?'<p class="q">'+esc(C.pend.q)+'</p>':'<p class="h">'+nt+'</p>');
   else if(C.st==='think')h='<p>Got it, one second…</p><p class="h" id="cv-hd">'+(C.heard?'Heard: '+esc(C.heard):'')+'</p>';
   else if(!g)h='<p>Tap the red button and say what they did</p><p class="h">Like “60 for 8, RIR 2”, or “swap bench for dumbbell press, 8 at 30, then skip the flys”</p><p class="h">'+nt+'</p><div class="r">'+hb+'<button type="button" data-cv="set">Language and sound</button></div>';
-  else h=(g.t?'<p>'+esc(g.t)+'</p>':'')+(g.q?'<p class="q">'+esc(g.q)+(C.pq.length?' ('+C.pq.length+' more to check after this)':'')+'</p>':'<p class="h">'+nt+'</p>')+(C.heard?'<p class="h" id="cv-hd">Heard: '+esc(C.heard)+'</p>':'')+'<div class="r">'+(g.yn&&C.pend&&C.pend.near&&C.pend.near.length?C.pend.near.map(function(n,i){return '<button type="button" data-cv="pick" data-i="'+i+'">'+esc(n)+'</button>';}).join('')+'<button type="button" data-cv="yes">Use “'+esc(cap(C.pend.yes[0].name))+'”</button><button type="button" data-cv="no">Neither</button>':g.yn?'<button type="button" class="y" data-cv="yes">Yes</button><button type="button" data-cv="no">No</button>':'')+(g.k==='ok'&&C.undo.length?'<button type="button" data-cv="undo">Undo</button>':'')+(g.yn?'':hb)+'</div>';
+  else h=(g.t?'<p>'+esc(g.t)+'</p>':'')+(g.q?'<p class="q">'+esc(g.q)+(C.pq.length?' ('+C.pq.length+' more to check after this)':'')+'</p>':'<p class="h">'+nt+'</p>')+(C.heard?'<p class="h" id="cv-hd">Heard: '+esc(C.heard)+'</p>':'')+'<div class="r">'+(g.yn&&C.pend&&C.pend.noname?(C.pend.near||[]).map(function(n,i){return '<button type="button" data-cv="pick" data-i="'+i+'">'+esc(n)+'</button>';}).join('')+'<button type="button" data-cv="list">See the full list</button><button type="button" data-cv="no">Don’t swap</button>':g.yn&&C.pend&&C.pend.near&&C.pend.near.length?C.pend.near.map(function(n,i){return '<button type="button" data-cv="pick" data-i="'+i+'">'+esc(n)+'</button>';}).join('')+'<button type="button" data-cv="yes">Use “'+esc(cap(C.pend.yes[0].name))+'”</button><button type="button" data-cv="no">Neither</button>':g.yn?'<button type="button" class="y" data-cv="yes">Yes</button><button type="button" data-cv="no">No</button>':'')+(g.k==='ok'&&C.undo.length?'<button type="button" data-cv="undo">Undo</button>':'')+(g.yn?'':hb)+'</div>';
   $i('cv-bub').innerHTML=h;
 }
 function sheetUp(html){var o=document.createElement('div');o.className='cv-ov';o.innerHTML='<div class="cv-sh" role="dialog" aria-modal="true">'+html+'</div>';o.addEventListener('click',function(e){if(e.target===o)o.remove();});document.body.appendChild(o);return o;}
@@ -4919,7 +4960,7 @@ function check(){if(!TOKEN||asked===TOKEN)return;var t=asked=TOKEN;
   post({action:'check'}).then(function(r){if(TOKEN!==t)return;ON=r.on===true;MON=typeof r.month==='number'?r.month:null;ls('on',ON?t.slice(0,12):'');paint();},function(){asked='';});}
 if(TOKEN&&ls('on')===String(TOKEN).slice(0,12))ON=true;
 var lc0=window.loadClients;window.loadClients=function(){if(ls('on')!==String(TOKEN||'').slice(0,12))ON=false;check();return lc0.apply(this,arguments);};
-C.apply=apply;C.nums=nums;C.unsure=unsure;C.heardDone=heardDone;C.done=done;C.readCalls=readCalls;C.state=state;C.review=review;C.typed=typed;C.paint=paint;C.line=L;C.event=event;C.listen=listen;
+C.swapPick=function(ei,name){var q=C.pend;if(!q||!q.noname||q.ei!==ei)return false;calm();C.heard='';C.byText=true;done({list:[{op:'swap',exercise:ei+1,name:name}]});return true;};C.apply=apply;C.nums=nums;C.unsure=unsure;C.heardDone=heardDone;C.done=done;C.readCalls=readCalls;C.state=state;C.review=review;C.typed=typed;C.paint=paint;C.line=L;C.event=event;C.listen=listen;
 if(TOKEN)check();
 paint();
 })();
