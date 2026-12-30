@@ -3221,6 +3221,20 @@ a.ig-btn{display:block;text-decoration:none;box-sizing:border-box;text-align:cen
 .as-sel-row select{flex:1;min-width:0;margin:0;height:46px;box-sizing:border-box;font-size:15px}
 .as-sel-mac{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:10px;font-size:12.5px;color:var(--muted)}
 .as-sel-mac b{color:var(--text)}
+/* food sources (31 Dec 2026): a mark under each food in Add food, and where the numbers come from once a food is picked */
+#addsheet{--fsA:#4fd685;--fsB:#74b7f5;--fsO:#f29a6b;--fsR:#c9a6f2;--fsE:#f5c842}
+:root[data-theme="light"] #addsheet{--fsA:#0f7a3d;--fsB:#1f63a8;--fsO:#a1480f;--fsR:#6b3fa0;--fsE:#8a5a00}
+#addsheet .fsr-A{color:var(--fsA)}#addsheet .fsr-B{color:var(--fsB)}#addsheet .fsr-O{color:var(--fsO)}#addsheet .fsr-R{color:var(--fsR)}#addsheet .fsr-E{color:var(--fsE)}
+#addsheet .fsr-ic{width:14px;height:14px;flex:none}
+#addsheet .ac-item.as-row{flex-wrap:wrap;row-gap:3px}
+#addsheet .fsr-line{flex:0 0 100%;min-width:0;display:flex;align-items:center;gap:6px;font-size:12px;line-height:1.35;color:var(--muted)}
+#addsheet .fsr-line b{font-weight:700}
+#addsheet .fsr-box{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:11px 12px;margin-top:11px;font-size:13px;line-height:1.45;color:var(--text)}
+#addsheet .fsr-box:empty{display:none}
+#addsheet .fsr-h{display:flex;align-items:center;gap:7px;font-weight:800;font-size:13.5px}
+#addsheet .fsr-box p{margin:5px 0 0;overflow-wrap:anywhere}
+#addsheet .fsr-box p.fsr-n{color:var(--muted);font-size:12.5px}
+#addsheet .fsr-box a{display:inline-block;padding:8px 14px 3px 0;color:var(--text);font-weight:700;text-decoration:underline}
 #as-addbtn{width:100%;margin-top:12px;padding:13px;box-shadow:none}
 .as-body{flex:1 1 auto;min-height:0;padding:13px 16px 20px;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch}
 .as-body input,.as-body select,.as-body textarea{max-width:100%}
@@ -8743,6 +8757,7 @@ textarea.annb-in{min-height:58px;resize:vertical}
                     <span class="funit log-umac as-sel-mac" id="logmac-as"></span>
                   </div>
                   <button class="btn btn-primary" id="as-addbtn" onclick="addSheetAdd()">Add to meal</button>
+                  <div class="fsr-box" id="as-fsrc"></div>
                 </div>
                 <div id="as-cap-host"></div>
               </div>
@@ -10893,7 +10908,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-30zj';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-30zl';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -33148,6 +33163,7 @@ function asCaptureHome(){const cap=$('jr-capture'),home=$('jr-cap-home');if(cap&
 function mealAddOpen(key,name){
   if(logDayTurn()){try{loadDayLog();}catch(e){}}   // past midnight: the food goes on the new day
   ADDSHEET_KEY=key;ADDSHEET_MEAL=name||'';try{loadRecipes();}catch(e){}
+  try{if(!FOOD_SRC)foodSrcLoad().then(function(j){if(!j)return;asSelSync();const m=$('logac-as');if(m&&m.classList.contains('open'))logAcInput('as');});}catch(e){}   // marks appear once the source list is in
   const t=$('as-title');if(t)t.textContent='Add to '+(name||'meal');
   LOG_PICK['as']=null;const si=$('logadd-as');if(si)si.value='';const mac=$('logmac-as');if(mac)mac.textContent='';
   const su=$('logunit-as');if(su)su.innerHTML='<option value="">unit</option>';const qi=$('logqty-as');if(qi)qi.value=1;
@@ -33165,12 +33181,46 @@ function asVpFit(){try{const sh=$('addsheet'),vv=window.visualViewport;if(!sh)re
   else{sh.style.top='';sh.style.bottom='';sh.style.height='';sh.style.removeProperty('--asmax');}}catch(e){}}
 function asVpBind(){if(AS_VP_BOUND||!window.visualViewport)return;AS_VP_BOUND=true;window.visualViewport.addEventListener('resize',asVpFit);window.visualViewport.addEventListener('scroll',asVpFit);}
 /* show the selected-food card (amount, unit, live macros, Add) only once a food is chosen; drop a stale pick if the text was changed */
+/* ── where a food's numbers come from ── Kept in its own file (sections/food-sources.json), so a library save can never wipe it.
+   {v:1, at:ms, checked:'December 2026', foods:{'name|units':[type, source, link, kcal, extra]}}; type au us uk in x = official food table,
+   b brand label, o the outlet's own guide, r worked out from a recipe (extra 1 = the number was kept because the recipe agrees).
+   A source only shows while the food still has the calories it was checked with; an edited or new food shows as an estimate. */
+const FOOD_SRC_URL='https://s2sfit-sections.netlify.app/sections/food-sources.json';
+let FOOD_SRC=null,FOOD_SRC_P=null;
+const FSR_TABLE={au:['Australian Food Composition Database','Food Standards Australia New Zealand'],us:['FoodData Central','US Department of Agriculture'],uk:['UK food composition tables','UK Government'],'in':['Nutritive Value of Indian Foods','National Institute of Nutrition, India'],x:['Official food table','']};
+const FSR_NAME={A:'Official data',B:'Brand label',O:'Outlet guide',R:'Worked out from a recipe',E:'Estimate'};
+const FSR_PATH={A:'M3 8.5 6.5 12 13 4.5',B:'M8.5 2H14v5.5L7.5 14 2 8.5z',O:'M2 6.5 3 2.5h10l1 4M3 7v6.5h10V7M6.5 13.5V10h3v3.5',R:'M3 7h10v4.5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM1.5 7h13M6 4.5v-2M10 4.5v-2',E:'M2 9c2-4 4-4 6-1.5S12 9 14 6'};
+function foodSrcIc(k){return '<svg class="fsr-ic fsr-'+k+'" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+FSR_PATH[k]+'"/></svg>';}
+/* never throws; with no file the sheet looks as it did before */
+function foodSrcLoad(){if(FOOD_SRC)return Promise.resolve(FOOD_SRC);if(FOOD_SRC_P)return FOOD_SRC_P;
+  FOOD_SRC_P=fetch(FOOD_SRC_URL+'?v='+APP_VERSION).then(function(r){return r.ok?r.json():null;}).then(function(j){if(!j||!j.foods)return null;
+      const c=DB.mode==='api'?libCacheGet('ing'):null;   // a phone that still holds the food list from before the numbers were checked gets the new list first
+      if(!c||c.at>=(+j.at||0))return j;
+      return DB.ingredientLibrary().then(function(lib){if(Array.isArray(lib)&&lib.length){INGREDIENTS=lib;libCachePut('ing',lib);syncIng();}return j;});
+    }).then(function(j){if(j)FOOD_SRC=j;return FOOD_SRC;}).catch(function(){return null;}).then(function(j){FOOD_SRC_P=null;return j;});return FOOD_SRC_P;}
+/* {k:'A'|'B'|'O'|'R'|'E', t, s, u, x} or null while the file is not here */
+function foodSrcOf(f){if(!FOOD_SRC||!f)return null;const e=FOOD_SRC.foods[(String(f.name||'').trim()+'|'+String(f.units||'').trim()).toLowerCase()];
+  if(!Array.isArray(e)||Math.abs((+f.cal||0)-(+e[3]||0))>Math.max(.012,.03*(+e[3]||0)))return {k:'E',t:'',s:'',u:''};
+  return {k:e[0]==='b'?'B':e[0]==='o'?'O':e[0]==='r'?'R':'A',t:e[0],s:String(e[1]||''),u:/^https:\/\//.test(e[2]||'')?e[2]:'',x:e[4]};}
+function foodSrcLine(f){const r=foodSrcOf(f);if(!r)return '';const cut=r.s.indexOf(': ');
+  const sub=r.k==='A'?(r.t==='x'&&cut>0?r.s.slice(0,cut).replace(/\s*\(.*$/,''):FSR_TABLE[r.t][0]):r.k==='O'?r.s.split(',')[0].split(' nutrition')[0]:r.k==='R'?'a guide':r.k==='E'?'no published source':'';
+  return '<span class="fsr-line">'+foodSrcIc(r.k)+'<span><b class="fsr-'+r.k+'">'+FSR_NAME[r.k]+'</b>'+(sub?', '+esc(sub):'')+'</span></span>';}
+function foodSrcBox(f){const r=foodSrcOf(f);if(!r)return '';const when=' Checked '+esc(FOOD_SRC.checked||'')+'.',p=function(t,n){return '<p'+(n?' class="fsr-n"':'')+'>'+t+'</p>';};
+  const link=r.u?'<a href="'+esc(r.u)+'" target="_blank" rel="noopener">See the source</a>':'';let b='';
+  if(r.k==='A'){const T=FSR_TABLE[r.t],cut=r.s.indexOf(': '),own=r.t==='x'&&cut>0;
+    b=p(own?esc(r.s.slice(0,cut))+'.':esc(T[0])+', '+esc(T[1])+'.')+p('Listed there as: '+esc(own?r.s.slice(cut+2):r.s)+'.'+when,1)+link+(r.t==='au'?'<a href="https://www.foodstandards.gov.au/science-data/monitoringnutrients/afcd/datauserlicenceagreement" target="_blank" rel="noopener">Data terms</a>'+p('Based on Australian data. These are averages, so the food you eat can differ a little.',1):'');}
+  else if(r.k==='B')b=p('Read from the label: '+esc(r.s)+(r.x?', '+esc(r.x):'')+'.'+when)+p('Labels and flavours can differ. If yours does, tell your coach.',1)+link;
+  else if(r.k==='O'){const cut=r.s.indexOf(': ');b=p(esc(cut>0?r.s.slice(0,cut):r.s)+'.')+(cut>0?p('Listed there as: '+esc(r.s.slice(cut+2))+'.'+when,1):'')+link;}
+  else if(r.k==='R')b=p((r.x?'Checked against a home recipe: ':'Added up from a home recipe: ')+esc(r.s)+'.')+p('Every kitchen cooks it differently, so treat it as a guide. For a closer number, log the ingredients you used.',1);
+  else b=p('No published source for this food yet, so treat the numbers as a guide.')+p('For a closer number, go by the pack or log the ingredients you used.',1);
+  return '<div class="fsr-h">'+foodSrcIc(r.k)+'<span class="fsr-'+r.k+'">'+FSR_NAME[r.k]+'</span></div>'+b;}
 function asSelSync(){try{
   const v=(($('logadd-as')||{}).value)||'';
   let f=LOG_PICK['as']||null;
   if(f&&v!==ingLabel(f)&&v!==f.name){LOG_PICK['as']=null;f=null;}
   const s=$('as-sel');if(s)s.style.display=f?'':'none';
   const n=$('as-sel-nm');if(n)n.textContent=f?(f.name||''):'';
+  const fs=$('as-fsrc');if(fs){const h=f?foodSrcBox(f):'';if(fs._h!==h){fs._h=h;fs.innerHTML=h;}}
 }catch(e){}}
 function addSheetClose(){
   try{asCaptureHome();}catch(e){}
@@ -33259,7 +33309,7 @@ function logAcInput(key){
     menu.classList.add('open');return;}
   const _off=dietOffLabel(_d);
   if(key==='as'){   // add sheet: plain "name … kcal / serving" rows (matches the approved design)
-    menu.innerHTML=list.map(f=>{const idx=INGREDIENTS.indexOf(f);const off=_d&&!dietAllows(_d,f);return '<div class="ac-item as-row" onmousedown="logPick(\'as\','+idx+')"><span class="as-row-nm">'+esc(f.name)+(off?' <span class="pill warn" style="padding:0 6px">'+_off+'</span>':'')+'</span><span class="as-row-k">'+esc(asRowBasis(f))+'</span></div>';}).join('')+asRecipeRowsHTML(_recs);
+    menu.innerHTML=list.map(f=>{const idx=INGREDIENTS.indexOf(f);const off=_d&&!dietAllows(_d,f);return '<div class="ac-item as-row" onmousedown="logPick(\'as\','+idx+')"><span class="as-row-nm">'+esc(f.name)+(off?' <span class="pill warn" style="padding:0 6px">'+_off+'</span>':'')+'</span><span class="as-row-k">'+esc(asRowBasis(f))+'</span>'+foodSrcLine(f)+'</div>';}).join('')+asRecipeRowsHTML(_recs);
     menu.classList.add('open');return;}
   menu.innerHTML=list.map(f=>{const idx=INGREDIENTS.indexOf(f);const off=_d&&!dietAllows(_d,f);return '<div class="ac-item" onmousedown="logPick(\''+key+'\','+idx+')"><span>'+esc(f.name)+(f.units?' <span class="funit">· '+esc(f.units)+'</span>':'')+(off?' <span class="pill warn" style="padding:0 6px">'+_off+'</span>':'')+'</span><span class="macros">'+round(f.p)+'P '+round(f.carb)+'C '+round(f.f)+'F · '+round(f.cal)+'k</span></div>';}).join('');
   menu.classList.add('open');
