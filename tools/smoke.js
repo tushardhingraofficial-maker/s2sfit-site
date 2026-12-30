@@ -234,6 +234,18 @@ async function walk(browser, port, label, shotRoot) {
     }
     await page.evaluate(() => { if (typeof nfcClose === 'function') nfcClose(); }).catch(() => {});
 
+    // This week: the weekly limit, every switch off, and the owner's try of the pop-up (saves nothing)
+    if (await page.evaluate(() => typeof cnwGateTry === 'function')) for (const [w, h] of [[390, 844], [1280, 800]]) {
+      await step(run, page, 'coach - calls this week ' + w, async () => {
+        const old = page.viewportSize(); await page.setViewportSize({ width: w, height: h });
+        const bad = await page.evaluate(async () => { const out = [], wait = ms => new Promise(k => setTimeout(k, ms)); localStorage.setItem('s2s_md_demo_as', 'owner'); CNW.me = ''; CNW.at = 0; await openCalls(); await wait(300); CNW.week = null; setCallView('reached'); await wait(400); const g = document.getElementById('calls-host');
+          if (g.querySelectorAll('[role=switch]').length !== 8 || g.querySelector('[aria-checked=true]')) out.push('switches ' + g.querySelectorAll('[role=switch]').length); if (!/Weekly limit on calls/.test(g.textContent)) out.push('no limit card');
+          const R = g.getBoundingClientRect(); g.querySelectorAll('.cnw *').forEach(e => { const r = e.getBoundingClientRect(); if (r.width && (r.right > R.right + 1 || r.left < R.left - 1)) out.push('cut: ' + e.textContent.slice(0, 24)); });
+          cnwGateTry(); await wait(100); const p = document.querySelector('#cnw-gate .cnw-gs'); if (!p || !/Nothing is saved/.test(p.textContent)) out.push('no try'); else { const e = document.elementFromPoint(innerWidth / 2, innerHeight / 2); if (!e || !e.closest('#cnw-gate')) out.push('try is behind'); } cnwGateClose(); closeCalls(); return out.join('; '); });
+        if (bad) throw new Error('TypeError: calls this week at ' + w + ': ' + bad); await page.setViewportSize(old || { width: 1280, height: 800 });
+      });
+    }
+
     const cid = await page.evaluate(async () => { const c = await DB.listClients(); return c[0] && c[0].id; });
     await step(run, page, 'client profile - open', async () => { await page.evaluate(id => editClient(id), cid); }, { wait: 1200 });
     const tabs = await page.evaluate(() => [...document.querySelectorAll('[data-edtabbtn]')].map(b => b.getAttribute('data-edtabbtn')));
@@ -372,6 +384,39 @@ async function walk(browser, port, label, shotRoot) {
     await page.evaluate(() => { try { jrNutriClear(); addSheetClose(); if (window.__plKeep) PLAN.dayTypes = JSON.parse(window.__plKeep); DAY_JOURNAL = []; loadDayLog(); } catch (e) {} }).catch(() => {});
     await page.evaluate(() => { if (window.__fsKeep) INGREDIENTS = window.__fsKeep; addSheetClose(); }).catch(() => {});
     await closeOverlays(page);
+    // The call times pop-up: holds the app, real taps, fits this screen and a small phone. Then the notice on Home. Made-up times, switched on only in this demo copy.
+    if (await page.evaluate(() => typeof cnwGateOpen === 'function')) {
+      const vp = page.viewportSize(); page.setDefaultTimeout(6000);
+      const fits = (sel) => page.evaluate(q => { const g = document.querySelector(q), out = []; if (!g) return 'not there'; const lum = c => { const m = (c.match(/[\d.]+/g) || []).map(Number), f = x => { x /= 255; return x <= .03928 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4); }; return .2126 * f(m[0]) + .7152 * f(m[1]) + .0722 * f(m[2]); };
+        const bg = e => { for (; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (!/, 0\)|transparent/.test(c)) return c; } return 'rgb(255,255,255)'; }, R = g.getBoundingClientRect();
+        if (R.left < -1 || R.right > innerWidth + 1) out.push('off screen'); if (g.scrollWidth > g.clientWidth + 1) out.push('scrolls sideways');
+        g.querySelectorAll('*').forEach(e => { const r = e.getBoundingClientRect(); if (!r.width) return; if (r.right > R.right + 1 || r.left < R.left - 1 || (e.tagName === 'BUTTON' && e.scrollWidth > e.clientWidth + 1)) out.push('cut: ' + e.textContent.slice(0, 24)); if (e.tagName === 'BUTTON' && r.height < 43.5) out.push('small button: ' + e.textContent.slice(0, 24) + ' ' + Math.round(r.height));
+          if ([...e.childNodes].some(x => x.nodeType === 3 && x.data.trim())) { const a = lum(getComputedStyle(e).color), z = lum(bg(e)), k = (Math.max(a, z) + .05) / (Math.min(a, z) + .05); if (k < 4.5) out.push('faint: ' + e.textContent.slice(0, 24) + ' ' + k.toFixed(1)); } });
+        return out.join('; '); }, sel);
+      const must = (ok, what) => { if (!ok) throw new Error('TypeError: call times pop-up: ' + what); };
+      await step(run, page, 'client - call times pop-up 1', async () => {
+        await page.evaluate(async () => { navGo('home'); TRK_POP_TRIED = true; for (let q = 0; q < 12; q++) { cnwPops().forEach(e => { if (e.matches('.open')) e.classList.remove('open'); else e.remove(); }); document.body.classList.remove('fl-noscroll'); await new Promise(k => setTimeout(k, 400)); } await wfxApi('mine', {}); await cnwApi('mine', {}); WFX_DEMO.on = true; WFX_DEMO.mine.fixed = null; Object.assign(CNW_DEMO, { on: true }); CNW_DEMO.mine = { times: { days: [], b: [] }, given: false, talk_until: null, ask: false, gate: 1, today: null }; if (document.activeElement) document.activeElement.blur(); const o = document.createElement('div'); o.className = 'uip-ov'; o.id = 'smoke-pop'; o.textContent = 'x'; document.body.appendChild(o); await cnwPull(true); await new Promise(k => setTimeout(k, 900)); window.__held = !document.getElementById('cnw-gate'); o.remove(); });
+        must(await page.evaluate(() => window.__held), 'it opens over another pop-up');
+        await page.waitForSelector('#cnw-gate', { timeout: 15000 }).catch(async () => { throw new Error('TypeError: pop-up did not open: ' + await page.evaluate(() => [cnwPops().map(e => e.id || e.className).join('+'), document.body.className, (document.activeElement || {}).id, cnwWorking()].join(' | '))); });
+        const top = await page.evaluate(() => { const e = document.elementFromPoint(innerWidth / 2, 6), n = document.querySelector('#bottom-nav button'), r = n && n.getBoundingClientRect(), b = r && r.width ? document.elementFromPoint(r.left + 5, r.top + 5) : null; return !!(e && e.closest('#cnw-gate')) && (!b || !!b.closest('#cnw-gate')); }); must(top, 'the app behind can be tapped');
+        await page.keyboard.press('Escape'); must(await page.$('#cnw-gate'), 'Escape closes it');
+        for (const size of [vp, { width: 320, height: 568 }]) { await page.setViewportSize(size); const bad = await fits('.cnw-gs'); must(!bad, size.width + ' step 1: ' + bad); }
+        await page.click('#cnw-gate button:has-text("Next")'); must(/at least one day/.test(await page.textContent('#cnw-gate')), 'empty form goes on');
+        for (const t of ['Tuesday', 'Wednesday', 'Evening']) await page.click('#cnw-gate button:has-text("' + t + '")'); await page.setViewportSize(vp);
+      }, { mobile });
+      await step(run, page, 'client - call times pop-up 2', async () => {
+        await page.click('#cnw-gate button:has-text("Next")'); await page.waitForSelector('#cnw-gate button:has-text("Save and open my app")', { timeout: 5000 });
+        for (const size of [{ width: 320, height: 568 }, vp]) { await page.setViewportSize(size); const bad = await fits('.cnw-gs'); must(!bad, size.width + ' step 2: ' + bad); }
+        await page.click('#cnw-gate button:has-text("Save and open my app")'); must(/Pick one of the times/.test(await page.textContent('#cnw-gate')), 'goes on with no time');
+      }, { mobile });
+      await step(run, page, 'client - call today on Home', async () => {
+        await page.click('#cnw-gate .cnw-bs button'); await page.click('#cnw-gate button:has-text("Save and open my app")'); await page.waitForSelector('#cnw-gate', { state: 'detached', timeout: 5000 });
+        must(await page.evaluate(() => !document.querySelector('[inert]') && !!WFX_DEMO.mine.fixed), 'app still shut after saving');
+        for (const missed of [true, false]) { await page.evaluate(async m => { CNW_DEMO.mine.gate = 0; CNW_DEMO.mine.today = { start: new Date(Date.now() + 2e7).toISOString(), missed: m }; await cnwPull(true); scrollTo(0, 0); }, missed); must(await page.isVisible('#cnw-home .cnw-hm'), 'no notice on Home'); const bad = await fits('#cnw-home'); must(!bad, 'notice: ' + bad); }
+      }, { mobile });
+      await page.evaluate(async () => { CNW_DEMO.on = false; WFX_DEMO.on = false; WFX_DEMO.mine.fixed = null; await cnwPull(true); });
+      await page.setViewportSize(vp); page.setDefaultTimeout(30000);
+    }
     await step(run, page, 'client - More menu', async () => { await page.evaluate(() => { const b = document.getElementById('more-btn'); if (b) b.click(); }); }, { mobile });
     await closeOverlays(page);
     results.push(run);
