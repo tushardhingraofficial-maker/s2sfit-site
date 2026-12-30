@@ -10686,7 +10686,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-30a';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-30b';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -55362,10 +55362,16 @@ function trkDayLabel(day){var t=trkAdlDay();if(day===t)return 'Today';if(day===t
 /* ── what the coach is looking at ── */
 function trkScreen(){try{var adm=$('admin');if(!adm||!adm.classList.contains('open'))return 'away';
   var ovs=Array.prototype.filter.call(document.querySelectorAll('.overlay.open'),function(o){return o.id&&o.id!=='admin';});
-  if(ovs.length)return ovs[ovs.length-1].id.replace(/-modal$/,'').slice(0,40);
+  var top=ovs.length?ovs[ovs.length-1]:null;
+  /* 30 Dec 2026: messages and My Day are timed under their own names (both used to count as "dashboard") */
+  if(trkChatOpen()&&!(top&&(parseInt(getComputedStyle(top).zIndex,10)||0)>1610))return 'chat';   // the message panel sits at 1610
+  if(top)return top.id==='team-modal'&&mdTabOpen()?'myday':top.id.replace(/-modal$/,'').slice(0,40);
   var ed=$('admin-editor');if(ed&&!ed.classList.contains('hidden'))return 'editor:'+((typeof ED_TAB!=='undefined'&&ED_TAB)||'client');
-  return 'dashboard';}catch(e){return '';}}
-function trkScreenName(s){try{if(!s)return 'a screen';if(s==='dashboard')return 'the dashboard';if(s==='away')return 'another screen';
+  return trkMyDayInView()?'myday':'dashboard';}catch(e){return '';}}
+function trkChatOpen(){var d=$('chat-dock');return !!(d&&!d.classList.contains('hidden')&&getComputedStyle(d).display!=='none');}
+/* My Day is the top part of the dashboard: it counts while it fills the middle of the screen */
+function trkMyDayInView(){var h=$('md-host');if(!h)return false;var b=h.getBoundingClientRect(),y=window.innerHeight*.45;return b.height>0&&b.top<=y&&b.bottom>=y;}
+function trkScreenName(s){try{if(!s)return 'a screen';if(s==='dashboard')return 'the dashboard';if(s==='chat')return 'messages';if(s==='myday')return 'My Day';if(s==='away')return 'another screen';
   if(s.indexOf('editor:')===0){var t=s.slice(7);return (TRK_TABS[t]||t)+' in the client editor';}
   var ov=$(s+'-modal')||$(s);var h=ov&&ov.querySelector('.modal-head h2');var n=h?h.textContent.replace(/\s+/g,' ').trim():'';
   return (n||s.replace(/[-_]/g,' ')).slice(0,60);}catch(e){return s;}}
@@ -55377,7 +55383,7 @@ function trkArea(s){s=String(s||'').toLowerCase();
   if(/call|checkin|triage|pck|progress-check/.test(s))return 'calls';
   if(/^ca[-_]|assistant/.test(s))return 'assistant';
   if(/retention|churn|renew|momentum|reward/.test(s))return 'retention';
-  if(/task|team|notes|calendar/.test(s))return 'tasks';
+  if(/task|team|notes|calendar|^myday$/.test(s))return 'tasks';
   if(/^pt|[-_]pt|avail/.test(s))return 'pt';
   if(/^ing|alloc|plan|onb|timeline|^rm|roadmap|recipe|ex-?lib|cardio|wko|metric/.test(s))return 'plans';
   return 'other';}
@@ -55484,7 +55490,7 @@ function trkTick(){try{
   var now=Date.now();
   if(TRK.on){
     var s=trkScreen();
-    if(s!==TRK.scr){TRK.scr=s;if(s&&s!=='away')trkPush({kind:'view',area:trkArea(s),action:'Opened '+trkScreenName(s),client_id:trkCid(),screen:s});}
+    if(s!==TRK.scr){var scrolled=/^(dashboard|myday)$/.test(s)&&/^(dashboard|myday)$/.test(TRK.scr||'');TRK.scr=s;if(s&&s!=='away'&&!scrolled)trkPush({kind:'view',area:trkArea(s),action:'Opened '+trkScreenName(s),client_id:trkCid(),screen:s});}
     var act=(now-TRK.lastInput)<(((TRK.st&&TRK.st.idleMin)||5)*60000);
     var mk=Math.floor(now/60000)*60000;
     if(!TRK.cur||TRK.cur.k!==mk){if(TRK.cur)TRK.mins.push({m:new Date(TRK.cur.k).toISOString(),s:TRK.cur.s,screen:TRK.cur.screen});TRK.cur={k:mk,s:act?'active':'idle',screen:s};}
