@@ -10829,7 +10829,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-30ze';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-30zf';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -47368,7 +47368,7 @@ let WD_VIEW='workouts', WD_CAL_DAYS=7, WD_CAL_START=null, WD_CAL_PICK=null, WD_C
 function t2(){edPlan.training=edPlan.training||{};const v=edPlan.training.v2=edPlan.training.v2||{active:false,workouts:[],calendar:{}};if(!Array.isArray(v.workouts))v.workouts=[];if(!v.calendar||typeof v.calendar!=='object')v.calendar={};return v;}
 function wdWorkout(id){return t2().workouts.find(w=>w.id===id)||null;}
 let WD_CLIENTLOGS=[];
-async function wdOpen(){ if(!edClient||!edClient.id){toast('Open a client first',true);return;} try{await loadExLib();}catch(e){} try{refreshExNameList();}catch(e){} try{await setTplLoad();}catch(e){} try{await wlibLoad();}catch(e){} try{WD_CLIENTLOGS=await DB.listWorkoutLogs(edClient.id)||[];}catch(e){WD_CLIENTLOGS=[];} try{wdBackfillExIds();}catch(e){} WD_CUR=null; const m=$('wd-modal'); if(m){document.body.appendChild(m);m.classList.add('open');} wdRender(); }
+async function wdOpen(){ if(!edClient||!edClient.id){toast('Open a client first',true);return;} try{await loadExLib();}catch(e){} try{refreshExNameList();}catch(e){} try{await setTplLoad();}catch(e){} try{await wlibLoad();}catch(e){} try{WD_CLIENTLOGS=await DB.listWorkoutLogs(edClient.id)||[];}catch(e){WD_CLIENTLOGS=[];} try{wdBackfillExIds();}catch(e){} WD_CUR=null; wdPaceSet(); try{ghLoad().then(wdMinsLive).catch(function(){});}catch(e){} const m=$('wd-modal'); if(m){document.body.appendChild(m);m.classList.add('open');} wdRender(); }
 /* One-time link-up: any exercise typed by name (no exId) that exactly matches a library exercise gets
    linked, so existing client workouts start inheriting library video/cues/name + future edits. Saves once. */
 function wdBackfillExIds(){try{if(!(EX_LIB&&EX_LIB.length))return;const byName={};EX_LIB.forEach(x=>{const n=(x.name||'').trim().toLowerCase();if(n&&!byName[n])byName[n]=x.id;});let changed=false;(t2().workouts||[]).forEach(w=>(w.sections||[]).forEach(s=>(s.exercises||[]).forEach(e=>{if(!e.exId&&(e.name||'').trim()){const id=byName[(e.name||'').trim().toLowerCase()];if(id){e.exId=id;changed=true;}}})));if(changed)wdSave(true);}catch(e){}}
@@ -47390,7 +47390,7 @@ async function wdSaveNow(toastOk){
   }catch(e){ try{toast('Workout builder couldn’t save — '+((e&&e.message)||'error')+'. Keep the builder open and try again.',true);}catch(_){}}
   finally{ WD_SAVE_INFLIGHT=false; const q=WD_SAVE_QUEUED; WD_SAVE_QUEUED=null; if(q)wdSaveNow(q.toastOk); }
 }
-function wdSave(silent){
+function wdSave(silent){try{wdMinsLive();}catch(e){}
   if(!silent){ if(WD_SAVE_T){clearTimeout(WD_SAVE_T);WD_SAVE_T=null;} return wdSaveNow(true); }   // explicit save: flush + save now
   if(WD_SAVE_T)clearTimeout(WD_SAVE_T);
   WD_SAVE_T=setTimeout(function(){WD_SAVE_T=null;wdSaveNow(false);},1500);   // silent edits: debounce
@@ -47412,7 +47412,7 @@ function wdRenderList(host){
   const ws=wdStrWorkouts();
   let h=wdTopBar()+ovlCoachClientHTML()+'<div class="row" style="align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px"><p class="small" style="color:var(--muted);flex:1;min-width:200px;margin:0">Build reusable workouts here, then assign them to dates on the Calendar tab. They do not show to the client until you go live.</p><button class="btn-sm solid" style="flex:none" onclick="wdNewWorkout()">＋ New workout</button></div>';
   if(!ws.length)h+='<div class="empty">No workouts yet — create your first.</div>';
-  else h+='<div class="wd-tlist">'+ws.map(w=>{const nx=(w.sections||[]).reduce((a,s)=>a+((s.exercises||[]).length),0);return '<div class="wd-tcard"><div style="flex:1;min-width:0;cursor:pointer" onclick="wdOpenDesigner(\''+w.id+'\')"><div class="wd-tname">'+esc(w.name||'Workout')+'</div><div class="funit">'+((w.sections||[]).length)+' sections · '+nx+' exercises'+(w.focus?(' · '+esc(w.focus)):'')+'</div></div><button class="btn-xxs" onclick="wdOpenDesigner(\''+w.id+'\')">✎ Edit</button><button class="btn-xxs" onclick="wdDupWorkout(\''+w.id+'\')" title="Duplicate">⧉</button><button class="btn-xxs" onclick="wlibSaveWorkout(\''+w.id+'\')" title="Save to global library">⭐</button><button class="icon-x" onclick="wdDelWorkout(\''+w.id+'\')">×</button></div>';}).join('')+'</div>';
+  else h+='<div class="wd-tlist">'+ws.map(w=>{const nx=(w.sections||[]).reduce((a,s)=>a+((s.exercises||[]).length),0);return '<div class="wd-tcard"><div style="flex:1;min-width:0;cursor:pointer" onclick="wdOpenDesigner(\''+w.id+'\')"><div class="wd-tname">'+esc(w.name||'Workout')+'</div><div class="funit">'+((w.sections||[]).length)+' sections · '+nx+' exercises'+(nx?' · <b style="color:var(--text)">'+wdMinsTxt(w)+'</b>':'')+(w.focus?(' · '+esc(w.focus)):'')+'</div></div><button class="btn-xxs" onclick="wdOpenDesigner(\''+w.id+'\')">✎ Edit</button><button class="btn-xxs" onclick="wdDupWorkout(\''+w.id+'\')" title="Duplicate">⧉</button><button class="btn-xxs" onclick="wlibSaveWorkout(\''+w.id+'\')" title="Save to global library">⭐</button><button class="icon-x" onclick="wdDelWorkout(\''+w.id+'\')">×</button></div>';}).join('')+'</div>';
   if(WD_CLIENTLOGS&&WD_CLIENTLOGS.length){h+='<div class="uline" style="margin:18px 0 8px">'+eicon('chartbar')+' What the client sees — recent logged workouts</div><div class="wd-tlist">'+WD_CLIENTLOGS.slice(0,8).map(l=>'<div class="wd-tcard"><div style="flex:1;min-width:0"><div class="wd-tname">'+esc(l.day_name||'Workout')+'</div><div class="funit">'+esc(fmtDate(String(l.date||'').slice(0,10)))+' · '+(l.completion||0)+'% done'+((l.summary&&l.summary.draft)?' · not finished yet':'')+((l.summary&&l.summary.auto)?' · saved automatically':'')+((l.summary&&l.summary.volume)?(' · '+Math.round(l.summary.volume).toLocaleString()+' kg vol'):'')+'</div></div></div>').join('')+'</div>';}
   host.innerHTML=h;
 }
@@ -47436,7 +47436,7 @@ function wdRenderLibrary(host){
   else h+='<div class="wd-tlist" style="margin-bottom:18px">'+L.programs.map(p=>'<div class="wd-tcard"><div style="flex:1;min-width:0"><div class="wd-tname">'+esc(p.name||'Program')+'</div><div class="funit">'+((p.workouts||[]).length)+' workouts</div></div><button class="btn-xxs solid" onclick="ptlUse(\''+p.id+'\')" title="Puts it on the client\'s calendar in one step">Use</button><button class="btn-xxs" onclick="wlibImportProgram(\''+p.id+'\')" title="Adds the workouts without touching the calendar">Add workouts only</button><button class="icon-x" onclick="wlibDelProgram(\''+p.id+'\')">×</button></div>').join('')+'</div>';
   h+='<div class="uline" style="margin:0 0 8px">'+eicon('dumbbell')+' Workout templates</div>';
   if(!L.workouts.length)h+='<div class="empty">No workout templates yet — tap '+eicon('star')+' on a workout in the Workouts tab.</div>';
-  else h+='<div class="wd-tlist">'+L.workouts.map(w=>{const nx=(w.sections||[]).reduce((a,s)=>a+((s.exercises||[]).length),0);return '<div class="wd-tcard"><div style="flex:1;min-width:0"><div class="wd-tname">'+esc(w.name||'Workout')+'</div><div class="funit">'+((w.sections||[]).length)+' sections · '+nx+' exercises'+(w.focus?(' · '+esc(w.focus)):'')+'</div></div><button class="btn-xxs solid" onclick="wlibImportWorkout(\''+w.id+'\')">Import</button><button class="icon-x" onclick="wlibDelWorkout(\''+w.id+'\')">×</button></div>';}).join('')+'</div>';
+  else h+='<div class="wd-tlist">'+L.workouts.map(w=>{const nx=(w.sections||[]).reduce((a,s)=>a+((s.exercises||[]).length),0);return '<div class="wd-tcard"><div style="flex:1;min-width:0"><div class="wd-tname">'+esc(w.name||'Workout')+'</div><div class="funit">'+((w.sections||[]).length)+' sections · '+nx+' exercises'+(nx?' · <b style="color:var(--text)">'+wdMinsTxt(w)+'</b>':'')+(w.focus?(' · '+esc(w.focus)):'')+'</div></div><button class="btn-xxs solid" onclick="wlibImportWorkout(\''+w.id+'\')">Import</button><button class="icon-x" onclick="wlibDelWorkout(\''+w.id+'\')">×</button></div>';}).join('')+'</div>';
   host.innerHTML=h;
 }
 /* ===== Ready plans + carry a week forward (29 Dec 2026, his ask, coach time plan) =====
@@ -47539,6 +47539,12 @@ function wdNewWorkout(){const w={id:uid(),name:'New workout',focus:'',notes:'',s
 function wdDupWorkout(id){const w=wdWorkout(id);if(!w)return;const c=JSON.parse(JSON.stringify(w));c.id=uid();c.name=(w.name||'Workout')+' (copy)';(c.sections||[]).forEach(s=>{s.id=uid();(s.exercises||[]).forEach(e=>e.id=uid());});t2().workouts.push(c);wdSave(true);wdRender();toast('Duplicated');}
 function wdDelWorkout(id){if(!confirm('Delete this workout template?'))return;const v=t2();v.workouts=v.workouts.filter(w=>w.id!==id);wdSave(true);wdRender();}
 function wdOpenDesigner(id){WD_CUR=id;const w=wdWorkout(id);WD_SEC=(w&&w.sections&&w.sections[0]&&w.sections[0].id)||null;wdRender();}
+/* ═══ minutes in the Workout Builder (30 Dec 2026): the timing checked against 631 finished workouts, at this client's own pace after five of them. Updates while the coach types. ═══ */
+let WD_PACE=1,WD_MINS_T=null;
+function wdPaceSet(){WD_PACE=1;try{WD_PACE=WX.paceOf(t2().workouts,WD_CLIENTLOGS).pace;}catch(e){}}
+function wdMins(w){try{return WX.minsAt(w,WD_PACE);}catch(e){return 0;}}
+function wdMinsTxt(w){const m=wdMins(w);return m?'about '+m+' min':'';}
+function wdMinsLive(){clearTimeout(WD_MINS_T);WD_MINS_T=setTimeout(function(){const w=WD_CUR&&wdWorkout(WD_CUR);if(!w)return;const t=wdMinsTxt(w),b=$('wd-mins'),s=$('wd-sub');if(b)b.textContent=t?t.charAt(0).toUpperCase()+t.slice(1):'Add an exercise to see the minutes';if(s)s.textContent=((edClient&&edClient.name)||'')+(t?' · '+t:'');},150);}
 function wdBackToList(){WD_CUR=null;wdRender();}
 function wdWSet(f,v){const w=wdWorkout(WD_CUR);if(!w)return;w[f]=v;wdSave(true);}
 function wdSecs(){const w=wdWorkout(WD_CUR);return (w&&w.sections)||[];}
@@ -47681,9 +47687,9 @@ function wdExFilter(f,v){WD_EXFILTER[f]=v;wdRenderRail();}
 function wdRailList(){let list=EX_LIB||[];const q=(WD_EXFILTER.q||'').toLowerCase();if(q)list=list.filter(e=>(e.name||'').toLowerCase().includes(q));if(WD_EXFILTER.body)list=list.filter(e=>e.bodyPart===WD_EXFILTER.body);return list.slice(0,60);}
 function wdRenderDesigner(host){
   if(!host)host=$('wd-host');if(!host)return;const w=wdWorkout(WD_CUR);if(!w){wdRenderList(host);return;}
-  const sub=$('wd-sub');if(sub)sub.textContent=(edClient&&edClient.name)||'';
+  const sub=$('wd-sub');if(sub)sub.textContent=(edClient&&edClient.name)||'';wdMinsLive();
   let h='<div class="wd-cols"><div class="wd-main">';
-  h+='<div class="wd-top" style="display:flex;align-items:center;gap:6px"><button class="btn-xxs" onclick="wdBackToList()">‹ All workouts</button><span style="flex:1"></span><button class="btn-xxs" onclick="setTplOpen()" title="Create reusable set schemes (rep / RIR / rest / weight-selection ranges) to apply to exercises with one tap">'+eicon('settings')+' Set templates</button></div>';
+  h+='<div class="wd-top" style="display:flex;align-items:center;gap:6px"><button class="btn-xxs" onclick="wdBackToList()">‹ All workouts</button><span style="flex:1"></span><b id="wd-mins" style="font-size:15px;line-height:1.2;text-align:right" title="Setting up, lifting, resting and moving between exercises, at this client’s own pace once they have finished five workouts"></b><button class="btn-xxs" onclick="setTplOpen()" title="Create reusable set schemes (rep / RIR / rest / weight-selection ranges) to apply to exercises with one tap">'+eicon('settings')+' Set templates</button></div>';
   h+='<div class="field"><label class="lab">Workout name</label><input value="'+esc(w.name||'')+'" oninput="wdWSet(\'name\',this.value)"></div>';
   h+='<div class="field"><label class="lab">Focus / tag (optional)</label><input value="'+esc(w.focus||'')+'" placeholder="e.g. Push, Lower, Full body" oninput="wdWSet(\'focus\',this.value)"></div>';
   h+='<label class="field" style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" style="width:auto;margin-top:3px" '+(w.noTarget?'':'checked')+' onchange="wdWSet(\'noTarget\',!this.checked)"><span><b>Counts toward the weekly training target</b><span class="small" style="display:block;color:var(--muted)">Untick for short mobility or activation sessions. They still show on the calendar, but the Rewards “Trained as planned” tick won’t wait for them.</span></span></label>';
@@ -47842,8 +47848,8 @@ function wdCalDayCell(iso){const c=wdCal(),ids=c[iso]||[],isToday=(iso===todayIS
   h+='<div class="wd-cal-date">'+d.toLocaleDateString(undefined,{weekday:'short'})+' '+d.getDate()+(isToday?' •':'')+'</div>';
   ids.forEach((id,idx)=>{const w=wdWorkout(id);
     if(wdIsCx(w)){const lg=wdCxLogged(iso);h+='<div class="wd-cal-chip cx'+(lg?' done':'')+'" draggable="true" ondragstart="wdCalDragStart(\''+iso+'\','+idx+')" title="Cardio session — click to edit"><div class="wd-cc-tx" onclick="cxEdOpen(\''+iso+'\',\''+id+'\')"><span class="wd-cc-nm">'+eicon('run')+' Cardio'+(ids.length>1?' #'+(idx+1):'')+'</span><span class="wd-cc-sub">'+esc(lg?('✓ '+lg):wdCxAim(w))+'</span></div><button onclick="wdCalRemove(\''+iso+'\','+idx+')">×</button></div>';return;}
-    let nx=0,setc=0;((w&&w.sections)||[]).forEach(s=>((s.exercises)||[]).forEach(e=>{nx++;setc+=(Array.isArray(e.sets)&&e.sets.length)?e.sets.length:(parseInt(e.scheme&&e.scheme.sets)||3);}));
-    const summ=nx?(nx+' ex · ~'+Math.max(10,Math.round(setc*2.6))+'m'):'';
+    let nx=0;((w&&w.sections)||[]).forEach(s=>{nx+=((s.exercises)||[]).length;});
+    const summ=nx?(nx+' ex · '+wdMins(w)+' min'):'';
     h+='<div class="wd-cal-chip" draggable="true" ondragstart="wdCalDragStart(\''+iso+'\','+idx+')" title="'+esc((w&&w.name)||'')+(summ?(' — '+summ):'')+'"><div class="wd-cc-tx"><span class="wd-cc-nm">'+esc((w&&w.name)||'(deleted)')+'</span>'+(summ?'<span class="wd-cc-sub">'+summ+'</span>':'')+'</div><button onclick="wdCalRemove(\''+iso+'\','+idx+')">×</button></div>';});
   if(WD_CAL_PICK===iso)h+='<select onchange="wdCalAssign(\''+iso+'\',this.value)"><option value="">Pick…</option><option value="__cx__">🏃 Cardio session</option><optgroup label="Workouts">'+wdStrWorkouts().map(w=>'<option value="'+w.id+'">'+esc(w.name||'Workout')+'</option>').join('')+'</optgroup></select>';
   else h+='<button class="wd-cal-add" onclick="wdCalPick(\''+iso+'\')">＋</button>';
@@ -59361,9 +59367,12 @@ const parts=x=>{const e=x.e,l=libOf(e),nmx=(l&&l.name)||e.name||'';let lift=0,se
 const exS=x=>{const p=parts(x);return p.move+p.lift+p.set+p.rest;};
 const secs=w=>{const L=flat(w);return L.length?TM.start+L.reduce((a,x)=>a+exS(x),0):0;};
 const mins=w=>cx(w)?0:Math.round(secs(w)*S.pace/60),mainN=w=>flat(w).filter(x=>x.k===1).length;
-const setPace=()=>{const by={};S.v.workouts.forEach(w=>{if(w&&!cx(w))by[w.id]=w;});const fin=S.logs.filter(l=>l&&wkLogDone(l)&&by[l.day_id]);S.nfin=fin.length;
+const paceOf=(ws,logs)=>{const by={};(ws||[]).forEach(w=>{if(w&&!cx(w))by[w.id]=w;});const fin=(logs||[]).filter(l=>l&&wkLogDone(l)&&by[l.day_id]);
   const R=fin.filter(l=>+l.duration_sec>=600&&+l.duration_sec<=10800).sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,20).map(l=>{const t=secs(norm(cp(by[l.day_id])));return t?+l.duration_sec/t:0;}).filter(Boolean).sort((a,b)=>a-b);
-  S.npace=R.length;S.pace=R.length>=5?Math.min(1.6,Math.max(.6,(R[Math.floor((R.length-1)/2)]+R[Math.ceil((R.length-1)/2)])/2)):1;};
+  return {fin:fin.length,n:R.length,pace:R.length>=5?Math.min(1.6,Math.max(.6,(R[Math.floor((R.length-1)/2)]+R[Math.ceil((R.length-1)/2)])/2)):1};};
+const setPace=()=>{const q=paceOf(S.v.workouts,S.logs);S.nfin=q.fin;S.npace=q.n;S.pace=q.pace;};
+/* minutes of one workout for the Workout Builder: works on a copy, so nothing in the plan is touched */
+const minsAt=(w,pace)=>!w||cx(w)?0:Math.round(secs(norm(cp(w)))*(pace||1)/60);
 /* ---- rules ---- */
 const phase=()=>{let p='';try{p=effectivePhase(S.raw);}catch(e){}return PH.indexOf(p)>=0?p:'Foundation';},rule=()=>RU[phase()];
 const bad=w=>{if(!w||cx(w)||!flat(w).length)return [];const r=rule(),m=mins(w),k=mainN(w),o=[];if(m>r.max)o.push((m-r.max)+' min over the '+r.max+'-minute limit');if(k>r.hi)o.push(k+' exercises, the rule is up to '+r.hi);if(k<r.lo)o.push('only '+k+' main exercise'+(k===1?'':'s')+', the rule is at least '+r.lo);if(flat(w).some(x=>mainR(x.e).length>r.sets))o.push('an exercise has more than '+r.sets+' sets');return o;};
@@ -59676,7 +59685,7 @@ let lw=null;function onSize(){const w=wide();if(w!==lw){lw=w;if(root&&S.v&&!(doc
 const toast2=t=>{try{window.toast?window.toast(t,true):0;}catch(e){}};
 function shut(){if(!root)return;if(RCH)rulesSave();SEQ++;root.remove();root=null;document.removeEventListener('keydown',onKey,true);window.removeEventListener('resize',onSize);clearTimeout(tm);S.v=null;S.sh=null;S.busy=false;pd=pend=false;}
 async function quit(){if(S.busy)return;const n=S.v?dirty().reduce((a,w)=>a+chg(w).length,0):0;if(n&&!(await uiConfirm(first()+' hasn’t got '+(n>1?'these '+n+' changed days':'this changed day')+' yet. They stay in this browser tab until you close it.',{title:'Close without assigning?',ok:'Close'})))return;const id=S.cid;shut();try{if(edClient&&edClient.id===id)edTrLiveStatus();}catch(e){}}
-return {open,shut,S,A,mins,flat,bad,cur,dr,chg,dirty,draw,get RU(){return RU;},get root(){return root;},conv,get DRAFTS(){return DRAFTS;},set DRAFTS(v){DRAFTS=v;}};
+return {open,shut,S,A,paceOf,minsAt,mins,flat,bad,cur,dr,chg,dirty,draw,get RU(){return RU;},get root(){return root;},conv,get DRAFTS(){return DRAFTS;},set DRAFTS(v){DRAFTS=v;}};
 })();
 async function wxOpen(){if(!edClient||!edClient.id){toast('Open a client first',true);return;}if(!edClient.created_at&&!(ALL_CLIENTS||[]).some(function(c){return c.id===edClient.id;})){toast('Save this client first',true);return;}try{if(!(ALL_CLIENTS||[]).length)ALL_CLIENTS=await DB.listClients();}catch(e){}WX.open(edClient.id);}
 </script>
