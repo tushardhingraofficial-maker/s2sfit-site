@@ -10784,7 +10784,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-30g';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-30h';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -16977,8 +16977,8 @@ function md2Main(d){const B=md2Build(d);MD2.last=B;const own=mdOwnView();
     (RM.length?'<div class="mdx-gl">Marked not needed · '+RM.length+'</div>'+RM.map(function(m){return mrow(m,true);}).join(''):'')+
     (!L.length&&!MV.length&&!RM.length?'<div class="mdx-wl"><span>Nothing coming up this week.</span></div>':'')+'</details>';
   return now+today+week;}
-function md2NowN(){const B=MD2.last;return B?B.now.length:0;}
-function md2RowsN(){const B=MD2.last;return B?B.now.length+B.today.length+(B.agg?1:0):0;}
+function md2NowN(){return MD.data?md3Counts(MD.data).now:0;}
+function md2RowsN(){return MD.data?md3Counts(MD.data).all:0;}
 function md2Line(){const B=MD2.last;return B?B.now.length+' to do now · '+(B.today.length+(B.agg?1:0))+' today':'';}
 function md2Toggle(id){MD2.open[id]=!MD2.open[id];mdRender();}
 function md2Find(key){const B=MD2.last;if(!B)return null;let f=null;B.now.concat(B.today,B.agg?[B.agg]:[]).forEach(function(r){r.items.forEach(function(i){if(i.key===key)f=i;});});return f;}
@@ -17003,6 +17003,183 @@ async function md2LaterSave(kind,b){const ctx=MD.sheetCtx||{},it=ctx.it;if(!it)r
   if(!r.ok){if(b)b.disabled=false;toast(r.error||'Could not save',true);return;}
   mdSheetClose();toast(kind==='later'?'Moved to '+md2Day(until):'Removed from your list');mdLoad(true);}
 async function md2Undo(id){const r=await mdApi('later.undo',{id:id});if(!r.ok){toast(r.error||'Could not bring it back',true);return;}toast('Back on the list');mdLoad(true);}
+
+/* ═══════════ My Day, one client at a time (30 Dec 2026, his yes the same day): one "Next client" card, then five folded
+   lines in shift order (Messages, Calls, Progress checks, Plans, Tasks) and "Help the team". Same data and same actions as
+   before (md2Items, mdDone, md2Later, wcfOpen, mdHandover…); only the layout is new.
+   Order in the card: medical, messages over 12 h, missing training, late calls, then the lines top to bottom.
+   Another coach's client sits in "Help the team", unless that coach is off shift and this coach is covering, or this coach took it. */
+const MD3_CSS=`
+.m3{container:m3/inline-size;--red:#E8170D;--rd:#C8130A;--ink:#161A1E;--mut:#59616B;--line:#E2E6EB;--bg:#F4F6F8;color:var(--ink);font:500 16px/1.5 Barlow,system-ui,sans-serif}
+.m3 *,.m3s *{box-sizing:border-box;min-width:0}
+.m3 h2,.m3 h3{font-family:'Barlow Condensed',Barlow,'Arial Narrow',sans-serif;font-weight:800;text-transform:uppercase;letter-spacing:.01em;margin:0;line-height:1.05;color:inherit}
+.m3-hd{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:4px 16px}
+.m3-hd h2{font-size:32px}.m3-hd p{margin:0;font-weight:600;color:var(--mut);font-size:15px}.m3-hd p b{color:var(--rd);font-weight:800}
+.m3-pr{height:6px;border-radius:9px;background:#DDE2E8;margin:10px 0 14px;overflow:hidden}.m3-pr i{display:block;height:100%;background:var(--red);border-radius:9px}
+.m3-two{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
+@container m3 (min-width:760px){.m3-two{grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:18px}}
+.m3-line{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:6px 6px 6px 14px;margin-bottom:12px;font-weight:600;font-size:15px}.m3-line>span{flex:1 1 200px}
+.m3-b{border:1.5px solid var(--ink);background:#fff;color:var(--ink);border-radius:11px;min-height:44px;padding:6px 15px;font:800 15px Barlow,system-ui,sans-serif;white-space:nowrap;cursor:pointer}
+.m3-b.red{background:var(--red,#E8170D);border-color:var(--red,#E8170D);color:#fff}.m3-b:disabled{opacity:.5}
+.m3-b.ico{padding:0;width:44px;flex:none;border-color:#C9CFD6;display:inline-grid;place-items:center}
+.m3 button:focus-visible,.m3s button:focus-visible{outline:3px solid #F3A19B;outline-offset:2px}
+.m3-b svg,.m3-gi svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;display:block}
+.m3-pill{background:var(--red);color:#fff;border-radius:99px;font:800 13px/22px Barlow,system-ui,sans-serif;padding:0 9px;white-space:nowrap;display:inline-block;letter-spacing:0}
+.m3-next{background:var(--ink);color:#fff;border-radius:18px;padding:18px}
+.m3-k{display:flex;justify-content:space-between;gap:10px;font-weight:700;font-size:15px;color:#C9CFD6}
+.m3 .m3-next h3{font-size:38px;margin:12px 0 2px;overflow-wrap:anywhere;color:#fff}.m3 .m3-next h3.long{font-size:28px}
+.m3-w{font-weight:700;font-size:18px;line-height:1.3;overflow-wrap:anywhere}.m3-y{color:#C9CFD6;font-weight:600;font-size:15px;margin-top:4px;overflow-wrap:anywhere}
+.m3-next .md-age,.m3-next .md-urg,.m3-next .md-mv{color:inherit;font-weight:inherit}
+.m3-also{border-top:1px solid #3A4149;margin-top:14px;padding-top:10px;font-weight:600;font-size:15px}.m3-also>b{color:#C9CFD6;font-weight:700}
+.m3-also div{display:flex;align-items:center;gap:8px;padding:5px 0}.m3-also span{flex:1;overflow-wrap:anywhere}
+.m3-do{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}.m3-do .m3-b:not(.ico){flex:1 1 90px}.m3-do .m3-b.red{flex:1 0 100%;min-height:54px;font-size:18px}
+.m3-next .m3-b:not(.red){background:none;border-color:#626B75;color:#fff}
+.m3-after{margin:12px 2px 0;font-size:14px;font-weight:600;color:var(--mut)}
+.m3-list{background:#fff;border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.m3-g+.m3-g{border-top:1px solid var(--line)}
+.m3-gh{display:grid;grid-template-columns:36px minmax(0,1fr) auto 18px;gap:12px;align-items:center;width:100%;text-align:left;border:0;border-radius:0;background:none;color:inherit;padding:12px 14px;min-height:66px;cursor:pointer;font:500 16px/1.4 Barlow,system-ui,sans-serif}
+.m3-gh[aria-expanded=true]{background:var(--bg)}.m3-gh:focus-visible{outline-offset:-3px!important}
+.m3-gi{width:36px;height:36px;border-radius:11px;background:var(--bg);display:grid;place-items:center}.m3-gh[aria-expanded=true] .m3-gi{background:#fff}
+.m3-gh b{font-weight:800;font-size:17px;line-height:1.25;display:block}.m3-gh small{display:block;font-size:14px;font-weight:600;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m3-n{display:flex;align-items:center;gap:8px;font:800 24px/1 'Barlow Condensed',Barlow,sans-serif}.m3-n svg{width:22px;height:22px;fill:none;stroke:var(--mut);stroke-width:2.6}
+.m3-ch{width:18px;height:18px;fill:none;stroke:var(--mut);stroke-width:2.4}.m3-gh[aria-expanded=true] .m3-ch{transform:rotate(180deg)}
+.m3-gb{padding:0 14px 6px;border-top:1px solid var(--line)}
+.m3-r{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}.m3-r:last-child{border-bottom:0}
+.m3-r>div:first-child{flex:1 1 210px;overflow-wrap:anywhere;line-height:1.4}.m3-r b{font-weight:800}.m3-r .t{font-size:13px;font-weight:700;color:var(--mut)}
+.m3-r .s{display:block;font-size:14px;font-weight:600;color:var(--mut)}.m3-r .s .md-urg,.m3-r .s .md-mv{color:inherit}.m3-r.now .s .md-age{color:var(--rd)}.m3-r .s .md-age{font-weight:700}
+.m3-a{display:flex;flex-wrap:wrap;gap:7px}.m3-in2{padding-left:12px;border-left:3px solid var(--line)}
+.m3-foot{margin-top:14px;display:flex;flex-wrap:wrap;gap:4px;align-items:center}.m3-foot .sp{flex:1}
+.m3-q{border:0;background:none;min-height:44px;padding:0 10px;font:700 15px Barlow,system-ui,sans-serif;color:var(--mut);text-decoration:underline;text-underline-offset:3px;text-decoration-color:#B9C1CA;cursor:pointer}
+.m3-e{padding:14px 0;font-weight:700;color:var(--mut)}
+.m3-team{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin-bottom:14px}
+.m3-tc{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 10px 10px 14px;display:flex;align-items:center;gap:10px}.m3-tc>div{flex:1;font-size:14px;font-weight:600;color:var(--mut);line-height:1.4}.m3-tc b{display:block;color:var(--ink);font-size:17px;font-weight:800}.m3-tc em{font-style:normal;font-weight:800;color:var(--rd)}.m3-tc em.ok{color:var(--ink)}
+.m3-tc .lk{border:0;background:none;padding:4px 0;min-height:32px;font:700 14px Barlow,system-ui,sans-serif;color:var(--ink);text-decoration:underline;text-underline-offset:3px;cursor:pointer;text-align:left}
+.m3s,.m3sl{--red:#E8170D;--ink:#161A1E;--line:#E2E6EB;--mut:#59616B}
+.m3s{display:grid;gap:8px;margin-top:12px;color:#161A1E}.m3s .m3-b{white-space:normal;text-align:left}
+.m3sl{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px 0;border-top:1px solid #E2E6EB;font:600 15px/1.4 Barlow,system-ui,sans-serif}.m3sl>div{flex:1 1 200px}.m3sl b{font-weight:800}.m3sl i{display:block;font-style:normal;font-size:13px;color:#59616B}
+@container m3 (max-width:480px){.m3-line>.m3-b{margin-left:auto}.m3-r .m3-a{flex:1 1 100%}.m3-r .m3-a>.m3-b:not(.ico){flex:1 1 auto}.m3-foot .m3-b{width:100%}.m3-foot .sp{display:none}}
+`;
+(function(){try{if(!document.getElementById('md3-css')){const st=document.createElement('style');st.id='md3-css';st.textContent=MD3_CSS;document.head.appendChild(st);}}catch(e){}})();
+let MD3={open:'',sub:'',skip:[],I:[],sig:''};
+const MD3_G=[['msg','Messages'],['call','Calls'],['check','Progress checks'],['plan','Plans'],['task','Tasks']];
+const MD3_IC={msg:MD_ICON.msg,call:MD_ICON.call,check:'<path d="M4 19V5M4 19h16M8 15l4-4 3 2 5-6"/>',plan:MD_ICON.plan,task:'<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',team:MD_ICON.team,ok:'<path d="M5 12l5 5 9-11"/>',dots:'<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.4"/>'};
+function md3Svg(k){return '<svg viewBox="0 0 24 24" aria-hidden="true">'+MD3_IC[k]+'</svg>';}
+function md3Btns(html){const t=document.createElement('template');t.innerHTML=html||'';return [].slice.call(t.content.querySelectorAll('button')).map(function(b){return {txt:(b.textContent||'').trim(),on:b.getAttribute('onclick')||''};});}
+function md3B(txt,on,cls,label){return '<button type="button" class="m3-b'+(cls?' '+cls:'')+'" onclick="'+esc(on)+'"'+(label?' aria-label="'+esc(label)+'" title="'+esc(label)+'"':'')+'>'+(cls==='ico'?txt:esc(txt))+'</button>';}
+function md3Cau(){try{return cauDayN();}catch(e){return 0;}}
+function md3BlockRows(d){try{const ids={};(d.clients||[]).forEach(function(c){ids[c.client_id]=1;});return (LVMD.rows||[]).filter(function(x){return ids[x.id];});}catch(e){return [];}}
+function md3Sig(){const d=MD.data;return d?md3Cau()+'|'+md3BlockRows(d).map(function(x){return x.id;}).join():'';}
+function md3Sync(){if(MD.data&&md3Sig()!==MD3.sig)mdRender();}   /* calls to approve and next blocks arrive a moment later */
+/* every open item, with: g (which line), team, r (order), k3 (same kind of job), free (nobody else is on it) */
+function md3Items(d){const view=(d.staff||{}).id,ownr=(d.staff||{}).role==='owner',me=(mdMe()||{}).id,own=mdOwnView();
+  const off={},S={},P={},cov={};(d.offshift||[]).forEach(function(o){off[o.id]=1;});(d.shared||[]).forEach(function(s){S[s.key]=s;});(d.plan||[]).forEach(function(p){P[p.key]=p;});(d.covering||[]).forEach(function(c){cov[c.client_id]=c;});
+  const I=md2Items(d).map(function(it){const s=S[it.key],p=P[it.key],x=Object.assign({},it);const med=!!p&&md2Med(p);
+    const ext=!!(s&&s.owner&&s.owner!==view),gone=!!(ext&&(s.moved||off[s.owner]));
+    x.free=!(s&&s.claim&&s.claim.staff_id!==me);
+    x.team=ext&&!(s.claim&&s.claim.staff_id===view)&&(ownr||!gone);
+    if(s&&ext&&gone&&!s.moved&&s.owner_name)x.sub+=' · <b class="md-mv">'+esc(mdFirst(s.owner_name))+' is off shift</b>';
+    if(x.team&&s.owner_name)x.sub=esc(mdFirst(s.owner_name))+'’s client'+(gone?', off shift now':'')+' · '+String(x.sub||'').replace(/ · <b class="md-mv">.*?<\/b>/,'');
+    if(!ext&&it.cid&&cov[it.cid]&&String(x.sub).indexOf('covering for')<0)x.sub+=(x.sub?' · ':'')+'covering for '+esc(mdFirst(cov[it.cid].from));
+    const k=it.kind,code=String((p&&p.code)||'').toUpperCase(),t=String(it.title||it.what||'');
+    x.g=k==='msg'?'msg':k==='call'?'call':k==='pck'?'check':(k==='plan'||k==='roadmap'||k==='w5')?'plan':k==='onb'?'task':'';
+    if(!x.g&&k==='appr')x.g=/onboarding/i.test(t)?'task':'plan';
+    if(!x.g)x.g=med?'task':/^call:/i.test(t)?'call':code.indexOf('RW')===0?'call':(p&&(p.src==='auto'||p.src==='signoff'))?'plan':'task';
+    if(p&&p.src==='auto'&&!med)x.k3=k==='w5'?'w5':code+':'+t.replace(/\d+/g,'#');
+    /* a team task used to open this same page: open the client instead, or just tick it off */
+    if(p&&p.src==='team'){x.main=p.client_id?mdBtn('Open client',"mdOpenClient('"+mdQ(p.client_id)+"','client')",'red'):'';const ln=String(p.details||'').split('\n')[0];if(ln)x.sub+=(x.sub?' · ':'')+esc(ln.slice(0,120));}
+    x.r=med?0:(it.now&&x.g==='msg')?1:k==='w5'?2:(it.now&&x.g==='call')?3:it.now?4:9;
+    x.hd=it.cid?(it.name||''):(it.what||it.name||'');x.line=it.cid?String(it.what||'').replace(/^Message: /,''):'';return x;});
+  const n=md3Cau();if(n)I.push({key:'cau',g:'call',r:9,free:true,hd:n+' call'+(n===1?'':'s')+' to approve',line:'',sub:'Filled in from HighLevel. They count once approved.',main:mdBtn('Check them','cauOpen()'),name:'Calls to approve',what:n+' to check'});
+  md3BlockRows(d).forEach(function(x){I.push({key:'lv:'+x.id,cid:x.id,g:'plan',r:9,free:true,k3:'block',hd:x.name,name:x.name,line:x.st.state==='drop'?'Lighter re-entry block suggested':'Next training block due',what:'Next training block due',title:'Next training block due',sub:esc((x.st.why||[]).join(' · ')),main:mdBtn('Review',"lvMdOpen('"+mdQ(x.id)+"')")});});
+  const G=MD3_G.map(function(g){return g[0];});I.forEach(function(x,i){x.i=i;});
+  const w=function(x){return x.team?99:x.r;};
+  I.sort(function(a,b){return w(a)-w(b)||G.indexOf(a.g)-G.indexOf(b.g)||(b.hot?1:0)-(a.hot?1:0)||a.i-b.i;});
+  MD3.I=I;return I;}
+function md3Find(k){return MD3.I.find(function(x){return x.key===k;})||null;}
+function md3Mine(I){return I.filter(function(x){return !x.team;});}
+function md3Counts(d){const M=md3Mine(md3Items(d)),n=M.filter(function(x){return x.now;}).length;return {now:n,all:M.length};}
+/* what comes next: one entry per client, most urgent job first; two or more progress checks are one entry */
+function md3Queue(I){const seen={},Q=[];let pc=false;const C=I.filter(function(x){return !x.team&&x.g==='check'&&x.free;});
+  md3Mine(I).filter(function(x){return x.free;}).forEach(function(x){
+    if(x.g==='check'&&C.length>1){if(!pc){pc=true;Q.push({key:'pckall',g:'check',kind:'pckall',now:C.some(function(c){return c.now;}),hd:'Progress checks',name:'Progress checks',line:C.length+' to go through',what:C.length+' open in one list',sub:'All in one list, one after another.',main:mdBtn('Open the list','md2OpenPckList()')});}return;}
+    if(x.cid){if(seen[x.cid])return;seen[x.cid]=1;}Q.push(x);});
+  return Q;}
+function md3Main(it){const L=md3Btns(it.main).filter(function(b){return b.txt!=='Claim';});const b=it.kind==='task'?L[0]:L[L.length-1];return {main:b||null,more:L.filter(function(x){return x!==b;})};}
+function md3Tools(it,ok){const k=mdQ(it.key);if(!it.acts||it.team)return '';
+  return (ok&&!it.w5?md3B(md3Svg('ok'),"mdDone('"+k+"',this)",'ico','Done: '+it.hd):'')+md3B(md3Svg('dots'),"md3More('"+k+"')",'ico','More for '+it.hd);}
+function md3Row(it,short){const B=md3Main(it),k=mdQ(it.key);let a='';
+  if(it.team&&it.free&&mdOwnView()){a=(it.claim?'':md3B('Take it',"mdClaim('"+k+"')"))+(B.main?md3B(B.main.txt,B.main.on):'')+md3B(md3Svg('dots'),"md3More('"+k+"')",'ico','More for '+it.hd);}
+  else a=(B.main?md3B(B.main.txt,B.main.on,it.now?'red':''):'')+md3Tools(it,true);
+  return '<div class="m3-r'+(it.now?' now':'')+'" data-mdkey="'+esc(it.key)+'"><div><b>'+esc(it.hd)+'</b> '+(it.tier?'<span class="t">'+(String(it.tier).toLowerCase()==='momentum'?'Momentum':'Premium')+'</span>':'')+(it.line&&!short?'<br>'+esc(it.line):'')+(it.sub?'<span class="s">'+it.sub+'</span>':'')+(it.claim||'')+'</div>'+(a?'<div class="m3-a">'+a+'</div>':'')+'</div>';}
+function md3Names(L){const u=[];L.forEach(function(x){if(x.hd&&u.indexOf(x.hd)<0)u.push(x.hd);});return u.slice(0,2).join(', ')+(u.length>2?' and '+(u.length-2)+' more':'');}
+/* jobs of the same kind share one row ("Add more weeks to the training calendar" · 17 clients) */
+function md3Kinds(L){const own=mdOwnView(),done={};return L.map(function(it){if(!it.k3)return md3Row(it);if(done[it.k3])return '';done[it.k3]=1;const M=L.filter(function(x){return x.k3===it.k3;});if(M.length<2)return md3Row(it);
+  const o=MD3.sub===it.k3,k=mdQ(it.k3),t=it.k3==='block'?'Next training block due':String(it.title||it.line);
+  const go=!own?'':it.k3==='w5'?md3B('Carry forward','wcfOpen()','red'):md3B('Start',"md3Start('"+k+"')");
+  return '<div class="m3-r'+(it.now?' now':'')+'"><div><b>'+esc(t)+'</b><span class="s">'+M.length+' clients: '+esc(md3Names(M))+'</span></div><div class="m3-a">'+go+'<button type="button" class="m3-b" aria-expanded="'+o+'" onclick="'+esc("md3Sub('"+k+"')")+'">'+(o?'Hide':'See all')+'</button></div></div>'+(o?'<div class="m3-in2">'+M.map(function(x){return md3Row(x,true);}).join('')+'</div>':'');}).join('');}
+function md3Group(k,t,L){const own=mdOwnView(),n=L.filter(function(x){return x.now;}).length,o=MD3.open===k;
+  let b='';if(o){b=L.length?(k==='plan'?md3Kinds(L):L.map(function(x){return md3Row(x);}).join('')):'<div class="m3-e">Nothing left here.</div>';
+    if(k==='check'&&L.length>1&&own)b='<div class="m3-r"><div><b>All '+L.length+' in one list</b><span class="s">Ready to go through one after another.</span></div><div class="m3-a">'+md3B('Open the list','md2OpenPckList()')+'</div></div>'+b;
+    if(k==='task')b+='<div class="m3-r"><div></div><div class="m3-a">'+md3B('Add a task','mdAddTask()')+'</div></div>';}
+  return '<div class="m3-g"><button type="button" class="m3-gh" aria-expanded="'+o+'" onclick="md3Open(\''+k+'\')"><span class="m3-gi">'+md3Svg(k)+'</span><span><b>'+t+'</b><small>'+(k==='team'?'Other coaches’ clients, if you have time':L.length?esc(md3Names(L)):'All done')+'</small></span><span class="m3-n">'+(n&&k!=='team'?'<span class="m3-pill">'+n+' now</span>':'')+(L.length||md3Svg('ok'))+'</span><svg class="m3-ch" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></button>'+(o?'<div class="m3-gb">'+b+'</div>':'')+'</div>';}
+function md3Card(I){const own=mdOwnView(),Q=md3Queue(I);let it=Q.find(function(x){return MD3.skip.indexOf(x.key)<0;});if(!it){MD3.skip=[];it=Q[0];}
+  const T=I.filter(function(x){return x.team;}).length;
+  if(!it)return '<section class="m3-next" aria-label="Next client"><h3>All clear</h3><div class="m3-w">Nothing left in '+(own?'your':'this')+' day.</div>'+(T?'<div class="m3-y">'+T+' of the other coaches’ clients could use a hand.</div>':'')+'</section>';
+  const k=mdQ(it.key),B=md3Main(it),also=it.cid?md3Mine(I).filter(function(x){return x.key!==it.key&&x.cid===it.cid&&x.free;}):[];
+  const af=Q.filter(function(x){return x!==it&&MD3.skip.indexOf(x.key)<0;}).slice(0,2);const gn=function(x){return ({msg:'message',call:'call',check:'progress check',plan:'plan',task:'task'})[x.g];};
+  let act='';
+  if(own){const canDone=it.acts&&!it.w5;
+    act=(B.main?md3B(B.main.txt,"md3Go('"+k+"')",'red'):(canDone?md3B('Done',"mdDone('"+k+"',this)",'red'):''))+(B.main&&canDone?md3B('Done',"mdDone('"+k+"',this)"):'')+(Q.length>1?md3B('Skip',"md3Skip('"+k+"')"):'')+(it.acts?md3B(md3Svg('dots'),"md3More('"+k+"')",'ico','More for '+it.hd):'');}
+  else act=B.main?md3B(B.main.txt,B.main.on,'red'):'';
+  return '<section class="m3-next" aria-label="Next up"><div class="m3-k"><span>'+(it.cid?'Next client':'Next up')+'</span>'+(it.now?'<span class="m3-pill">Do now</span>':'<span>Today</span>')+'</div><h3'+(String(it.hd).length>26?' class="long"':'')+'>'+esc(it.hd)+'</h3>'+(it.line?'<div class="m3-w">'+esc(it.line)+'</div>':'')+'<div class="m3-y">'+(it.sub||'')+(it.tier?(it.sub?' · ':'')+(String(it.tier).toLowerCase()==='momentum'?'Momentum':'Premium'):'')+'</div>'+
+    (also.length?'<div class="m3-also"><b>While you’re with '+esc(mdFirst(it.hd))+'</b>'+also.map(function(a){const m=md3Main(a).main;return '<div><span>'+esc(a.line||a.what||'')+'</span>'+(own?(m?md3B(m.txt,m.on):'')+(a.acts&&!a.w5?md3B(md3Svg('ok'),"mdDone('"+mdQ(a.key)+"',this)",'ico','Done: '+(a.line||a.what||'')):''):'')+'</div>';}).join('')+'</div>':'')+
+    (act?'<div class="m3-do">'+act+'</div>':'')+'</section>'+(af.length?'<p class="m3-after">After this: '+af.map(function(x){return esc(x.hd)+(x.cid?' ('+gn(x)+')':'');}).join(', then ')+'</p>':'');}
+/* owner and supervisor: one card per coach (was: the "View" menu, the coach boxes and the training check) */
+function md3Team(d){if(!mdOwnView()||!mdIsBoss())return '';const me=(mdMe()||{}).id;
+  if(!MD._ovA||Date.now()-MD._ovA>300000){MD._ovA=Date.now();setTimeout(function(){try{mdLoadOv();}catch(e){}},0);}
+  const W=(d.w5team||[]).filter(function(t){return t.coach_id!==me;}),L=(d.coaches||[]).filter(function(c){return c.id!==me&&c.role!=='owner';});
+  const wk=mdW5This(W)?'this week':'next week';
+  const lk=function(n,id){return n?'<button type="button" class="lk" onclick="'+esc("md3Train('"+mdQ(id)+"')")+'">'+n+' client'+(n===1?'':'s')+' without training '+wk+'</button>':'';};
+  const no=W.filter(function(t){return !t.coach_id;}).length;
+  return '<div class="m3-team">'+L.map(function(c){const o=(MD.ov||[]).find(function(x){return x.id===c.id;});const n=o?(o.now!=null?o.now:o.red):0;
+    return '<div class="m3-tc"><div><b>'+esc(mdFirst(c.name))+'</b>'+(o?'<em'+(n?'':' class="ok"')+'>'+n+' to do now</em>, '+o.open+' open, '+o.done+' done':'Loading…')+'<br>'+lk(W.filter(function(t){return t.coach_id===c.id;}).length,c.id)+'</div>'+md3B('Open',"mdSetView('"+mdQ(c.id)+"')",'','Open '+mdFirst(c.name)+'’s My Day')+'</div>';}).join('')+
+    (no?'<div class="m3-tc"><div><b>No coach yet</b>'+lk(no,'')+'</div></div>':'')+'</div>';}
+function md3Train(id){const L=((MD.data||{}).w5team||[]).filter(function(t){return (t.coach_id||'')===id;});
+  mdSheet('<h3>No training on the calendar</h3>'+L.map(function(t){return '<div class="m3sl"><div><b>'+esc(t.name||'Client')+'</b><i>'+esc(t.title||'')+(t.overdue?' · overdue':'')+'</i></div>'+md3B('Open',"mdSheetClose();mdOpenClient('"+mdQ(t.client_id)+"','training')")+'</div>';}).join('')+'<div class="md-foot"><button type="button" class="md-btn" onclick="mdSheetClose()">Close</button></div>');}
+function md3Render(d,h){const I=md3Items(d),own=mdOwnView(),me=mdMe()||{},st=d.staff||{},M=md3Mine(I),n=M.filter(function(x){return x.now;}).length,dn=mdDoneN(d),tot=dn+M.length,ro=d.roster;
+  const tz=mdTzName();const sh=ro?'Shift '+mdT(mdAt(ro.start_min,d.today))+' to '+mdT(mdAt(ro.end_min,d.today))+(tz?' '+tz:''):(st.role==='owner'?'':'No shift today');
+  const ho=d.handover&&own?(d.handover.items||[]).length:0;
+  let end='';if(own&&me.role!=='owner'&&ro&&!mdHandedOver()){let left=1e9;try{left=(mdAt(ro.end_min,d.today)-Date.now())/60000;}catch(e){}if(left<=15)end='<div class="m3-line"><span>'+(left<=0?'Your shift has ended.':'Your shift ends soon.')+' Hand over what is still open before you go.</span>'+md3B('Hand over','mdHandover()','red')+'</div>';}
+  const L=d.later||[],MV=(d.moved||[]).filter(function(m){return m.kind==='later';}).length,cv=(d.covering||[]).length,nc=(d.clients||[]).length;
+  const q=function(t,on){return '<button type="button" class="m3-q" onclick="'+esc(on)+'">'+t+'</button>';};
+  return '<div class="m3">'+(own?'':'<div class="m3-line"><span>You’re seeing '+esc(mdFirst(st.name))+'’s day, just as '+esc(mdFirst(st.name))+' sees it. Anything you do is saved under your name.</span>'+md3B('Back to mine',"mdSetView('"+mdQ(me.id)+"')")+'</div>')+
+    '<div class="m3-hd"><h2>My Day'+(own?'':' · '+esc(mdFirst(st.name)))+'</h2><p>'+(n?'<b>'+n+' to do now</b>, ':'')+(M.length-n)+' more today, '+dn+' done'+(sh?'. '+esc(sh):'')+'</p></div><div class="m3-pr" role="img" aria-label="'+dn+' of '+tot+' done today"><i style="width:'+(tot?Math.round(dn/tot*100):0)+'%"></i></div>'+
+    end+(ho?'<div class="m3-line"><span>'+esc(mdFirst(d.handover.from))+' left you '+ho+' handover note'+(ho===1?'':'s')+'</span>'+md3B('Read','md3Notes()')+'</div>':'')+md3Team(d)+
+    '<div class="m3-two"><div>'+md3Card(I)+'</div><div class="m3-list">'+MD3_G.map(function(g){return md3Group(g[0],g[1],M.filter(function(x){return x.g===g[0];}));}).join('')+md3Group('team','Help the team',I.filter(function(x){return x.team;}))+'</div></div>'+
+    '<div class="m3-foot">'+q('This week · '+(L.length+MV),'md3Week()')+q('My numbers','md3Nums()')+q('My clients · '+nc+(cv?' ('+cv+' covering)':''),'md3Clients()')+(h&&h.id==='md-host'?q('Shift times',"openTeam('day')")+q('Who does what',"openTeam('how')")+(mdIsBoss()?q('Allocate clients',"openTeam('today')"):''):'')+'<span class="sp"></span>'+(own&&st.role!=='owner'&&!end?md3B('End shift and hand over','mdHandover()'):'')+'</div></div>';}
+function md3Open(k){MD3.open=MD3.open===k?'':k;MD3.sub='';mdRender();}
+function md3Sub(k){MD3.sub=MD3.sub===k?'':k;mdRender();}
+function md3Skip(k){MD3.skip.push(k);mdRender();}
+/* opens the screen for this job and starts the "Next client" bar */
+function md3Go(k){const it=md3Queue(MD3.I).find(function(x){return x.key===k;})||md3Find(k);if(!it)return;MDN.seen={};MD3.skip.forEach(function(s){MDN.seen[s]=1;});MDN.kind='';mdnOpen({id:it.key,it:it});}
+function md3Start(k3){const it=md3Mine(MD3.I).find(function(x){return x.k3===k3&&x.free;});if(!it)return;MDN.seen={};MDN.kind=k3;mdnOpen({id:it.key,it:it});}
+function md3Close(){return '<div class="md-foot"><button type="button" class="md-btn" onclick="mdSheetClose()">Close</button></div>';}
+function md3More(k){const it=md3Find(k);if(!it)return;const q=mdQ(k),c=function(f){return 'mdSheetClose();'+f;},B=md3Main(it);let h='';
+  B.more.forEach(function(b){h+=md3B(b.txt,c(b.on));});
+  if(it.w5)h+=md3B('Carry last week forward',c("wcfOpen('"+mdQ(it.cid||'')+"')"))+md3B('Client is away',c("mdW5Away('"+q+"')"));
+  else{if(it.team)h+=md3B('Mark as done',c("mdDone('"+q+"')"));if(!it.noLater&&!it.team)h+=md3B('Later, or not needed',c("md2Later('"+q+"')"));}
+  if(it.cid)h+=md3B('Open client page',c("mdOpenClient('"+mdQ(it.cid)+"','client')"));
+  mdSheet('<h3>'+esc(it.hd)+'</h3>'+(it.line?'<p class="md-note">'+esc(it.line)+'</p>':'')+'<div class="m3s">'+h+'</div>'+md3Close());}
+function md3Notes(){const o=(MD.data||{}).handover;if(!o)return;
+  mdSheet('<h3>Handover from '+esc(mdFirst(o.from))+'</h3><p class="md-note">'+esc(mdT(o.at))+'</p>'+(o.items||[]).map(function(i){return '<div class="m3sl"><div><b>'+esc(i.client||'')+'</b> '+esc(i.title||'')+'<i>'+esc(i.reason||'')+'</i></div></div>';}).join('')+'<div class="md-foot"><button type="button" class="md-btn" onclick="mdSheetClose()">Close</button><button type="button" class="md-btn red" onclick="'+esc("mdSheetClose();mdHandoverSeen('"+mdQ(o.id)+"')")+'">Got it</button></div>');}
+function md3Week(){const d=MD.data||{},me=mdMe(),L=d.later||[],MV=(d.moved||[]).filter(function(m){return m.kind==='later';}),RM=(d.moved||[]).filter(function(m){return m.kind==='remove';});
+  const undo=function(m){return me&&(m.by_id===me.id||mdIsBoss())?md3B('Bring back','mdSheetClose();md2Undo('+(+m.id||0)+')'):'';};
+  const mr=function(m,rm){return '<div class="m3sl"><div><b>'+esc(m.name||'Task')+'</b> '+esc(m.title||'')+'<i>'+(rm?'Not needed':'Back '+esc(md2Day(m.until)))+' · '+esc(mdFirst(m.by||'a coach'))+' · '+esc(m.why||'')+'</i></div>'+undo(m)+'</div>';};
+  mdSheet('<h3>This week</h3><p class="md-note">Nothing to do today. Each one moves into the list on its day.</p>'+L.map(function(p){return '<div class="m3sl"><div><b>'+esc(p.name||'Team task')+'</b> '+esc(p.title||'')+'<i>Due '+esc(md2Day(p.due))+'</i></div></div>';}).join('')+MV.map(function(m){return mr(m,false);}).join('')+(RM.length?'<p class="md-note" style="margin-top:14px">Marked not needed</p>'+RM.map(function(m){return mr(m,true);}).join(''):'')+(!L.length&&!MV.length&&!RM.length?'<p class="md-note">Nothing coming up this week.</p>':'')+md3Close());}
+async function md3Nums(){const v=mdViewId();if(!(MD.score&&MD.score.id===v)){mdSheet('<div class="md-empty">Loading…</div>'+md3Close());await mdLoadScore();const o=$('md-ov');if(!o||!o.classList.contains('on'))return;}
+  mdSheet(mdScoreHTML(MD.score&&MD.score.id===v?MD.score.row:null)+md3Close());}
+function md3Clients(){const d=MD.data||{},M=d.clients||[],T=d.covering||[];
+  mdSheet('<h3>My clients · '+M.length+'</h3>'+(M.map(function(c){const v=T.find(function(t){return t.client_id===c.client_id;});return '<div class="m3sl"><div><b>'+esc(c.name)+'</b>'+(v?'<i>Covering for '+esc(mdFirst(v.from))+' until '+(v.until&&v.until!==d.today?esc(mdDate(v.until)):'end of today')+'</i>':'')+'</div>'+md3B('Open',"mdSheetClose();mdOpenClient('"+mdQ(c.client_id)+"','client')")+'</div>';}).join('')||'<p class="md-note">None yet.</p>')+(mdIsBoss()?'':'<p class="md-note">Tushar or your supervisor change who looks after which client.</p>')+md3Close());}
 
 /* ── owner only: "Needs you" (top of the owner Dashboard, above Business numbers) ── */
 let ONX={f:'all',t:0};
@@ -17287,16 +17464,8 @@ function mdRenderRight(){const els=document.querySelectorAll('.md-right');if(!el
 function mdRender(){
   const hosts=mdHosts();mdNavRender();if(!hosts.length)return;const d=MD.data;const me=mdMe();
   if(!d){const eh=MD.err?'<div class="md-card md-empty">My Day: '+esc(MD.err)+' <button type="button" class="md-btn" onclick="mdLoad()">Try again</button></div>':'';hosts.forEach(h=>{h.innerHTML=eh;});return;}
-  const st=d.staff||{};const own=mdOwnView();
-  const cs=d.coaches||[];const picker=(me&&(me.role==='owner'||mdIsBoss())&&cs.length>1)?'<label class="md-pick"><span>View</span><select onchange="mdSetView(this.value)" aria-label="Whose day">'+(d.coaches||[]).map(c=>'<option value="'+esc(c.id)+'"'+(c.id===mdViewId()?' selected':'')+'>'+esc(c.role==='owner'?'Me ('+mdFirst(c.name)+')':c.name)+'</option>').join('')+'</select></label>':'';
-  const hoBtn=(st.role!=='owner')?(own?'<button type="button" class="md-btn blk" onclick="mdHandover()">End shift &amp; hand over</button>':'<button type="button" class="md-btn blk" disabled title="Only '+esc(mdFirst(st.name))+' can hand over their own shift">End shift &amp; hand over</button>'):'';
-  const viewing=!own?'<div class="md-view">You are viewing '+esc(mdFirst(st.name))+'\'s My Day exactly as they see it. Anything you do here is saved under your own name.</div>':'';
-  const ho=d.handover&&own?'<div class="md-ho-in"><b>Handover from '+esc(mdFirst(d.handover.from))+'</b> · '+esc(mdT(d.handover.at))+'<ul>'+(d.handover.items||[]).map(i=>'<li><b>'+esc(i.client||'')+'</b> '+esc(i.title||'')+' <span>· '+esc(i.reason||'')+'</span></li>').join('')+'</ul><button type="button" class="md-btn" onclick="mdHandoverSeen(\''+mdQ(d.handover.id)+'\')">Got it</button></div>':'';
-  const endOffer=own&&me&&me.role!=='owner'&&mdShiftEnded()&&!mdHandedOver()?'<div class="md-cov">Your shift has ended. Hand over what is still open before you go. <button type="button" class="md-btn blk" onclick="mdHandover()">Hand over</button></div>':'';
-  const md2=md2Main(d);
-  const body0='<div class="md-wrap"><div class="md-top">'+mdRing()+'<div class="md-who"><h1>My Day'+(st.name?' · '+esc(mdFirst(st.name)):'')+'</h1><p>'+esc(mdShiftLine(d))+' · '+esc(md2Line())+'</p></div><div class="md-sp"></div>'+picker+(own&&md2RowsN()?'<button type="button" class="md-btn red" onclick="mdNext()" title="Opens the most urgent thing in your My Day. Tap Next when you are done.">Next client</button>':'')+hoBtn+'</div>';
-  const rest=viewing+ho+endOffer+'<div class="cau-day">'+cauDayHTML()+'</div>'+mdW5TeamCard(d)+mdRoute(d)+'<div class="md-grid"><div>'+md2+'</div><div class="md-right"></div></div></div>';
-  hosts.forEach(h=>{h.innerHTML=body0+(h.id==='md-tab-host'?mdOverviewHTML():'')+rest;});
+  MD2.last=md2Build(d);MD3.sig=md3Sig();   /* md2Later and the tick sheets look items up here */
+  hosts.forEach(h=>{h.innerHTML=md3Render(d,h);});
   mdRenderRight();
   try{if(MDN.on)mdnBar();}catch(e){}
   try{onxRender();}catch(e){}
@@ -17308,7 +17477,7 @@ async function mdLoadOv(){if(!mdIsBoss())return;const r=await mdApi('alloc.list'
 function mdTabShow(){if(!MD.data)mdLoad();else mdRender();mdLoadOv();}
 function mdNavRender(){const me=mdMe();const lb=$('md-navlbl'),b=$('md-navbtn');if(!b)return;
   let own=false;try{own=me?me.role==='owner':(typeof teamIsOwner==='function'&&teamIsOwner());}catch(e){}const nm=own?'Team & My Day':'My Day';if(lb)lb.textContent=nm;const tt=$('team-title');if(tt)tt.textContent=nm;
-  const c=$('md-navcnt');if(c){let n=0;try{n=(MD.data&&mdOwnView())?md2Build(MD.data).now.length:0;}catch(e){}c.textContent=n;c.hidden=!n;}}
+  const c=$('md-navcnt');if(c){let n=0;try{n=(MD.data&&mdOwnView())?md3Counts(MD.data).now:0;}catch(e){}c.textContent=n;c.hidden=!n;}}
 function mdLeaveTeam(){try{const tm=$('team-modal');if(tm&&tm.classList.contains('open'))closeTeam();}catch(e){}}
 /* br2: "Primary coach" tab: who does what (Tushar's rules, 9 Dec) */
 function mdHowRender(){const h=$('md-how-host');if(!h)return;
@@ -17324,15 +17493,12 @@ function mdSetView(v){MD.view=v;try{localStorage.setItem('s2s_md_view',v);}catch
 /* 29 Dec 2026 (his ask, coach time plan): Next client. Opens the most urgent open item in My Day on the right screen, one after another:
    Do now first, then progress checks, then Today. A call opens its call brief. Items another coach has claimed are left out.
    It opens the same screens as the buttons on each row and marks nothing done by itself. */
-let MDN={on:false,seen:{},cur:null,busy:false,ed:false};
-function mdnRows(d){const B=md2Build(d);MD2.last=B;const meId=(mdMe()||{}).id;
-  const free=function(r){const s=(d.shared||[]).find(function(x){return x.key===r.first.key;});return !(s&&s.claim&&s.claim.staff_id!==meId);};
-  const row=function(r){return {id:r.first.key,it:r.first};};
-  return B.now.filter(free).map(row).concat(B.agg?[{id:'pckall',it:{key:'pckall',name:'Progress checks',what:B.agg.items.length+' open in one list',kind:'pckall'}}]:[],B.today.filter(free).map(row));}
+let MDN={on:false,seen:{},cur:null,busy:false,ed:false,kind:''};   /* kind: "Start" on a shared row goes through that kind of job first */
+function mdnRows(d){MD2.last=md2Build(d);return md3Queue(md3Items(d)).map(function(it){return {id:it.key,it:it};});}
 function mdnBar(){let b=$('mdnx-bar');if(!b){b=document.createElement('div');b.id='mdnx-bar';b.className='mdnx-bar';b.setAttribute('role','region');b.setAttribute('aria-label','Next client');document.body.appendChild(b);}
   b.hidden=!MDN.on;if(!MDN.on)return;const c=MDN.cur||{};let left=0;try{left=mdnRows(MD.data||{}).filter(function(r){return !MDN.seen[r.id];}).length;}catch(e){}
   b.innerHTML='<div class="mdnx-t"><b>'+esc(c.name||'My Day')+'</b><span>'+esc(c.what||'')+'</span></div><button type="button" id="mdnx-go" onclick="mdNext()">'+(left?'Next client · '+left:'Finish')+'</button><button type="button" class="x" aria-label="Stop and hide this bar" onclick="mdnStop()">×</button>';}
-function mdnStop(){MDN.on=false;MDN.cur=null;mdnBar();}
+function mdnStop(){MDN.on=false;MDN.cur=null;MDN.kind='';mdnBar();}
 function mdnUnsaved(){const L=[],v=function(id){return (($(id)||{}).value||'').trim();};
   try{const d=$('chat-dock');if(d&&!d.classList.contains('hidden')&&v('chat-adm-text'))L.push('a message you have not sent');}catch(e){}
   try{const m=$('calls-modal'),f=$('call-form');if(m&&m.classList.contains('open')&&f&&!f.classList.contains('hidden')&&(v('cl-purpose')||v('cl-outcome')||v('cl-actions')))L.push('a call log you have not saved');}catch(e){}
@@ -17346,12 +17512,12 @@ async function mdNext(){if(MDN.busy)return;MDN.busy=true;const g=$('mdnx-go');if
     const U=mdnUnsaved();if(U.length&&!(await uiConfirm('You have '+U.join(' and ')+'. Going to the next client leaves it behind.',{title:'Leave this one?',ok:'Go to next',cancel:'Stay here'})))return;
     const me=mdMe();if(!me)return;if(!mdOwnView())MD.view=me.id;
     await mdLoad(true);const d=MD.data;if(!d||(d.staff&&d.staff.id!==me.id)){toast('My Day is still loading. Try again in a moment.',true);return;}
-    const R=mdnRows(d);const n=R.find(function(r){return !MDN.seen[r.id];});
+    const R=mdnRows(d);const same=MDN.kind?md3Mine(MD3.I).find(function(x){return x.k3===MDN.kind&&x.free&&!MDN.seen[x.key];}):null;const n=same?{id:same.key,it:same}:R.find(function(r){return !MDN.seen[r.id];});
     if(!n){mdnClear(false);mdnStop();if(!R.length){toast('All clear. Nothing left in My Day.');return;}
       mdSheet('<h3>You have been through everything once</h3><p class="md-note">'+R.length+' still open. They stay in My Day until the work is done.</p><div class="md-foot"><button type="button" class="md-btn" onclick="mdSheetClose()">Back to My Day</button><button type="button" class="md-btn red" onclick="MDN.seen={};mdSheetClose();mdNext()">Go through them again</button></div>');return;}
     mdnOpen(n);
   }finally{MDN.busy=false;const h=$('mdnx-go');if(h)h.disabled=false;}}
-function mdnOpen(n){const it=n.it;MDN.on=true;MDN.seen[n.id]=1;MDN.cur={name:it.name||'Task',what:it.what||''};
+function mdnOpen(n){const it=n.it;MDN.on=true;MDN.seen[n.id]=1;MDN.cur={name:it.hd||it.name||'Task',what:it.line||it.what||''};
   const t=document.createElement('div');t.innerHTML=it.main||'';const L=[].slice.call(t.querySelectorAll('.md-btn'));
   const b=it.kind==='task'?L[0]:L[L.length-1];const on=b?String(b.getAttribute('onclick')||''):'';
   mdnClear(/^mdOpenClient\(/.test(on));MDN.ed=false;mdnBar();
@@ -42525,7 +42691,7 @@ async function cauLoad(force){
 function cauPaint(){const n=CAU.items.length;const c=$('cau-chip');if(c){c.classList.toggle('hidden',!CAU.ok);c.innerHTML='To approve'+(n?' <span class="cau-n">'+n+'</span>':'');}
   if(!CAU.ok&&CALL_VIEW==='todo'){setCallView('list');}
   else{const s=$('cau-strip');if(s)s.innerHTML=cauStrip();if(CALL_VIEW==='todo'&&!cauTyping())cauRender();}
-  document.querySelectorAll('.cau-day').forEach(function(e){e.innerHTML=cauDayHTML();});}
+  try{md3Sync();}catch(e){}}
 function cauTyping(){const a=document.activeElement;return !!(a&&a.closest&&a.closest('#calls-host')&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));}
 function cauStrip(){const n=CAU.items.length;return CAU.ok&&n&&CALL_VIEW!=='todo'?'<div class="cau cau-st"><div><b>'+n+' call'+(n===1?'':'s')+' to approve</b><span>Filled in from HighLevel. They count once approved.</span></div><button type="button" class="cau-b red" onclick="setCallView(\'todo\')">Check them</button></div>':'';}
 function cauDayN(){const v=mdViewId();return CAU.ok?CAU.items.filter(function(i){return i.staff_id===v||(v==='owner'&&mdIsOwner());}).length:0;}
@@ -58415,7 +58581,7 @@ function lvMdHTML(){const rows=LVMD.rows;if(!rows||!rows.length)return '';
   return '<div class="md-card lvmd"><h2>Next blocks due <small>'+rows.length+'</small></h2><p class="md-note">Built from each client\'s level. Nothing changes for the client until you press Apply.</p>'
     +rows.map(x=>'<div class="lvmd-r"><div class="lvmd-t"><b>'+lvEsc(x.name)+'</b> <span class="lvmd-tag">'+lvEsc(x.r.tag+' · '+(x.r.name||''))+'</span><div class="lvmd-why">'+(x.st.state==='drop'?'Lighter re-entry block suggested · ':'')+lvEsc((x.st.why||[]).join(' · '))+'</div></div>'
       +'<button type="button" class="'+(x.st.state==='due'?'lvb-red':'lv-open')+'" onclick="lvMdOpen(\''+lvEsc(x.id)+'\')">Review</button></div>').join('')+'</div>';}
-function lvMdPaint(){document.querySelectorAll('.md-right').forEach(el=>{let h=el.querySelector('.lvmd-host');if(!h){h=document.createElement('div');h.className='lvmd-host';el.insertBefore(h,el.firstChild);}h.innerHTML=lvMdHTML();});}
+function lvMdPaint(){document.querySelectorAll('.md-right').forEach(el=>{let h=el.querySelector('.lvmd-host');if(!h){h=document.createElement('div');h.className='lvmd-host';el.insertBefore(h,el.firstChild);}h.innerHTML=lvMdHTML();});try{md3Sync();}catch(e){}}
 async function lvMdOpen(id){const x=(LVMD.rows||[]).find(r=>r.id===id);if(!x)return;let p=x.plan;try{p=(await DB.getPlan(id))||p;}catch(e){}
   LVB.cid=id;LVB.plan=p;LVB.r=x.r;LVB.fromMd=true;await lvbOpen();}
 (function(){try{if(typeof mdRenderRight!=='function')return;const orig=mdRenderRight;
