@@ -10832,7 +10832,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-30w';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-30x';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -42910,6 +42910,7 @@ function cauSub(i){let t='';
   if(i.kind==='miss')t=(i.tries>1?i.tries+' tries'+(i.dur_sec?', longest '+cauSecs(i.dur_sec):''):(i.status==='busy'?'1 try, busy':i.dur_sec?'1 try, '+cauSecs(i.dur_sec):'1 try, no answer'));
   else if(i.kind==='ask')t=cauSecs(i.dur_sec)+(i.tries>1?', '+i.tries+' tries':'')+'. Too short to tell';
   else if(i.kind==='meet')t='Booked check-in, no phone call found. Did it happen?';
+  else if(i.kind==='lead')t=(+i.dur_sec<10?(i.status==='busy'?'busy':'no answer'):cauSecs(i.dur_sec)+', '+(i.direction==='inbound'?'they called':'you called'))+(i.tries>1?', '+i.tries+' tries':'');
   else t=cauSecs(i.dur_sec)+', '+(i.direction==='inbound'?'they called':'you called');
   return '<div class="cau-sb">'+callFmtDT(i.at)+' · '+t+cauBy(i)+'</div>';}
 function cauIt(i,btns){return '<div class="cau-it" data-cau="'+esc(i.item_key)+'"><div>'+cauWho(i)+cauSub(i)+'</div><div class="cau-ac">'+btns+'</div></div>';}
@@ -42930,7 +42931,7 @@ function cauAnsCard(i){const k=i.item_key,q=mdQ(k),F=cauF(k);
     '<div id="cau-nums">'+(F.nums?mdCallNumsHTML():cauB("Add this week's numbers","cauNums('"+q+"')"))+'</div>'+
     '<div class="cau-ft">'+cauB(meet?'No show':"They didn't pick up","cauSave([{key:'"+q+"',answered:'no'"+(F.client?",client_id:'"+mdQ(F.client)+"'":'')+"}])")+'<button type="button" class="cau-b red" id="cau-ok"'+(F.go&&F.next&&!CAU.busy?'':' disabled')+' onclick="cauApprove(\''+q+'\')">Approve</button></div></div>';}
 function cauRender(){const h=$('calls-host');if(!h)return;const G=function(k){return CAU.items.filter(function(i){return i.kind===k&&!cauIsAns(i);});};
-  const A=CAU.items.filter(cauIsAns),M=G('miss'),Q=G('ask'),B=G('meet'),W=G('who');let o='';
+  const A=CAU.items.filter(cauIsAns),M=G('miss'),Q=G('ask'),B=G('meet'),W=G('who'),D=G('lead');let o='';
   const sec=function(t,L,body,btn){return L.length?'<section class="cau-c"><div class="cau-h"><h3>'+t+'</h3><span class="cau-n">'+L.length+'</span>'+(btn||'')+'</div>'+body+'</section>':'';};
   if(CAU.said)o+='<div class="cau-un" role="status"><span>'+esc(CAU.said.t)+'</span></div>';
   if(!CAU.items.length)o+='<section class="cau-c cau-em"><h3>All calls approved</h3><p>New ones appear a few minutes after you hang up. Calls from your own phone still go in with Add call.</p></section>';
@@ -42940,7 +42941,17 @@ function cauRender(){const h=$('calls-host');if(!h)return;const G=function(k){re
   o+=sec('Booked check-in',B,B.map(function(i){const q=mdQ(i.item_key);return cauIt(i,cauB('No show',"cauSave([{key:'"+q+"',answered:'no'}])")+cauB('Yes',"cauYes('"+q+"')"));}).join(''));
   const opt='<option value="">Choose client</option>'+(CALL_CLIENTS||[]).filter(function(c){return !CALL_ARCHIVED.has(c.id);}).slice().sort(function(a,b){return String(a.name||'').localeCompare(String(b.name||''));}).map(function(c){return '<option value="'+esc(c.id)+'">'+esc(c.name||c.email||'Client')+'</option>';}).join('');
   o+=sec('Who was this?',W,W.map(function(i){const q=mdQ(i.item_key);return cauIt(i,'<select aria-label="Choose the client" onchange="cauClient(\''+q+'\',this.value)">'+opt+'</select>'+cauB("It's a lead","cauSave([{key:'"+q+"',op:'lead'}])"));}).join(''));
+  o+=sec('Calls to leads',D,D.map(function(i){const q=mdQ(i.item_key);return cauIt(i,cauB('Skip',"cauSave([{key:'"+q+"',op:'lead'}])")+cauB('Log it',"cauLead('"+q+"')",'red'));}).join('')+'<p class="cau-sb">These go on the lead\'s card, not in the coaching logs.</p>');
   h.innerHTML='<div class="cau">'+o+'</div>';}
+/* 30 Dec 2026: the owner's own calls. A call to someone on the leads board opens that lead's call sheet; saving it there ticks the call off here. */
+async function cauLead(k){const i=CAU.items.find(function(x){return x.item_key===k;});if(!i||!i.lead_id||CAU.busy)return;CAU.busy=true;cauRender();
+  try{await ldbLoad();}catch(e){}CAU.busy=false;cauRender();
+  if(!ldbLead(i.lead_id)){toast(LDB.err?'Could not open the leads board: '+LDB.err:'This lead is no longer on the leads board',true);return;}
+  CAU.lead={key:k,id:i.lead_id,at:i.at};ldbSheet(i.lead_id,true);const d=+i.dur_sec||0,out=d>=40?'talk':d<10?'miss':'';if(out&&ldbOpen(ldbLead(i.lead_id)))ldbSet('out',out);}
+async function cauLeadDone(id){const L=CAU.lead;if(!L||L.id!==id)return;CAU.lead=null;const i=CAU.items.find(function(x){return x.item_key===L.key;});
+  try{await cauApi('save',{items:[{key:L.key,op:'leadlog',lead_id:L.id,at:L.at}],device:'portal'});}catch(e){}
+  CAU.items=CAU.items.filter(function(x){return x.item_key!==L.key;});CAU.said={t:'Logged on '+((i&&i.client_name)||'the lead')+'\'s card.'};clearTimeout(CAU.tm);CAU.tm=setTimeout(function(){CAU.said=null;const u=document.querySelector('.cau-un');if(u)u.remove();},12000);
+  cauPaint();if(CALL_VIEW==='todo')cauRender();}
 function cauToggle(k){CAU.open=CAU.open===k?'':k;cauRender();}
 function cauYes(k){cauF(k).yes=1;CAU.open=k;cauRender();const e=document.querySelector('.cau-op');if(e)try{e.scrollIntoView({block:'center',behavior:'smooth'});}catch(x){}}
 function cauClient(k,cid){if(!cid)return;const F=cauF(k);F.client=cid;cauYes(k);}
@@ -42963,7 +42974,7 @@ async function cauSave(items,numsCid){if(CAU.busy)return;CAU.busy=true;[].forEac
   const d=r.data||{},done=d.keys||[];(d.logs||[]).forEach(function(l){if(Array.isArray(CALLS))CALLS.push(l);});
   CAU.items=CAU.items.filter(function(i){return keys.indexOf(i.item_key)<0;});
   const nm=one?(((d.logs||[])[0]||{}).client_name||one.client_name||'this number'):'';
-  const t=!done.length?'Already approved or logged by hand, so it left the list.':items[0].op==='lead'?'Marked as a lead. No coaching log was made.':items.length>1?done.length+' logs approved.':items[0].answered==='no'?(one&&one.kind==='meet'?'Logged as no show: ':'Logged as no answer: ')+nm+'.':'Call with '+nm+' approved.'+(nums?' '+nums.charAt(0).toUpperCase()+nums.slice(1)+'.':'');
+  const t=!done.length?'Already approved or logged by hand, so it left the list.':items[0].op==='lead'?(one&&one.kind==='lead'?'Skipped. Nothing was logged for '+nm+'.':'Marked as a lead. No coaching log was made.'):items.length>1?done.length+' logs approved.':items[0].answered==='no'?(one&&one.kind==='meet'?'Logged as no show: ':'Logged as no answer: ')+nm+'.':'Call with '+nm+' approved.'+(nums?' '+nums.charAt(0).toUpperCase()+nums.slice(1)+'.':'');
   CAU.said={t:t};clearTimeout(CAU.tm);CAU.tm=setTimeout(function(){CAU.said=null;const u=document.querySelector('.cau-un');if(u)u.remove();},12000);
   const nx=CAU.items.find(cauIsAns);CAU.open=nx?nx.item_key:'';
   if(/not saved/.test(nums))toast('The call is logged, but the '+nums,true);
@@ -42973,11 +42984,11 @@ async function cauSave(items,numsCid){if(CAU.busy)return;CAU.busy=true;[].forEac
 let CAU_DEMO=null;
 async function cauDemo(action,b){if(!CAU_DEMO){let cs=[];try{cs=(await DB.listClients())||[];}catch(e){}const c=function(n){return cs[n%Math.max(1,cs.length)]||{id:'dm1',name:'Aisha K.'};};const me=mdMe()||{id:'owner',name:'Demo Owner'};
     const m=function(k,kind,cl,min,dur,o){return Object.assign({item_key:k,kind:kind,staff_id:me.id,staff_name:me.name,client_id:cl?cl.id:null,client_name:cl?cl.name:null,at:new Date(Date.now()-min*60000).toISOString(),direction:'outbound',dur_sec:dur,tries:1,status:'completed'},o||{});};
-    CAU_DEMO={me:me.id,items:[m('call:d1','miss',c(0),95,8,{tries:2}),m('call:d2','miss',c(1),80,0,{status:'busy'}),m('call:d3','ask',c(2),62,28),m('call:d4','ans',c(0),50,720),m('call:d5','ans',c(1),30,430,{direction:'inbound'}),m('appt:d6','meet',c(2),200,1200),m('call:d7','who',null,25,360)]};}
+    CAU_DEMO={me:me.id,items:[m('call:d1','miss',c(0),95,8,{tries:2}),m('call:d2','miss',c(1),80,0,{status:'busy'}),m('call:d3','ask',c(2),62,28),m('call:d4','ans',c(0),50,720),m('call:d5','ans',c(1),30,430,{direction:'inbound'}),m('appt:d6','meet',c(2),200,1200),m('call:d7','who',null,25,360)].concat(me.role==='owner'?[m('call:d8','lead',null,15,86,{client_name:'Sofia Ruiz',lead_id:((ldbDemo('board.list',{}).leads.find(function(l){return l.name==='Sofia Ruiz';}))||{}).id})]:[])};}
   const S=CAU_DEMO,me=mdMe()||{};
   if(action==='list')return {ok:true,data:{items:S.items.filter(function(i){return me.role==='owner'||i.staff_id===me.id;}).map(function(i){return Object.assign({},i);})}};
   if(action==='save'){const logs=[],keys=[];for(const x of b.items||[]){const i=S.items.find(function(z){return z.item_key===x.key;});if(!i)continue;
-      let l=null;if(x.op!=='lead'){const cid=i.client_id||x.client_id;let nm=i.client_name;if(!nm){try{nm=((await DB.listClients())||[]).find(function(z){return z.id===cid;}).name;}catch(e){}}
+      let l=null;if(x.op!=='lead'&&x.op!=='leadlog'){const cid=i.client_id||x.client_id;let nm=i.client_name;if(!nm){try{nm=((await DB.listClients())||[]).find(function(z){return z.id===cid;}).name;}catch(e){}}
         l={id:'auto-'+uid(),client_id:cid,client_name:nm,call_at:i.at,duration:x.answered==='yes'?String(x.duration||Math.max(1,Math.round(i.dur_sec/60))):'',call_type:i.kind==='meet'?'Check-in call':'Coaching check-in',handled_by:i.staff_name,logged_by:i.staff_id,status:x.answered==='yes'?x.status:'neutral',purpose:'Check-in call',outcome:x.outcome||(x.answered==='yes'?'Answered':i.kind==='meet'?'No show':'No answer'),actions:x.actions||'',answered:x.answered,direction:i.direction,medium:i.kind==='meet'?'meet':'phone',created_at:new Date().toISOString()};await DB.saveCallLog(l);logs.push(l);}
       S.items=S.items.filter(function(z){return z!==i;});keys.push(x.key);}
     return {ok:true,data:{saved:keys.length,gone:(b.items||[]).length-keys.length,keys:keys,logs:logs}};}
@@ -51844,7 +51855,7 @@ function ldbSheet(id,calling){if(!LDB.d){leadsOpen();setTimeout(function(){ldbSh
   var m=$('ldb-sheet');if(!m){m=document.createElement('div');m.id='ldb-sheet';m.className='annb-ov';m.innerHTML='<div class="annb-card ldb-sheet-card" id="ldb-sheet-card"></div>';document.body.appendChild(m);
     m.addEventListener('click',function(e){if(e.target===m)ldbSheetClose();});}
   m.classList.add('open');ldbSheetRender();}
-function ldbSheetClose(){LDB.sheet=null;var m=$('ldb-sheet');if(m)m.classList.remove('open');}
+function ldbSheetClose(saved){if(!saved)CAU.lead=null;LDB.sheet=null;var m=$('ldb-sheet');if(m)m.classList.remove('open');}
 function ldbSet(k,v){LDB.sh[k]=v;if(k==='out'&&v!=='talk'){LDB.sh.next='';}
   if(k==='next'&&v==='strategy'){var _l=ldbLead(LDB.sheet);LDB.sh.already=!!(_l&&ldbFutureAppt(_l));LDB.sh.slot='';if(!LDB.slots&&!LDB.sh.already)ldbSlots();}
   if(k==='already'){LDB.sh.slot='';if(!v&&!LDB.slots)ldbSlots();}
@@ -52015,7 +52026,7 @@ function ldbSave(id){var s=LDB.sh;if(!ldbCanSave())return;var b=document.querySe
   var p={id:id,by:ldbMe(),outcome:s.out,note:(($('ldb-note')||{}).value||'').trim()};
   if(s.out==='talk'){p.next=s.next;if(s.next==='strategy'){if(s.already){p.already=true;if(s.alreadyAt)p.at=new Date(s.alreadyAt).toISOString();}else p.slot=s.slot;}if(s.next==='follow')p.followAt=new Date(s.followAt).toISOString();if(s.next==='closed')p.reason=s.reason;}
   leadApi('board.call',p).then(function(r){if(r&&r.taken){toast('That time was just taken. Pick another.',true);LDB.sh.slot='';ldbSlots();return;}
-    toast(r&&r.closed?'Saved · lead closed':(s.next==='strategy'?(s.already?'Saved · strategy call booked ✓':'Strategy call booked in GHL ✓'):'Saved · next step '+(r&&r.next_at?ldbWhen(r.next_at):'set')+' ✓'));ldbSheetClose();ldbLoad();}).catch(function(e){toast((e&&e.message)||'Could not save',true);ldbSheetRender();});}
+    toast(r&&r.closed?'Saved · lead closed':(s.next==='strategy'?(s.already?'Saved · strategy call booked ✓':'Strategy call booked in GHL ✓'):'Saved · next step '+(r&&r.next_at?ldbWhen(r.next_at):'set')+' ✓'));ldbSheetClose(1);ldbLoad();cauLeadDone(id);}).catch(function(e){toast((e&&e.message)||'Could not save',true);ldbSheetRender();});}
 function ldbDtLocal(ms){var d=new Date(ms),z=function(x){return (x<10?'0':'')+x;};return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+'T'+z(d.getHours())+':'+z(d.getMinutes());}
 function ldbStagePick(k){var s=LDB.sh;s.stg=k;s.stReason='';var t=new Date();t.setMinutes(0,0,0);
   if(k==='follow')t.setTime(t.getTime()+864e5);if(k==='decide')t.setTime(t.getTime()+2*864e5);if(k==='nurture')t.setTime(t.getTime()+28*864e5);
@@ -52041,7 +52052,7 @@ function ldbStageHTML(l){var s=LDB.sh,h='<div class="ldb-lbl">Move this lead to<
 function ldbStageSave(id){var s=LDB.sh;if(!ldbStageOk())return;var b=document.querySelector('.ldb-save');if(b){b.disabled=true;b.textContent='Saving…';}
   var p={id:id,by:ldbMe(),stage:s.stg,note:(($('ldb-note')||{}).value||'').trim()};if(ldbStageNeedsAt(s.stg)&&s.stAt)p.at=new Date(s.stAt).toISOString();if(s.stg==='closed')p.reason=s.stReason;
   leadApi('board.stage',p).then(function(r){var nm=(LDB_STAGES.find(function(x){return x[0]===s.stg;})||[])[1];toast(r&&r.closed?'Saved · lead closed ('+r.closed+')':'Moved to '+nm+(r&&r.next_at?' · '+ldbWhen(r.next_at):'')+' ✓');
-    var tabFor={tocall:'now',follow:'due',booked:'booked',decide:'decide',nurture:'nurture',closed:'closed'}[s.stg];ldbSheetClose();ldbLoad();})
+    var tabFor={tocall:'now',follow:'due',booked:'booked',decide:'decide',nurture:'nurture',closed:'closed'}[s.stg];ldbSheetClose(1);ldbLoad();cauLeadDone(id);})
   .catch(function(e){toast((e&&e.message)||'Could not save',true);ldbSheetRender();});}
 function ldbReopen(id){leadApi('board.reopen',{id:id,by:ldbMe()}).then(function(){toast('Reopened · it’s in To call now');ldbSheetClose();ldbLoad();}).catch(function(e){toast('Could not reopen',true);});}
 
