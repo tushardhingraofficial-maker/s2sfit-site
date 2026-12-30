@@ -25,6 +25,8 @@ GitHub `main` -> Netlify (s2sfit-sections.netlify.app, publishes the `highlevel/
 
 **Two chats per client** (portal.html, block `TWO CHATS PER CLIENT`): `TG2_LIVE` is the one switch for clients and coaches (true = on since Dec 30, 2026; false = off). While it is off, the owner tries it with "Try two chats" in a client preview (never sends or saves) and "Try it" in the coach Chat panel. A database lock (trigger `trg_dp_cdm_closed`, switch: dp_config `chat_two`) also stops older app versions writing in a closed one-to-one chat; to switch the feature off again, turn off both.
 
+**New foods, a coach's check** (portal.html, block `NEW FOODS`): `NFC_LIVE` is the one switch (false = off: a food a client adds goes straight to everyone's list through n8n, as before). While it is off, the owner tries it with "Try it" in the ingredient library (made-up foods, never saves). When on, the client's add goes to edge fn `s2s-food-check` (table `dp_food_checks`, functions `dp_food_check_*`) and joins the list only when a coach approves it in My Day. The source is kept on the food itself (`src`, `chk`), so keep those two fields in any code that rewrites the library.
+
 `loaders/*.html` are the snippets pasted into HighLevel. Do not change a loader unless the user
 explicitly asks - changing it means the user must re-paste it in HighLevel.
 
