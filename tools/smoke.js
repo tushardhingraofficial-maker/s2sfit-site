@@ -239,8 +239,9 @@ async function walk(browser, port, label, shotRoot) {
         INGREDIENTS.push({ name: 'Test new food', units: '100 g', qty: 1, p: 1, carb: 1, f: 1, cal: 100, cat: 'Vegetarian' });
         INGREDIENTS.push(Object.assign({}, INGREDIENTS[0], { cal: INGREDIENTS[0].cal * 2 + 50 }));
         const got = INGREDIENTS.map(f => foodSrcOf(f).k).join('');
+        navGo('nutrition'); setNutri('log'); await new Promise(k => setTimeout(k, 600));
         mealAddOpen('m0', 'Breakfast'); document.getElementById('logadd-as').value = 'test'; logAcInput('as');
-        const marks = document.querySelectorAll('#logac-as .fsr-line').length;
+        const marks = [...document.querySelectorAll('#logac-as .fsr-line')].filter(e => e.offsetWidth).length;
         return got === 'AABORAEE' && marks === 8 ? '' : 'food sources: ' + got + ', ' + marks + ' marks';
       }, port);
       if (bad) throw new Error('TypeError: ' + bad);
