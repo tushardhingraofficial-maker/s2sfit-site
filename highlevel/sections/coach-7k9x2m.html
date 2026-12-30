@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light" data-version="2026-12-30y">
+<html lang="en" data-theme="light" data-version="2026-12-31a">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -510,6 +510,27 @@ button.cx-chip{cursor:pointer;min-height:30px;position:relative}button.cx-chip::
 .pcard-ft{font-size:11.5px;color:#777}
 .pcard-q{display:flex;gap:7px;flex-wrap:wrap}
 .pcard-q button{background:#fff;border:1.5px solid #111;color:#111;border-radius:999px;padding:0 12px;height:36px;font:inherit;font-weight:600;font-size:13px;cursor:pointer}
+/* ===== Flexible dinner in the coach app (cfd) ===== */
+.cfd-home{display:flex;align-items:center;gap:10px;width:100%;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:9px 12px;margin:0 0 10px;font:inherit;color:var(--text);text-align:left;cursor:pointer;min-height:56px}
+.cfd-home svg,.cfd-ic{flex:none;width:26px;height:26px;color:var(--red)}
+.cfd-home>span{flex:1;min-width:0}.cfd-home b{display:block;font-size:15px;line-height:1.3}.cfd-home small{display:block;font-size:13px;color:var(--muted);font-weight:600}
+.cx-li .cfd-ic{width:22px;height:22px}.cfd-ic svg{display:block;width:100%;height:100%}
+.cfd-q{background:#FBF1DC;color:#4A3300;border-radius:12px;padding:12px 14px;font-size:16px;line-height:1.45;font-weight:600}
+.cfd-p{font-size:14.5px;line-height:1.45}
+.cfd-f{display:grid;gap:4px;font-size:13.5px;font-weight:700;color:var(--text)}
+.cfd-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.cfd-two input{font-size:18px;font-weight:700}
+.cfd-s{list-style:none;display:grid;gap:0;margin:0;padding:0}
+.cfd-s li{display:flex;gap:12px;align-items:center;min-height:50px;border-top:1px solid var(--border)}.cfd-s li:first-child{border-top:0}
+.cfd-s i{flex:none;width:26px;height:26px;border-radius:50%;border:2px solid #9AA1AB;font-style:normal;font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:center}
+.cfd-s .ok i{background:var(--good);border-color:var(--good);color:#fff}.cfd-s .now i{border-color:var(--red);border-width:3px}
+.cfd-s b{display:block;font-size:15px;line-height:1.25}.cfd-s small{display:block;font-size:13px;color:var(--muted);font-weight:600}
+.cfd-d{display:flex;gap:12px;align-items:flex-start;border-top:1px solid var(--border);padding:9px 0}
+.cfd-d>b{flex:0 0 38px;font-size:14px}.cfd-d>span{flex:1;min-width:0;font-size:14px;line-height:1.35;overflow-wrap:anywhere}.cfd-d small{display:block;font-size:13px;color:var(--muted);font-weight:600}
+.cfd-d.no>span{color:var(--muted)}.cfd-d .cx-chip{flex:none}
+.cfd-e{color:var(--crit);font-size:14px;font-weight:700;min-height:0}.cfd-e:empty{display:none}
+.cfd-g{display:flex;align-items:center;gap:8px;font-family:var(--disp);font-weight:800;font-size:17px;text-transform:uppercase;letter-spacing:.02em;margin:18px 2px 6px}
+.cfd-g span{font-family:var(--sans);font-size:13px;background:var(--card2);border-radius:999px;padding:2px 9px;letter-spacing:0}
+.cfd-list{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:2px 12px}
 </style>
 <style id="hx-css">
 /* exercise history under the sets (portal by · coach app 2026-12-09c) */
@@ -4496,6 +4517,160 @@ function cxNotesCard(){var p=CURPLAN||{};var fb=String(p.feedback_notes||'').tri
     n.map(function(x){return '<div class="cx-note"><span class="cx-chip'+(x.category==='Injury'?' bad':'')+'">'+esc(x.category||'Other')+'</span><div class="cx-clamp" style="flex:1;min-width:0;margin:0">'+esc(x.text||'')+'</div></div>';}).join('');
   return '<div class="uline" style="display:flex;align-items:center"><span>Coach notes</span><span class="sp"></span><button class="cm-back" onclick="cxMoreGo(\'details\')">'+(body?'All notes':'+ Add')+'</button></div>'+(body?'<div class="cx-card">'+body+'</div>':'<div class="small muted" style="padding:4px 2px">No notes yet.</div>');}
 
+</script>
+<script>
+/* ========================= FLEXIBLE DINNER (cfd): the coach's half, in the coach app =========================
+   Same data and same rules as the portal's Nutrition > Flexible dinner (fxd in portal.html):
+     plan.nutrition.fxDinner    the coach's half: ask 'ok'|'set', askAt, meal {day type id: meal id}, num {day type id:{cal,p}}, note, checks[], off, at
+     plan.milestones.fxDinner   the client's half: done, courseAt, courseDay, openAt, openDay (this app only reads it)
+   The reason behind a health answer is never stored. This block only adds: it wraps six screens of the app and changes none of their code. */
+(function(){
+'use strict';
+var NEED=3,LES=5,NEAR=100;
+var Q='Is there a health condition, a medicine, a pregnancy or any past trouble with food we should know about before you start choosing dinners yourself?';
+var STAGE={none:'Ask the question first',learn:'Doing the lessons',log:'Logging three dinners',open:'Flexible dinner is on',set:'On the set dinner'};
+var CHIP={none:'warn',learn:'',log:'',open:'ok',set:''};
+var BOWL='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11h18a9 9 0 0 1-6 8.5V21H9v-1.5A9 9 0 0 1 3 11z"/><path d="M8 7c0-1.5 1.5-1.5 1.5-3M13 7c0-1.5 1.5-1.5 1.5-3"/></svg>';
+var F=window.CFD={want:'',from:'',again:'',dr:{},maps:{},seq:0,busy:false};
+
+/* ----- the same sums as the portal ----- */
+function part(x){var d=x&&x.fxDinner;return (d&&typeof d==='object'&&!Array.isArray(d))?d:{};}
+function get(p){return Object.assign({},part(p&&p.milestones),part(p&&p.nutrition));}
+function lessons(d){return Object.keys(d.done||{}).filter(function(k){return d.done[k];}).length;}
+function stage(d,n){if(!d.ask)return 'none';if(d.ask==='set'||d.off)return 'set';if(d.openAt)return 'open';if(!d.courseAt)return 'learn';return n>=NEED?'open':'log';}
+function sum(items){return (items||[]).reduce(function(a,it){var q=Number(it&&it.qty)||0;if(it){a.cal+=(+it.cal||0)*q;a.p+=(+it.p||0)*q;}return a;},{cal:0,p:0});}
+function dts(p){return Array.isArray(p&&p.dayTypes)?p.dayTypes:[];}
+function meals(dt){return ((dt&&!dt.flexMode&&dt.meals)||[]).map(function(m,i){return {m:m,i:i,cal:m&&!m.flex?sum(m.items).cal:0};}).filter(function(x){return x.cal>=150;});}
+function mins(s){var m=String(s||'').trim().match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i);if(!m)return null;var h=+m[1],ap=(m[3]||'').toLowerCase();if(ap==='pm'&&h<12)h+=12;if(ap==='am'&&h===12)h=0;return h*60+(+(m[2]||0));}
+function guess(dt){var l=meals(dt),n=l.filter(function(x){return /dinner/i.test(x.m.name||'');})[0];if(n)return n;
+  var e=l.filter(function(x){var t=mins(x.m.time);return t!=null&&t>=1080&&t<=1380;}).sort(function(a,b){return b.cal-a.cal;});if(e.length)return e[0];
+  var g=l.filter(function(x){return x.cal>=250&&!/snack|breakfast|lunch|milk/i.test(x.m.name||'');});return g[g.length-1]||l[l.length-1]||null;}
+function meal(dt,d){var id=dt&&((d&&d.meal)||{})[dt.id];return id?meals(dt).filter(function(x){return x.m.id===id;})[0]||null:null;}
+function setNums(x){if(!x)return null;var t=sum(x.m.items);return {cal:Math.round(t.cal/10)*10,p:Math.max(5,Math.floor(t.p/5)*5)};}
+function nums(d,dt){var b=setNums(meal(dt,d));if(!b)return null;var n=(d.num||{})[dt.id]||{};return {cal:+n.cal||b.cal,p:+n.p||b.p};}
+function dayOf(p,iso){var L=dts(p),id=(p.schedule||{})[new Date(iso+'T00:00:00').getDay()];return L.filter(function(x){return x.id===id;})[0]||L[0]||{meals:[]};}
+function short(n){return String(n||'').replace(/\s*[(,].*$/,'').trim();}
+function dinners(logs,jr,p,d){var map={},nm={};
+  function name(day){if(!(day in nm)){var x=meal(dayOf(p,day),d);nm[day]=x?(x.m.name||'Meal'):null;}return nm[day];}
+  function add(day,cal,pr,n){var o=map[day]=map[day]||{cal:0,p:0,names:[]};o.cal+=cal;o.p+=pr;if(n)o.names.push(short(n));}
+  (logs||[]).forEach(function(l){var day=String((l&&l.log_date)||'').slice(0,10),w=day&&name(day);if(w)(l.items||[]).forEach(function(it){if(it&&it.meal===w){var m=sum([it]);add(day,m.cal,m.p,it.name);}});});
+  (jr||[]).forEach(function(e){var day=String((e&&e.date)||'').slice(0,10),w=day&&name(day);if(w&&e.meal===w){var n=e.nutrition||{};add(day,+n.cal||0,+n.p||0,e.title||e.text||'Photo');}});
+  return map;}
+function count(d,map){var from=d.courseDay||String(d.courseAt||'').slice(0,10);return Object.keys(map||{}).filter(function(k){return from&&k>=from;}).length;}
+function due(d){var c=(d.checks||[])[0],from=(c&&c.d)||d.openDay||String(d.openAt||'').slice(0,10);return !from||from<addDays(todayISO(),-6);}
+function lost(p,d){return d.ask==='ok'&&!d.off&&dts(p).some(function(x){return meals(x).length&&!meal(x,d);});}
+F.t={get:get,stage:stage,meals:meals,guess:guess,meal:meal,setNums:setNums,nums:nums,dinners:dinners,count:count,due:due,lost:lost,lessons:lessons,dayOf:dayOf};
+
+/* 60 days of food logs and photos for one client: the only thing the app hasn't loaded already */
+function load(cid,plan){var t=todayISO(),from=addDays(t,-60);
+  return Promise.all([api('listLogs',{clientId:cid,from:from,to:t}),api('listJournal',{clientId:cid,from:from,to:t})]).then(function(r){return dinners(r[0],r[1],plan,get(plan));});}
+window.cxLoad_fxd=function(){if(!CUR)return;var cid=CUR.id,q=++F.seq,d=get(CURPLAN);F.maps[cid]=Object.assign({},F.maps[cid],{err:false});if(d.ask!=='ok'||d.off)return;
+  load(cid,CURPLAN||{}).then(function(m){F.maps[cid]={map:m};},function(){F.maps[cid]=Object.assign({},F.maps[cid],{err:true});}).then(function(){if(q===F.seq&&shown(cid))cxRerender();});};
+function shown(cid){return !!(CUR&&CUR.id===cid&&CTAB==='more'&&CX.more==='fxd');}
+
+/* what a coach has typed but not saved, so a redraw never wipes it */
+function draft(k,v){var D=F.dr;if(!CUR)return v;return D.cid===CUR.id&&(k in D)?D[k]:v;}
+window.cfdType=function(k,el){if(!CUR)return;if(F.dr.cid!==CUR.id)F.dr={cid:CUR.id};F.dr[k]=el.value;};
+
+/* ----- one client ----- */
+function pick(p,d){var L=dts(p).filter(function(x){return meals(x).length;});
+  return L.map(function(dt){var now=meal(dt,d)||guess(dt),v=draft('m_'+dt.id,now?now.m.id:'');
+    return '<label class="cfd-f">'+(L.length>1?esc(dt.name||'Day')+': which meal is dinner?':'Which meal is dinner?')+'<select id="cfd-m-'+esc(dt.id)+'" onchange="cfdType(\'m_'+esc(dt.id)+'\',this)">'+
+      meals(dt).map(function(x){return '<option value="'+esc(x.m.id)+'"'+(x.m.id===v?' selected':'')+'>'+esc(x.m.name||'Meal')+(x.m.time?', '+esc(x.m.time):'')+' ('+Math.round(x.cal)+' kcal: '+esc((x.m.items||[]).map(function(i){return short(i.name);}).slice(0,3).join(', '))+')</option>';}).join('')+'</select></label>';}).join('');}
+function btn(t,fn,cls,arg){return '<button type="button" class="cx-btn '+(cls||'ol')+'"'+(F.busy?' disabled':'')+' onclick="'+fn+'('+(arg==null?'':"'"+arg+"'")+')">'+t+'</button>';}
+window.cxSec_fxd=function(){
+  var p=CURPLAN||{},cid=CUR.id,d=get(p),M=F.maps[cid]||{},map=M.map||null,n=map?count(d,map):0,s=stage(d,n),nm=esc(cxFirst()),L=dts(p).filter(function(x){return meals(x).length;});
+  var wait=d.ask==='ok'&&!d.off&&!map,o='';
+  if(!L.length)return o+'<div class="cx-card"><div class="cx-h">No set dinner yet</div><p class="cfd-p">Flexible dinner starts from the set dinner. Add a dinner with set foods to '+nm+'’s plan first.</p><button type="button" class="cx-btn blk" onclick="openPortalEdit()">Open the plan in the portal '+cxI('ext')+'</button></div>';
+  if(!d.ask||F.again===cid){
+    var med=cmMedInfo(p).n;
+    o+='<div class="cx-card"><div class="cx-h">Ask '+nm+' in private</div>'+
+      (med?'<div class="cx-ban bad"><b>Read their notes first</b><span>'+nm+' has a health note or said yes to a health question.</span></div>'+btn('See the notes','cxMoreGo','ol','details'):'')+
+      '<div class="cfd-q">“'+Q+'”</div><p class="cx-fine">Best on a call. Don’t write the reason here. The app only saves which dinner they’re on.</p>'+pick(p,d)+
+      btn('No, start the lessons','cfdAnswer','red','ok')+btn('Yes or not sure, keep the set dinner','cfdAnswer','ol','set')+
+      (F.again===cid?btn('Cancel','cfdAgain','ol','off'):'')+'</div>';
+    return o;}
+  if(d.ask==='set')return o+'<div class="cx-card"><div class="cx-h">On the set dinner</div><p class="cfd-p">'+nm+' stays on the set dinner and sees nothing about flexible dinner.</p>'+btn('Ask the question again','cfdAgain','ol','on')+'</div>';
+  function st(ok,now,a,b){return '<li class="'+(ok?'ok':now?'now':'')+'"><i>'+(ok?'✓':'')+'</i><span><b>'+a+'</b><small>'+b+'</small></span></li>';}
+  var les=lessons(d),shut=!!d.off;
+  if(s==='open'&&!shut)o+=week(p,d,map,M,nm);
+  if(shut)o+='<div class="cx-card"><div class="cx-h">Back on the set dinner</div><p class="cfd-p">A coach switched flexible dinner off for '+nm+'.</p>'+btn('Switch flexible dinner on again','cfdSwitch','red','on')+'</div>';
+  else if(s!=='open')o+='<div class="cx-card"><div class="cx-h">Where '+nm+' is up to</div><ol class="cfd-s">'+st(1,0,'Question','Asked, nothing to worry about')+st(d.courseAt,!d.courseAt,'Lessons',les+' of '+LES+' finished')+
+      st(0,d.courseAt,'Dinners logged',wait?(M.err?'Could not load. Open this again.':'Loading…'):Math.min(n,NEED)+' of '+NEED)+st(0,0,'Flexible dinner','Opens by itself')+'</ol>'+
+      (s==='learn'&&!les?'<p class="cx-fine">Tell '+nm+' the lessons are on the Dinner card in their app.</p>'+'<button type="button" class="cx-btn ol" onclick="openChat()">'+cxI('chat')+'Message '+nm+'</button>':'')+'</div>';
+  o+='<div class="cx-card" id="cfd-nums"><div class="cx-h">Dinner’s numbers</div><p class="cx-fine">They start from the set dinner, so the day still adds up.</p>'+
+    (lost(p,d)?'<div class="cx-ban bad"><b>Pick dinner again</b><span>The plan’s meals changed. Pick which one is dinner, then save.</span></div>':'')+pick(p,d)+
+    L.filter(function(dt){return meal(dt,d);}).map(function(dt){var v=nums(d,dt),b=setNums(meal(dt,d)),id=esc(dt.id);
+      return '<div>'+(L.length>1?'<b style="font-size:15px">'+esc(dt.name||'Day')+'</b>':'')+'<div class="cx-fine" style="margin-bottom:6px">Set dinner: '+b.cal+' calories, '+b.p+' g of protein</div><div class="cfd-two"><label class="cfd-f">Calories<input type="number" inputmode="numeric" id="cfd-c-'+id+'" value="'+esc(draft('c_'+dt.id,v.cal))+'" oninput="cfdType(\'c_'+id+'\',this)"></label><label class="cfd-f">Protein, at least (g)<input type="number" inputmode="numeric" id="cfd-p-'+id+'" value="'+esc(draft('p_'+dt.id,v.p))+'" oninput="cfdType(\'p_'+id+'\',this)"></label></div></div>';}).join('')+
+    '<label class="cfd-f">A line for the client, if you want one<input id="cfd-note" maxlength="140" value="'+esc(draft('note',d.note||''))+'" oninput="cfdType(\'note\',this)" placeholder="e.g. Keep the soya in and enjoy the rest"></label><div class="cfd-e" id="cfd-e" role="alert"></div>'+btn('Save dinner’s numbers','cfdNums','red')+'</div>';
+  return o;};
+function week(p,d,map,M,nm){
+  if(!map)return '<div class="cx-card"><div class="cx-h">This week’s dinners</div>'+(M.err?'<p class="cfd-p">Could not load the dinners. Check the connection.</p>'+btn('Try again','cfdReload'):cxLoading())+'</div>';
+  var t=todayISO(),rows='',n=0,fit=0,pr=0;
+  for(var i=0;i<7;i++){var day=addDays(t,-i),x=map[day],b=nums(d,dayOf(p,day));if(!b)continue;var wd=new Date(day+'T00:00:00').toLocaleDateString('en-AU',{weekday:'short'});
+    if(x){n++;var ov=x.cal-b.cal;if(ov<=NEAR)fit++;if(x.p>=b.p-3)pr++;
+      rows+='<div class="cfd-d"><b>'+wd+'</b><span>'+esc(x.names.join(', '))+'<small>'+Math.round(x.cal)+' of '+b.cal+' calories, '+Math.round(x.p)+' g of protein</small></span><span class="cx-chip '+(ov>NEAR?'warn':'ok')+'">'+(ov>NEAR?Math.round(ov)+' over':'Fits')+'</span></div>';}
+    else rows+='<div class="cfd-d no"><b>'+wd+'</b><span>'+(i?'Not logged':'Not logged yet')+'</span></div>';}
+  var c=(d.checks||[])[0],dd=due(d);
+  return '<div class="cx-card'+(dd?' hot':'')+'"><div class="cx-h">'+(dd?'This week’s check is due':'This week’s dinners')+'</div><p class="cfd-p">'+n+' of 7 logged. '+(n?fit+' fitted the calories and '+pr+' reached the protein.':'Ask how dinner is going before you change anything.')+'</p><div>'+rows+'</div>'+
+    '<p class="cx-fine">'+(c?'Last check '+esc(fmtDate(c.d))+': '+(({stay:'stay as it is',adjust:'numbers changed',back:'back to the set dinner'})[c.a]||'done')+'.':'Not checked yet.')+'</p>'+
+    btn('Stay as it is','cfdStay',dd?'red':'ol')+btn('Adjust the numbers','cfdAdjust')+btn('Back to the set dinner','cfdSwitch','ol','off')+'</div>';}
+
+/* reads the newest saved plan first and saves only the nutrition column, so nothing the client or the portal saves at the same moment is lost */
+function save(fn,msg,act){if(!CUR||F.busy)return Promise.resolve(false);var cid=CUR.id;F.busy=true;cxRerender();
+  return api('getPlan',{clientId:cid}).then(function(raw){if(!raw||!raw.client_id)throw new Error('no plan');
+    var nut=Object.assign({},(raw.nutrition&&typeof raw.nutrition==='object'&&!Array.isArray(raw.nutrition))?raw.nutrition:{}),o=nut.fxDinner=Object.assign({},part(nut));
+    fn(o,raw);o.at=new Date().toISOString();
+    return api('savePlanRow',{plan:{client_id:cid,nutrition:nut}}).then(function(){raw.nutrition=nut;if(CACHE[cid])CACHE[cid].plan=raw;if(PLANS[cid]){PLANS[cid].nutrition=nut;PLANS[cid].milestones=raw.milestones;}if(CUR&&CUR.id===cid)CURPLAN=raw;});})
+  .then(function(){F.busy=false;F.again='';F.dr={};cxAudit(cid,'Flexible dinner',act);toast(msg);if(shown(cid)){window.cxLoad_fxd();cxRerender();}return true;},
+    function(){F.busy=false;toast('Could not save. Try again.',true);if(shown(cid))cxRerender();return false;});}
+function picked(){var o={};dts(CURPLAN).forEach(function(dt){var e=$('cfd-m-'+dt.id);if(e&&e.value)o[dt.id]=e.value;});return o;}
+function check(o,a){o.checks=[{d:todayISO(),a:a,by:cxWho()}].concat(Array.isArray(o.checks)?o.checks:[]).slice(0,12);}
+window.cfdAnswer=function(a){var pk=picked();return save(function(o){o.ask=a;if(a==='ok'){o.meal=Object.assign({},o.meal,pk);delete o.off;}o.askAt=new Date().toISOString();},a==='ok'?'Saved. The lessons are on their Dinner card':'Saved. They stay on the set dinner',a==='ok'?'Lessons started':'Stays on the set dinner').then(top);};
+function top(ok){if(ok)try{window.scrollTo(0,0);}catch(e){}return ok;}
+window.cfdAgain=function(v){F.again=v==='on'&&CUR?CUR.id:'';cxRerender();};
+window.cfdReload=function(){if(!CUR)return;F.maps[CUR.id]={};cxRerender();window.cxLoad_fxd();};
+window.cfdStay=function(){return save(function(o){check(o,'stay');},'Saved. Dinner stays as it is','Weekly check: stay');};
+window.cfdSwitch=function(v){var off=v==='off';return save(function(o){if(off){o.off=true;check(o,'back');}else delete o.off;},off?'Back on the set dinner':'Flexible dinner is on again',off?'Back to the set dinner':'Switched on again').then(top);};
+window.cfdAdjust=function(){var x=$('cfd-nums');if(!x)return;try{x.scrollIntoView({block:'start',behavior:'smooth'});}catch(e){}var i=x.querySelector('input');if(i)setTimeout(function(){try{i.focus();i.select();}catch(e){}},300);};
+window.cfdNums=function(){var num={},e=$('cfd-e'),bad='',p=CURPLAN||{},d0=get(p),pk=picked();
+  dts(p).filter(function(dt){return meal(dt,d0);}).forEach(function(dt){if(pk[dt.id]&&pk[dt.id]!==(d0.meal||{})[dt.id])return;   /* a different meal: start from its own numbers */
+    var c=Math.round(+$('cfd-c-'+dt.id).value),g=Math.round(+$('cfd-p-'+dt.id).value);
+    if(!(c>=200&&c<=1500))bad='Calories go from 200 to 1,500.';else if(!(g>=5&&g<=120))bad='Protein goes from 5 to 120 g.';else if(g*4>c)bad='That much protein won’t fit in those calories.';num[dt.id]={cal:c,p:g};});
+  if(bad){if(e)e.textContent=bad;return Promise.resolve(false);}
+  var note=$('cfd-note').value.trim();
+  return save(function(o){var ch=JSON.stringify(o.num||{})!==JSON.stringify(num);o.num=num;o.meal=Object.assign({},o.meal,pk);o.note=note;if(d0.openAt&&!o.off&&ch)check(o,'adjust');},'Dinner’s numbers saved','Dinner numbers changed');};
+
+/* ----- everyone on one list ----- */
+function mine(){var on=cgMineOn();return cgActive().filter(function(c){return cgOf(c)!=='paused'&&(!on||cgCoach(c)===ME.id);});}
+function line(){var ask=0,chk=0,on=0;mine().forEach(function(c){var p=PLANS[c.id]||{},d=get(p),s=stage(d,0);if(s==='none')ask++;if(s==='open'){on++;if(due(d))chk++;}});
+  return [chk?chk+(chk===1?' check due':' checks due'):'',ask?ask+' to ask':'',on?on+' switched on':''].filter(Boolean).join(' · ')||'Nobody to ask and no checks due';}
+window.cfdList=function(){F.from='';var q=++F.seq;clearInterval(CML.tick);cmFabShow(true);
+  function head(b){app('<div class="cm-top"><button class="cm-back" onclick="renderClients()" aria-label="Back to clients">‹</button><div style="flex:1;min-width:0"><div class="cm-title" style="font-size:18px">Flexible dinner</div></div></div><div class="cm-body" id="cfd-all">'+b+'</div>');try{window.scrollTo(0,0);}catch(e){}}
+  head('<div class="empty"><span class="spin"></span></div>');
+  var C=mine().map(function(c){return {c:c,p:PLANS[c.id]||{}};}),jobs=C.filter(function(x){var d=get(x.p);return d.ask==='ok'&&!d.off&&d.courseAt;}),k=0;
+  function next(){var x=jobs[k++];if(!x)return Promise.resolve();return load(x.c.id,x.p).then(function(m){x.m=m;},function(){x.err=1;}).then(next);}
+  return Promise.all([next(),next(),next(),next()]).then(function(){if(q!==F.seq||!$('cfd-all'))return;var t=todayISO();
+    var R=C.map(function(x){var d=get(x.p),n=x.m?count(d,x.m):0,s=stage(d,n),w=0;for(var i=0;i<7;i++)if(x.m&&x.m[addDays(t,-i)])w++;
+      return {c:x.c,s:s,due:s==='open'&&due(d),lost:lost(x.p,d),t:x.err?'Could not load the dinners':s==='learn'?lessons(d)+' of 5 lessons':s==='log'?Math.min(n,3)+' of 3 dinners':s==='open'?w+' of 7 dinners logged this week':s==='set'?(d.off?'Put back by a coach':'Stays on the set dinner'):'Not asked yet'};}).sort(function(a,b){return (b.due-a.due)||cgName(a.c,b.c);});
+    var nd=R.filter(function(r){return r.due;}).length,on=cgMineOn(),G=[['open','Flexible dinner is on'],['none','Ask the question'],['log','Logging three dinners'],['learn','Doing the lessons'],['set','On the set dinner']];
+    $('cfd-all').innerHTML=(CG.g&&ME.id?'<div class="cm-chips"><button class="cm-chip'+(on?' on':'')+'" aria-pressed="'+on+'" onclick="CG.mine='+!on+';cfdList()">My clients</button></div>':'')+
+      '<p class="cfd-p">'+R.filter(function(r){return r.s==='open';}).length+' of '+R.length+' clients choose their own dinner. '+(nd?nd+(nd===1?' needs':' need')+' this week’s check.':'No checks are due.')+'</p>'+
+      G.map(function(g){var l=R.filter(function(r){return r.s===g[0];});return l.length?'<div class="cfd-g">'+g[1]+' <span>'+l.length+'</span></div><div class="cfd-list">'+l.map(function(r){
+        return '<button type="button" class="cx-li" onclick="cfdGo(\''+esc(r.c.id)+'\')"><span class="cx-li-t"><b>'+esc(r.c.name||r.c.email||'Client')+'</b><small>'+esc(r.t)+(r.lost?' · pick which meal is dinner':'')+'</small></span>'+(r.due?'<span class="cx-chip bad">Check due</span>':'')+cxI('chev','mute')+'</button>';}).join('')+'</div>':'';}).join('')+(R.length?'':'<div class="empty">No clients here.</div>');});};
+window.cfdGo=function(id){F.want=id;F.again='';openClient(id);};
+
+/* ----- where it shows in the app: screens wrapped, none rewritten ----- */
+CX_MORE_T.fxd='Flexible dinner';
+function row(){var p=CURPLAN||{},d=get(p),M=CUR&&F.maps[CUR.id],s=stage(d,M&&M.map?count(d,M.map):0),x=s==='open'&&due(d);
+  return '<button class="cx-li" onclick="CFD.from=\'\';cxMoreGo(\'fxd\')"><span class="cfd-ic">'+BOWL+'</span><span class="cx-li-t"><b>Flexible dinner</b><small>'+STAGE[s]+'</small></span>'+(x?'<span class="cx-badge">Check due</span>':'')+cxI('chev','mute')+'</button>';}
+var _more=cxMoreList;cxMoreList=function(){var h=_more.apply(this,arguments);if((CURPLAN||{}).archived)return h;var at='<button class="cx-li" onclick="cxMoreGo(\'cardio\')">',i=h.indexOf(at);return i<0?'<div class="cx-card cx-list">'+row()+'</div>'+h:h.slice(0,i)+row()+h.slice(i);};
+var _sec=cxMoreHTML;cxMoreHTML=function(){var h=_sec.apply(this,arguments);return CX.more==='fxd'&&F.from==='list'?h.replace('onclick="cxMoreBack()"','onclick="cfdList()"').replace('All sections</button>','Everyone’s list</button>'):h;};   /* opened from the list: back goes to the list */
+var _plan=planHTML;planHTML=function(){var h=_plan.apply(this,arguments);return (CURPLAN||{}).archived?h:'<div class="cx-card cx-list" style="margin-bottom:12px">'+row()+'</div>'+h;};
+var _home=renderClients;renderClients=function(){F.from='';F.want='';var r=_home.apply(this,arguments);try{var s=$('cm-search');if(s&&!$('cfd-home')){var b=document.createElement('button');b.type='button';b.id='cfd-home';b.className='cfd-home';b.onclick=function(){window.cfdList();};b.innerHTML=BOWL+'<span><b>Flexible dinner</b><small>'+line()+'</small></span>'+cxI('chev','mute');s.parentNode.insertBefore(b,s);}}catch(e){}return r;};
+var _client=renderClient;renderClient=function(){if(F.want&&CUR&&CUR.id===F.want){F.want='';F.from='list';CTAB='more';CX.more='fxd';window.cxLoad_fxd();}return _client.apply(this,arguments);};
+var _busy=cmUpdBusy;cmUpdBusy=function(){return _busy.apply(this,arguments)||F.busy||!!(CUR&&F.dr.cid===CUR.id&&shown(CUR.id));};   /* don't reload over numbers a coach is typing */
+})();
 </script>
 <script>
 /* ==== COACH VOICE LOGGING (2026-12-28b; several things in one go 2026-12-29) ==== Adds a voice bar to the coach app's own workout screen (WK, wkRender).
