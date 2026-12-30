@@ -141,6 +141,15 @@ async function closeOverlays(page) {
   }).catch(() => {});
 }
 
+
+const FSM = () => { const out = []; const R = e => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; };
+  const lum = c => { const m = (c.match(/[\d.]+/g) || []).map(Number); const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return .2126 * f(m[0]) + .7152 * f(m[1]) + .0722 * f(m[2]); };
+  const bg = e => { for (; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (!/rgba\(.*, 0\)|transparent/.test(c)) return c; } return 'rgb(255,255,255)'; };
+  const con = e => { const a = lum(getComputedStyle(e).color), b = lum(bg(e)); return Math.round((Math.max(a, b) + .05) / (Math.min(a, b) + .05) * 10) / 10; };
+  const sh = document.querySelector('#addsheet .as-card'); if (sh) out.push('card ' + R(sh)); const bd = document.querySelector('#addsheet .as-body'); if (bd) out.push('body ' + R(bd) + ' scroll ' + bd.scrollWidth + '/' + bd.clientWidth + ' h ' + bd.scrollHeight + '/' + bd.clientHeight);
+  document.querySelectorAll('#logac-as .as-row').forEach(r => { if (!r.offsetParent) return; const n = r.querySelector('.as-row-nm'), k = r.querySelector('.as-row-k'), l = r.querySelector('.fsr-line'), b = l && l.querySelector('b'); out.push('row ' + R(r) + ' nm ' + R(n) + ' k ' + R(k) + ' line ' + (l ? R(l) + ' con ' + con(b) + '/' + con(l) + ' "' + l.innerText + '"' : '-')); });
+  const bx = document.getElementById('as-fsrc'); if (bx && bx.offsetParent) { out.push('box ' + R(bx) + ' sw ' + bx.scrollWidth + '/' + bx.clientWidth); bx.querySelectorAll('.fsr-h span,p,a').forEach(e => out.push('  ' + e.tagName + ' ' + R(e) + ' con ' + con(e) + ' "' + e.innerText + '"')); }
+  const ab = document.getElementById('as-addbtn'); if (ab) out.push('add ' + R(ab)); return out.join('\n'); };
 /* ------------- the walkthrough ------------- */
 async function walk(browser, port, label, shotRoot) {
   const results = [];
@@ -248,6 +257,9 @@ async function walk(browser, port, label, shotRoot) {
     for (const [i, t] of [[0, 'official'], [2, 'label'], [3, 'outlet'], [4, 'recipe'], [6, 'none']]) {
       await step(run, page, 'client - Add food source ' + t, async () => { await page.evaluate(n => { if (typeof foodSrcOf === 'function') { logPick('as', n); if (!document.querySelector('#as-fsrc .fsr-h')) throw new TypeError('no source shown'); } }, i); }, { mobile });
     }
+    if (mobile && label === 'this version') for (const th of ['light', 'dark']) { await page.evaluate(t => document.documentElement.setAttribute('data-theme', t), th);
+      await page.evaluate(() => { document.getElementById('logadd-as').value = 'test'; logAcInput('as'); asSelSync(); }); await page.waitForTimeout(400); console.log('FSM ' + th + ' list\n' + await page.evaluate(FSM));
+      for (const i of [0, 2, 3, 4, 6]) { await page.evaluate(n => logPick('as', n), i); await page.waitForTimeout(250); console.log('FSM ' + th + ' pick ' + i + '\n' + await page.evaluate(FSM)); } }
     await page.evaluate(() => { if (window.__fsKeep) INGREDIENTS = window.__fsKeep; addSheetClose(); }).catch(() => {});
     await closeOverlays(page);
     await step(run, page, 'client - More menu', async () => { await page.evaluate(() => { const b = document.getElementById('more-btn'); if (b) b.click(); }); }, { mobile });
