@@ -10829,7 +10829,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-30zc';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-30zd';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -13652,14 +13652,16 @@ async function caUpdApply(a,undo){
     return r.error?r:{ref:'m:'+id,snap:{id:id,latest:latest}};
   }
   if(op==='formcheck_reply'||op==='formcheck_approve'||op==='formcheck_request'){
-    if(undo)return await caMsW(cid,function(ms,raw,keys){keys.formChecks=1;const fc=ms.formChecks=ms.formChecks||{threads:[]};fc.threads=Array.isArray(fc.threads)?fc.threads:[];
+    if(undo){const u=await caMsW(cid,function(ms,raw,keys){keys.formChecks=1;const fc=ms.formChecks=ms.formChecks||{threads:[]};fc.threads=Array.isArray(fc.threads)?fc.threads:[];
       const t=fc.threads.find(function(x){return x.id===sn.tid;});if(!t)return {};
       t.entries=(t.entries||[]).filter(function(e){return e.id!==sn.eid;});if(sn.created&&!t.entries.length)fc.threads=fc.threads.filter(function(x){return x.id!==sn.tid;});else{t.status=sn.status||t.status;t.updatedAt=nowIso;}return {};});
+      if(!u.error&&sn.eid)try{await DB.deleteMessage('fc-'+sn.eid);}catch(e){}   /* fc3: its copy in the client's chat goes too */
+      return u;}
     const eid=uid();let snap=null;
     const r=await caMsW(cid,function(ms,raw,keys){keys.formChecks=1;const x=caUpdFc(ms,f.exercise);let t=x.t,created=false;
       if(!t){if(op!=='formcheck_request')return {error:'There is no form check for '+f.exercise+' yet.'};t={id:uid(),exName:f.exercise,status:'open',entries:[],createdAt:nowIso,updatedAt:nowIso};x.fc.threads.push(t);created=true;}
       snap={tid:t.id,eid:eid,status:t.status,created:created};t.entries=Array.isArray(t.entries)?t.entries:[];
-      t.entries.push({id:eid,by:'coach',kind:op==='formcheck_reply'?'note':op==='formcheck_approve'?'approve':'request',text:f.text||'',at:nowIso});
+      t.entries.push({id:eid,by:'coach',coach:fcCoachTag(),kind:op==='formcheck_reply'?'note':op==='formcheck_approve'?'approve':'request',text:f.text||'',at:nowIso});
       if(op==='formcheck_approve')t.status='approved';else if(op==='formcheck_request')t.status='reupload';t.updatedAt=nowIso;return {};});
     if(r.error)return r;
     try{const c=(typeof OV_ROWS!=='undefined'&&OV_ROWS||[]).find(function(o){return o&&(o.id===cid||o.client_id===cid);});const nm=String((c&&(c.name||c.client_name))||a.client||'').trim().split(/\s+/)[0]||'';pushFireEvent('formcheck_reviewed',cid,{name:nm});}catch(e){}
@@ -38090,16 +38092,16 @@ function autoCardCss(){if(document.getElementById('autocard-css'))return;const s
   document.head.appendChild(s);}
 function autoCardHTML(m){autoCardCss();
   const coachSide=(typeof ADMIN_OK!=='undefined'&&ADMIN_OK===true);
-  const btns=(Array.isArray(m.btns)?m.btns:[]).filter(function(b){return b&&b.label&&AUTO_GO[b.go]===1;}).slice(0,3);
-  const note=coachSide?'<div class="ac-note">Automatic message'+(btns.length?'. The button works in the member\u2019s app.':'.')+'</div>':'';
+  const btns=(Array.isArray(m.btns)?m.btns:[]).filter(function(b){return b&&b.label&&AUTO_GO[b.go]===1&&(b.go!=='formcheck'||coachSide||wk2FcOk('x'));}).slice(0,3);
+  const note=coachSide?'<div class="ac-note">'+(m.auto&&m.auto.kind==='formcheck'?'Posted from their form check':'Automatic message')+(btns.length?'. The button works in the member\u2019s app.':'.')+'</div>':'';
   if(!btns.length)return note;
-  return '<div class="ac-btns">'+btns.map(function(b){return coachSide?('<span class="ac-btn off">'+esc(String(b.label))+'</span>'):('<button type="button" class="ac-btn" onclick="'+(b.do==='resume'?'wkoResumeAny()':('autoGo(\''+b.go+'\')'))+'">'+esc(String(b.label))+'</button>');}).join('')+'</div>'+note;}
-function autoGo(k){if(AUTO_GO[k]!==1)return;
+  return '<div class="ac-btns">'+btns.map(function(b){return coachSide?('<span class="ac-btn off">'+esc(String(b.label))+'</span>'):('<button type="button" class="ac-btn" onclick="'+(b.do==='resume'?'wkoResumeAny()':('autoGo(\''+b.go+'\''+(/^[A-Za-z0-9_-]{1,60}$/.test(String(b.tid||''))?(',\''+b.tid+'\''):'')+')'))+'">'+esc(String(b.label))+'</button>');}).join('')+'</div>'+note;}
+function autoGo(k,tid){if(AUTO_GO[k]!==1)return;
   try{
     if(k==='chat')return;
     if(k==='power'){if(typeof pwOpen==='function')pwOpen();return;}
     if(k==='voice'){navGo('home');setTimeout(function(){try{toast('Tap the red microphone to start');}catch(e){}},400);return;}   /* the member starts voice with their own tap */
-    navGo(k);
+    navGo(k);if(k==='formcheck'&&tid)fcGoReply(tid);
   }catch(e){}}
 /* owner only: the announcement pop-up also goes out as one automatic chat message (server checks the owner, the audience and the weekly cap) */
 async function autoChatPromo(rec,go){
@@ -39968,7 +39970,7 @@ async function fcSend(f,ctype,ext,onp){const n=Math.max(1,Math.ceil(f.size/FC_PA
 /* the newest copy of this client's form checks, so a reply the coach wrote a minute ago is never saved over */
 async function fcFresh(){try{const d=await fcApi('threads');if(d.formChecks){PLAN.milestones=PLAN.milestones||{goals:[]};PLAN.milestones.formChecks=fcMergeData(PLAN.milestones.formChecks,d.formChecks);}}catch(e){}}
 /* a tapped "Form check reviewed" notification: straight to what the coach wrote */
-async function fcGoReply(){await fcFresh();const t=fcData(PLAN).threads.filter(function(t){return (t.entries||[]).some(function(e){return e&&e.by==='coach';});}).sort(function(a,b){return (a.updatedAt||'')<(b.updatedAt||'')?1:-1;})[0];
+async function fcGoReply(tid){await fcFresh();const t=(tid&&fcData(PLAN).threads.find(function(x){return x&&x.id===tid;}))||fcData(PLAN).threads.filter(function(t){return (t.entries||[]).some(function(e){return e&&e.by==='coach';});}).sort(function(a,b){return (a.updatedAt||'')<(b.updatedAt||'')?1:-1;})[0];
   if(t)FC_OPEN=t.id;renderFormCheck();if(t&&fcxOn()){fcxAnswer(t.exName);return;}if(t)setTimeout(function(){try{const el=document.querySelector('#formcheck-host .fc-body');if(el)el.scrollIntoView({block:'center'});}catch(e){}},250);}
 function fcWhen(at){try{return (typeof fmtDT==='function')?fmtDT(at):fmtDate((at||'').slice(0,10));}catch(e){return '';}}
 function fcVideoHTML(url){return url?'<video src="'+esc(url)+'" controls playsinline preload="metadata" class="fc-vid"></video>':'';}
@@ -40346,16 +40348,19 @@ async function edFcImport(){
   let added=0;await edFcSave(function(fc){const have=new Set((fc.threads||[]).map(t=>(t.exName||'').toLowerCase()));alloc.forEach(function(n){if(!have.has(n.toLowerCase())){fc.threads.push({id:uid(),exName:n,status:'open',entries:[],createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),imported:true});added++;}});});
   toast(added?('Imported '+added+' movement'+(added===1?'':'s')):'All allocated exercises are already tracked');edRenderFormCheck();
 }
+/* fc3 (30 Dec 2026): every coach answer on a form check is also posted in the client's Private Coaching Group, with a button back to it.
+   The database posts it (trigger dp_fc_chat on dp_plans), so the portal, the coach app and the Assistant all do it; the entry says which coach. */
+function fcCoachTag(){try{const c=(typeof COACH!=='undefined'&&COACH)?COACH:OWNER_COACH;return c&&c.name?{id:c.id||null,name:c.name}:undefined;}catch(e){return undefined;}}
 async function edFcAddNote(id){const note=(($('ed-fc-note-'+id)||{}).value||'').trim();const corr=(($('ed-fc-corr-'+id)||{}).value||'').trim();if(!note&&!corr){toast('Write an instruction or corrective action first',true);return;}
-  await edFcSave(function(fc){const t=edFcFind(fc,id);if(!t)return;t.entries.push({id:uid(),by:'coach',kind:'note',text:note,corrective:corr||undefined,at:new Date().toISOString()});t.updatedAt=new Date().toISOString();});
+  await edFcSave(function(fc){const t=edFcFind(fc,id);if(!t)return;t.entries.push({id:uid(),by:'coach',coach:fcCoachTag(),kind:'note',text:note,corrective:corr||undefined,at:new Date().toISOString()});t.updatedAt=new Date().toISOString();});
   toast('Instruction added ✓');try{pushFireEvent('formcheck_reviewed',edClient&&edClient.id,{name:(((edClient&&edClient.name)||'').trim().split(/\s+/)[0]||'')});}catch(e){}edRenderFormCheck();
 }
 async function edFcReupload(id){const note=(($('ed-fc-note-'+id)||{}).value||'').trim();
-  await edFcSave(function(fc){const t=edFcFind(fc,id);if(!t)return;t.entries.push({id:uid(),by:'coach',kind:'request',text:note,at:new Date().toISOString()});t.status='reupload';t.updatedAt=new Date().toISOString();});
+  await edFcSave(function(fc){const t=edFcFind(fc,id);if(!t)return;t.entries.push({id:uid(),by:'coach',coach:fcCoachTag(),kind:'request',text:note,at:new Date().toISOString()});t.status='reupload';t.updatedAt=new Date().toISOString();});
   toast('Re-upload requested — the client can upload a new video in this thread');try{pushFireEvent('formcheck_reviewed',edClient&&edClient.id,{name:(((edClient&&edClient.name)||'').trim().split(/\s+/)[0]||'')});}catch(e){}edRenderFormCheck();
 }
 async function edFcApprove(id){const note=(($('ed-fc-note-'+id)||{}).value||'').trim();
-  await edFcSave(function(fc){const t=edFcFind(fc,id);if(!t)return;t.entries.push({id:uid(),by:'coach',kind:'approve',text:note,at:new Date().toISOString()});t.status='approved';t.updatedAt=new Date().toISOString();});
+  await edFcSave(function(fc){const t=edFcFind(fc,id);if(!t)return;t.entries.push({id:uid(),by:'coach',coach:fcCoachTag(),kind:'approve',text:note,at:new Date().toISOString()});t.status='approved';t.updatedAt=new Date().toISOString();});
   toast('Green flag given — movement approved');try{pushFireEvent('formcheck_reviewed',edClient&&edClient.id,{name:(((edClient&&edClient.name)||'').trim().split(/\s+/)[0]||'')});}catch(e){}edRenderFormCheck();
 }
 async function edFcTask(id){const fc=edFcData();const t=edFcFind(fc,id);if(!t)return;const note=(($('ed-fc-note-'+id)||{}).value||'').trim();const cname=(edClient&&(edClient.name||edClient.email))||'';
