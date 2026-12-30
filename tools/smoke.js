@@ -96,8 +96,10 @@ async function step(run, page, name, fn, opts = {}) {
   run.cur = name;
   const before = run.errors.length;
   let threw = null;
+  const stuck = setTimeout(() => { console.error('STUCK: "' + name + '" (' + run.label + ') did not finish in 60 s'); process.exit(3); }, 60000);   // a screen that hangs says so instead of using up the whole run
   try { await fn(); } catch (e) { threw = e.message.split('\n')[0]; }
   await settle(page, opts.wait);
+  clearTimeout(stuck);
   const code = await visibleCode(page).catch(() => null);
   const wide = opts.mobile ? await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth).catch(() => 0) : 0;
   const file = name.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() + '.png';
@@ -313,6 +315,73 @@ async function walk(browser, port, label, shotRoot) {
     for (const [i, t] of [[0, 'official'], [2, 'label'], [3, 'outlet'], [4, 'recipe'], [6, 'none']]) {
       await step(run, page, 'client - Add food source ' + t, async () => { await page.evaluate(n => { if (typeof foodSrcOf === 'function') { logPick('as', n); if (!document.querySelector('#as-fsrc .fsr-h')) throw new TypeError('no source shown'); } }, i); }, { mobile });
     }
+    // sources on foods that are already there: plan foods, the food log, the AI card (saved, before adding) and the swap sheet
+    await step(run, page, 'client - Sources on plan foods', async () => {
+      const bad = await page.evaluate(async () => {
+        if (typeof fsrSpot !== 'function') return '';
+        const L = [['Rice', 'grams'], ['Paneer', 'grams'], ['Egg Whites', 'Number'], ['Chai', 'Cup (200 ml)'], ['Yo pro Protein yogurt', 'grams']];
+        INGREDIENTS = L.map(x => { const e = FOOD_SRC.foods[(x[0] + '|' + x[1]).toLowerCase()]; return { name: x[0], units: x[1], qty: 1, p: 1, carb: 2, f: 1, cal: e ? e[3] : -1, cat: 'Vegetarian' }; }); ingState = 'live';
+        if (INGREDIENTS.some(f => f.cal < 0)) return 'sample foods missing from food-sources.json';
+        const by = n => INGREDIENTS.find(f => f.name === n), g = n => ({ id: 'q' + n, name: n, units: '100 g', qty: 1.5, p: 2, carb: 10, f: 1, cal: by(n).cal * 100 });
+        window.__plKeep = JSON.stringify(PLAN.dayTypes);
+        const dt = dayTypeForDate(PLAN, todayISO());
+        dt.meals = [{ id: 'tm1', name: 'Test lunch', time: '1:00 PM', items: [g('Rice'), g('Paneer'), g('Yo pro Protein yogurt'), Object.assign({}, by('Egg Whites'), { qty: 3 }), Object.assign({}, by('Chai')), { name: 'A home dish with quite a long name that is not in the list', units: 'grams', qty: 100, p: .1, carb: .1, f: .1, cal: 1.7 }] }];
+        addSheetClose(); selDayType = dt.id; navGo('nutrition'); setNutri('plan'); renderDayTypePlan(); await new Promise(k => setTimeout(k, 500));
+        const m = [...document.querySelectorAll('#meals-host .mi .fsr-k')], t = m.map(e => e.textContent).join('|'), want = 'Official data|Official data|Brand label|Official data|Worked out from a recipe|Estimate';
+        if (t !== want) return 'plan foods: ' + t;
+        if (m.some(e => e.getBoundingClientRect().right > innerWidth)) return 'a mark runs off the plan screen';
+        if (document.querySelector('#meals-host .fsr-spot[data-fs]')) return 'a mark was not filled in';
+        if (getComputedStyle(m[0].querySelector('b')).color !== 'rgb(15, 122, 61)') return 'the mark has the wrong colour for a white screen: ' + getComputedStyle(m[0].querySelector('b')).color;
+        return '';
+      });
+      if (bad) throw new Error('TypeError: ' + bad);
+    }, { mobile });
+    await step(run, page, 'client - Source in the swap sheet', async () => {
+      const bad = await page.evaluate(async () => { if (typeof fsrSpot !== 'function') return ''; document.querySelector('#meals-host .mi').click(); await new Promise(k => setTimeout(k, 300)); return document.querySelector('#ia-host .fsr-box .fsr-h') ? '' : 'no source in the swap sheet'; });
+      if (bad) throw new Error('TypeError: ' + bad);
+    }, { mobile });
+    await page.evaluate(() => { try { closeIngAction(); } catch (e) {} }).catch(() => {});
+    await step(run, page, 'client - Sources in the food log', async () => {
+      const bad = await page.evaluate(async () => {
+        if (typeof fsrSpot !== 'function') return '';
+        setNutri('log'); await new Promise(k => setTimeout(k, 900));
+        const by = n => INGREDIENTS.find(f => f.name === n);
+        const n = jrNormNutri({ name: 'Rice and paneer', items: [{ name: 'cooked rice', qty: '1 katori (150 g)', cal: 200, p: 4, c: 40, f: 1 }, { name: 'paneer', qty: '100 g', cal: 300, p: 18, c: 4, f: 22 }, { name: 'grilled chicken', qty: '100 g', cal: 170, p: 28, c: 0, f: 6 }, { name: 'boiled egg whites', qty: '3 pieces', cal: 50, p: 10, c: 0, f: 0 }] }, 'ai');
+        if (n.items[0].cal !== Math.round(by('Rice').cal * 150) || n.items[3].cal !== Math.round(by('Egg Whites').cal * 3)) return 'the listed numbers were not used: ' + JSON.stringify(n.items);
+        if (n.items[2]._lib) return 'chicken took a source it does not have';
+        const old = Object.assign({}, n, { items: n.items.map(i => { const c = Object.assign({}, i); delete c._lib; return c; }) });
+        DAY_JOURNAL = [{ id: 'tj1', client_id: SESSION.id, date: todayISO(), time: '13:05', meal: 'Test lunch', description: '150 g rice, 100 g paneer, chicken, 3 egg whites', nutrition: jrNutriClean(n) }, { id: 'tj2', client_id: SESSION.id, date: todayISO(), time: '19:05', meal: 'Test lunch', description: 'same', nutrition: jrNutriClean(old) }];
+        DAYLOG.items = [{ name: 'Rice', units: 'g', qty: 200, p: .02, carb: .28, f: .002, cal: by('Rice').cal, meal: 'Extra' }]; DAY_MEALS = dayTypeForDate(PLAN, todayISO()).meals; MCD.tab.tj1 = 'foods';
+        renderDayLog(); await new Promise(k => setTimeout(k, 500));
+        const heads = [...document.querySelectorAll('.mcd .fsr-mh')].map(e => e.textContent).join('|');
+        if (heads !== '3 of 4 foods have a source|3 of 4 foods have a source') return 'card line: ' + heads;
+        const c = document.querySelector('.mcd'), k = [...c.querySelectorAll('.mcd-f .fsr-k')].map(e => e.textContent).join('|');
+        if (k !== 'Official data|Official data|Estimate|Official data') return 'card foods: ' + k;
+        c.querySelector('.mcd-f details').open = true;
+        if (document.querySelectorAll('.mfood.pl .fsr-k').length !== 6) return 'plan foods in the log: ' + document.querySelectorAll('.mfood.pl .fsr-k').length;
+        if (!document.querySelector('.mcd-rows .fsr-k')) return 'an added food has no mark';
+        if ([...document.querySelectorAll('#log-sections .fsr-k')].some(e => e.offsetWidth && e.getBoundingClientRect().right > innerWidth)) return 'a mark runs off the food log';
+        document.querySelector('.mcd').scrollIntoView();
+        return '';
+      });
+      if (bad) throw new Error('TypeError: ' + bad);
+    }, { mobile });
+    await step(run, page, 'client - Sources in a new estimate', async () => {
+      const bad = await page.evaluate(async () => {
+        if (typeof fsrSpot !== 'function') return '';
+        const say = '150 g rice, 3 egg whites and 1 cup chai'; if (!lfMeal(say)) return 'typed meal not added up from the list';
+        const d = await mealEstimate({ description: say }), n = jrNormNutri(d, 'ai');
+        if (!d || n.source !== 'list' || n.items.length !== 3 || n.cal !== Math.round(INGREDIENTS[0].cal * 150) + Math.round(INGREDIENTS[2].cal * 3) + Math.round(INGREDIENTS[3].cal)) return 'typed meal: ' + JSON.stringify(n);
+        for (const t of ['a bowl of rice', '150 g rice, some chicken', '100 g yogurt no sugar', 'skipped lunch', '2 rotis with 3 things']) if (lfMeal(t)) return 'should have asked the estimator: ' + t;
+        mealAddOpen('m0', 'Test lunch'); addSheetTab('desc'); JR_NUTRI = n; JR_NUTRI_BUSY = false; JR_NUTRI_SKIPPED = false; MCD.pend = 'foods'; MCD.row = 0; jrRenderNutri();
+        const q = () => [...document.querySelectorAll('#jr-nutri .mcd-r > button .fsr-k')].map(e => e.textContent).join('|');
+        if (q() !== 'Official data|Official data|Worked out from a recipe') return 'edit rows: ' + q();
+        jrItemCal(1, 90); if (q() !== 'Official data|Estimate|Worked out from a recipe') return 'after a change: ' + q();
+        return '';
+      });
+      if (bad) throw new Error('TypeError: ' + bad);
+    }, { mobile });
+    await page.evaluate(() => { try { jrNutriClear(); addSheetClose(); if (window.__plKeep) PLAN.dayTypes = JSON.parse(window.__plKeep); DAY_JOURNAL = []; loadDayLog(); } catch (e) {} }).catch(() => {});
     await page.evaluate(() => { if (window.__fsKeep) INGREDIENTS = window.__fsKeep; addSheetClose(); }).catch(() => {});
     await closeOverlays(page);
     // The call times pop-up: holds the app, real taps, fits this screen and a small phone. Then the notice on Home. Made-up times, switched on only in this demo copy.
