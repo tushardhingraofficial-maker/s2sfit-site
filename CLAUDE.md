@@ -22,6 +22,8 @@ GitHub `main` -> Netlify (s2sfit-sections.netlify.app, publishes the `highlevel/
 | `highlevel/sections/gym-or-home.json` | What each exercise becomes when a client picks Gym or Home at the start of a workout (`home`: planned id -> `db` dumbbell and `none` no-equipment matches in order, `gym`: home-built plans, `new`: home exercises not in the library yet, ids `gh-*`). Ids and names only, never client data. The switch for clients is `GH_LIVE` in portal.html (false = off; the owner tries it with "Try gym or home" in a client preview, which never saves). Bump the portal version when it changes. | none |
 | `highlevel/sections/test.html` | Setup test section | test page only |
 
+**Two chats per client** (portal.html, block `TWO CHATS PER CLIENT`): `TG2_LIVE` is the one switch for clients and coaches (false = off). While it is off, the owner tries it with "Try two chats" in a client preview (never sends or saves) and "Try it" in the coach Chat panel. Switching on also needs a database lock so older app versions can't write in a closed one-to-one chat.
+
 `loaders/*.html` are the snippets pasted into HighLevel. Do not change a loader unless the user
 explicitly asks - changing it means the user must re-paste it in HighLevel.
 
