@@ -10797,7 +10797,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-30v';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-30w';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -58845,16 +58845,27 @@ function tchBtn(){try{
   if(!show){if(b)b.style.display='none';return;}
   if(!b){const nav=document.querySelector('.adash-nav');if(!nav)return;b=document.createElement('button');b.id='tch-navbtn';b.className='adash-navbtn';b.type='button';b.style.gridColumn='1/-1';b.style.order='9';b.title='Coaches’ chat: today’s follow-ups and questions for Claude. Clients never see it';
     b.setAttribute('onclick','tchOpen()');try{NG_MAP.tchOpen='pin';}catch(e){}nav.appendChild(b);try{ngPlace();}catch(e){}}
-  b.style.display='';const h=TCH_IC+' Coaches’ chat'+(TCH.state==='off'?' <span class="mut" style="font-size:12px;font-weight:600;color:var(--muted)">off</span>':TCH.n?' <span class="pill crit" style="margin-left:4px;padding:0 6px">'+TCH.n+'</span>':'');
-  if(b.dataset.h!==h){b.dataset.h=h;b.innerHTML=h;}}catch(e){}}
+  b.style.display='';const h=TCH_IC+' Coaches’ chat'+(TCH.state==='off'?' <span class="mut" style="font-size:12px;font-weight:600;color:var(--muted)">off</span>':TCH.n?' <span class="chat-badge" id="tch-navcnt" style="margin-left:auto;background:#E8170D;color:#fff" title="New messages in the Coaches’ chat">'+tchNum()+'</span>':'');
+  if(b.dataset.h!==h){b.dataset.h=h;b.innerHTML=h;}}catch(e){}tchFab();}
+function tchNum(){return TCH.n>99?'99+':String(TCH.n);}
+/* the same red number on a floating icon, only while something is unread and the menu button can't be seen (a client or a tool is open, or a phone has scrolled past it) */
+function tchFab(){try{
+  let f=$('tch-fab');const adm=$('admin'),m=$('tch-modal'),want=TCH.state==='on'&&TCH.n>0&&!!tchMe()&&!(typeof PREVIEW!=='undefined'&&PREVIEW)&&adm&&adm.classList.contains('open')&&!(m&&m.classList.contains('open'))&&!tchBtnSeen();
+  if(!want){if(f)f.hidden=true;return;}
+  if(!f){const s=document.createElement('style');s.id='tch-fab-css';s.textContent=
+    '#tch-fab{position:fixed;left:18px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:1450;width:56px;height:56px;border-radius:50%;background:#121317;color:#fff;border:2px solid #fff;box-shadow:0 8px 22px rgba(0,0,0,.35);cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;translate:0 calc(var(--vvb,0px) + var(--vvf,0px))}#tch-fab[hidden]{display:none}body:has(.iostip.show) #tch-fab,body:has(#upd-banner.show) #tch-fab{bottom:calc(122px + env(safe-area-inset-bottom))}#tch-fab .nav-ic{width:25px;height:25px}#tch-fab:focus-visible{outline:3px solid #E8170D;outline-offset:2px}'+
+    '#tch-fab b{position:absolute;top:-7px;right:-7px;min-width:24px;height:24px;box-sizing:border-box;border-radius:12px;background:#E8170D;color:#fff;border:2px solid #fff;font:800 12px/20px Barlow,sans-serif;text-align:center;padding:0 5px}';
+    document.head.appendChild(s);f=document.createElement('button');f.id='tch-fab';f.type='button';f.title='New messages in the Coaches’ chat';f.innerHTML=TCH_IC+'<b></b>';f.onclick=function(){tchOpen();tchFab();};document.body.appendChild(f);}
+  const n=tchNum(),t=f.querySelector('b');if(t.textContent!==n){t.textContent=n;f.setAttribute('aria-label','Coaches’ chat, '+n+' new');}f.hidden=false;}catch(e){}}
+function tchBtnSeen(){const b=$('tch-navbtn');if(!b)return false;const r=b.getBoundingClientRect();if(!r.width||!r.height)return false;const e=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return !!e&&b.contains(e);}
 async function tchTick(){
   const who=tchMe();if(who!==TCH.who){TCH.who=who;TCH.d=null;TCH.sig='';TCH.state='';TCH.n=0;TCH.at=0;TCH.tab='team';TCH.open={};TCH.src={};TCH.ask={};const m=$('tch-modal');if(m)m.classList.remove('open');tchBtn();}   // never show one person's chat to the next
-  if(!who||TCH.state==='none'||document.visibilityState==='hidden')return;
-  const open=$('tch-modal')&&$('tch-modal').classList.contains('open'),gap=open?20000:TCH.state==='off'?600000:90000;if(TCH.busy||Date.now()-TCH.at<gap)return;TCH.at=Date.now();
+  tchFab();if(!who||TCH.state==='none'||document.visibilityState==='hidden')return;
+  const open=$('tch-modal')&&$('tch-modal').classList.contains('open'),gap=open?20000:TCH.state==='off'?600000:coachBgIdle()?90000:30000;if(TCH.busy||Date.now()-TCH.at<gap)return;TCH.at=Date.now();
   try{
     if(open){const d=await tchCall('list');if(TCH.who===who&&!TCH.busy)tchTake(d);return;}
-    const b=await tchCall('badge');if(TCH.who!==who)return;TCH.state=b.on?'on':b.owner?'off':'none';TCH.n=b.n||0;tchBtn();
-  }catch(e){if(!TCH.state&&e&&(e.status===404||!e.status))TCH.state='none';}}      // the function is not there: ask no more until the next sign-in
+    const b=await tchCall('badge');if(TCH.who!==who||($('tch-modal')&&$('tch-modal').classList.contains('open')))return;TCH.state=b.on?'on':b.owner?'off':'none';TCH.n=b.n||0;tchBtn();
+  }catch(e){if(!TCH.state&&e&&e.status===404)TCH.state='none';}}      // the function is not there: ask no more until the next sign-in. A dropped connection just tries again
 function tchTake(d,keep){TCH.d=d;TCH.state=d.on?'on':d.owner?'off':'none';const sig=JSON.stringify([d.team,d.you,d.items,d.settings,d.on]);if(sig!==TCH.sig||!keep){const same=sig===TCH.sig;TCH.sig=sig;const f=document.activeElement;if(!(same||(f&&f.tagName==='SELECT'&&$('tch-host').contains(f))))tchDraw();}tchSeen();tchBtn();}
 async function tchOpen(){if(!tchMe()){toast('Sign in to the coach panel first',true);return;}
   tchCss();let m=$('tch-modal');
@@ -58862,7 +58873,7 @@ async function tchOpen(){if(!tchMe()){toast('Sign in to the coach panel first',t
     document.body.appendChild(m);m.addEventListener('click',function(e){if(e.target===m)tchClose();});tchWire($('tch-host'));}
   TCH.who=tchMe();m.classList.add('open');TCH.at=Date.now();if(!TCH.d)$('tch-host').innerHTML='<div class="empty" style="padding:30px;margin:auto">Loading…</div>';else tchDraw(1);
   try{TCH.d=await tchCall('list');TCH.sig='';tchTake(TCH.d);tchDraw(1);}catch(e){$('tch-host').innerHTML='<div class="empty" style="padding:30px;margin:auto">'+esc((e&&e.message)||'The chat didn’t load')+'<br><br><button type="button" class="tch-b" data-a="again">Try again</button></div>';}}
-function tchClose(){const m=$('tch-modal');if(m)m.classList.remove('open');TCH.at=0;}
+function tchClose(){const m=$('tch-modal');if(m)m.classList.remove('open');TCH.at=0;tchFab();}
 function tchSeen(){const m=$('tch-modal'),d=TCH.d;if(!d||!d.on||!m||!m.classList.contains('open')||(TCH.tab!=='team'&&TCH.tab!=='you'))return;const l=d[TCH.tab],id=l.length?l[l.length-1].id:0;
   if(id>d.seen[TCH.tab]){d.seen[TCH.tab]=id;tchCall('seen',{room:TCH.tab,id:id}).catch(function(){});}TCH.n=tchNew('team')+tchNew('you');tchBtn();tchTabs();}
 function tchNew(t){const d=TCH.d;return d&&d.on?d[t].filter(function(m){return m.id>d.seen[t]&&m.from!==d.me.id;}).length:0;}
@@ -58970,7 +58981,7 @@ function tchDemo(action,x){const D=tchDemo,NM={own:'Tushar',sh:'Shubham',ga:'Gay
   const view=function(){if(!S.set.on||(S.set.owner_only&&me!=='own'))return me==='own'?{on:false,owner:true,me:{id:me,name:NM[me]},settings:J(S.set)}:{on:false};
     const its={};Object.keys(S.items).forEach(function(k){const i=J(S.items[k]);i.coach=NM[i.coach_id];i.owner=NM[i.owner_id]||null;i.done_by=NM[i.done_by]||null;i.can=Object.keys(NM).filter(function(w){return can(i,w);});if(!can(i,me)){i.hidden=true;i.line='Body check needed.';delete i.suggest;delete i.src;delete i.quote;}its[k]=i;});
     const seen=S.seen[me]||(S.seen[me]={team:0,you:0}),r={on:true,owner:me==='own',owner_only:S.set.owner_only,me:{id:me,name:NM[me]},today:day,ai:S.set.ai==='on',staff:Object.keys(NM).map(function(k){return {id:k,name:NM[k]};}),team:J(S.msgs.filter(function(m){return m.room==='team';})),you:J(S.msgs.filter(function(m){return m.room===me;})),items:its,seen:J(seen)};if(me==='own')r.settings=J(S.set);return r;};
-  if(action==='badge')return Promise.resolve(S.set.on?{on:true,n:0}:{on:false,owner:me==='own'});
+  if(action==='badge')return Promise.resolve(S.set.on?{on:true,n:S.msgs.filter(function(m){return (m.room==='team'||m.room===me)&&m.from!==me&&m.id>((S.seen[me]||{})[m.room===me?'you':'team']||0);}).length}:{on:false,owner:me==='own'});
   if(action==='seen'){const s=S.seen[me]||(S.seen[me]={team:0,you:0});s[x.room]=Math.max(s[x.room],x.id);return Promise.resolve({ok:true});}
   const i=x.id&&S.items[x.id],no=function(t){return Promise.reject(new Error(t));};if(i&&!can(i,me))return no('This one has health details, so it stays with the client’s coach and Tushar.');
   if(action==='take')i.owner_id=me;if(action==='own'){if(!can(i,x.staff))return no(NM[x.staff]+' doesn’t look after this client, and it has health details.');i.owner_id=x.staff;}if(action==='day')i.due=x.day==='tomorrow'?next:day;
@@ -58989,6 +59000,7 @@ function tchDemo(action,x){const D=tchDemo,NM={own:'Tushar',sh:'Shubham',ga:'Gay
   return new Promise(function(r){setTimeout(function(){r(view());},action==='say'?500:30);});}
 /* start: checks who is signed in, keeps the count fresh, and never runs for a client */
 setInterval(function(){try{tchTick();}catch(e){}},2500);
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&Date.now()-TCH.at>10000){TCH.at=0;try{tchTick();}catch(e){}}});   // back on this tab: look straight away
 </script>
 <script id="s2s-wx">
 const WX_CSS=`.wx{position:fixed;inset:0;z-index:1400;background:#F4F6F8;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;color-scheme:light;color:#161A1E;font:500 16px/1.5 Barlow,system-ui,sans-serif;--wr:#E8170D;--wd:#C8130A;--wi:#161A1E;--wm:#59616B;--wl:#E2E6EB;--wb:#F4F6F8;--ws:#FDECEA;--wf:'Barlow Condensed',Barlow,'Arial Narrow',sans-serif}
