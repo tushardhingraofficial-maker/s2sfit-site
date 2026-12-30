@@ -354,7 +354,8 @@ async function walk(browser, port, label, shotRoot) {
     await step(run, page, 'client - Sources in a new estimate', async () => {
       const bad = await page.evaluate(async () => {
         if (typeof fsrSpot !== 'function') return '';
-        const d = await mealEstimate({ description: '150 g rice, 3 egg whites and 1 chai' }), n = jrNormNutri(d, 'ai');
+        const say = '150 g rice, 3 egg whites and 1 cup chai'; if (!lfMeal(say)) return 'typed meal not added up from the list';
+        const d = await mealEstimate({ description: say }), n = jrNormNutri(d, 'ai');
         if (!d || n.source !== 'list' || n.items.length !== 3 || n.cal !== Math.round(INGREDIENTS[0].cal * 150) + Math.round(INGREDIENTS[2].cal * 3) + Math.round(INGREDIENTS[3].cal)) return 'typed meal: ' + JSON.stringify(n);
         for (const t of ['a bowl of rice', '150 g rice, some chicken', '100 g yogurt no sugar', 'skipped lunch', '2 rotis with 3 things']) if (lfMeal(t)) return 'should have asked the estimator: ' + t;
         mealAddOpen('m0', 'Test lunch'); addSheetTab('desc'); JR_NUTRI = n; JR_NUTRI_BUSY = false; JR_NUTRI_SKIPPED = false; MCD.pend = 'foods'; MCD.row = 0; jrRenderNutri();
