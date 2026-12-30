@@ -96,8 +96,10 @@ async function step(run, page, name, fn, opts = {}) {
   run.cur = name;
   const before = run.errors.length;
   let threw = null;
+  const stuck = setTimeout(() => { console.error('STUCK: "' + name + '" (' + run.label + ') did not finish in 60 s'); process.exit(3); }, 60000);   // a screen that hangs says so instead of using up the whole run
   try { await fn(); } catch (e) { threw = e.message.split('\n')[0]; }
   await settle(page, opts.wait);
+  clearTimeout(stuck);
   const code = await visibleCode(page).catch(() => null);
   const wide = opts.mobile ? await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth).catch(() => 0) : 0;
   const file = name.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() + '.png';
@@ -316,7 +318,8 @@ async function walk(browser, port, label, shotRoot) {
         const m = [...document.querySelectorAll('#meals-host .mi .fsr-k')], t = m.map(e => e.textContent).join('|'), want = 'Official data|Official data|Brand label|Official data|Worked out from a recipe|Estimate';
         if (t !== want) return 'plan foods: ' + t;
         if (m.some(e => e.getBoundingClientRect().right > innerWidth)) return 'a mark runs off the plan screen';
-        if (document.querySelector('.fsr-spot[data-fs]')) return 'a mark was not filled in';
+        if (document.querySelector('#meals-host .fsr-spot[data-fs]')) return 'a mark was not filled in';
+        if (getComputedStyle(m[0].querySelector('b')).color !== 'rgb(15, 122, 61)') return 'the mark has the wrong colour for a white screen: ' + getComputedStyle(m[0].querySelector('b')).color;
         return '';
       });
       if (bad) throw new Error('TypeError: ' + bad);
