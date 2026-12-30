@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light" data-version="2026-12-30r">
+<html lang="en" data-theme="light" data-version="2026-12-30x">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -947,11 +947,11 @@ function cmlStageHTML(l){var s=CML.sh,h='<div class="cml-lbl">Move this lead to<
   if(s.stg)h+='<textarea class="cml-in" id="cml-note" rows="2" placeholder="Notes"></textarea>';
   h+='<button class="btn" '+(cmlStageOk()?'':'disabled style="opacity:.45" ')+'onclick="cmlStageSave()">'+(s.stg?'Save':'Pick a stage')+'</button>';return h;}
 function cmlStageSave(){var s=CML.sh;if(!cmlStageOk())return;var p={id:s.id,by:cmlMe(),stage:s.stg,note:(($('cml-note')||{}).value||'').trim()};if(cmlNeedsAt(s.stg)&&s.stAt)p.at=new Date(s.stAt).toISOString();if(s.stg==='closed')p.reason=s.stReason;
-  cmlApi('board.stage',p).then(function(r){toast(r&&r.closed?'Lead closed ('+r.closed+') ✓':'Stage updated ✓');closeSheet();CML.sh=null;if($('cml-bd'))cmlLoad();cmlWaitPoll();}).catch(function(e){toast((e&&e.message)||'Could not save',true);});}
+  cmlApi('board.stage',p).then(function(r){toast(r&&r.closed?'Lead closed ('+r.closed+') ✓':'Stage updated ✓');closeSheet();CML.sh=null;cauLeadDone(s.id,s.cau);if($('cml-bd'))cmlLoad();cmlWaitPoll();}).catch(function(e){toast((e&&e.message)||'Could not save',true);});}
 function cmlSave(){var s=CML.sh;if(!cmlCan())return;var p={id:s.id,by:cmlMe(),outcome:s.out,note:(($('cml-note')||{}).value||'').trim()};
   if(s.out==='talk'){p.next=s.next;if(s.next==='strategy'){if(s.already){p.already=true;if(s.alreadyAt)p.at=new Date(s.alreadyAt).toISOString();}else p.slot=s.slot;}if(s.next==='follow')p.followAt=new Date(s.followAt).toISOString();if(s.next==='closed')p.reason=s.reason;}
   cmlApi('board.call',p).then(function(r){if(r&&r.taken){toast('That time was just taken. Pick another.',true);CML.sh.slot='';CML.slots=null;cmlSet('next','strategy');return;}
-    toast(s.next==='strategy'?(s.already?'Saved · strategy call booked ✓':'Strategy call booked in GHL ✓'):'Saved ✓');closeSheet();CML.sh=null;if($('cml-bd'))cmlLoad();cmlWaitPoll();}).catch(function(e){toast((e&&e.message)||'Could not save',true);});}
+    toast(s.next==='strategy'?(s.already?'Saved · strategy call booked ✓':'Strategy call booked in GHL ✓'):'Saved ✓');closeSheet();CML.sh=null;cauLeadDone(s.id,s.cau);if($('cml-bd'))cmlLoad();cmlWaitPoll();}).catch(function(e){toast((e&&e.message)||'Could not save',true);});}
 /* waiting banner on the client list + new-lead pop-up */
 function cmlWaitPoll(){if(!TOKEN||document.hidden)return;cmlApi('board.waiting',{}).then(function(d){if(d&&d.now)CML.off=Date.parse(d.now)-Date.now();var W=(d&&d.leads)||[];
     var fresh=W.filter(function(l){return !l.first_call_at&&!CML.seen[l.id];});W.forEach(function(l){CML.seen[l.id]=1;});CML.wait=W;cmlBanner();
@@ -1268,6 +1268,7 @@ function cauSub(i){var t;
   if(i.kind==='miss')t=i.tries>1?i.tries+' tries'+(i.dur_sec?', longest '+cauSecs(i.dur_sec):''):(i.status==='busy'?'1 try, busy':i.dur_sec?'1 try, '+cauSecs(i.dur_sec):'1 try, no answer');
   else if(i.kind==='ask')t=cauSecs(i.dur_sec)+(i.tries>1?', '+i.tries+' tries':'')+'. Too short to tell';
   else if(i.kind==='meet')t='Booked check-in, no phone call found. Did it happen?';
+  else if(i.kind==='lead')t=(+i.dur_sec<10?(i.status==='busy'?'busy':'no answer'):cauSecs(i.dur_sec)+', '+(i.direction==='inbound'?'they called':'you called'))+(i.tries>1?', '+i.tries+' tries':'');
   else t=cauSecs(i.dur_sec)+', '+(i.direction==='inbound'?'they called':'you called');
   return '<div class="cauc-sb">'+esc(callDT(i.at))+' · '+t+(ME&&ME.id&&i.staff_id!==ME.id&&i.staff_name?' · '+esc(String(i.staff_name).split(' ')[0]):'')+'</div>';}
 function cauNm(i){return '<b class="cauc-nm">'+esc(i.client_name||'Number not matched to a client')+'</b>';}
@@ -1284,7 +1285,7 @@ function cauCard(i){var k=i.item_key,q=cauQ(k),F=cauF(k);if(CAU.open!==k)return 
     '<div class="cauc-lb">Note <small>optional</small></div><textarea id="cau-note" rows="2" maxlength="1200" aria-label="Note" placeholder="Anything worth remembering" oninput="cauF(\''+q+'\').note=this.value">'+esc(F.note)+'</textarea>'+
     '<div class="cauc-lb">Numbers for '+W.lab+' <small>optional</small></div><div class="cauc-nu">'+inp('wt','Weight, kg','82.4',400)+inp('wk','Sessions','4',7)+inp('fd','Days on plan','5',7)+'</div>'+
     '<div class="cauc-ac">'+cauB(meet?'No show':"They didn't pick up","cauSave([{key:'"+q+"',answered:'no'"+(F.client?",client_id:'"+cauQ(F.client)+"'":'')+"}])")+cauB('Approve',"cauApprove('"+q+"')",1,!(F.go&&F.next))+'</div></div>';}
-function cauDraw(){var h=$('cau-list');if(!h)return;var G=function(k){return CAU.items.filter(function(i){return i.kind===k&&!cauIsAns(i);});},A=CAU.items.filter(cauIsAns),M=G('miss'),Q=G('ask'),B=G('meet'),W=G('who'),o='';
+function cauDraw(){var h=$('cau-list');if(!h)return;var G=function(k){return CAU.items.filter(function(i){return i.kind===k&&!cauIsAns(i);});},A=CAU.items.filter(cauIsAns),M=G('miss'),Q=G('ask'),B=G('meet'),W=G('who'),D=G('lead'),o='';
   var sec=function(t,L,b,x){return L.length?'<div class="cauc-h"><b>'+t+' · '+L.length+'</b>'+(x||'')+'</div>'+b:'';};
   if(CAU.said)o+='<div class="cauc-un" role="status"><span>'+esc(CAU.said.t)+'</span>'+'</div>';
   if(!CAU.items.length)o+='<p class="small muted" style="padding:14px 2px">All calls approved. New ones appear a few minutes after you hang up. Calls from your own phone still go in with Log a call.</p>';
@@ -1294,8 +1295,15 @@ function cauDraw(){var h=$('cau-list');if(!h)return;var G=function(k){return CAU
   o+=sec('Booked check-in',B,B.map(function(i){var q=cauQ(i.item_key);return cauIt(i,cauB('No show',"cauSave([{key:'"+q+"',answered:'no'}])")+cauB('Yes',"cauYes('"+q+"')"));}).join(''));
   var opt='<option value="">Choose client</option>'+CLIENTS.slice().sort(function(a,b){return String(a.name||'').localeCompare(String(b.name||''));}).map(function(c){return '<option value="'+esc(c.id)+'">'+esc(safeName(c.name)||'Client')+'</option>';}).join('');
   o+=sec('Who was this?',W,W.map(function(i){var q=cauQ(i.item_key);return cauIt(i,'<select aria-label="Choose the client" onchange="cauClient(\''+q+'\',this.value)">'+opt+'</select>'+cauB("It's a lead","cauSave([{key:'"+q+"',op:'lead'}])"));}).join(''));
+  o+=sec('Calls to leads',D,D.map(function(i){var q=cauQ(i.item_key);return cauIt(i,cauB('Skip',"cauSave([{key:'"+q+"',op:'lead'}])")+cauB('Log it',"cauLead('"+q+"')",1));}).join('')+'<div class="cauc-sb">These go on the lead\'s card, not in the coaching logs.</div>');
   h.innerHTML=o;}
 function cauOpen(k){CAU.open=k;cauDraw();}
+/* 12-30: the owner's own calls. A call to someone on the leads board opens that lead's call sheet; saving it there ticks the call off here. */
+function cauLead(k){var i=CAU.items.filter(function(x){return x.item_key===k;})[0];if(!i||!i.lead_id||CAU.busy)return;
+  cmlApi('board.list',{limit:400}).then(function(d){CML.d=d||{leads:[],calls:[]};if(d&&d.now)CML.off=Date.parse(d.now)-Date.now();var l=cmlLead(i.lead_id);if(!l){toast('This lead is no longer on the leads board',true);return;}
+    cmlSheet(i.lead_id);CML.sh.cau={key:k,at:i.at,name:i.client_name};var s=+i.dur_sec||0,out=s>=40?'talk':s<10?'miss':'';if(out&&cmlOpen(l))cmlSet('out',out);}).catch(function(e){toast('Could not open the leads board: '+((e&&e.message)||'no connection'),true);});}
+function cauLeadDone(id,c){if(!c)return;var fin=function(){CAU.items=CAU.items.filter(function(x){return x.item_key!==c.key;});cauBanner();if(CAU.items.length){cauSheet();CAU.said={t:'Logged on '+(c.name||'the lead')+'\'s card.'};cauDraw();}};
+  cauApi('save',{items:[{key:c.key,op:'leadlog',lead_id:id,at:c.at}],device:'coach app'}).then(fin,fin);}
 function cauYes(k){cauF(k).yes=1;CAU.open=k;cauDraw();var e=document.querySelector('.cauc-op');if(e)try{e.scrollIntoView({block:'center',behavior:'smooth'});}catch(x){}}
 function cauClient(k,c){if(!c)return;cauF(k).client=c;cauYes(k);}
 function cauPick(k,f,v){var F=cauF(k);if(F[f] instanceof Array){var i=F[f].indexOf(v);if(i>=0)F[f].splice(i,1);else F[f].push(v);}else F[f]=v;cauDraw();}
@@ -1321,7 +1329,7 @@ function cauSave(items,cid,F){if(CAU.busy)return;CAU.busy=true;var bs=document.q
     return np.then(function(nt){CAU.busy=false;CAU.items=CAU.items.filter(function(i){return keys.indexOf(i.item_key)<0;});
       logs.forEach(function(l){if(CACHE[l.client_id]){var c=CACHE[l.client_id];c.calls=c.calls||[];c.calls.unshift(l);}});
       var nm=(logs[0]&&logs[0].client_name)||(one&&one.client_name)||'this number';
-      CAU.said={t:!done.length?'Already approved or logged by hand, so it left the list.':items[0].op==='lead'?'Marked as a lead. No coaching log was made.':items.length>1?done.length+' logs approved.':items[0].answered==='no'?(one&&one.kind==='meet'?'Logged as no show: ':'Logged as no answer: ')+nm+'.':'Call with '+nm+' approved.'+nt};
+      CAU.said={t:!done.length?'Already approved or logged by hand, so it left the list.':items[0].op==='lead'?(one&&one.kind==='lead'?'Skipped. Nothing was logged for '+nm+'.':'Marked as a lead. No coaching log was made.'):items.length>1?done.length+' logs approved.':items[0].answered==='no'?(one&&one.kind==='meet'?'Logged as no show: ':'Logged as no answer: ')+nm+'.':'Call with '+nm+' approved.'+nt};
       clearTimeout(CAU.tm);CAU.tm=setTimeout(function(){CAU.said=null;var u=document.querySelector('.cauc-un');if(u)u.remove();},12000);
       var nx=CAU.items.filter(cauIsAns)[0];CAU.open=nx?nx.item_key:'';cauDraw();cauBanner();});
   }).catch(function(e){CAU.busy=false;toast((e&&e.message)||'Could not save',true);cauDraw();});}
