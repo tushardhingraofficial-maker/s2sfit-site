@@ -10957,7 +10957,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-31i';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-31j';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -18287,7 +18287,7 @@ function onbWizStart(){
     height:pfNum(pf.height),sex:pf.sex||lp.gender||'',age:pf.age||lp.age||'',diet:pf.diet||'',
     level:pf.trainingLevel||lp.experience||'',activity:pf.activity||'',bodyFat:pfNum(pf.bodyFat),bodyType:pf.bodyType||'',waist:'',hips:'',note:'',
     parq:(((PLAN&&PLAN.milestones&&PLAN.milestones.parq&&PLAN.milestones.parq.answers)||[]).slice())};
-  ONB_WIZ_STEP=0;ONB_WIZ_VID=!tutDone('welcome');ONB_VID_ERR=0;
+  ONB_WIZ_STEP=0;ONB_WIZ_VID=(typeof stcLive==='function'&&stcLive())&&!tutDone('welcome');ONB_VID_ERR=0;
   const fn=((SESSION&&(SESSION.name||''))||'').trim().split(' ')[0]||'there';
   $('onb-wiz-title').textContent='Welcome, '+fn+'! ';
   $('onb-wiz-sub').innerHTML='Your fitness strategy call with Tushar is done <b style="color:var(--good)">✓</b> — let’s set up your profile so your plan fits you.';
@@ -60419,16 +60419,16 @@ const stcGuide=aim=>{
 /* the app must never run inside the course frame (an old saved copy could hand it over when the course page cannot be fetched) */
 if((function(){try{return window.self!==window.top&&/\/course\//.test(location.pathname);}catch(e){return false;}})()){try{location.replace('about:blank');}catch(e){}throw new Error('S2S Fit: the app does not run inside the course frame');}
 const STC={url:'course/mobile.html',ver:5,seen:"Updated 30 December: Talk to us now has a form check screen, and the first week list has a form check line. Premium only.",key:'s2s-course-v5-phone',own:'s2s_sc_owner',lessons:['data','talk','real'],
-  names:{data:'Update your data',talk:'Talk to us',real:'Be realistic'},last:'',n:-1,gate:false,review:false,ready:false,t:null,mt:null,saveAt:0,fail:0,skip:false,lv:null,lvAt:0,lvV:true,cfg:false};
-/* the off switch. On unless the settings say off; if the settings could not be read, the last known answer is used. */
+  names:{data:'Update your data',talk:'Talk to us',real:'Be realistic'},last:'',n:-1,gate:false,review:false,ready:false,t:null,mt:null,saveAt:0,fail:0,skip:false,lv:null,lvAt:0,lvV:false,cfg:false};
+/* the off switch. Off until the settings are read and say on; before they are read, on only if the last answer saved on this device was on. */
 function stcLive(){try{const now=Date.now();if(now-STC.lvAt<1500)return STC.lvV;STC.lvAt=now;
     /* the course page sits beside the app's own file, so it only runs where the app is opened from its own address (not when a HighLevel page pulls the app in through the loader) */
       if(STC.emb===undefined)STC.emb=!!document.getElementById('s2s-portal');if(STC.emb){STC.lvV=false;return false;}
       const c=(typeof SECTION_LIVE==='object'&&SECTION_LIVE)||{};let v;
     if(c._startCourseOff===true){v=false;try{localStorage.setItem('s2s_sc_off','1');}catch(e){}}
-    else if(STC.cfg||Object.keys(c).some(function(k){return k.charAt(0)==='_';})){STC.cfg=true;v=true;try{localStorage.removeItem('s2s_sc_off');}catch(e){}}
-    else{let o=null;try{o=localStorage.getItem('s2s_sc_off');}catch(e){}v=o!=='1';}
-    STC.lvV=v;return v;}catch(e){return true;}}
+    else if(STC.cfg||Object.keys(c).some(function(k){return k.charAt(0)==='_';})){STC.cfg=true;v=true;try{localStorage.setItem('s2s_sc_off','on');}catch(e){}}
+    else{let o=null;try{o=localStorage.getItem('s2s_sc_off');}catch(e){}v=o==='on';}
+    STC.lvV=v;return v;}catch(e){return false;}}
 /* switched off while the app is open: take the course's changes off the screens again */
 function stcOffClean(){try{const g=$('stc-gate');if(g){stcSync(true);g.remove();document.body.classList.remove('stc-open');}if(STC.t){clearInterval(STC.t);STC.t=null;}
     ['stc-menu','stc-menu-btn','stc-css','ed-stc-card','fw-card'].forEach(function(id){const e=$(id);if(e)e.remove();});
@@ -60558,7 +60558,7 @@ async function stcDueMark(cid){try{if(!stcLive())return;const raw=await DB.getPl
 /* coach-facing wording that names the welcome video: the new wording while the course is on, the old one when it is off */
 function stcSay(old,now,kind){return (stcLive()&&kind!=='former')?now:old;}
 /* the waiting screen's second line */
-function stcWaitLine(m,ok){try{if(stcDone(m))return ok('Course finished');if(!stcLive()||(m&&m.videos&&m.videos.welcome&&m.videos.welcome.done))return ok('Welcome video watched');return '';}catch(e){return ok('Welcome video watched');}}
+function stcWaitLine(m,ok){try{if(stcDone(m))return ok('Course finished');if(m&&m.videos&&m.videos.welcome&&m.videos.welcome.done)return ok('Welcome video watched');return '';}catch(e){return '';}}
 /* while the account is being created the pop-ups wait (STC.reg). The order of set-up and the waiting screen is the app's own. */
 const _stcDR=doRegister;
 /* a paid account that is being created right now is marked for the course. Called when its set-up is about to open and again when the account
