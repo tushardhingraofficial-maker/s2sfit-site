@@ -10957,7 +10957,7 @@ const CHECKIN_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/RlYk
 const DEFAULT_DISCLAIMER = 'This meal plan is a general nutrition guide prepared for you by S2S Fit and is not medical advice. It does not replace consultation with a qualified physician, registered dietitian, or healthcare provider. Consult your doctor before starting any new diet, supplement, or exercise programme — especially if you have a medical condition, are pregnant or breastfeeding, or take medication. Calorie and macro figures are estimates and may need adjusting to your progress. Check every ingredient for allergens and follow safe food-handling practices. By following this plan you accept full responsibility for your own health decisions. Questions? support@s2sfit.com';
 const DT_COLORS = ['#e8170d','#4aa8c0','#f5c842','#22c55e','#9b7ede','#c9885a','#d4537e','#8d9099'];
 const DT_COLOR_NAMES = ['Red','Teal','Gold','Green','Violet','Terracotta','Rose','Grey'];
-const APP_VERSION = '2026-12-31k';   // bump this each time you re-paste, to confirm the live site updated
+const APP_VERSION = '2026-12-31l';   // bump this each time you re-paste, to confirm the live site updated
 /* CLIENT APP: set true to build a client-only app (no coach access at all).
    Also auto-enabled whenever the portal is launched as an installed app (standalone),
    so the installed "S2S Fit Portal" app only ever shows the client side. Coaches keep full
@@ -18732,10 +18732,10 @@ function mmPauseCur(m){const list=mmPauses(m);for(let i=list.length-1;i>=0;i--){
 function mmSyncFromServer(fresh){try{const sm=fresh&&fresh.milestones&&fresh.milestones.membership;if(!sm||!PLAN)return;
   PLAN.milestones=PLAN.milestones||{goals:[]};const lm=PLAN.milestones.membership;
   if(!lm||String(sm.updatedAt||'')>String(lm.updatedAt||'')){PLAN.milestones.membership=sm;
-    if(typeof curView!=='undefined'&&curView==='membership'&&(MM.step==='home'||MM.step==='pauseState'||MM.step==='homeAll')){if(MM.step==='pauseState')MM.step='home';renderMembership();}}}catch(e){}}
+    if(typeof curView!=='undefined'&&curView==='membership'&&(MM.step==='home'||MM.step==='pauseState'||MM.step==='noticeState'||MM.step==='homeAll')){if(MM.step==='pauseState'||MM.step==='noticeState')MM.step='home';renderMembership();}}}catch(e){}}
 async function mmRefresh(){try{if(!SESSION||DB.mode==='demo')return;const fresh=await DB.getPlan(SESSION.id);mmSyncFromServer(fresh);}catch(e){}}
 function mmMsgCoach(){try{setSection('chat');}catch(e){}try{clientOpenThread(null);}catch(e){}}
-function mmAckSet(el){MM.ack=!!(el&&el.checked);mmSetPause();}
+function mmAckSet(el){MM.ack=!!(el&&el.checked);MM.ackKey=MM.pauseStart+'|'+MM.pauseEnd;mmSetPause();}
 
 function mmSetPause(){
   var s=($('mm-pstart')||{}).value||'',e=($('mm-pend')||{}).value||'';if(s)MM.pauseStart=s;if(e)MM.pauseEnd=e;
@@ -18755,7 +18755,15 @@ function mmSetPause(){
     var t1=$('mm-t-away');if(t1)t1.textContent=mmShort(MM.pauseStart)+' to '+mmShort(MM.pauseEnd)+' · away';
     var t2=$('mm-t-credit');if(t2)t2.textContent=mmShort(mmAddDays(MM.pauseEnd,1))+' · credit goes on';
     var t3=$('mm-t-norm');if(t3)t3.textContent='Your next payments';
-    var tn=$('mm-t-n');if(tn)tn.textContent=days;}
+    var tn=$('mm-t-n');if(tn)tn.textContent=days;
+    /* the 16 weeks: what these dates do to the end date, and a new tick whenever the dates change */
+    if(MM.ack&&MM.ackKey!==MM.pauseStart+'|'+MM.pauseEnd){MM.ack=false;var ck=$('mm-pack');if(ck)ck.checked=false;}
+    var mv=p16Move(PLAN,mmData(),MM.pauseStart,days);MM.p16=mv;
+    ['mm-p16-s','mm-p16-u','mm-p16-c'].forEach(function(i){var x=$(i);if(x)x.style.display=mv?'':'none';});
+    if(mv){var q1=$('mm-p16-t'),q2=$('mm-p16-d');
+      if(q1)q1.textContent=mv.known?(mmFmt(mv.to)+' · your 16 weeks finish'):('Your first 16 weeks finish '+p16N(days)+' later');
+      if(q2)q2.textContent=mv.known?('That’s '+p16N(days)+' later than '+mmFmt(mv.from)+', to make up for your days away.'):'To make up for your days away. If you’re past your first 16 weeks, nothing changes.';}
+    var q3=$('mm-p16-a');if(q3)q3.textContent=mv?(mv.known?(' I agree that my 16 weeks finish '+p16N(days)+' later, on '+mmFmt(mv.to)+'.'):(' If I’m in my first 16 weeks, I agree that they finish '+p16N(days)+' later.')):'';}
   var go=$('mm-pgo');if(go)go.disabled=!(ok&&MM.ack);
 }
 async function mmRequestPause(){
@@ -18764,16 +18772,18 @@ async function mmRequestPause(){
   if(!MM.ack){toast('Please tick the box to confirm',true);return;}
   if(mmPauseCur()){toast('You already have a pause on your account',true);mmGo('home');return;}
   var m=mmData(),days=mmDaysBetween(MM.pauseStart,MM.pauseEnd),now=new Date().toISOString();
-  mmPauses(m).push({id:'p'+Date.now().toString(36),start:MM.pauseStart,end:MM.pauseEnd,days:days,status:'pending',requestedAt:now,by:'client',situation:MM.situation||''});
+  var mv=p16Move(PLAN,m,MM.pauseStart,days),np={id:'p'+Date.now().toString(36),start:MM.pauseStart,end:MM.pauseEnd,days:days,status:'pending',requestedAt:now,by:'client',situation:MM.situation||''};
+  if(mv)np.p16=p16Rec(mv,'client');
+  mmPauses(m).push(np);
   m.updatedAt=now;
   if(!(await mmSave())){mmPauses(m).pop();return;}
-  mmNotifyCoach('⏸️ Membership: '+((SESSION&&SESSION.name)||'Client')+' requested a pause, '+mmFmt(MM.pauseStart)+' → '+mmFmt(MM.pauseEnd)+' ('+mmLen(days)+'). Approve or decline it in Retention. Payments continue while away; '+days+' days come off their payments after they’re back (pause credit, set by the owner in Payments).');
-  mmAudit('Requested a pause',mmFmt(MM.pauseStart)+' → '+mmFmt(MM.pauseEnd)+' · '+days+' days');
+  mmNotifyCoach('⏸️ Membership: '+((SESSION&&SESSION.name)||'Client')+' requested a pause, '+mmFmt(MM.pauseStart)+' → '+mmFmt(MM.pauseEnd)+' ('+mmLen(days)+'). Approve or decline it in Retention. Payments continue while away; '+days+' days come off their payments after they’re back (pause credit, set by the owner in Payments).'+(np.p16?' '+p16Wait(np)+'.':''));
+  mmAudit('Requested a pause',mmFmt(MM.pauseStart)+' → '+mmFmt(MM.pauseEnd)+' · '+days+' days'+(np.p16?' · '+p16Wait(np):''));
   MM.ack=false;mmGo('home');
 }
 async function mmPauseCancel(){var m=mmData(),p=mmPauseCur(m);if(!p)return;var ph=mmPausePhase(p);if(ph!=='pending'&&ph!=='upcoming')return;
-  if(!(await uiConfirm(ph==='pending'?'Your coach has not approved it yet.':'Your membership carries on as normal.',{title:ph==='pending'?'Cancel this pause request?':'Cancel this pause?',ok:'Yes, cancel it',cancel:'Keep it'})))return;
-  var was=p.status;p.status='cancelled';p.cancelledAt=new Date().toISOString();m.updatedAt=p.cancelledAt;
+  if(!(await uiConfirm(ph==='pending'?'Your coach has not approved it yet.':'Your membership carries on as normal.'+(p.p16&&p.p16.to?' Your 16 weeks finish on '+mmFmt(p.p16.from)+' again.':''),{title:ph==='pending'?'Cancel this pause request?':'Cancel this pause?',ok:'Yes, cancel it',cancel:'Keep it'})))return;
+  var was=p.status;p.status='cancelled';p.cancelledAt=new Date().toISOString();m.updatedAt=p.cancelledAt;p16NoticeFit(PLAN,m);
   if(!(await mmSave())){p.status=was;return;}
   mmNotifyCoach('↩️ Membership: '+((SESSION&&SESSION.name)||'Client')+' cancelled their pause ('+mmFmt(p.start)+' → '+mmFmt(p.end)+'). No credit applies.');
   mmAudit('Cancelled a pause',mmFmt(p.start)+' → '+mmFmt(p.end));
@@ -18781,18 +18791,79 @@ async function mmPauseCancel(){var m=mmData(),p=mmPauseCur(m);if(!p)return;var p
 async function mmPauseBackEarly(){var m=mmData(),p=mmPauseCur(m);if(!p||mmPausePhase(p)!=='away')return;
   var today=mmISO(new Date()),days=Math.max(0,mmDaysBetween(p.start,today));
   if(!(await uiConfirm('Your pause ends now. Your credit is for the '+days+' day'+(days===1?'':'s')+' you were actually away.',{title:'Back today?',ok:'Yes, I’m back',cancel:'Not yet'})))return;
-  var keep={end:p.end,days:p.days};p.plannedEnd=p.end;p.end=today;p.days=days;p.backEarlyAt=new Date().toISOString();m.updatedAt=p.backEarlyAt;
-  if(!(await mmSave())){p.end=keep.end;p.days=keep.days;return;}
-  mmNotifyCoach('▶️ Membership: '+((SESSION&&SESSION.name)||'Client')+' is back early from their pause. Pause credit now covers '+days+' days.');
+  var keep={end:p.end,days:p.days,p16:p.p16};p.plannedEnd=p.end;p.end=today;p.days=days;p.backEarlyAt=new Date().toISOString();m.updatedAt=p.backEarlyAt;
+  if(p.p16){p.p16=Object.assign({},p.p16,{days:days,to:p.p16.from?mmAddDays(p.p16.from,days):null});p16NoticeFit(PLAN,m);}
+  if(!(await mmSave())){p.end=keep.end;p.days=keep.days;p.p16=keep.p16;return;}
+  mmNotifyCoach('▶️ Membership: '+((SESSION&&SESSION.name)||'Client')+' is back early from their pause. Pause credit now covers '+days+' days.'+(p.p16&&p.p16.to?' Their 16 weeks now finish on '+mmFmt(p.p16.to)+'.':''));
   mmAudit('Back early from pause','Credit '+days+' days');
   MM.step='home';renderMembership();toast('Welcome back — your coach has been told');}
 async function mmPauseDeclineSeen(){var m=mmData(),p=mmPauseCur(m);if(p&&p.status==='declined'){p.declineSeen=true;m.updatedAt=new Date().toISOString();await mmSave();}MM.step='home';renderMembership();}
+
+/* ---------- a pause moves the end of the first 16 weeks ----------
+   Everyone who started on or after P16_FROM is on a 16-week agreement and pays for at least 16 weeks. Days on an approved
+   pause come back as credit, so they don't count: the 16 weeks finish that many days later. It only counts for a pause the
+   client agreed to it for: pauses[].p16 = {days,from,to,agreedAt,by} (from / to = last day before / after; empty when no
+   start date is set). A pause without p16 (asked for before this rule) never moves the date. Nothing here touches Stripe.
+   The coach app has the same rule (cx16Info / cx16Move): change both. */
+const P16_FROM='2026-10-01', P16_DAYS=112;
+/* null = not on a 16-week agreement · {known:false} = no start date set · else {start,base,end} (last days) */
+function p16Info(plan,m,skipId){const sd=String((plan&&plan.profile&&plan.profile.startDate)||'').slice(0,10);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(sd))return {known:false};if(sd<P16_FROM)return null;
+  const base=mmAddDays(sd,P16_DAYS-1);let end=base;
+  ((m&&Array.isArray(m.pauses))?m.pauses:[]).filter(function(p){return p&&p.p16&&p.status==='approved'&&p.id!==skipId&&(p.days||0)>0;})
+    .sort(function(a,b){return String(a.start).localeCompare(String(b.start));}).forEach(function(p){if(p.start<=end)end=mmAddDays(end,p.days);});
+  return {known:true,start:sd,base:base,end:end};}
+/* what a pause of `days` from `start` does: null = nothing moves · {known:false,days} · {known:true,days,from,to} */
+function p16Move(plan,m,start,days,skipId){const i=p16Info(plan,m,skipId);if(!i||!(days>0))return null;if(!i.known)return {known:false,days:days};
+  return start<=i.end?{known:true,days:days,from:i.end,to:mmAddDays(i.end,days)}:null;}
+function p16Rec(mv,by){return {days:mv.days,from:mv.from||null,to:mv.to||null,agreedAt:new Date().toISOString(),by:by};}
+function p16N(n){return n+' day'+(n===1?'':'s');}
+/* the sentence the client gets with an approved pause */
+function p16Msg(q){if(!q)return '';return q.to?(' Your 16 weeks now finish on '+mmFmt(q.to)+', '+p16N(q.days)+' later, so you still complete and pay for 16 weeks.'):(' If you’re in your first 16 weeks, they finish '+p16N(q.days)+' later, so you still complete and pay for 16 weeks.');}
+/* the owner's billing reminder */
+function p16Bill(q){if(!q)return '';return ' Their 16 weeks '+(q.to?'now finish on '+mmFmt(q.to)+' (was '+mmFmt(q.from)+')':'finish '+p16N(q.days)+' later (no start date set)')+': keep the same weekly price until then, and move any plan or discount set to stop after 16 weeks.';}
+/* what a coach reads beside a request that is waiting */
+function p16Wait(p,plan,m){if(p.p16)return p.p16.to?('Agreed: 16 weeks finish '+mmFmt(p.p16.to)+' (was '+mmFmt(p.p16.from)+')'):('Agreed: 16 weeks finish '+p16N(p.p16.days)+' later (no start date set)');
+  const mv=plan?p16Move(plan,m,p.start,p.days||0,p.id):null;return (mv&&mv.known)?'Asked before the 16-week rule: their end date stays '+mmFmt(mv.from)+'. To move it, decline and ask them to request it again.':'';}
+/* the line and tick on the coach's own "add a pause" forms */
+function p16FormHTML(id,mv,name){if(!mv)return '';return '<label class="p16-ck" style="display:flex;flex-direction:row;gap:9px;align-items:flex-start;font-size:13.5px;line-height:1.45;color:var(--text);margin-top:10px;cursor:pointer"><input type="checkbox" id="'+id+'" style="width:18px;height:18px;min-height:0;flex:none;margin:1px 0 0"><span>'+
+  (mv.known?'<b>16 weeks finish '+esc(mmFmt(mv.to))+'</b>, not '+esc(mmFmt(mv.from))+'. ':'<b>If they’re in their first 16 weeks, those finish '+p16N(mv.days)+' later.</b> No start date is set in their profile. ')+esc(name)+' has agreed to this in writing.</span></label>'+
+  '<div class="small" style="color:var(--muted);margin-top:4px">Leave it unticked and the pause still saves, but their end date stays where it is.</div>';}
+
+/* ---------- asking to stop (suspend or end) ----------
+   A client can ask any day, as far ahead as they like. The last day is the later of: the day their 16 weeks finish (an agreed
+   pause moves it), and 4 weeks after they ask. The request waits for a coach: notice.needsOk stays true and okAt / okBy are
+   added on approval. status is 'notice' from the day they ask, as before, so older open copies of the app still show it. */
+function p16Last(plan,m,day,gap){const g=gap||28,i=p16Info(plan,m),n=mmAddDays(day,g);if(!i||!i.known||day>i.end)return n;
+  const q=mmAddDays(day,g-1);return i.end>q?i.end:q;}   // inside the 16 weeks today counts as day 1, so asking in week 12 still stops at week 16
+function mmEndWait(m){return !!(m&&m.status==='notice'&&m.notice&&m.notice.needsOk&&!m.notice.okAt);}
+function p16Moved(i){return (i&&i.known&&i.end!==i.base)?mmDaysBetween(i.base,i.end):0;}
+/* a pause that is approved, cut short or cancelled after someone asked to stop moves their last day with it. Returns the new day, or '' */
+function p16NoticeFit(plan,m){const n=m&&m.notice;if(m.status!=='notice'||!n||!n.needsOk)return '';
+  const lo=p16Last(plan,m,mmISO(new Date(n.startedAt)));if(n.earliest?n.effectiveDate===lo:n.effectiveDate>=lo)return '';
+  n.movedFrom=n.effectiveDate;n.effectiveDate=lo;return lo;}
+function p16FitMsg(d){return d?' Your membership now stops on '+mmFmt(d)+'.':'';}
+/* the pop-up when someone inside their 16 weeks taps "Suspend or end my membership" */
+async function mmEndTap(){const m=mmData();if(m.status==='notice'&&m.notice){mmGo('noticeState');return;}
+  const today=mmISO(new Date()),i=p16Info(PLAN,m);
+  if(i&&(!i.known||today<=i.end)){const d=p16Moved(i),lo=p16Last(PLAN,m,today),pend=(m.pauses||[]).find(function(p){return p&&p.status==='pending'&&p.p16;});
+    const t=i.known?('Your 16 weeks finish on '+mmFmt(i.end)+'.'+(d?' That’s '+p16N(d)+' later than '+mmFmt(i.base)+', because you paused.':'')+
+        '\n\nYou can ask to stop now, as early as you like. Your membership then stops on '+mmFmt(lo)+(lo>i.end?', 4 weeks from today':', once 16 weeks are paid')+', or on a later day you pick.'+
+        (pend?'\n\nIf the pause you asked for is approved, that day moves '+p16N(pend.days)+' later.':'')):
+      'If you’re in your first 16 weeks, your membership can stop once those 16 weeks are paid. You can ask now, and your coach will check your dates and confirm your last day.';
+    if(!(await uiConfirm(t+'\n\nYour coach checks each request. If you need to stop for a medical reason, message your coach instead.',{title:'You’re in your 16-week agreement',ok:'Continue',cancel:'Go back'})))return;}
+  mmCompare('end');}
+function mmEndDate(el){MM.endDate=(el&&el.value)||'';MM.ack=false;const lo=p16Last(PLAN,mmData(),mmISO(new Date())),bad=!MM.endDate||MM.endDate<lo;
+  const c=$('mm-ack'),b=$('mm-confirm-end'),e=$('mm-end-err');if(c)c.checked=false;if(b)b.disabled=true;
+  if(e)e.textContent=bad?'Pick '+mmFmt(lo)+' or later.':'';document.querySelectorAll('#mm-host .mm-end-d').forEach(function(x){x.textContent=mmFmt(bad?lo:MM.endDate);});}
 
 /* the status screen a client sees once a pause exists */
 function mmPauseStateHTML(p){
   var ph=mmPausePhase(p),today=mmISO(new Date()),days=p.days||0,ce=mmAddDays(p.end,days);
   function kv(a,b){return '<div class="mm-kv"><span>'+a+'</span><b>'+b+'</b></div>';}
-  var facts='<div class="mm-card">'+kv('Away',esc(mmShort(p.start)+' to '+mmShort(p.end)))+kv('Length',esc(mmLen(days)))+kv('Credit after you’re back',days+' day'+(days===1?'':'s')+' of payments')+kv('Payments while away','Continue as normal')+'</div>';
+  var facts='<div class="mm-card">'+kv('Away',esc(mmShort(p.start)+' to '+mmShort(p.end)))+kv('Length',esc(mmLen(days)))+kv('Credit after you’re back',days+' day'+(days===1?'':'s')+' of payments')+kv('Payments while away','Continue as normal')+
+    (p.p16&&ph!=='declined'?(p.p16.to?kv('16 weeks finish'+(ph==='pending'?' if approved':''),esc(mmFmt(p.p16.to)))+kv('Before this pause',esc(mmFmt(p.p16.from))):kv('First 16 weeks finish',p16N(p.p16.days)+' later')):'')+'</div>';
+  var p16n=p.p16?kv('16 weeks finish',p.p16.to?esc(mmFmt(p.p16.to)):p16N(p.p16.days)+' later'):'';
   var other='<button class="mm-link" onclick="mmGo(\'homeAll\')">Other membership options</button>';
   if(ph==='pending')return mmWrap('My membership',
     '<div class="mm-center"><div class="mm-bigicon mom">'+mmIc('clock',26)+'</div><h2 class="mm-h">Pause requested</h2><p class="mm-sub">Waiting for your coach to approve it.</p></div>'+facts+
@@ -18809,14 +18880,14 @@ function mmPauseStateHTML(p){
   if(ph==='away'){var done=Math.min(days,Math.max(0,mmDaysBetween(p.start,today)));
     return mmWrap('My membership',
     '<div class="mm-center"><div class="mm-bigicon warn">'+mmIc('pause',26)+'</div><h2 class="mm-h">You’re on pause</h2><p class="mm-sub">Day '+(done+1)+' of '+days+' · back on '+esc(mmShort(p.end))+'</p></div>'+
-    '<div class="mm-card"><div class="mm-eyebrow">Pause credit built up so far</div><div class="mm-prog"><i style="width:'+Math.round(100*done/Math.max(1,days))+'%"></i></div>'+kv('So far',done+' of '+days+' days')+kv('Payments','Continuing as normal')+'</div>'+
-    '<div class="mm-note info"><span class="mm-ni">'+mmIc('info',16)+'</span><span>Back early? Your credit is the days you were actually away.</span></div>'+
+    '<div class="mm-card"><div class="mm-eyebrow">Pause credit built up so far</div><div class="mm-prog"><i style="width:'+Math.round(100*done/Math.max(1,days))+'%"></i></div>'+kv('So far',done+' of '+days+' days')+kv('Payments','Continuing as normal')+p16n+'</div>'+
+    '<div class="mm-note info"><span class="mm-ni">'+mmIc('info',16)+'</span><span>Back early? Your credit is the days you were actually away'+(p.p16?', and your 16 weeks move by those days only':'')+'.</span></div>'+
     '<div class="mm-stack"><button class="mm-btn brand" onclick="mmPauseBackEarly()">I’m back early</button></div>'+other,false);}
   /* credit running */
   var used=Math.min(days,Math.max(0,mmDaysBetween(p.end,today)));
   return mmWrap('My membership',
     '<div class="mm-center"><div class="mm-bigicon stay">'+mmIc('check',26)+'</div><h2 class="mm-h">Welcome back</h2><p class="mm-sub">Your pause credit comes off your next payments.</p></div>'+
-    '<div class="mm-card"><div class="mm-eyebrow">Your pause credit</div>'+kv('Days away',days+' day'+(days===1?'':'s'))+kv('Credit goes on',esc(mmShort(mmAddDays(p.end,1))))+kv('Where it goes','Off your next payments, automatically')+'</div>'+
+    '<div class="mm-card"><div class="mm-eyebrow">Your pause credit</div>'+kv('Days away',days+' day'+(days===1?'':'s'))+kv('Credit goes on',esc(mmShort(mmAddDays(p.end,1))))+kv('Where it goes','Off your next payments, automatically')+p16n+'</div>'+
     '<div class="mm-note info"><span class="mm-ni">'+mmIc('info',16)+'</span><span>Nothing for you to do. The credit goes on your account the day after you’re back and you’ll get a message when it does.</span></div>'+other,false);
 }
 /* the request form */
@@ -18834,13 +18905,15 @@ function mmPauseFormHTML(){
       '<div class="mm-card"><div class="mm-eyebrow">How it works</div><div class="mm-tl">'+
         '<div class="mm-tl-s"><div class="mm-tl-d"><i class="a"></i><u></u></div><div class="mm-tl-x"><b id="mm-t-away"></b><span>Your payments continue as normal. Each day away adds to your pause credit.</span></div></div>'+
         '<div class="mm-tl-s"><div class="mm-tl-d"><i class="g"></i><u></u></div><div class="mm-tl-x"><b id="mm-t-credit"></b><span>A credit for your <span id="mm-t-n"></span> days away goes on your account, the day after you’re back.</span></div></div>'+
-        '<div class="mm-tl-s"><div class="mm-tl-d"><i class="n"></i></div><div class="mm-tl-x"><b id="mm-t-norm"></b><span>They’re lower by the credit until it’s used up, then back to your usual amount.</span></div></div>'+
+        '<div class="mm-tl-s"><div class="mm-tl-d"><i class="n"></i><u id="mm-p16-u" style="display:none"></u></div><div class="mm-tl-x"><b id="mm-t-norm"></b><span>They’re lower by the credit until it’s used up, then back to your usual amount.</span></div></div>'+
+        '<div class="mm-tl-s" id="mm-p16-s" style="display:none"><div class="mm-tl-d"><i class="a"></i></div><div class="mm-tl-x"><b id="mm-p16-t"></b><span id="mm-p16-d"></span></div></div>'+
       '</div></div>'+
       '<div class="mm-cond"><b class="mm-cond-t">Please read before you confirm</b>'+
         '<div><i>1</i><span>Payments are <b>not</b> stopped during a pause. They continue on your usual schedule while you’re away.</span></div>'+
         '<div><i>2</i><span>The days you’re away come back as a <b>credit on your payments</b>, day for day, the day after you’re back.</span></div>'+
-        '<div><i>3</i><span>When you’re back, your coach applies the credit and you train free for those days.</span></div></div>'+
-      '<label class="mm-ack"><input type="checkbox" id="mm-pack"'+(MM.ack?' checked':'')+' onchange="mmAckSet(this)"><span>I understand my payments continue while I’m away, and the same number of days comes off my payments after I’m back.</span></label>'+
+        '<div><i>3</i><span>When you’re back, your coach applies the credit and you train free for those days.</span></div>'+
+        '<div id="mm-p16-c" style="display:none"><i>4</i><span>Days away <b>don’t count</b> towards your first 16 weeks. They finish later by the same number of days, so you still complete and pay for 16 weeks at your usual rate.</span></div></div>'+
+      '<label class="mm-ack"><input type="checkbox" id="mm-pack"'+(MM.ack?' checked':'')+' onchange="mmAckSet(this)"><span>I understand my payments continue while I’m away, and the same number of days comes off my payments after I’m back.<span id="mm-p16-a"></span></span></label>'+
       '<div class="mm-stack"><button class="mm-btn brand" id="mm-pgo" onclick="mmRequestPause()" disabled>Request pause</button></div>'+
     '</div>'+
     '<button class="mm-link" onclick="mmBackHome()">Cancel</button>',true);
@@ -18855,14 +18928,16 @@ async function mmConfirmMomentum(){
 }
 async function mmConfirmNotice(){
   if(!MM.ack){toast('Please tick the box to confirm',true);return;}
-  var eff=mmISO(mmPlusDays(28));var m=mmData();m.status='notice';
-  m.notice={startedAt:new Date().toISOString(),effectiveDate:eff,reason:MM.reason||'',detail:(($('mm-reason-note')||{}).value||'').trim()};m.updatedAt=new Date().toISOString();
-  if(!(await mmSave()))return;
-  mmNotifyCoach('🚪 Membership: '+((SESSION&&SESSION.name)||'Client')+' gave 4-week notice (ends '+mmFmt(eff)+'). Reason: '+(MM.reason||'not given')+'. Reach out before the end date.');
-  mmAudit('Gave membership notice','Effective '+mmFmt(eff)+' · reason: '+(MM.reason||'not given'));
-  mmGo('noticeDone');
+  var m=mmData(),lo=p16Last(PLAN,m,mmISO(new Date())),eff=MM.endDate||lo,i=p16Info(PLAN,m),was={status:m.status,notice:m.notice,h:m.coachHandled};
+  if(eff<lo){toast('Pick '+mmFmt(lo)+' or later',true);return;}
+  m.status='notice';m.coachHandled=false;
+  m.notice={startedAt:new Date().toISOString(),effectiveDate:eff,earliest:eff===lo,needsOk:true,by:'client',ends16:(i&&i.known)?i.end:null,reason:MM.reason||'',detail:MM.reasonNote||''};m.updatedAt=new Date().toISOString();
+  if(!(await mmSave())){m.status=was.status;m.notice=was.notice;m.coachHandled=was.h;return;}
+  mmNotifyCoach('🚪 Membership: '+((SESSION&&SESSION.name)||'Client')+' asked to stop on '+mmFmt(eff)+'.'+(i?(i.known?' Their 16 weeks finish '+mmFmt(i.end)+'.':' No start date is set, so check their 16 weeks first.'):'')+' Reason: '+(MM.reason||'not given')+'. Approve or decline it in Retention.');
+  mmAudit('Asked to stop membership','Last day '+mmFmt(eff)+' · reason: '+(MM.reason||'not given'));
+  MM.ack=false;mmGo('noticeState');
 }
-async function mmCancelNotice(){var m=mmData();if(m.status==='notice'){m.status='active';m.notice=null;m.updatedAt=new Date().toISOString();if(!(await mmSave()))return;mmNotifyCoach('🎉 Membership: '+((SESSION&&SESSION.name)||'Client')+' changed their mind and is staying — notice withdrawn.');mmAudit('Withdrew membership notice','');}mmGo('home');toast('So glad you’re staying!');}
+async function mmCancelNotice(){var m=mmData();if(m.status==='notice'){m.status='active';m.notice=null;m.noticeWithdrawnAt=m.updatedAt=new Date().toISOString();if(!(await mmSave()))return;mmNotifyCoach('🎉 Membership: '+((SESSION&&SESSION.name)||'Client')+' changed their mind and is staying — notice withdrawn.');mmAudit('Withdrew membership notice','');}mmGo('home');toast('So glad you’re staying!');}
 
 /* ---------- zs: plan card, services, comparison chart, upgrade ---------- */
 const MM_CHIPS=[['travelling','Travelling'],['money','Money’s tight'],['busy','Too busy'],['results','Not seeing results'],['injury','Injury']];
@@ -18914,13 +18989,15 @@ function mmAffect(k){var mo=mmMomentum(),pts=mmPoints(),wk=mmWeeks(),kg=mmKg(),p
     b:keepBtn+'<button class="mm-btn ghost" onclick="mmAskMomentum()">Request Momentum anyway</button><p class="mm2-fine">Your coach confirms the switch. Nothing changes until then.</p>'};
   if(k==='pause')return {h:'Before you pause',t:'How a pause affects you',l:[
       ['n','<b>Payments continue while you’re away.</b> Your days away come off your payments after you’re back.'],
+    ].concat(p16Info(PLAN,mmData())&&p16Move(PLAN,mmData(),mmISO(mmPlusDays(MM_PAUSE_NOTICE)),1)?[['n','<b>Your first 16 weeks finish later</b> by the days you’re away, so you still complete and pay for 16 weeks.']]:[],[
       ['n','<b>No '+(mo?'reviews':'calls, follow-ups or progress checks')+'</b> until you’re back.'],
       ['n','<b>Your program and macros aren’t adjusted</b> while you’re away, even if your weight or schedule changes.'],
       ['n','<b>Progress slips.</b> Strength and habits start to drop after 2–3 weeks off.'],
-      ['p','<b>Needs 1 week’s notice</b> and your coach’s OK.']],
+      ['p','<b>Needs 1 week’s notice</b> and your coach’s OK.']]),
     k:['Your training program, diet plan and recipes','All your tracking and '+(W?W+' of history':'your history'),(mo?'':'S2S Fit Points, form checks and photo food journal'),'Community and your locked-in rate'].filter(Boolean),
     b:keepBtn+'<button class="mm-btn ghost" onclick="mmGo(\'pause\')">Plan a pause</button><p class="mm2-fine">Can’t stop training? Ask your coach for a travel or home plan instead.</p>'};
-  var l=[];
+  var l=[],i16=p16Info(PLAN,mmData()),t16=mmISO(new Date());
+  l.push(['p',(i16&&i16.known&&t16<=i16.end)?'<b>Your 16 weeks are paid first.</b> The earliest your membership can stop is '+esc(mmFmt(p16Last(PLAN,mmData(),t16)))+'. You can ask as early as you like.':'<b>Needs 4 weeks’ notice.</b> You can ask as early as you like.']);
   if(pts)l.push(['n','<b>'+pts.toLocaleString()+' S2S Fit Points</b> are gone for good.']);
   l.push(['n','<b>Your locked-in rate.</b> Coming back costs $'+MM_RATES.weekly+'/week + $'+MM_RATES.onboard+' onboarding and a new agreement.']);
   l.push(['n','<b>Your training program and diet plan.</b> Built around you'+(W?' over '+W:'')+', gone on your last day.']);
@@ -18928,7 +19005,7 @@ function mmAffect(k){var mo=mmMomentum(),pts=mmPoints(),wk=mmWeeks(),kg=mmKg(),p
   l.push(['n','<b>Your coach, the All-Members group.</b>']);
   if(kg!=null&&kg>=0.5)l.push(['n','<b>The −'+kg.toFixed(1)+' kg you’ve lost</b> is the easiest part to put back on without support.']);
   return {h:'Before you leave',t:'What you’d lose',l:l,
-    k:['4 weeks’ notice: full access until your end date','You can change your mind any time before then'],
+    k:['Full access until your last day','You can change your mind any time before then'],
     b:keepBtn+'<button class="mm-btn ghost" onclick="mmGo(\'pause\')">Pause instead</button><button class="mm-btn danger" onclick="mmGo(\'endReason\')">Continue to end membership</button>'};}
 function mmUpgradeHTML(m){var sent=m['switch']&&m['switch'].requestedTier==='premium',n=MM.wk28;
   function g(ic,t,d,em){return '<div class="mm2-gain"><span class="mm2-gi">'+mmIc(ic,17)+'</span><div><b>'+t+(em?' <em>'+em+'</em>':'')+'</b><span class="mm2-d">'+d+'</span></div></div>';}
@@ -18971,11 +19048,13 @@ function renderMembership(){
 function mmRender(m){
   switch(MM.step){
     case 'pauseState': {var _p=mmPauseCur(m);if(_p)return mmPauseStateHTML(_p);MM.step='home';return mmRender(m);}
-    case 'noticeState': return mmWrap('Membership',
-      '<div class="mm-center"><div class="mm-bigicon danger">'+mmIc('cal',24)+'</div><h2 class="mm-h">Notice is in</h2><p class="mm-sub">You keep full access until your end date.</p></div>'+
-      '<div class="mm-datebox">Access until '+mmFmt(m.notice.effectiveDate)+'</div>'+
-      '<div class="mm-note good"><span class="mm-ni">'+mmIc('heart',16)+'</span><span>Changed your mind? You can keep your membership any time before '+mmFmt(m.notice.effectiveDate)+' — nothing is lost.</span></div>'+
-      '<div class="mm-stack"><button class="mm-btn stay" onclick="mmCancelNotice()">Keep my membership</button></div>',false);
+    case 'noticeState': {if(!(m.status==='notice'&&m.notice)){MM.step='home';return mmRender(m);}
+      var ed=mmFmt(m.notice.effectiveDate),wt=mmEndWait(m);
+      return mmWrap('Membership',
+      '<div class="mm-center"><div class="mm-bigicon '+(wt?'mom':'danger')+'">'+mmIc(wt?'clock':'cal',24)+'</div><h2 class="mm-h">'+(wt?'Request sent':(m.notice.needsOk?'Your last day is confirmed':'Notice is in'))+'</h2><p class="mm-sub">'+(wt?'Waiting for your coach to approve it. Nothing changes until then.':'You keep full access until your last day.')+'</p></div>'+
+      '<div class="mm-datebox">'+(wt?'Last day if approved: '+ed:'Access until '+ed)+'</div>'+
+      '<div class="mm-note good"><span class="mm-ni">'+mmIc('heart',16)+'</span><span>Changed your mind? You can keep your membership any time before '+ed+'. Nothing is lost.</span></div>'+
+      '<div class="mm-stack"><button class="mm-btn stay" onclick="mmCancelNotice()">Keep my membership</button></div>',false);}
     case 'compare': return mmCompareHTML();
     case 'upgrade': if(!mmMomentum()){MM.step='home';return mmRender(m);}return mmUpgradeHTML(m);
     case 'upgradeDone': return mmWrap('Upgrade','<div class="mm-center"><div class="mm-bigicon mom">'+mmIc('up',26)+'</div><h2 class="mm-h">Request sent</h2><p class="mm-sub">Your coach will move you to Premium and confirm with you. Nothing changes until then.</p></div>'+
@@ -19010,7 +19089,7 @@ function mmRender(m){
       var h='<h2 class="mm-h">Before you go</h2><p class="mm-sub">What’s driving this? It helps '+esc(mmCoach())+' — and there may be a better fix.</p><div class="mm-reasons">';
       reasons.forEach(function(r){h+='<button type="button" class="mm-reason'+(MM.reason===r[0]?' on':'')+'" data-r="'+r[0]+'" onclick="mmSetReason(\''+r[0]+'\')"><span class="mm-rr"></span>'+r[1]+'</button>';});
       h+='</div><textarea id="mm-reason-note" class="mm-note-in" placeholder="Anything you’d want your coach to know (optional)"></textarea>';
-      h+='<div class="mm-stack"><button class="mm-btn ghost" onclick="mmGo(\'endNotice\')">Continue</button></div>';
+      h+='<div class="mm-stack"><button class="mm-btn ghost" onclick="MM.reasonNote=(($(\'mm-reason-note\')||{}).value||\'\').trim();mmGo(\'endNotice\')">Continue</button></div>';
       return mmWrap('Before you go',h,true);}
     case 'endLoss': {var pts=mmPoints(),wk=mmWeeks(),kg=mmKg(),ph=mmPhotos();
       var prog=[];if(wk!=null)prog.push('<div><b>'+wk+' wk'+(wk===1?'':'s')+'</b>with your coach</div>');if(kg!=null)prog.push('<div><b>'+(kg>0?'−':'+')+Math.abs(kg).toFixed(1)+' kg</b>body weight</div>');if(ph)prog.push('<div><b>'+ph+'</b>progress photo'+(ph===1?'':'s')+'</div>');
@@ -19028,29 +19107,32 @@ function mmRender(m){
         (mmMomentum()?'':'<button class="mm-btn ghost" onclick="mmGo(\'momentum\')">'+mmIc('swap',16)+' Switch to Momentum</button>')+
         '<button class="mm-btn ghost" onclick="mmBookCall()">'+mmIc('phone',16)+' Book a call with '+esc(mmCoach())+'</button>'+
       '</div><button class="mm-link danger" onclick="mmGo(\'endNotice\')">No thanks — continue to end my membership</button>',true);}
-    case 'endNotice': {var eff=mmFmt(mmPlusDays(28));
-      return mmWrap('Give notice','<h2 class="mm-h">Giving notice</h2><p class="mm-sub">We keep it honest and simple.</p>'+
-      '<div class="mm-card"><div class="mm-kv"><span>'+mmIc('cal',15)+' Notice starts</span><b>'+mmFmt(new Date())+'</b></div><div class="mm-kv"><span>'+mmIc('clock',15)+' Minimum notice</span><b>4 weeks</b></div><div class="mm-kv"><span>'+mmIc('door',15)+' Access ends</span><b style="color:var(--mm-danger)">'+eff+'</b></div></div>'+
-      '<div class="mm-note info"><span class="mm-ni">'+mmIc('info',16)+'</span><span>You keep <b>full access and coaching</b> until '+eff+'. '+esc(mmCoachCap())+' will reach out before then.</span></div>'+
-      '<label class="mm-ack"><input type="checkbox" id="mm-ack" onchange="MM.ack=this.checked;var b=$(\'mm-confirm-end\');if(b)b.disabled=!this.checked;"> I understand I’m giving 4 weeks’ notice. I’ll lose my S2S Fit Points and my locked-in rate — coming back later is at $'+MM_RATES.weekly+'/week + $'+MM_RATES.onboard+' onboarding and a new agreement.</label>'+
-      '<div class="mm-stack"><button class="mm-btn danger" id="mm-confirm-end" '+(MM.ack?'':'disabled')+' onclick="mmConfirmNotice()">Confirm end of membership</button><button class="mm-link" onclick="mmBackHome()">Keep my membership</button></div>',true);}
-    case 'noticeDone': {var eff=mmFmt(mmPlusDays(28));
-      return mmWrap('Notice received','<div class="mm-center"><div class="mm-bigicon danger">'+mmIc('check',24)+'</div><h2 class="mm-h">Your notice is in</h2><p class="mm-sub">We’re sorry to see you step back — the door stays open.</p></div>'+
-      '<div class="mm-datebox">Access until '+eff+'</div>'+
-      '<div class="mm-note good"><span class="mm-ni">'+mmIc('heart',16)+'</span><span>'+esc(mmCoachCap())+' will be in touch. Change your mind before '+eff+'? One tap keeps everything.</span></div>'+
-      '<div class="mm-stack"><button class="mm-btn ghost" onclick="mmBackHome()">Back to my membership</button></div>',false);}
+    case 'endNotice': {var td=mmISO(new Date()),i=p16Info(PLAN,m),inT=!!(i&&i.known&&td<=i.end),lo=p16Last(PLAN,m,td),mvd=p16Moved(i);
+      if(!MM.endDate||MM.endDate<lo){MM.endDate=lo;MM.ack=false;}
+      return mmWrap('Ask to stop','<h2 class="mm-h">Ask to stop your membership</h2><p class="mm-sub">You can ask as early as you like. Your coach checks it and confirms.</p>'+
+      '<div class="mm-card"><div class="mm-kv"><span>'+mmIc('cal',15)+' You ask on</span><b>'+mmFmt(td)+'</b></div>'+
+        (inT?'<div class="mm-kv"><span>'+mmIc('shield',15)+' Your 16 weeks finish</span><b>'+mmFmt(i.end)+'</b></div>'+(mvd?'<div class="mm-kv"><span>'+mmIc('pause',15)+' Moved by your pause</span><b>'+p16N(mvd)+'</b></div>':''):'')+
+        '<div class="mm-kv"><span>'+mmIc('clock',15)+' Notice</span><b>At least 4 weeks</b></div><div class="mm-kv"><span>'+mmIc('door',15)+' Earliest last day</span><b style="color:var(--mm-danger)">'+mmFmt(lo)+'</b></div></div>'+
+      (i&&!i.known?'<div class="mm-note info"><span class="mm-ni">'+mmIc('info',16)+'</span><span>If you’re in your first 16 weeks, your last day is once those 16 weeks are paid. Your coach will check your dates.</span></div>':'')+
+      '<div class="mm-card"><div class="mm-field"><label for="mm-end-in">Your last day</label><input type="date" id="mm-end-in" value="'+esc(MM.endDate)+'" min="'+lo+'" onchange="mmEndDate(this)"></div><div class="mm-err" id="mm-end-err" style="color:var(--mm-danger);font-size:12.5px;margin-top:6px"></div></div>'+
+      '<div class="mm-note info"><span class="mm-ni">'+mmIc('info',16)+'</span><span>Your payments, coaching and full access carry on until <b class="mm-end-d">'+mmFmt(MM.endDate)+'</b>.</span></div>'+
+      '<label class="mm-ack"><input type="checkbox" id="mm-ack"'+(MM.ack?' checked':'')+' onchange="MM.ack=this.checked;var b=$(\'mm-confirm-end\');if(b)b.disabled=!this.checked;"> <span>I’d like my membership to stop on <b class="mm-end-d">'+mmFmt(MM.endDate)+'</b>. I’ll lose my S2S Fit Points and my locked-in rate. Coming back later is $'+MM_RATES.weekly+'/week + $'+MM_RATES.onboard+' onboarding and a new agreement.</span></label>'+
+      '<div class="mm-stack"><button class="mm-btn danger" id="mm-confirm-end" '+(MM.ack?'':'disabled')+' onclick="mmConfirmNotice()">Send my request</button><button class="mm-link" onclick="mmBackHome()">Keep my membership</button></div>',true);}
+    case 'noticeDone': MM.step='noticeState';return mmRender(m);
     default: // home
       return mmHomeHTML(m);
   }
 }
 
 /* ══ dg: premium Manage membership — card hero, plan tiles, grouped options, shorter compare ══ */
+/* on the member's card only once a pause has moved the date */
+function p16CardLine(){try{const i=p16Info(PLAN,mmData());return (i&&i.known&&i.end!==i.base&&mmISO(new Date())<=i.end)?'<div class="mmx-sub" style="margin-top:8px">16 weeks finish '+esc(mmFmt(i.end))+'</div>':'';}catch(e){return '';}}
 function mmPlanCardHTML(){var mo=mmMomentum(),wk=mmWeeks(),kg=mmKg(),ph=mmPhotos(),pts=mo?0:mmPoints(),nr=mo?mmNextReview():null;
   var nm=String((SESSION&&SESSION.name)||'').trim();
   var h='<div class="mmx-card'+(mo?' mo':'')+'"><div class="mmx-ct"><span class="mmx-mark">S2S FIT</span><span class="mmx-tier">'+mmIc(mo?'swap':'shield',13)+(mo?'Momentum':'Premium')+'</span></div>'+
     '<div class="mmx-name">'+esc(nm||'Member')+'</div>'+
     '<div class="mmx-sub">'+(mo?(nr?'Next plan review '+esc(mmFmtDay(nr))+' · call every fortnight':'Call every fortnight · plan reviewed every 4 weeks'):'Live 1:1 coaching · calls whenever you need')+(wk!=null?' · member '+wk+' week'+(wk===1?'':'s'):'')+'</div>'+
-    '<span class="mmx-lock">'+mmIc('lock',13)+'Coaching rate locked in · billed every 4 weeks</span></div>';
+    '<span class="mmx-lock">'+mmIc('lock',13)+'Coaching rate locked in · billed every 4 weeks</span>'+p16CardLine()+'</div>';
   var st=[];
   if(kg!=null&&Math.abs(kg)>=0.1)st.push([(kg>0?'−':'+')+Math.abs(kg).toFixed(1)+' kg','since day 0']);
   if(mo&&MM.wk28)st.push([String(MM.wk28),'workout'+(MM.wk28===1?'':'s')+' in 4 weeks']);
@@ -19080,7 +19162,7 @@ function mmHomeHTML(m){var mo=mmMomentum(),sw=m['switch'],rec=(MM.situation&&MM_
   h+='<div class="mmx-list">'+row('stay','phone','Talk it through with my coach','Most things can be fixed without a change','mmBookCall()');
   if(!mo&&!(sw&&sw.requestedTier==='momentum'))h+=row('momentum','swap','Switch to Momentum','Lighter plan · call every fortnight',"mmCompare('momentum')");
   h+=row('pause','pause','Pause while I’m away','Days away come off your payments',"mmCompare('pause')")+'</div>';
-  h+='<button class="mmx-end" onclick="mmCompare(\'end\')">End my membership</button>';
+  h+='<button class="mmx-end" onclick="mmEndTap()">'+(m.status==='notice'&&m.notice?'See my request to stop':'Suspend or end my membership')+'</button>';
   h+='<div class="mmx-rates">Current rates: coaching $'+MM_RATES.weekly+'/week<br>PT session (30 min) $'+MM_RATES.pt+' · ending needs 4 weeks’ notice</div>';
   return mmWrap('Membership',h,false);}
 /* ══ dh: comparison as a clear 2-column table (you now vs the option), changes first ══ */
@@ -37301,7 +37383,7 @@ async function renderSuspension(){
   if(!SUSP_CFG&&!(BKS['susp-cal-embed']))bkWarm('membership');   // ia: the open times load alongside the settings, not after them
   await suspCfg();
   const weeks=suspWeeks();
-  const notice=$('susp-notice');if(notice)notice.innerHTML=''+eicon('hourglass')+' Please note: membership suspensions take effect after a <b>'+weeks+'-week notice period</b> from the day you complete this process.';
+  const notice=$('susp-notice');if(notice)notice.innerHTML=''+eicon('hourglass')+' Please note: membership suspensions take effect after a <b>'+weeks+'-week notice period</b> from the day you complete this process.'+(function(i){return (i&&i.known&&todayISO()<=i.end)?' You’re in your 16-week agreement, so yours can start on <b>'+esc(mmFmt(p16Last(PLAN,PLAN.milestones&&PLAN.milestones.membership,todayISO(),weeks*7)))+'</b> at the earliest, once 16 weeks are paid. You can send it as early as you like.':'';})(p16Info(PLAN,PLAN&&PLAN.milestones&&PLAN.milestones.membership));
   const sp=suspState();const booked=sp.reflectionBookedAt||'';
   const formEnabled=!!(PLAN&&PLAN.suspension&&PLAN.suspension.formEnabled);
   const pill=$('susp-booked-pill');if(pill){pill.textContent=booked?'✓ reflection call booked':'not booked yet';pill.className='pill '+(booked?'good':'muted');pill.style.visibility='';}   // gv: the label keeps its space from the start, so the card no longer jumps
@@ -37361,7 +37443,7 @@ async function suspSubmitForm(){
   sp.status='form_submitted';sp.reasonId=SUSP_RUN.reasonId;sp.reasonLabel=r.label||'';
   sp.counterOfferResponse=r.counterOffer?'declined':'na';
   sp.answers=answers;sp.formText=(answers.q_detail&&answers.q_detail.value)||'';
-  sp.submittedAt=new Date().toISOString();sp.effectiveDate=addDaysISO(todayISO(),suspWeeks()*7);sp.adminHandled=false;
+  sp.submittedAt=new Date().toISOString();sp.effectiveDate=p16Last(PLAN,PLAN.milestones.membership,todayISO(),suspWeeks()*7);sp.adminHandled=false;
   try{await DB.saveMilestones(SESSION.id,PLAN.milestones);try{await DB.addAudit({client_id:SESSION.id,actor:'client',action:'Submitted membership cancellation form',detail:(r.label||'')+' — effective '+sp.effectiveDate});}catch(e){}toast('Your suspension request has been submitted');renderSuspension();}
   catch(e){toast('Could not submit — '+((e&&e.message)||'error'),true);}
 }
@@ -43143,7 +43225,8 @@ function clgOpts(o,v){return o.map(function(x){return '<option value="'+esc(x[0]
 function clgFlags(r,g){const o=[];
   if(r.med)o.push(medChipSmall(r.med).trim());
   const m=r.membershipSelf||{};
-  if(m.status==='notice'&&m.notice)o.push(clgTag('Leaving'+(m.notice.effectiveDate?' '+esc(fmtDate(String(m.notice.effectiveDate).slice(0,10))):''),'r','Has given notice'));
+  if(mmEndWait(m))o.push(clgTag('Asked to stop '+esc(fmtDate(String(m.notice.effectiveDate||'').slice(0,10))),'r','Waiting for a coach to approve'));
+  else if(m.status==='notice'&&m.notice)o.push(clgTag('Leaving'+(m.notice.effectiveDate?' '+esc(fmtDate(String(m.notice.effectiveDate).slice(0,10))):''),'r','Has given notice'));
   if(g==='paused'){const p=clgAway(r);o.push(clgTag(p&&p.end?'Back '+esc(fmtDate(String(p.end).slice(0,10))):'Paused','a'));}
   const t=clgTrial(r.id);if(t&&new Date(t).getTime()<=Date.now())o.push(clgTag('Trial ended '+esc(fmtDate(String(t).slice(0,10))),'r'));
   if(CLG.g&&g!=='team'&&!clgCid(r))o.push(clgTag('No coach yet','r'));
@@ -47731,7 +47814,7 @@ function edAvatarSet(){try{const sb=$('ed-banner-sub');if(sb){let w='';const rm=
   const a=$('ed-avatar');if(!a)return;const n=String((edClient&&(edClient.name||edClient.email))||'').trim().replace(/@.*/,'');const p=n.split(/[\s._-]+/).filter(Boolean);
   a.textContent=p.length?((p[0][0]||'')+(p.length>1?(p[p.length-1][0]||''):'')).toUpperCase():'';}
 function edMemStatus(){try{if(edPlan.archived)return 'Archived';if(edPlan.paused)return 'Coaching paused';
-  const m=(edPlan.milestones&&edPlan.milestones.membership)||{status:'active'};if(m.status==='notice'&&m.notice)return 'Notice given';
+  const m=(edPlan.milestones&&edPlan.milestones.membership)||{status:'active'};if(m.status==='notice'&&m.notice)return mmEndWait(m)?'Asked to stop':'Notice given';
   const cur=mmPauseCur(m);const ph=cur?mmPausePhase(cur):'';if(ph==='away')return 'Paused until '+mmFmt(cur.end);if(ph==='upcoming')return 'Pause booked';}catch(e){}return 'Active';}
 function edRenderMemTag(){const tag=$('ed-membership-tag');if(!tag)return;
   if(!edPlan||(typeof ED_FREE!=='undefined'&&ED_FREE)){tag.classList.add('hidden');tag.textContent='';return;}
@@ -48596,6 +48679,11 @@ const MBR_CSS='.mbr-hero{background:#141414;color:#fff;border-radius:14px;paddin
 '.mbr-fine{font-size:12.5px;color:var(--muted)}';
 (function(){try{const st=document.createElement('style');st.textContent=MBR_CSS;document.head.appendChild(st);}catch(e){}})();
 function mbrM(raw){raw.milestones=raw.milestones||{};const m=raw.milestones.membership=raw.milestones.membership||{status:'active'};if(!Array.isArray(m.pauses))m.pauses=[];return m;}
+function p16Kv(raw,m){const i=p16Info(raw,m);if(!i)return '';if(!i.known)return '<div><small>16 weeks finish</small><b>Needs a start date</b></div>';
+  return '<div><small>16 weeks '+(i.end<todayISO()?'finished':'finish')+'</small><b>'+esc(mmFmt(i.end))+'</b>'+(i.end!==i.base?'<small style="text-transform:none">was '+esc(mmFmt(i.base))+'</small>':'')+'</div>';}
+/* the 16-week line under the dates on "Add a pause" */
+function mbrPauseCalc(){const h=$('mbr-p16');if(!h||!MBR.raw)return;const st=($('mbr-ps')||{}).value||'',en=($('mbr-pe')||{}).value||'',d=(st&&en)?mmDaysBetween(st,en):0;
+  h.innerHTML=d>0?p16FormHTML('mbr-p16-ok',p16Move(MBR.raw,mbrM(MBR.raw),st,d),String((edClient&&edClient.name)||'The client').trim().split(/\s+/)[0]):'';}
 function mbrQuarterCount(m){const t=new Date();const q0=new Date(t.getFullYear(),Math.floor(t.getMonth()/3)*3,1);const iso=mmISO(q0);
   return (m.pauses||[]).filter(function(p){return p&&p.status!=='declined'&&p.status!=='cancelled'&&String(p.start||'')>=iso;}).length;}
 function mbrProgram(raw){try{const r=raw.milestones&&raw.milestones.roadmap;if(!r||!Array.isArray(r.blocks)||!r.blocks.length)return '';rmLayout(r);
@@ -48611,13 +48699,13 @@ async function mbrRender(force){
   try{edPlan.milestones=edPlan.milestones||{};edPlan.milestones.membership=m;ED_MS0.membership=JSON.stringify(m);edPlan.membership=raw.membership||edPlan.membership;}catch(e){}
   const nm=String(edClient.name||'The client').trim().split(/\s+/)[0];const cur=mmPauseCur(m);const ph=cur?mmPausePhase(cur):'';
   let chip='<span class="mbr-chip ok">Active</span>';
-  if(m.status==='notice'&&m.notice)chip='<span class="mbr-chip">Notice given · last day '+esc(mmFmt(m.notice.effectiveDate))+'</span>';
+  if(m.status==='notice'&&m.notice)chip='<span class="mbr-chip">'+(mmEndWait(m)?'Asked to stop':'Notice given · last day')+' '+esc(mmFmt(m.notice.effectiveDate))+'</span>';
   else if(ph==='away')chip='<span class="mbr-chip">Paused until '+esc(mmFmt(cur.end))+'</span>';
   else if(ph==='upcoming')chip='<span class="mbr-chip grey">Pause booked '+esc(mmFmt(cur.start))+' → '+esc(mmFmt(cur.end))+'</span>';
   else if(ph==='credit')chip='<span class="mbr-chip grey">Back · pause credit '+esc(mmShort(mmAddDays(cur.end,1)))+'</span>';
   const startD=(raw.profile&&raw.profile.startDate)||'';const prog=mbrProgram(raw);
   let h='<div class="mbr-hero"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="mbr-tier">'+(mom?'Momentum':'Premium')+'</span>'+chip+'</div>';
-  h+='<div class="mbr-kv"><div><small>Member since</small><b>'+esc(startD?mmFmt(startD):'Not set')+'</b></div><div><small>Program</small><b>'+esc(prog||'No roadmap')+'</b></div><div><small>Pauses this quarter</small><b>'+mbrQuarterCount(m)+'</b></div><div><small>Requests waiting</small><b>'+mbrWaiting(m).length+'</b></div></div>';
+  h+='<div class="mbr-kv"><div><small>Member since</small><b>'+esc(startD?mmFmt(startD):'Not set')+'</b></div><div><small>Program</small><b>'+esc(prog||'No roadmap')+'</b></div><div><small>Pauses this quarter</small><b>'+mbrQuarterCount(m)+'</b></div>'+p16Kv(raw,m)+'<div><small>Requests waiting</small><b>'+mbrWaiting(m).length+'</b></div></div>';
   h+='<div class="mbr-btns">';
   if(cur&&(ph==='upcoming'||ph==='away'))h+='<button class="mbr-red" onclick="mbrPause(\''+cur.id+'\',\'cancel\')">Cancel the pause</button>';
   h+='<button class="mbr-olw" onclick="mbrTier(\''+(mom?'premium':'momentum')+'\')">Move to '+(mom?'Premium':'Momentum')+'</button>';
@@ -48626,15 +48714,15 @@ async function mbrRender(force){
   h+='<button class="mbr-olw" onclick="edCallLog()">Log retention call</button><button class="mbr-olw" onclick="mbrToFree()" title="Ends coaching. They keep the free food log and progress tracking, with Book a call">Move to free version</button></div></div>';
   const w=mbrWaiting(m);
   if(w.length)h+='<div class="mbr-sec hot"><div class="mbr-h">Waiting on a coach · '+w.length+'</div>'+w.map(function(x){return '<div class="mbr-req"><div><b>'+esc(x.t)+'</b><small>'+esc(x.sub)+'</small></div><div class="mbr-btns">'+x.b+'</div></div>';}).join('')+'<div class="mbr-fine">Each choice messages '+esc(nm)+' the same way the Retention board does. Tier changes and pauses also leave an “Update billing in Stripe” task.</div></div>';
-  if(MBR.form==='pause'){const t=todayISO();h+='<div class="mbr-sec"><div class="mbr-h">Add a pause</div><div class="mbr-form"><label>From<input type="date" id="mbr-ps" value="'+t+'"></label><label>Until<input type="date" id="mbr-pe" value="'+mmAddDays(t,7)+'"></label><label style="flex:1 1 180px">Reason<select id="mbr-pr"><option>Travelling</option><option>Injury / illness</option><option>Busy period</option><option>Money</option><option>Other</option></select></label></div>'+
-    '<div class="mbr-fine">Client rule: up to 14 days, once a quarter. You can go past it. Payments continue, and the days away come off '+esc(nm)+'’s payments after they’re back (the owner checks the credit in Payments); '+esc(nm)+' is messaged.</div><div class="mbr-btns"><button class="mbr-blk" onclick="mbrPauseAdd()">Save pause</button><button class="mbr-ol" onclick="mbrForm(\'\')">Cancel</button></div></div>';}
-  if(MBR.form==='notice'){h+='<div class="mbr-sec"><div class="mbr-h">Record notice</div><div class="mbr-form"><label>Last day<input type="date" id="mbr-nd" value="'+mmAddDays(todayISO(),28)+'"></label><label style="flex:1 1 180px">Reason<select id="mbr-nr"><option>Money</option><option>Not seeing results</option><option>Too busy</option><option>Moving / travelling</option><option>Injury / health</option><option>Reached my goal</option><option>Other</option></select></label><label style="flex:2 1 240px">Note<input id="mbr-nn" placeholder="What they said (optional)"></label></div>'+
-    '<div class="mbr-fine">The last day shows on the dashboard and the Retention board. Nothing is sent to the client.</div><div class="mbr-btns"><button class="mbr-blk" onclick="mbrNoticeSave()">Save notice</button><button class="mbr-ol" onclick="mbrForm(\'\')">Cancel</button></div></div>';}
+  if(MBR.form==='pause'){const t=todayISO();h+='<div class="mbr-sec"><div class="mbr-h">Add a pause</div><div class="mbr-form"><label>From<input type="date" id="mbr-ps" value="'+t+'" oninput="mbrPauseCalc()"></label><label>Until<input type="date" id="mbr-pe" value="'+mmAddDays(t,7)+'" oninput="mbrPauseCalc()"></label><label style="flex:1 1 180px">Reason<select id="mbr-pr"><option>Travelling</option><option>Injury / illness</option><option>Busy period</option><option>Money</option><option>Other</option></select></label></div>'+
+    '<div class="mbr-fine">Client rule: up to 14 days, once a quarter. You can go past it. Payments continue, and the days away come off '+esc(nm)+'’s payments after they’re back (the owner checks the credit in Payments); '+esc(nm)+' is messaged.</div><div id="mbr-p16"></div><div class="mbr-btns"><button class="mbr-blk" onclick="mbrPauseAdd()">Save pause</button><button class="mbr-ol" onclick="mbrForm(\'\')">Cancel</button></div></div>';}
+  if(MBR.form==='notice'){h+='<div class="mbr-sec"><div class="mbr-h">Record notice</div><div class="mbr-form"><label>Last day<input type="date" id="mbr-nd" value="'+p16Last(raw,m,todayISO())+'"></label><label style="flex:1 1 180px">Reason<select id="mbr-nr"><option>Money</option><option>Not seeing results</option><option>Too busy</option><option>Moving / travelling</option><option>Injury / health</option><option>Reached my goal</option><option>Other</option></select></label><label style="flex:2 1 240px">Note<input id="mbr-nn" placeholder="What they said (optional)"></label></div>'+
+    '<div class="mbr-fine">'+(function(i){return (i&&i.known&&todayISO()<=i.end)?'Their 16 weeks finish '+esc(mmFmt(i.end))+', so the last day should be then or later. ':'';})(p16Info(raw,m))+'The last day shows on the dashboard and the Retention board. Nothing is sent to the client.</div><div class="mbr-btns"><button class="mbr-blk" onclick="mbrNoticeSave()">Save notice</button><button class="mbr-ol" onclick="mbrForm(\'\')">Cancel</button></div></div>';}
   h+='<div class="mbr-sec"><div class="mbr-h">What '+esc(nm)+' gets</div><div style="font-size:14px;line-height:1.6">Coaching · Training · Nutrition · Progress tracking'+(mom?'':' · Rewards · Form checks · Food journal')+'</div><div class="mbr-fine">'+(mom?'Momentum: check-in call every fortnight, plan reviewed every 4 weeks. Rewards, Form checks and Food journal are locked.':'Momentum would turn off Rewards, Form checks and Food journal.')+'</div></div>';
   if(typeof caOwner==='function'&&(caOwner()||(typeof MASTER!=='undefined'&&MASTER)))h+='<div class="mbr-sec"><div class="mbr-h">Billing · owner only</div><div class="mbr-fine">Subscription and payments are read from Stripe. Changes are made in Stripe.</div><div class="mbr-btns"><button class="mbr-ol" onclick="edTab(\'payments\')">Open Payments tab</button></div></div>';
   const hist=mbrHistory(raw,m);
   h+='<div class="mbr-sec"><div class="mbr-h">History</div>'+(hist.length?'<div class="mbr-hist">'+hist.map(function(x){return '<div><span>'+esc(mmFmt(x.d))+'</span><span>'+esc(x.t)+'</span></div>';}).join('')+'</div>':'<div class="mbr-fine">Nothing yet.</div>')+'</div>';
-  host.innerHTML=h;
+  host.innerHTML=h;if(MBR.form==='pause')mbrPauseCalc();
 }
 function edFreePill(on){ED_FREE=!!on;try{const sel=$('ed-membership');if(sel&&on)sel.value='free';if(!on&&sel&&sel.value==='free')edRenderMembership();else if(on)edRenderMembership();}catch(e){}
   const bn=$('ed-banner-name');if(!bn)return;let p=$('ed-free-pill');
@@ -48674,18 +48762,22 @@ async function mbrFreeActivate(){if(!edClient||!MBR.raw||MBR.busy)return;const c
   catch(e){toast('Could not activate: '+((e&&e.message)||'error'),true);}
   MBR.busy=false;await mbrRender(true);}
 function mbrWaiting(m){const out=[];const cid=MBR.cid;
-  (m.pauses||[]).forEach(function(p){if(p&&p.status==='pending')out.push({t:'Asked to pause '+mmFmt(p.start)+' → '+mmFmt(p.end)+' ('+(p.days||0)+' days)',sub:'From Manage membership'+(p.requestedAt?(' · '+mmFmt(p.requestedAt)):'')+(p.reason?(' · '+p.reason):''),
+  (m.pauses||[]).forEach(function(p){if(p&&p.status==='pending')out.push({t:'Asked to pause '+mmFmt(p.start)+' → '+mmFmt(p.end)+' ('+(p.days||0)+' days)',sub:'From Manage membership'+(p.requestedAt?(' · '+mmFmt(p.requestedAt)):'')+(p.reason?(' · '+p.reason):'')+(function(t){return t?' · '+t:'';})(p16Wait(p,MBR.raw,m)),
     b:'<button class="mbr-blk" onclick="mbrPause(\''+p.id+'\',\'approve\')">Approve</button><button class="mbr-ol" onclick="mbrPause(\''+p.id+'\',\'decline\')">Decline</button>'});});
   if(m['switch']&&m['switch'].requestedTier)out.push({t:'Asked to switch to '+(m['switch'].requestedTier==='momentum'?'Momentum':'Premium'),sub:'From Manage membership'+(m['switch'].requestedAt?(' · '+mmFmt(m['switch'].requestedAt)):'')+(m.situation?(' · '+m.situation):''),
     b:'<button class="mbr-blk" onclick="mbrAct(\''+(m['switch'].requestedTier==='momentum'?'applyMom':'applyPrem')+'\')">Switch to '+(m['switch'].requestedTier==='momentum'?'Momentum':'Premium')+'</button><button class="mbr-ol" onclick="mbrAct(\'declineMom\')">Keep as is</button>'});
-  if(m.status==='notice'&&m.notice&&!m.coachHandled)out.push({t:'Gave notice · last day '+mmFmt(m.notice.effectiveDate),sub:(m.notice.reason||'No reason given')+(m.notice.detail?(' · '+String(m.notice.detail).slice(0,140)):''),
+  if(mmEndWait(m))out.push({t:'Asked to stop on '+mmFmt(m.notice.effectiveDate),sub:rtEndNote(m.notice)+' · '+(m.notice.reason||'No reason given')+(m.notice.detail?(' · '+String(m.notice.detail).slice(0,140)):''),
+    b:'<button class="mbr-blk" onclick="mbrEnd(\'approve\')">Approve</button><button class="mbr-ol" onclick="mbrEnd(\'decline\')">Decline</button><button class="mbr-ol" onclick="edCallLog()">Log a call</button>'});
+  else if(m.status==='notice'&&m.notice&&!m.coachHandled)out.push({t:'Gave notice · last day '+mmFmt(m.notice.effectiveDate),sub:(m.notice.reason||'No reason given')+(m.notice.detail?(' · '+String(m.notice.detail).slice(0,140)):''),
     b:'<button class="mbr-blk" onclick="mbrAct(\'handled\')">Mark handled</button><button class="mbr-ol" onclick="edCallLog()">Log a call</button>'});
   return out;}
 function mbrHistory(raw,m){const h=[];
   (m.pauses||[]).forEach(function(p){if(!p)return;h.push({d:p.requestedAt||p.start,t:(p.by==='coach'?'Pause added by '+(p.decidedBy||'a coach'):'Asked to pause')+': '+mmFmt(p.start)+' → '+mmFmt(p.end)+(p.reason?(', '+p.reason):'')});
     if(p.decidedAt&&p.by!=='coach')h.push({d:p.decidedAt,t:'Pause '+p.status+(p.decidedBy?(' by '+p.decidedBy):'')});
     if(p.cancelledAt)h.push({d:p.cancelledAt,t:'Pause cancelled'+(p.cancelledBy?(' by '+p.cancelledBy):'')});});
-  if(m.notice&&m.notice.startedAt)h.push({d:m.notice.startedAt,t:'Notice given'+(m.notice.by==='coach'?' (recorded by a coach)':'')+' · last day '+mmFmt(m.notice.effectiveDate)+(m.notice.reason?(' · '+m.notice.reason):'')});
+  if(m.notice&&m.notice.startedAt)h.push({d:m.notice.startedAt,t:(m.notice.needsOk?'Asked to stop':'Notice given')+(m.notice.by==='coach'?' (recorded by a coach)':'')+' · last day '+mmFmt(m.notice.effectiveDate)+(m.notice.reason?(' · '+m.notice.reason):'')});
+  if(m.notice&&m.notice.okAt)h.push({d:m.notice.okAt,t:'Request to stop approved by '+(m.notice.okBy||'a coach')});
+  if(m.noticeDeclined)h.push({d:m.noticeDeclined.at,t:'Request to stop on '+mmFmt(m.noticeDeclined.asked)+' declined by '+(m.noticeDeclined.by||'a coach')+(m.noticeDeclined.note?': '+m.noticeDeclined.note:'')});
   if(m.noticeWithdrawnAt)h.push({d:m.noticeWithdrawnAt,t:'Notice withdrawn'});
   if(m['switch']&&m['switch'].requestedAt)h.push({d:m['switch'].requestedAt,t:'Asked to switch to '+(m['switch'].requestedTier==='momentum'?'Momentum':'Premium')});
   if(m.switchedAt)h.push({d:m.switchedAt,t:'Tier changed to '+(raw.membership==='momentum'?'Momentum':'Premium')});
@@ -48700,25 +48792,28 @@ async function mbrAfter(){MBR.form='';await mbrRender(true);try{edRenderMembersh
 async function mbrAct(action){if(!edClient||MBR.busy)return;MBR.busy=true;const cid=edClient.id;
   try{await rtAct(cid,action);if(action==='applyMom'||action==='applyPrem'){edPlan.membership=action==='applyMom'?'momentum':'premium';await mbrBillingTask('Tier changed to '+(action==='applyMom'?'Momentum':'Premium'));}}finally{MBR.busy=false;}
   await mbrAfter();}
+async function mbrEnd(act){if(!edClient||MBR.busy)return;MBR.busy=true;try{await rtEnd(edClient.id,act,true);}finally{MBR.busy=false;}await mbrAfter();}
 async function mbrPause(pid,act){if(!edClient||MBR.busy)return;MBR.busy=true;const cid=edClient.id;
-  try{await rtPause(cid,pid,act);if(act==='approve')await mbrBillingTask('Pause approved');if(act==='cancel')await mbrBillingTask('Pause cancelled');}finally{MBR.busy=false;}await mbrAfter();}
+  try{const q=await rtPause(cid,pid,act,true);if(act==='approve')await mbrBillingTask('Pause approved'+(q&&q.p16?'.'+p16Bill(q.p16):''));if(act==='cancel')await mbrBillingTask('Pause cancelled');}finally{MBR.busy=false;}await mbrAfter();}
 async function mbrTier(v){if(!edClient)return;const nm=v==='momentum'?'Momentum':'Premium';
   if(!(await uiConfirm('Move '+(edClient.name||'this client')+' to '+nm+'?'+(v==='momentum'?' Rewards, Form checks and Food journal lock for them.':' They get full access again.')+' Billing is changed separately in Stripe.',{title:'Change tier',ok:'Move to '+nm})))return;
   try{edSetMembership(v);const raw=migratePlan(await DB.getPlan(edClient.id));const m=mbrM(raw);m.switchedAt=new Date().toISOString();m['switch']=null;m.updatedAt=m.switchedAt;await DB.saveMilestones(edClient.id,raw.milestones);
     try{DB.addAudit({client_id:edClient.id,actor:rtWho(),action:'Tier changed',detail:'Now '+nm});}catch(e){}
     await mbrBillingTask('Tier changed to '+nm);toast('Moved to '+nm+' ✓');}catch(e){toast('Could not change the tier — try again',true);}
   await mbrAfter();}
-async function mbrPauseAdd(){if(!edClient)return;const cid=edClient.id;const st=($('mbr-ps')||{}).value||'',en=($('mbr-pe')||{}).value||'',why=($('mbr-pr')||{}).value||'';
+async function mbrPauseAdd(){if(!edClient)return;const cid=edClient.id;const st=($('mbr-ps')||{}).value||'',en=($('mbr-pe')||{}).value||'',why=($('mbr-pr')||{}).value||'',okd=!!($('mbr-p16-ok')||{}).checked;
   const d=(st&&en)?mmDaysBetween(st,en):0;if(!(d>0)){toast('Check the dates',true);return;}
   try{const raw=migratePlan(await DB.getPlan(cid))||{client_id:cid};const m=mbrM(raw);const cur=mmPauseCur(m);
     if(cur&&cur.status!=='declined'){toast('This client already has a pause on their account',true);return;}
     const now=new Date().toISOString(),who=rtWho();
-    m.pauses.push({id:'p'+Date.now().toString(36),start:st,end:en,days:d,status:'approved',requestedAt:now,decidedAt:now,decidedBy:who,by:'coach',reason:why});m.updatedAt=now;
+    const np={id:'p'+Date.now().toString(36),start:st,end:en,days:d,status:'approved',requestedAt:now,decidedAt:now,decidedBy:who,by:'coach',reason:why};
+    const mv=okd?p16Move(raw,m,st,d):null;if(mv)np.p16=p16Rec(mv,who);
+    m.pauses.push(np);const fit=p16NoticeFit(raw,m);m.updatedAt=now;
     await DB.saveMilestones(cid,raw.milestones);
     const row=(OV_ROWS||[]).find(function(r){return r.id===cid;});if(row)row.membershipSelf=m;
-    try{await DB.sendMessage(cid,'Your coach has booked a pause for you: '+mmFmt(st)+' to '+mmFmt(en)+' ('+d+' days). Your payments continue as normal while you’re away, and a credit for those '+d+' days comes off your payments after you’re back.');}catch(x){}
-    try{DB.addAudit({client_id:cid,actor:who,action:'Pause added by coach',detail:mmFmt(st)+' to '+mmFmt(en)+' · '+d+' days · '+why});}catch(x){}
-    await mbrBillingTask('Pause added: '+mmFmt(st)+' to '+mmFmt(en));toast('Pause saved — client messaged');try{rtRerender();}catch(x){}
+    try{await DB.sendMessage(cid,'Your coach has booked a pause for you: '+mmFmt(st)+' to '+mmFmt(en)+' ('+d+' days). Your payments continue as normal while you’re away, and a credit for those '+d+' days comes off your payments after you’re back.'+p16Msg(np.p16)+p16FitMsg(fit));}catch(x){}
+    try{DB.addAudit({client_id:cid,actor:who,action:'Pause added by coach',detail:mmFmt(st)+' to '+mmFmt(en)+' · '+d+' days · '+why+(np.p16?' · '+p16Wait(np):'')});}catch(x){}
+    await mbrBillingTask('Pause added: '+mmFmt(st)+' to '+mmFmt(en)+(np.p16?'.'+p16Bill(np.p16):''));toast('Pause saved — client messaged');try{rtRerender();}catch(x){}
   }catch(x){toast('Could not save — try again',true);}
   await mbrAfter();}
 async function mbrNoticeSave(){if(!edClient)return;const cid=edClient.id;const d=($('mbr-nd')||{}).value||'',r=($('mbr-nr')||{}).value||'',n=(($('mbr-nn')||{}).value||'').trim();
@@ -52282,16 +52377,21 @@ function rtPauseRowHTML(x){var p=x.p,k=x.k,d=p.days||0,today=mmISO(new Date()),c
   else if(k==='creditDue'){credit=d+' days owed';pill='<span class="rt-pill crit">Back · apply credit</span>';acts=A('credit','Mark credit applied','rt-prime')+acts;}
   else if(k==='creditRun'){credit=d+' days';pill='<span class="rt-pill ok">Back · credit by owner</span>';}
   else{credit=d+' days';pill='<span class="rt-pill ok">Completed</span>';}
-  return '<tr><td><b>'+esc(x.r.name||'Client')+'</b>'+(p.by==='coach'?'<small>added by coach</small>':'')+(p.backEarlyAt?'<small>back early</small>':'')+'</td><td>'+esc(mmShort(p.start)+' to '+mmShort(p.end))+'</td><td>'+len+'</td><td>'+credit+'</td><td>'+pill+'</td><td><div class="rt-acts">'+acts+'</div></td></tr>';}
+  return '<tr><td><b>'+esc(x.r.name||'Client')+'</b>'+(p.by==='coach'?'<small>added by coach</small>':'')+(p.backEarlyAt?'<small>back early</small>':'')+'</td><td>'+esc(mmShort(p.start)+' to '+mmShort(p.end))+(p.p16?'<small>16 weeks finish '+(p.p16.to?esc(mmFmt(p.p16.to)):p16N(p.p16.days)+' later')+'</small>':'')+'</td><td>'+len+'</td><td>'+credit+'</td><td>'+pill+'</td><td><div class="rt-acts">'+acts+'</div></td></tr>';}
 function retentionHTML(){var it=rtItems();
   function card(x,body,actions){return '<div class="rt-item"><div class="rt-h"><b>'+esc(x.r.name||'Client')+'</b></div><div class="rt-b">'+body+'</div><div class="rt-acts">'+actions+'</div></div>';}
   var h='<div class="annb-card" style="max-width:900px"><div class="annb-head"><h3>🛟 Membership &amp; retention</h3><button class="annb-x" onclick="retentionClose()">×</button></div><div class="annb-body">';
   h+='<div class="rt-sec"><span class="rt-sec-t">Pauses and credits</span>'+(it.pauseTodo?'<span class="rt-badge crit">'+it.pauseTodo+' to action</span>':'')+'<button class="rt-add" onclick="rtPauseAddOpen()">＋ Add a pause for a client</button></div><div id="rt-padd"></div>';
   if(it.pauses.length){h+='<div class="rt-tw"><table class="rt-table"><thead><tr><th>Client</th><th>Away</th><th>Length</th><th>Credit</th><th>Status</th><th>Action</th></tr></thead><tbody>'+it.pauses.map(rtPauseRowHTML).join('')+'</tbody></table></div>';}
   else h+='<div class="rt-empty">No pauses booked or waiting for approval.</div>';
-  h+='<div class="rt-foot" style="margin-top:8px;border-top:0;padding-top:0">Payments keep running during a pause. The days away come back as a credit on the client’s Stripe payments the day after they’re back. The owner checks and schedules each one in Payments → Pause credits, and the client gets a message when it goes on. Nothing for coaches to do after approving.</div>';
-  if(it.notice.length){h+='<div class="rt-sec"><span class="rt-sec-t">In notice period</span><span class="rt-badge crit">'+it.notice.length+'</span></div>';
-    it.notice.forEach(function(x){var d=_rtDays(x.m.notice.effectiveDate);h+=card(x,
+  h+='<div class="rt-foot" style="margin-top:8px;border-top:0;padding-top:0">Payments keep running during a pause. The days away come back as a credit on the client’s Stripe payments the day after they’re back. The owner checks and schedules each one in Payments → Pause credits, and the client gets a message when it goes on. Nothing for coaches to do after approving. In the first 16 weeks, the days away don’t count: the 16 weeks finish that many days later, so everyone still pays for 16 weeks.</div>';
+  var ask=it.notice.filter(function(x){return mmEndWait(x.m);}),gone=it.notice.filter(function(x){return !mmEndWait(x.m);});
+  if(ask.length){h+='<div class="rt-sec"><span class="rt-sec-t">Asked to stop</span><span class="rt-badge crit">'+ask.length+' to action</span></div>';
+    ask.forEach(function(x){var n=x.m.notice;h+=card(x,
+      '<span class="rt-tag crit">Wants to stop '+esc(mmFmt(n.effectiveDate))+'</span>'+(n.reason?'<span class="rt-reason">reason: '+esc(n.reason)+'</span>':'')+'<div class="rt-note" style="font-style:normal">'+esc(rtEndNote(n))+'</div>'+(n.detail?'<div class="rt-note">“'+esc(n.detail)+'”</div>':''),
+      '<button class="rt-open" onclick="rtOpen(\''+x.r.id+'\')">Open client</button><button onclick="rtEnd(\''+x.r.id+'\',\'decline\')">Decline</button><button class="rt-prime" onclick="rtEnd(\''+x.r.id+'\',\'approve\')">Approve</button>');});}
+  if(gone.length){h+='<div class="rt-sec"><span class="rt-sec-t">In notice period</span><span class="rt-badge crit">'+gone.length+'</span></div>';
+    gone.forEach(function(x){var d=_rtDays(x.m.notice.effectiveDate);h+=card(x,
       '<span class="rt-tag crit">Ends '+fmtDate(String(x.m.notice.effectiveDate).slice(0,10))+(d!=null?' · '+Math.max(0,d)+'d left':'')+'</span>'+(x.m.notice.reason?'<span class="rt-reason">reason: '+esc(x.m.notice.reason)+'</span>':'')+(x.m.notice.detail?'<div class="rt-note">“'+esc(x.m.notice.detail)+'”</div>':''),
       '<button class="rt-open" onclick="rtOpen(\''+x.r.id+'\')">Open client</button><button class="rt-done" onclick="rtAct(\''+x.r.id+'\',\'handled\')">Mark handled</button>');});}
   if(it.mom.length){h+='<div class="rt-sec"><span class="rt-sec-t">Momentum requests</span><span class="rt-badge wait">'+it.mom.length+'</span></div>';
@@ -52300,12 +52400,12 @@ function retentionHTML(){var it=rtItems();
   if(it.up.length){h+='<div class="rt-sec"><span class="rt-sec-t">Upgrade requests</span><span class="rt-badge wait">'+it.up.length+'</span></div>';
     it.up.forEach(function(x){h+=card(x,'<span class="rt-tag wait">Wants to upgrade to Premium</span>',
       '<button class="rt-open" onclick="rtOpen(\''+x.r.id+'\')">Open</button><button onclick="rtAct(\''+x.r.id+'\',\'declineMom\')">Keep on Momentum</button><button class="rt-prime" onclick="rtAct(\''+x.r.id+'\',\'applyPrem\')">Upgrade to Premium</button>');});}
-  h+='<div class="rt-foot">Clients make these choices themselves — this board is where you follow up: approve a pause, confirm a plan switch, or win someone back before their end date.</div></div></div>';
+  h+='<div class="rt-foot">Clients make these choices themselves — this board is where you follow up: approve a pause, confirm a plan switch, answer a request to stop, or win someone back before their last day.</div></div></div>';
   return h;}
 function rtOpen(cid){retentionClose();try{editClient(cid);}catch(e){}}
 function rtRerender(){var mm=document.getElementById('retention-modal');if(mm&&mm.classList.contains('open'))mm.innerHTML=retentionHTML();try{rtBadge();}catch(e){}}
 /* approve / decline / cancel a pause, or record that its credit has been applied */
-async function rtPause(cid,pid,act){
+async function rtPause(cid,pid,act,fromTab){
   var note='';
   if(act==='decline'){note=prompt('Reason to show the client (optional):','');if(note===null)return;}
   if(act==='cancel'&&!confirm('Cancel this pause for the client? No credit will apply.'))return;
@@ -52316,47 +52416,80 @@ async function rtPause(cid,pid,act){
     if(!p||p.status==='cancelled'||(act!=='credit'&&act!=='cancel'&&p.status!=='pending')){if(row)row.membershipSelf=m;toast('That pause has changed — the board is refreshed',true);rtRerender();return;}
     var now=new Date().toISOString(),who=rtWho(),msg='',span=mmFmt(p.start)+' to '+mmFmt(p.end),d=p.days||0;
     if(act==='approve'){p.status='approved';p.decidedAt=now;p.decidedBy=who;
-      msg='Your pause is approved: '+span+' ('+d+' days). Your payments continue as normal while you’re away, and a credit for those '+d+' days comes off your payments after you’re back.';}
+      msg='Your pause is approved: '+span+' ('+d+' days). Your payments continue as normal while you’re away, and a credit for those '+d+' days comes off your payments after you’re back.';
+      if(p.p16){var mv=p16Move(raw,m,p.start,d,pid);if(mv)p.p16=Object.assign({},p.p16,{days:d,from:mv.from||null,to:mv.to||null});else delete p.p16;msg+=p16Msg(p.p16);}}
     else if(act==='decline'){p.status='declined';p.decidedAt=now;p.decidedBy=who;p.declineNote=String(note||'').trim();p.declineSeen=false;
       msg='We couldn’t approve your pause for '+span+'.'+(p.declineNote?(' '+p.declineNote):'')+' Reply here and we’ll work out another option with you.';}
     else if(act==='credit'){p.creditApplied=true;p.creditAppliedAt=now;p.creditAppliedBy=who;
       msg='Your pause credit for '+d+' days has been set up. It comes off your next payments.';}
     else if(act==='cancel'){p.status='cancelled';p.cancelledAt=now;p.cancelledBy=who;
       msg='Your pause for '+span+' has been cancelled. Your membership carries on as normal.';}
+    var fit=(act==='approve'||act==='cancel')?p16NoticeFit(raw,m):'';if(fit&&msg)msg+=p16FitMsg(fit);
     m.updatedAt=now;await DB.saveMilestones(cid,raw.milestones);
     if(row)row.membershipSelf=m;
     try{if(msg)await DB.sendMessage(cid,msg);}catch(e){}
-    try{DB.addAudit({client_id:cid,actor:who,action:'Pause '+(act==='credit'?'credit applied':act==='approve'?'approved':act==='decline'?'declined':'cancelled'),detail:span+' · '+d+' days'});}catch(e){}
+    try{DB.addAudit({client_id:cid,actor:who,action:'Pause '+(act==='credit'?'credit applied':act==='approve'?'approved':act==='decline'?'declined':'cancelled'),detail:span+' · '+d+' days'+(act==='approve'&&p.p16?' · '+p16Wait(p):'')});}catch(e){}
+    if(act==='approve'&&p.p16&&!fromTab)await p16Task(cid,(row&&row.name)||'','Pause approved.'+p16Bill(p.p16));
     toast(act==='approve'?'Pause approved — client messaged':act==='decline'?'Pause declined — client messaged':act==='credit'?'Credit recorded — client messaged':'Pause cancelled');
-    rtRerender();
+    rtRerender();return p;
   }catch(e){toast('Could not update — try again',true);}}
+/* the same "Update billing in Stripe" task the Membership tab leaves, for a pause handled on this board */
+async function p16Task(cid,name,what,fromTab){try{await DB.saveTask({id:uid(),client_id:cid,client_name:name,title:'Update billing in Stripe: '+name,details:what+' (from the '+(fromTab?'Membership tab':'Retention board')+', by '+rtWho()+'). Check the subscription in Stripe matches.',due_date:todayISO(),recurrence:'none',priority:'high',status:'open',created_at:new Date().toISOString()});}catch(e){}}
+let RT_PA={cid:'',plan:null};
+async function rtPauseAddWho(){var cid=(document.getElementById('rt-pa-c')||{}).value||'';RT_PA={cid:cid,plan:null};rtPauseAddCalc();if(!cid)return;
+  try{var raw=migratePlan(await DB.getPlan(cid));if(RT_PA.cid===cid){RT_PA.plan=raw||null;rtPauseAddCalc();}}catch(e){}}
 /* a coach books a pause for a client: any dates, no notice period, already approved */
 function rtPauseAddOpen(){var h=document.getElementById('rt-padd');if(!h)return;if(h.innerHTML){h.innerHTML='';return;}
   var rows=(OV_ROWS||[]).filter(function(r){return r&&!r.archived;}).slice().sort(function(a,b){return String(a.name||'').localeCompare(String(b.name||''));});
   var t=mmISO(new Date());
   h.innerHTML='<div class="rt-item"><div class="rt-h"><b>Add a pause for a client</b></div><div class="rt-form">'+
-    '<label>Client<select id="rt-pa-c"><option value="">Choose a client…</option>'+rows.map(function(r){return '<option value="'+esc(r.id)+'">'+esc(r.name||'Client')+'</option>';}).join('')+'</select></label>'+
+    '<label>Client<select id="rt-pa-c" onchange="rtPauseAddWho()"><option value="">Choose a client…</option>'+rows.map(function(r){return '<option value="'+esc(r.id)+'">'+esc(r.name||'Client')+'</option>';}).join('')+'</select></label>'+
     '<label>Pause from<input type="date" id="rt-pa-s" value="'+t+'" oninput="rtPauseAddCalc()"></label>'+
     '<label>Back on<input type="date" id="rt-pa-e" value="'+mmAddDays(t,14)+'" oninput="rtPauseAddCalc()"></label></div>'+
-    '<div class="rt-note" id="rt-pa-len" style="font-style:normal"></div>'+
+    '<div class="rt-note" id="rt-pa-len" style="font-style:normal"></div><div id="rt-pa-16"></div>'+
     '<div class="rt-acts" style="margin-top:9px"><button class="rt-prime" onclick="rtPauseAddSave()">Save pause</button><button onclick="rtPauseAddOpen()">Cancel</button></div>'+
     '<div class="rt-foot" style="margin-top:9px">No length limit or notice period applies when you add it here. It is saved as approved and the client gets a message with the dates and their credit.</div></div>';
-  rtPauseAddCalc();}
+  RT_PA={cid:'',plan:null};rtPauseAddCalc();}
 function rtPauseAddCalc(){var s=(document.getElementById('rt-pa-s')||{}).value||'',e=(document.getElementById('rt-pa-e')||{}).value||'',el=document.getElementById('rt-pa-len');if(!el)return;
-  var d=(s&&e)?mmDaysBetween(s,e):0;el.textContent=d>0?(mmLen(d)+' away → a credit for '+d+' days of payments, from '+mmShort(mmAddDays(e,1))):'The back-on date must be after the start date.';}
-async function rtPauseAddSave(){var cid=(document.getElementById('rt-pa-c')||{}).value||'',s=(document.getElementById('rt-pa-s')||{}).value||'',e=(document.getElementById('rt-pa-e')||{}).value||'';
+  var d=(s&&e)?mmDaysBetween(s,e):0;el.textContent=d>0?(mmLen(d)+' away → a credit for '+d+' days of payments, from '+mmShort(mmAddDays(e,1))):'The back-on date must be after the start date.';
+  var h=document.getElementById('rt-pa-16'),pl=RT_PA.plan,row=(OV_ROWS||[]).find(function(r){return r.id===RT_PA.cid;});
+  if(h)h.innerHTML=(d>0&&pl)?p16FormHTML('rt-pa-ok',p16Move(pl,(pl.milestones||{}).membership,s,d),String((row&&row.name)||'The client').trim().split(/\s+/)[0]):'';}
+async function rtPauseAddSave(){var cid=(document.getElementById('rt-pa-c')||{}).value||'',s=(document.getElementById('rt-pa-s')||{}).value||'',e=(document.getElementById('rt-pa-e')||{}).value||'',okd=!!(document.getElementById('rt-pa-ok')||{}).checked;
   if(!cid){toast('Choose a client',true);return;}var d=(s&&e)?mmDaysBetween(s,e):0;if(!(d>0)){toast('Check the dates',true);return;}
   try{var raw=migratePlan(await DB.getPlan(cid))||{client_id:cid};raw.milestones=raw.milestones||{goals:[]};
     var m=raw.milestones.membership=raw.milestones.membership||{status:'active'};if(!Array.isArray(m.pauses))m.pauses=[];
     var cur=mmPauseCur(m);if(cur&&cur.status!=='declined'){toast('This client already has a pause on their account',true);return;}
     var now=new Date().toISOString(),who=rtWho();
-    m.pauses.push({id:'p'+Date.now().toString(36),start:s,end:e,days:d,status:'approved',requestedAt:now,decidedAt:now,decidedBy:who,by:'coach'});m.updatedAt=now;
+    var np={id:'p'+Date.now().toString(36),start:s,end:e,days:d,status:'approved',requestedAt:now,decidedAt:now,decidedBy:who,by:'coach'},mv=okd?p16Move(raw,m,s,d):null;
+    if(mv)np.p16=p16Rec(mv,who);
+    m.pauses.push(np);var fit=p16NoticeFit(raw,m);m.updatedAt=now;
     await DB.saveMilestones(cid,raw.milestones);
     var row=(OV_ROWS||[]).find(function(r){return r.id===cid;});if(row)row.membershipSelf=m;
-    try{await DB.sendMessage(cid,'Your coach has booked a pause for you: '+mmFmt(s)+' to '+mmFmt(e)+' ('+d+' days). Your payments continue as normal while you’re away, and a credit for those '+d+' days comes off your payments after you’re back.');}catch(x){}
-    try{DB.addAudit({client_id:cid,actor:who,action:'Pause added by coach',detail:mmFmt(s)+' to '+mmFmt(e)+' · '+d+' days'});}catch(x){}
+    try{await DB.sendMessage(cid,'Your coach has booked a pause for you: '+mmFmt(s)+' to '+mmFmt(e)+' ('+d+' days). Your payments continue as normal while you’re away, and a credit for those '+d+' days comes off your payments after you’re back.'+p16Msg(np.p16)+p16FitMsg(fit));}catch(x){}
+    try{DB.addAudit({client_id:cid,actor:who,action:'Pause added by coach',detail:mmFmt(s)+' to '+mmFmt(e)+' · '+d+' days'+(np.p16?' · '+p16Wait(np):'')});}catch(x){}
+    if(np.p16)await p16Task(cid,(row&&row.name)||'','Pause added: '+mmFmt(s)+' to '+mmFmt(e)+'.'+p16Bill(np.p16));
     toast('Pause saved — client messaged');rtRerender();
   }catch(x){toast('Could not save — try again',true);}}
+function rtEndNote(n){return 'Asked '+mmFmt(n.startedAt)+' · '+(n.ends16?'16 weeks finish '+mmFmt(n.ends16):'check their 16 weeks are paid');}
+/* approve or decline a request to stop. Stripe isn't touched: approving leaves the owner a billing task */
+async function rtEnd(cid,act,fromTab){
+  var note='';
+  if(act==='decline'){note=prompt('Reason to show the client. Our terms let a client stop once 16 weeks are paid and notice is given, so decline only if payments are still owed or the dates are wrong.','');if(note===null)return;
+    note=String(note).trim();if(!note){toast('Add a reason so the client knows why',true);return;}}
+  try{var raw=migratePlan(await DB.getPlan(cid))||{client_id:cid};raw.milestones=raw.milestones||{goals:[]};
+    var m=raw.milestones.membership=raw.milestones.membership||{status:'active'},row=(OV_ROWS||[]).find(function(r){return r.id===cid;}),n=m.notice;
+    if(!mmEndWait(m)){if(row)row.membershipSelf=m;toast('That request has changed. The board is refreshed',true);rtRerender();return;}
+    var now=new Date().toISOString(),who=rtWho(),msg='',fit=p16NoticeFit(raw,m),day=mmFmt(n.effectiveDate),i=p16Info(raw,m);
+    if(act==='approve'){n.okAt=now;n.okBy=who;m.coachHandled=true;if(i&&i.known)n.ends16=i.end;
+      msg='Your request to stop is approved. Your last day is '+day+(fit?' ('+mmFmt(n.movedFrom)+' was before your 16 weeks are paid)':'')+'. Your payments and full access carry on until then. Changed your mind? Tell us any time before '+day+'.';}
+    else{m.status='active';m.notice=null;m.coachHandled=false;m.noticeDeclined={at:now,by:who,note:note,asked:n.effectiveDate,startedAt:n.startedAt};
+      msg='We couldn’t approve your request to stop on '+day+'. '+note+(/[.!?]$/.test(note)?'':'.')+' Your membership carries on for now. Reply here and we’ll sort it out with you.';}
+    m.updatedAt=now;await DB.saveMilestones(cid,raw.milestones);if(row)row.membershipSelf=m;
+    try{await DB.sendMessage(cid,msg);}catch(e){}
+    try{DB.addAudit({client_id:cid,actor:who,action:'Request to stop '+(act==='approve'?'approved':'declined'),detail:'Last day '+day+(note?' · '+note:'')});}catch(e){}
+    if(act==='approve')await p16Task(cid,(row&&row.name)||(edClient&&edClient.id===cid&&edClient.name)||'','Membership stops '+day+'.'+(i?(i.known?' Check 16 weeks are paid by then (they finish '+mmFmt(i.end)+').':' No start date is set: check 16 weeks are paid.'):'')+' Then set the subscription to end so no payment is taken after that day.',fromTab);
+    toast(act==='approve'?'Approved. The client has been messaged':'Declined. The client has been messaged');rtRerender();
+  }catch(e){toast('Could not update. Try again',true);}}
 async function rtAct(cid,action){
   try{var raw=migratePlan(await DB.getPlan(cid))||{client_id:cid};raw.milestones=raw.milestones||{goals:[]};
     var m=raw.milestones.membership=raw.milestones.membership||{};
